@@ -194,12 +194,13 @@ export const handleLicenseLinkKeyDown = (deps, payload) => {
   appService.openUrl(_event.currentTarget.dataset.url);
 };
 
+// The form draws the template's cover small, so it takes the card's cover,
+// which is read small, with the page's loaded details.
 export const handleUseTemplateClick = (deps) => {
   const { store } = deps;
-  emitTemplateSelect(
-    deps,
-    createStoreProjectTemplate(store.selectDetailTemplate()),
-  );
+  const template = createStoreProjectTemplate(store.selectDetailTemplate());
+  template.coverUrl = store.selectDetailCard().coverUrl;
+  emitTemplateSelect(deps, template);
 };
 
 // The page that opened the dialog picks the file and reads it.
