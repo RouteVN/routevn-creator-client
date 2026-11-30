@@ -301,18 +301,23 @@ Android that the process is still working. Leaving with nothing due runs no job.
 
 Android 12 and later run it as an expedited job, which starts within seconds,
 shows no notification and needs no foreground service or Play Console
-declaration. Android limits how long jobs run, and expedited jobs draw on a
-daily quota. That is ample for the usual backup after an edit, which takes a few
-seconds, but a copy of large media can outlast the job, unlike under the
-foreground service that earlier versions used. If Android refuses an expedited
-job, for example when the app has used up its quota, the job is scheduled as an
-ordinary job instead. Earlier versions run
-an ordinary job with a zero deadline, since Android 9 and earlier refuse a job
-without any constraint. When Android stops the job early, the backup continues
-while the process lives; the job asks to run again while it is still wanted, and
-the next launch finishes anything left. A process that Android starts only to
-run a job left from an earlier process ends it at once, and a new scheduler
-cancels any such job.
+declaration. If Android refuses an expedited job, for example when the app has
+used up its quota, the job is scheduled as an ordinary job instead. Earlier
+versions run an ordinary job with a zero deadline, since Android 9 and earlier
+refuse a job without any constraint.
+
+Android limits how long jobs run, and expedited jobs draw on a daily quota. That
+is ample for the usual backup after an edit, which takes a few seconds, but a
+copy of large media can outlast the job, unlike under the foreground service
+that earlier versions used. When Android stops the job early, the job asks to
+run again while it is still wanted, about 30 seconds later. Until then the copy
+continues only while Android lets the process run: a copy's storage calls keep
+the cached process from freezing, so Android may end it instead. The last backup
+is never affected, and the next launch finishes anything left. A retry that is
+due more than 10 seconds after a failure while the app is hidden gets no job
+until it is nearly due, so once Android has frozen the process it waits for the
+next launch. A process that Android starts only to run a job left from an
+earlier process ends it at once, and a new scheduler cancels any such job.
 
 The page saves what editors hold in memory only after it hears that the app
 left, so the last edits usually reach the database just after `onPause`.
@@ -735,43 +740,62 @@ cancellation, closing/confirming skip, low-space warnings, **Try again**,
 and Settings. It does not exercise Android's real picker or URI grants;
 `FolderPickerIntentTest` checks the picker's start folder before Android 10.
 
-Checked on a Samsung tablet running Android 16: a line typed just before
-pressing Home is backed up within seconds; a 1.5 GB backup finishes with the
-app in the background and the screen off; killing the process during a 4 GB
-copy leaves the last backup intact, and the next launch finishes it; and after
-uninstalling and reinstalling, importing the backup folder restores every
-database row and media file.
+Checked on a Samsung tablet running Android 16:
+
+- An edit made just before pressing Home is backed up about 2 seconds later
+  inside the expedited job, and a save that lands just after leaving about 3
+  seconds after that save. Leaving with nothing due runs no job. No foreground
+  service or notification appears.
+- A 1.5 GB backup finishes about 30 seconds after leaving, in one job run, with
+  the screen off and also in forced Doze. Returning and leaving again during an
+  800 MB copy keeps the same job run.
+- Killing the process during a copy leaves the last backup intact; the next
+  launch leaves no job behind and finishes the copy. An earlier check killed it
+  during a 4 GB copy with the same result.
+- Updating from the build with the foreground service keeps the backup
+  settings and removes its notification channel.
+- After uninstalling and reinstalling, importing the backup folder restores
+  every database row and media file.
 
 Checked on a vivo X100 phone running Android 16, with a separate test app and
-folder: setup through the picker; an edit is backed up about 35 seconds later
-with the app open, and about 3 seconds after pressing Home or after a save that
-lands after leaving; leaving with nothing due runs no backup and the service
-stops after the grace; no notification is left, and both databases pass an
-integrity check.
+folder: setup through the picker, and an edit is backed up about 35 seconds
+later with the app open; both databases pass an integrity check.
 
 Checked on emulators:
 
+- Android 16: the same leave checks as on the tablet. A 12,000-file copy ran
+  almost 8 minutes in one expedited job with the screen off, and the job kept
+  running in forced Doze. In the restricted standby bucket, leaving still got
+  an expedited job.
+- Android 15: the process stays unfrozen while the job runs and is frozen about
+  10 seconds after it is cancelled. When the job was stopped early during a
+  copy (`cmd jobscheduler timeout`), Android ended the process about 13 seconds
+  later because the copy's storage calls kept it from freezing; the last backup
+  stayed intact and the next launch finished the copy.
 - Android 15 with a 4 GB virtual SD card: a backup to the card's Documents
   folder copies 2.8 GB of media byte for byte. Removing the card mid-copy stops
   the app and leaves the last backup untouched; the next launch reports
   `reconnect`, and the backup finishes about 5 seconds after returning to the
   app with the card back.
 - Android 16 with a 512 MB virtual SD card: backups pause with `lowSpace`.
-- Android 11, with its WebView updated to 124: leaving with nothing due starts
-  no service, and an edit saved just before or just after pressing Home is
-  backed up within 3 seconds.
-- Android 9, with its WebView updated to 131: the picker shows internal storage
-  and opens in `Documents` once it exists; choosing `Documents` creates
-  `RouteVN Backups` and backs up there. An edit is backed up 30 seconds later in
-  the app, and right after Home or after a save that lands after leaving; the
-  notification goes when the service stops, leaving with nothing due starts no
-  service, and both databases pass an integrity check.
+- Android 12, with its WebView updated to 124: an expedited job; an edit before
+  Home or a save after leaving is backed up within about 2.5 seconds, leaving
+  with nothing due runs no job, a copy across Home finishes, and killing the
+  process mid-copy leaves the last backup intact.
+- Android 11, with its WebView updated to 124, and Android 9, with its WebView
+  updated to 131: the same checks pass with an ordinary job that has a zero
+  deadline, and no notification appears; the foreground service used before
+  showed one there each time.
+- Android 9: the picker shows internal storage and opens in `Documents` once it
+  exists; choosing `Documents` creates `RouteVN Backups` and backs up there.
 - Android 8.1, with its WebView updated to 131: with no `Documents` folder the
-  picker opens at the storage root; the same checks pass with `Download` chosen,
-  and renames work there without the Android 9 fallback. The Android 8.0
-  emulator image ships no usable WebView, so 8.0 itself was not run.
+  picker opens at the storage root; backups pass with `Download` chosen, and
+  renames work there without the Android 9 fallback. The Android 8.0 emulator
+  image ships no usable WebView, so 8.0 itself was not run.
 
 Still pending: renamed folders on a card, physical Android 7 to 12 devices,
-manufacturers other than Samsung and vivo, a long background backup with the
-screen off on a vivo, and the snapshot pause on large real projects. Use disposable projects; never
+the job on Android 7, 8 and on a vivo, manufacturers other than Samsung and
+vivo, a job stopped by Android's own time limit rather than by `cmd
+jobscheduler`, the ordinary-job fallback when Android refuses an expedited job
+(covered by unit tests only), and the snapshot pause on large real projects. Use disposable projects; never
 uninstall a user's working app to run a test.
