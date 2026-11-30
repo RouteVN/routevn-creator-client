@@ -1,0 +1,523 @@
+---
+title: Computed Variable Values
+description: Builds a conditional computed variable whose Equal conditions compare a String and a Boolean variable with values. Each value popover shows the input for its own type the first time it opens, and editing a value shows that value.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: VT Computed Values
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/variables
+  - action: waitFor
+    selector: rvn-variables
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 450
+  # A String variable: playerName.
+  - action: select
+    selector: "#addVariableButtonRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Variable')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Variable')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "#variableDialog rtgl-input[data-field-name='name'] input"
+    steps:
+      - action: clear
+      - action: write
+        value: playerName
+  - action: select
+    selector: "#variableDialog #variableSubmitButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog"
+    state: hidden
+    timeoutMs: 10000
+  # A Boolean variable: hasKey.
+  - action: select
+    selector: "#addVariableButtonRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Variable')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Variable')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "#variableDialog rtgl-input[data-field-name='name'] input"
+    steps:
+      - action: clear
+      - action: write
+        value: hasKey
+  - action: select
+    selector: "#variableDialog rtgl-select[data-field-name='variableType'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog rtgl-select[data-field-name='variableType'] [id^='option']:has-text('Boolean')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#variableDialog rtgl-select[data-field-name='variableType'] [id^='option']:has-text('Boolean')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog rtgl-select[data-field-name='default'] [data-testid='select-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#variableDialog #variableSubmitButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog"
+    state: hidden
+    timeoutMs: 10000
+  # A computed String variable built from an If.
+  - action: select
+    selector: "#addVariableButtonRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Computed')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Computed')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#computedDialog"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "#computedDialog rtgl-input[data-field-name='name'] input"
+    steps:
+      - action: clear
+      - action: write
+        value: greeting
+  - action: select
+    selector: "#addOperationButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operationChoiceMenu [role='menuitem']:has(:text-is('If'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operationChoiceMenu [role='menuitem']:has(:text-is('If'))"
+    steps:
+      - action: click
+  # If playerName equals "Alice".
+  - action: waitFor
+    selector: "#addConditionalNodeCondition0"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#addConditionalNodeCondition0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Operation'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Operation'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu #menuPanelD1 [role='menuitem']:has(:text-is('Equal'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu #menuPanelD1 [role='menuitem']:has(:text-is('Equal'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalOperationBlockCondition0 #addOperandButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#conditionalOperationBlockCondition0 #addOperandButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Variable'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Variable'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu #menuPanelD1 [role='menuitem']:has-text('playerName')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu #menuPanelD1 [role='menuitem']:has-text('playerName')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalOperationBlockCondition0 #variableOperand0"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#conditionalOperationBlockCondition0 #addOperandButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    steps:
+      - action: click
+  # The popover starts on Number. Next to a String variable it opens on an
+  # empty text input.
+  - action: waitFor
+    selector: "#operationValuePopover #stringValueInput input"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "#operationValuePopover #stringValueInput input"
+    steps:
+      - action: write
+        value: Alice
+  - action: select
+    selector: "#operationValuePopover #valueSubmit"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalOperationBlockCondition0 #valueOperand1:has-text('Alice')"
+    state: visible
+    timeoutMs: 5000
+  # Then "Hi Alice".
+  - action: select
+    selector: "#addConditionalNodeResult0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operationValuePopover #stringValueInput input"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operationValuePopover #stringValueInput input"
+    steps:
+      - action: write
+        value: Hi Alice
+  - action: select
+    selector: "#operationValuePopover #valueSubmit"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalValueResult0:has-text('Hi Alice')"
+    state: visible
+    timeoutMs: 5000
+  # Else if hasKey equals True.
+  - action: select
+    selector: "#addConditionalBranchButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#addConditionalNodeCondition1"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#addConditionalNodeCondition1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Operation'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Operation'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu #menuPanelD1 [role='menuitem']:has(:text-is('Equal'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu #menuPanelD1 [role='menuitem']:has(:text-is('Equal'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalOperationBlockCondition1 #addOperandButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#conditionalOperationBlockCondition1 #addOperandButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Variable'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Variable'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu #menuPanelD1 [role='menuitem']:has-text('hasKey')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu #menuPanelD1 [role='menuitem']:has-text('hasKey')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalOperationBlockCondition1 #variableOperand0"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#conditionalOperationBlockCondition1 #addOperandButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    steps:
+      - action: click
+  # The last value was text. Next to a Boolean variable the popover shows
+  # True or False, starting at False.
+  - action: waitFor
+    selector: "#operationValuePopover #booleanValueInput [data-testid='select-button']:has-text('False')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "#operationValuePopover #booleanValueInput [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operationValuePopover #booleanValueInput [id^='option']:has-text('True')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operationValuePopover #booleanValueInput [id^='option']:has-text('True')"
+    steps:
+      - action: click
+  - action: select
+    selector: "#operationValuePopover #valueSubmit"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalOperationBlockCondition1 #valueOperand1:has-text('True')"
+    state: visible
+    timeoutMs: 5000
+  # Then "Has key". The last value was True or False; the result is text.
+  - action: select
+    selector: "#addConditionalNodeResult1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operationValuePopover #stringValueInput input"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "#operationValuePopover #stringValueInput input"
+    steps:
+      - action: write
+        value: Has key
+  - action: select
+    selector: "#operationValuePopover #valueSubmit"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalValueResult1:has-text('Has key')"
+    state: visible
+    timeoutMs: 5000
+  # Otherwise "Hello".
+  - action: select
+    selector: "#addConditionalNodeDefault"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operandSourceMenu [role='menuitem']:has(:text-is('Value'))"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operationValuePopover #stringValueInput input"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#operationValuePopover #stringValueInput input"
+    steps:
+      - action: write
+        value: Hello
+  - action: select
+    selector: "#operationValuePopover #valueSubmit"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#conditionalValueDefault:has-text('Hello')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  # Editing "Alice" shows "Alice", not the last value entered.
+  - action: select
+    selector: "#conditionalOperationBlockCondition0 #valueOperand1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operationValuePopover #stringValueInput input"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - |
+        (() => {
+          const find = (root) => {
+            const input = root.querySelector('#stringValueInput');
+            if (input) return input;
+            for (const node of root.querySelectorAll('*')) {
+              const found = node.shadowRoot && find(node.shadowRoot);
+              if (found) return found;
+            }
+          };
+          return find(document).shadowRoot.querySelector('input').value;
+        })()
+    value: Alice
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "#operationValuePopover #valueSubmit"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#operationValuePopover #stringValueInput input"
+    state: hidden
+    timeoutMs: 5000
+  - action: select
+    selector: "#computedSubmitButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#computedDialog"
+    state: hidden
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "[id^='rowRef']:has-text('greeting')"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "[id^='rowRef']:has-text('greeting')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#detailView"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+---

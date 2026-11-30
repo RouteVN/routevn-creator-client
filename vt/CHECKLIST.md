@@ -42,3 +42,4 @@ Current target: one broader spec per page, with responsive coverage folded into 
 ## Variables
 
 - One merged variables workflow covering empty state, string variable create/detail/edit/search, number variable create/detail/edit, and boolean variable create/detail/edit.
+- Computed variable values: an If whose Equal conditions compare a String and a Boolean variable with values. Each value popover opens with the input for its own type, editing a value shows that value, and the variable saves.
