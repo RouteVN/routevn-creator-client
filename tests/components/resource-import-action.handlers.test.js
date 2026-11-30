@@ -3,6 +3,7 @@ import {
   handleMenuButtonClick,
   handleMenuItemClick,
   handleResourceImportComplete,
+  handleStoreButtonClick,
 } from "../../src/components/resourceImportAction/resourceImportAction.handlers.js";
 import { RU_I18N } from "../support/i18n.js";
 
@@ -40,19 +41,17 @@ describe("resourceImportAction.handlers", () => {
     expect(deps.render).toHaveBeenCalledOnce();
   });
 
-  it("opens the import dialog from the Import menu item", () => {
+  it("opens the store dialog straight from the Asset Store button", () => {
     const deps = createDeps();
-    handleMenuItemClick(deps, {
-      _event: { detail: { item: { value: "import" } } },
-    });
+    handleStoreButtonClick(deps, { _event: {} });
 
-    expect(deps.store.closeMenu).toHaveBeenCalledOnce();
     expect(deps.store.openImportDialog).toHaveBeenCalledOnce();
+    expect(deps.store.openMenu).not.toHaveBeenCalled();
     expect(deps.dispatchEvent).not.toHaveBeenCalled();
     expect(deps.render).toHaveBeenCalledOnce();
   });
 
-  it("emits non-import menu actions with the menu position", () => {
+  it("emits menu actions with the menu position", () => {
     vi.stubGlobal(
       "CustomEvent",
       class CustomEvent {
