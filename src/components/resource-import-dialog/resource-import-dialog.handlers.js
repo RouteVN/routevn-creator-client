@@ -483,11 +483,13 @@ export const handleLicenseLinkClick = (deps, payload) => {
   appService.openUrl(payload._event.currentTarget.dataset.url);
 };
 
+// Enter opens it once; holding Enter down does not open it again.
 export const handleLicenseLinkKeyDown = (deps, payload) => {
   const { appService } = deps;
   const { _event } = payload;
   if (_event.key !== "Enter") return;
   _event.preventDefault();
+  if (_event.repeat) return;
   appService.openUrl(_event.currentTarget.dataset.url);
 };
 

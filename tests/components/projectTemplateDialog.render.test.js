@@ -211,6 +211,13 @@ describe("project template dialog rendering", () => {
     link.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
     );
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
     expect(templateAppService.openUrl.mock.calls).toEqual([
       ["https://creativecommons.org/publicdomain/zero/1.0/"],
       ["https://creativecommons.org/publicdomain/zero/1.0/"],

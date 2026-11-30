@@ -22,6 +22,11 @@ describe("content licenses", () => {
       name: "CC-BY-SA-4.0",
       url: undefined,
     });
+    // Not an object property of the same name.
+    expect(describeContentLicense({ type: "constructor" })).toEqual({
+      name: "constructor",
+      url: undefined,
+    });
     expect(describeContentLicense(undefined)).toBeUndefined();
   });
 

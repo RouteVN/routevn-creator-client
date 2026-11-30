@@ -346,6 +346,15 @@ describe("resource-import-dialog rendering", () => {
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
     );
     expect(appService.openUrl).toHaveBeenCalledTimes(2);
+    // Holding Enter down opens it only once.
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledTimes(2);
     dialog.remove();
 
     // A license the app does not know shows its identifier, with no link.

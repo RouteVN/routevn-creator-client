@@ -23,8 +23,11 @@ export const CONTENT_LICENSE_URLS = Object.freeze(
 // page to open.
 export const describeContentLicense = (license) => {
   if (!license) return undefined;
-  const known = CONTENT_LICENSES[license.type];
-  return known
-    ? { name: known.name, url: known.url }
-    : { name: license.type, url: undefined };
+  // Own entries only, so an identifier such as `constructor` is not
+  // mistaken for one.
+  if (!Object.hasOwn(CONTENT_LICENSES, license.type)) {
+    return { name: license.type, url: undefined };
+  }
+  const { name, url } = CONTENT_LICENSES[license.type];
+  return { name, url };
 };
