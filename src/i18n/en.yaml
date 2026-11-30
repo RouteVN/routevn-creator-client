@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "Don't Inherit"
   editSectionTitle: "Edit Section"
   cannotDeleteReferencedSection: "This section can't be deleted because another section links to it. Remove those links first."
+  cannotDeleteFirstLineWithControl: "The first line can't be deleted while it has a Control action. To delete this line, remove its Control action first."
   failedDeleteSection: "Failed to delete section"
   failedDuplicateSection: "Failed to duplicate section"
   failedDownloadCanvas: "Failed to download canvas."

@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "Không kế thừa"
   editSectionTitle: "Chỉnh sửa phần"
   cannotDeleteReferencedSection: "Không thể xóa phần này vì có phần khác đang liên kết đến phần này. Hãy gỡ các liên kết đó trước."
+  cannotDeleteFirstLineWithControl: "Không thể xóa dòng đầu tiên khi dòng này còn hành động “Sơ đồ điều khiển”. Để xóa dòng này, hãy gỡ hành động đó trước."
   failedDeleteSection: "Không xóa được phần"
   failedDuplicateSection: "Không nhân bản được phần"
   failedDownloadCanvas: "Không lưu được ảnh khung vẽ."

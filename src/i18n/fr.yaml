@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "Ne pas hériter"
   editSectionTitle: "Modifier la section"
   cannotDeleteReferencedSection: "Impossible de supprimer cette section, car une autre section y mène. Supprimez d’abord ces liens."
+  cannotDeleteFirstLineWithControl: "Impossible de supprimer la première ligne tant qu’elle contient une action « Schéma de commandes ». Pour supprimer cette ligne, supprimez d’abord cette action."
   failedDeleteSection: "Impossible de supprimer la section"
   failedDuplicateSection: "Impossible de dupliquer la section"
   failedDownloadCanvas: "Impossible d’enregistrer l’image du canevas."

@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "Non ereditare"
   editSectionTitle: "Modifica sezione"
   cannotDeleteReferencedSection: "Impossibile eliminare la sezione perché un’altra sezione rimanda a questa. Rimuovi prima quei collegamenti."
+  cannotDeleteFirstLineWithControl: "Impossibile eliminare la prima riga finché contiene un’azione “Schema di controlli”. Per eliminare questa riga, rimuovi prima quell’azione."
   failedDeleteSection: "Impossibile eliminare la sezione"
   failedDuplicateSection: "Impossibile duplicare la sezione"
   failedDownloadCanvas: "Impossibile salvare l’immagine dell’area di gioco."

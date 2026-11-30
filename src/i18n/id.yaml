@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "Jangan warisi"
   editSectionTitle: "Edit bagian"
   cannotDeleteReferencedSection: "Bagian ini tidak dapat dihapus karena ditautkan dari bagian lain. Hapus dulu tautan tersebut."
+  cannotDeleteFirstLineWithControl: "Baris pertama tidak dapat dihapus selama masih memiliki aksi “Skema kontrol”. Untuk menghapus baris ini, hapus dulu aksi tersebut."
   failedDeleteSection: "Gagal menghapus bagian"
   failedDuplicateSection: "Gagal menggandakan bagian"
   failedDownloadCanvas: "Gagal menyimpan gambar kanvas."

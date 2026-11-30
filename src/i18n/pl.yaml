@@ -2705,6 +2705,7 @@ sceneEditorPage:
   dontInheritOption: "Nie dziedzicz"
   editSectionTitle: "Edytuj sekcję"
   cannotDeleteReferencedSection: "Nie można usunąć tej sekcji, ponieważ prowadzą do niej powiązania z innej sekcji. Najpierw je usuń."
+  cannotDeleteFirstLineWithControl: "Nie można usunąć pierwszego wiersza, dopóki zawiera akcję „Schemat sterowania”. Aby usunąć ten wiersz, najpierw usuń tę akcję."
   failedDeleteSection: "Nie udało się usunąć sekcji"
   failedDuplicateSection: "Nie udało się zduplikować sekcji"
   failedDownloadCanvas: "Nie udało się zapisać obrazu płótna."

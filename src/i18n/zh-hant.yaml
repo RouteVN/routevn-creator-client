@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "不繼承"
   editSectionTitle: "編輯段落"
   cannotDeleteReferencedSection: "此段落是其他段落的跳轉目標，因此無法刪除。請先移除這些跳轉。"
+  cannotDeleteFirstLineWithControl: "第一行帶有「控制項」動作時無法刪除。如需刪除此行，請先移除其中的「控制項」動作。"
   failedDeleteSection: "無法刪除段落。"
   failedDuplicateSection: "無法建立段落副本。"
   failedDownloadCanvas: "無法下載畫布。"
