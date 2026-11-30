@@ -3578,8 +3578,6 @@ androidBackup:
   someNotBackedUp: "Niektóre projekty nie mają jeszcze kopii zapasowej."
   never: "brak"
   lastBackupAt: "Ostatnia kopia zapasowa: {time}"
-  notificationChannel: "Kopie zapasowe projektów"
-  notificationTitle: "Tworzenie kopii zapasowych projektów"
 androidBackupErrors:
   failed: "Nie udało się ukończyć tworzenia kopii zapasowej. Zachowano poprzednią kopię zapasową. Spróbuj ponownie lub wybierz inny folder lokalny."
   lowSpace: "Wstrzymano tworzenie kopii zapasowych. Zwolnij miejsce na urządzeniu lub na nośniku z kopiami zapasowymi. Po utworzeniu kopii zapasowej musi pozostać co najmniej 1 GB wolnego miejsca."

@@ -914,8 +914,8 @@ public class MainActivity extends Activity {
         appResumed = false;
         rendererLossGuard.appLeftForeground();
         notifyAudioLifecycle();
-        // While still visible, so a backup that is running or due can keep
-        // going in the foreground service after the app leaves the screen.
+        // BackupJob keeps the process running for a backup that is running or
+        // due once the app has left the screen.
         backupScheduler.setVisible(false);
         if (webView != null) {
             webView.onPause();
@@ -1398,9 +1398,6 @@ public class MainActivity extends Activity {
                 );
                 return bridgeSuccess(new JSONObject(backupScheduler.status()));
             }
-            case "setBackupNotificationCopy":
-                BackupService.setCopy(payload.optString("channel"), payload.optString("title"));
-                return bridgeSuccess(true);
             case "getWindowMetrics":
                 return bridgeSuccess(currentWindowMetrics());
             case "isDebugBuild":

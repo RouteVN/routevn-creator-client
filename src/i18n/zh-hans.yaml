@@ -3542,8 +3542,6 @@ androidBackup:
   someNotBackedUp: 部分项目尚未备份。
   never: 从未
   lastBackupAt: "上次备份：{time}"
-  notificationChannel: 项目备份
-  notificationTitle: 正在备份项目
 androidBackupErrors:
   failed: 无法完成备份。之前的备份已保留。请重试或选择其他本地文件夹。
   lowSpace: "备份已暂停。请释放设备或备份存储空间，确保备份完成后至少还有 1 GB 可用空间。"

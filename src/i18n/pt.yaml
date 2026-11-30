@@ -3542,8 +3542,6 @@ androidBackup:
   someNotBackedUp: "Alguns projetos ainda não têm cópia de segurança."
   never: "nunca"
   lastBackupAt: "Última cópia de segurança: {time}"
-  notificationChannel: "Cópias de segurança dos projetos"
-  notificationTitle: "Cópia de segurança dos projetos em curso"
 androidBackupErrors:
   failed: "Não foi possível concluir a cópia de segurança. A cópia anterior foi mantida. Tente novamente ou escolha outra pasta local."
   lowSpace: "Cópia de segurança em pausa. Apague alguns arquivos do dispositivo ou do armazenamento das cópias de segurança para ter mais espaço. Depois da cópia, deve ficar pelo menos 1 GB livre."

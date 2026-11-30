@@ -54,11 +54,6 @@ export const createBackupService = ({ client }) => {
         .then(() => client.request({ reason: "newProject" }))
         .catch(() => {});
     },
-    setNotificationCopy(copy) {
-      void Promise.resolve()
-        .then(() => client.setNotificationCopy(copy))
-        .catch(() => {});
-    },
     // Calls onProblem once each time backups start needing the user, and
     // again only after the problem has cleared or changed.
     watchProblems(onProblem) {

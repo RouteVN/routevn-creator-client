@@ -3542,8 +3542,6 @@ androidBackup:
   someNotBackedUp: "Một số dự án chưa được sao lưu."
   never: "chưa có"
   lastBackupAt: "Lần sao lưu gần nhất: {time}"
-  notificationChannel: "Bản sao lưu dự án"
-  notificationTitle: "Đang sao lưu dự án"
 androidBackupErrors:
   failed: "Không sao lưu xong được. Đã giữ lại bản sao lưu trước đó. Hãy thử lại hoặc chọn thư mục cục bộ khác."
   lowSpace: "Đã tạm dừng sao lưu. Hãy giải phóng dung lượng trên thiết bị hoặc bộ nhớ sao lưu. Sau khi sao lưu, cần còn trống ít nhất 1 GB."

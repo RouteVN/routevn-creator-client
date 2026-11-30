@@ -25,8 +25,8 @@ Decisions:
 - Write the new database first, then use renames for publication and recovery.
 - Store backup timestamps and other metadata in `backup.json`.
 - Back up a changed project 30 seconds after edits stop, and at least every
-  3 minutes while editing continues. Finish due work in a foreground service
-  when the app leaves the screen.
+  3 minutes while editing continues. Finish due work in a background job when
+  the app leaves the screen, without a foreground service or notification.
 - Native code owns scheduling and copying. Backups never hold up the splash
   screen, startup, setup, or navigation.
 - Reserve 1 GB of free space after accounting for backup space requirements.
@@ -260,7 +260,7 @@ folder setup re-enables backups.
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | App start                                     | Nothing runs until the splash screen hides, then a full check five seconds later.                                               |
 | Project database write                        | Back up 30 seconds after the last write, and no later than 3 minutes after the first one.                                       |
-| App leaves the screen                         | Pending changes are backed up 1.5 seconds later, in the foreground service (see below for when it starts).                      |
+| App leaves the screen                         | Pending changes are backed up 1.5 seconds later, inside the backup job (see below).                                             |
 | Write while the app is hidden                 | Back up 2 seconds after the last write, such as an editor saving as the app goes away.                                          |
 | App returns to the screen                     | Retry failed projects and lift a destination hold within 5 seconds, since the user may have freed space or reconnected storage. |
 | Project creation/import                       | Back up 3 seconds later.                                                                                                        |
@@ -271,9 +271,8 @@ folder setup re-enables backups.
 | Other failures                                | Keep pending; retry after 15 s, 30 s, 1 min, 2 min, then every 5 min.                                                           |
 | Destination failure                           | Also hold every other project for the same back-off, since they would fail the same way.                                        |
 
-Every wake of the scheduler applies the same rules, including the wake that ends
-the leave grace below: it never starts a pass before the app is ready, before the
-startup delay, or during a hold.
+Every wake of the scheduler applies the same rules: it never starts a pass
+before the app is ready, before the startup delay, or during a hold.
 
 `BackupScheduler` is a single process-wide scheduler with its own thread. It
 outlives the activity, runs one pass at a time, and coalesces triggers: a pass
@@ -292,33 +291,41 @@ backup above. The bridge thread that owns the project databases is borrowed only
 for the short snapshot steps, and the scheduler thread never holds a lock that
 the bridge thread waits for.
 
-The page saves what editors hold in memory only after it hears that the app
-left, so the last edits usually reach the database just after `onPause`.
-Android 12 and later allow starting a foreground service only while the
-activity is still visible, so the scheduler starts `BackupService`, a `dataSync`
-foreground service, on every pause while backups are set up. It keeps the
-service for 6 seconds (`LEAVE_GRACE_MS`) for that save and for as long as a
-backup runs or is due within 10 seconds, then stops it. A service that ends
-within the grace shows no notification. Android 8 to 11 show the notification
-at once but allow later starts, so there the scheduler starts the service on
-pause only when a backup runs or is due, and otherwise when a write while
-hidden makes one due. The silent, low-importance notification reads **Backing up
-projects** in the **Project backups** channel, both localized by the page at
-startup. The app does not request the notification permission, so on Android 13
-and later the notification stays out of the notification shade; the service
-still runs, and Android lists it among the active apps. If Android refuses to
-start the service, the backup still runs while the process lives.
+Once the app leaves the screen, Android may freeze or end the process within
+seconds. `BackupJob` keeps it running while a backup runs or is due: the
+scheduler asks for the job only while the app is hidden and a pass is running or
+due within 10 seconds (`JOB_LOOKAHEAD_MS`), and cancels it when that work is
+done. Every pass that starts while the app is hidden, such as a retry, also asks
+for it. The backup itself runs on the scheduler's thread; the job only tells
+Android that the process is still working. Leaving with nothing due runs no job.
 
-Returning to the app and leaving again can happen while a long copy runs. The
-leave records its grace on the calling thread, and a return that waited behind
-the copy is dropped once a newer leave has happened, so neither can stop the
-service that leave started; Android 12+ could not start it again. The scheduler
-decides to stop on its own thread and the stop runs later on the main thread, so
-`BackupService` stops itself with `stopSelfResult` for the last start it saw:
-Android refuses the stop when a newer start is on its way.
-Android 15 limits how long a data sync service may run each day; on timeout the
-service stops and the backup continues while the process lives, finishing on the
-next launch otherwise.
+Android 12 and later run it as an expedited job, which starts within seconds,
+shows no notification and needs no foreground service or Play Console
+declaration. Android limits how long expedited jobs run. If Android refuses an
+expedited job, for example when the app has used up its quota, the job is
+scheduled as an ordinary job instead. Earlier versions run
+an ordinary job with a zero deadline, since Android 9 and earlier refuse a job
+without any constraint. When Android stops the job early, the backup continues
+while the process lives; the job asks to run again while it is still wanted, and
+the next launch finishes anything left. A process that Android starts only to
+run a job left from an earlier process ends it at once, and a new scheduler
+cancels any such job.
+
+The page saves what editors hold in memory only after it hears that the app
+left, so the last edits usually reach the database just after `onPause`. Leaving
+starts the job at once when a pass runs or is due, because a long copy may be
+holding the scheduler's thread; otherwise the page's save makes a backup due 2
+seconds later, and that starts the job.
+
+Returning to the app and leaving again can happen while a long copy runs. A
+return that waited behind the copy is dropped once a newer leave has happened,
+so the job stays for the copy and for the save after the second leave.
+Starting and stopping the job are ordered by one lock between `onPause` and the
+scheduler's thread, and a job is never scheduled again while it is already
+requested, since rescheduling would stop the running one.
+
+Earlier versions used a `dataSync` foreground service. Its notification channel,
+**Project backups**, is removed on the first launch after the update.
 
 One project's failure must not block the other projects. Record its error and
 continue the pass. A destination failure stops the pass and holds the rest, since
@@ -358,8 +365,8 @@ After restore, folder change, or reinstallation, reconcile identity and establis
 a fresh baseline; do not assume equal numbers from different installations mean
 equal content.
 
-There is no WorkManager job. Backups run while the app is on screen and, for
-work that is due when it leaves, in the foreground service. Changes made just
+There is no WorkManager or periodic job. Backups run while the app is on screen
+and, for work that is due when it leaves, inside `BackupJob`. Changes made just
 before the process is killed are backed up on the next launch.
 
 ## Backup Contents And Metadata
@@ -663,11 +670,11 @@ separate; see [Backup and device transfer](android.md#backup-and-device-transfer
   counters, and recovery. SQL triggers update a private revision table in the
   same transaction as project database writes, including drafts and app state.
   Backup completion changes only private preferences, not the project database.
-- `BackupService.java` is the `dataSync` foreground service that keeps the
-  process alive after the app leaves the screen.
+- `BackupJob.java` is the `JobService` that keeps the process running while a
+  backup finishes after the app leaves the screen.
 - `MainActivity.java` exposes `getBackupStatus`, `configureBackup`,
-  `disableBackup`, `requestBackup`, and `setBackupNotificationCopy`, notes
-  database writes, and takes snapshots on the bridge thread.
+  `disableBackup`, and `requestBackup`, notes database writes, and takes
+  snapshots on the bridge thread.
 - `src/deps/services/android/backupService.js` mirrors native status for the UI,
   forwards requests, and raises problem dialogs. It never waits for backup work.
   `src/internal/backupStatus.js` decides which error to show and which deserves
@@ -693,12 +700,17 @@ cd android/routevn
 The JVM tests use Robolectric with real SQLite and a file-backed SAF fixture.
 `BackupSchedulerTest` drives the scheduler with a fake clock: nothing runs before
 the app is ready, the quiet period and maximum wait, short retries for a busy
-project, back-off and manual retry, backing up after leaving the app in the
-foreground service, the leave grace on Android 12+ and on-demand starts on
-older versions, returning and leaving again during a copy, no pass at the end of
-the grace before the app is ready or during a hold, a removed SD card reported
-as `reconnect` and recovered once it is back, cancelling a copy when the folder
-changes, keeping changes when a pass is cancelled early, and copy progress. `BackupServiceTest` checks that a stop names the last start. `BackupPublicationTest` and
+project, back-off and manual retry, backing up after leaving the app inside the
+job, no job when nothing is due, the job for a save after leaving, for a leave
+during a copy, for returning and leaving again during a copy, and for a retry
+while hidden, stopping it on return or when backups stop, no pass before the app
+is ready or during a hold, a removed SD card reported as `reconnect` and
+recovered once it is back, cancelling a copy when the folder changes, keeping
+changes when a pass is cancelled early, and copy progress. `BackupJobTest`
+checks the manifest declares the job and no foreground service, the expedited
+job on Android 12+, the ordinary job without quota and before Android 12, that
+the job runs only while wanted and asks to run again after an early stop, and
+that the old notification channel is removed. `BackupPublicationTest` and
 `ProjectBackupTest` cover Android 9's renames that throw after renaming, its
 `home:` Documents root, transactional counters, validation, space guards,
 publication failures before/after renames, metadata failures, retry, stale

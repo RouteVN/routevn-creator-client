@@ -1,12 +1,7 @@
 package com.routevn.creator;
 
 import android.content.Context;
-import android.content.Intent;
-import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Log;
-import androidx.core.content.ContextCompat;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,9 +23,9 @@ import org.json.JSONObject;
  * keeps the status the page shows.
  *
  * It lives as long as the process, not the activity: a backup that started
- * keeps copying after the activity closes, inside {@link BackupService} when
- * the app has left the screen. Only database snapshots need the activity,
- * because it owns the project databases.
+ * keeps copying after the activity closes, and {@link BackupJob} keeps the
+ * process running for it once the app has left the screen. Only database
+ * snapshots need the activity, because it owns the project databases.
  *
  * Backups follow changes: a pass starts once edits have been quiet for
  * {@link #QUIET_MS}, at most {@link #MAX_WAIT_MS} after the first unsaved
@@ -43,9 +38,8 @@ final class BackupScheduler {
     static final long MAX_WAIT_MS = 180_000;
     static final long HIDDEN_QUIET_MS = 2_000;
     static final long LEAVE_DELAY_MS = 1_500;
-    // How long a service started on leaving waits for the page's last save.
-    // Android 12+ shows the notification only after about 10 s.
-    static final long LEAVE_GRACE_MS = 6_000;
+    // While hidden, the job runs for work due this soon.
+    static final long JOB_LOOKAHEAD_MS = 10_000;
     static final long STARTUP_DELAY_MS = 5_000;
     static final long RESUME_DELAY_MS = 5_000;
     static final long NEW_PROJECT_DELAY_MS = 3_000;
@@ -81,15 +75,10 @@ final class BackupScheduler {
         Cancellable schedule(Runnable task, long delayMs);
     }
 
-    interface ServiceControl {
+    /** Asks Android to keep the process running while hidden; see {@link BackupJob}. */
+    interface JobControl {
         void start();
         void stop();
-        /**
-         * Android 12+: the service cannot start once the app is in the
-         * background, and its notification appears only after about 10 s.
-         * Earlier versions allow later starts but show the notification at once.
-         */
-        boolean backgroundStartRestricted();
     }
 
     private static final class Entry {
@@ -110,14 +99,15 @@ final class BackupScheduler {
     static synchronized BackupScheduler get(Context context) {
         if (instance == null) {
             Context application = context.getApplicationContext();
-            instance = new BackupScheduler(application, executorTimer(), serviceControl(application));
+            instance = new BackupScheduler(application, executorTimer(), jobControl(application));
+            BackupJob.removeOldNotificationChannel(application);
         }
         return instance;
     }
 
     private final ProjectBackup engine;
     private final Timer timer;
-    private final ServiceControl service;
+    private final JobControl job;
     private volatile Host host;
     private volatile Listener listener;
     private volatile boolean visible;
@@ -150,19 +140,17 @@ final class BackupScheduler {
     private long lastProgressAt;
     private Cancellable wake;
     private long wakeAt;
-    // When backup work is next due, ignoring the leave grace; 0 when none is.
+    // When backup work is next due; 0 when none is.
     private long workAt;
-    private boolean serviceStarted;
-    private volatile boolean serviceRequested;
-    // Set on the calling thread when the app leaves the screen: a pass still
-    // running on the backup thread must not stop the service that leave needs.
-    private volatile long graceUntil;
-    // Orders starting and stopping the service between onPause and the backup thread.
-    private final Object serviceLock = new Object();
+    private boolean jobRequested;
+    // Orders starting and stopping the job between onPause and the backup thread.
+    private final Object jobLock = new Object();
 
-    BackupScheduler(Context context, Timer timer, ServiceControl service) {
+    BackupScheduler(Context context, Timer timer, JobControl job) {
         this.timer = timer;
-        this.service = service;
+        this.job = job;
+        // A job left from an earlier process has no backup to wait for.
+        job.stop();
         this.engine = new ProjectBackup(context, new ProjectBackup.Storage() {
             public JSONArray projects() throws Exception { return requireHost().projects(); }
             public File root(String id) throws Exception { return requireHost().root(id); }
@@ -214,25 +202,21 @@ final class BackupScheduler {
     }
 
     /**
-     * Called from onPause/onResume. The page saves what it holds in memory only
-     * after it hears that the app left, so the last edits usually arrive just
-     * after this call. Android 12+ allows starting the foreground service only
-     * now, while the activity is still visible: start it on every leave and
-     * keep it a few seconds for that save, stopping before Android shows the
-     * notification when nothing comes. Earlier versions start it here only when
-     * a backup is due, and later when a hidden save makes one due.
+     * Called from onPause/onResume. Leaving starts the job here when a backup
+     * runs or is due, because the backup thread may be busy with a long copy.
+     * The page saves what it holds in memory only after it hears that the app
+     * left, so the last edits usually arrive just after this call; that write
+     * makes a backup due, which starts the job then.
      */
     void setVisible(boolean value) {
-        synchronized (serviceLock) {
+        synchronized (jobLock) {
             visible = value;
-            graceUntil = value ? 0 : timer.now() + LEAVE_GRACE_MS;
-            if (!value && engine.configured() &&
-                (running || workPending || hasChanges() || service.backgroundStartRestricted())) startService();
+            if (!value && engine.configured() && (running || workPending || hasChanges())) startJob();
         }
         timer.execute(() -> {
             // The app came back or left again since: the call queued after this
             // one decides. A return that waited behind a long copy must not stop
-            // the service the next leave started.
+            // the job the next leave started.
             if (value != visible) return;
             long now = timer.now();
             if (value) {
@@ -242,9 +226,6 @@ final class BackupScheduler {
                     if (entry.failures > 0) entry.retryAt = Math.min(entry.retryAt, now + RESUME_DELAY_MS);
                 }
                 if (holdUntil > now) holdUntil = Math.min(holdUntil, now + RESUME_DELAY_MS);
-                synchronized (serviceLock) {
-                    if (visible && !running) stopService();
-                }
             } else if (running || workPending || hasChanges()) {
                 leaveAt = now + LEAVE_DELAY_MS;
             }
@@ -351,7 +332,6 @@ final class BackupScheduler {
             requestedAt = 0;
             leaveAt = 0;
             publish();
-            stopService();
             callback.done(statusObject(), null);
             reschedule();
         });
@@ -362,13 +342,6 @@ final class BackupScheduler {
         String current = status;
         if (current != null) return current;
         return "{\"configured\":false,\"loading\":true,\"running\":false,\"projects\":[]}";
-    }
-
-    void serviceStarted() {
-        timer.execute(() -> {
-            serviceStarted = true;
-            updateService();
-        });
     }
 
     // ---- Backup thread.
@@ -447,8 +420,6 @@ final class BackupScheduler {
         long now = timer.now();
         long next = nextWork();
         workAt = next == Long.MAX_VALUE ? 0 : next;
-        // Wake when the leave grace ends, so an idle service stops then.
-        if (!visible && graceUntil > now) next = Math.min(next, graceUntil);
         if (next == Long.MAX_VALUE) {
             cancelWake();
         } else if (wake == null || next != wakeAt) {
@@ -456,7 +427,7 @@ final class BackupScheduler {
             wakeAt = next;
             wake = timer.schedule(this::tick, Math.max(0, next - now));
         }
-        updateService();
+        updateJob();
     }
 
     private void cancelWake() {
@@ -465,8 +436,8 @@ final class BackupScheduler {
         wakeAt = 0;
     }
 
-    // Also wakes when the leave grace ends, which must not start a pass during
-    // a hold, before the app is ready, or before the startup delay.
+    // Rechecks, so a wake never starts a pass during a hold, before the app is
+    // ready, or before the startup delay.
     private void tick() {
         wake = null;
         wakeAt = 0;
@@ -481,6 +452,8 @@ final class BackupScheduler {
         }
         long now = timer.now();
         running = true;
+        // A pass that starts while hidden, such as a retry, runs inside the job.
+        updateJob();
         requestedAt = 0;
         leaveAt = 0;
         progress = null;
@@ -699,38 +672,34 @@ final class BackupScheduler {
         if (current != null) current.statusChanged(status);
     }
 
-    // Keeps the foreground service only while the app is hidden and a backup
-    // is running or about to run, or the leave grace has not ended.
-    private void updateService() {
-        synchronized (serviceLock) {
-            long now = timer.now();
-            boolean hidden = engine.configured() && !visible;
-            boolean work = running || (workAt > 0 && workAt - now <= 10_000);
-            if (!(hidden && (work || graceUntil > now)) && serviceStarted) stopService();
-            // Before Android 12 the service may start from the background, for
-            // example when an editor's save while hidden makes a backup due.
-            if (hidden && work && !serviceRequested && !service.backgroundStartRestricted()) startService();
+    // Keeps the job only while the app is hidden and a backup is running or
+    // due soon, for example after an editor's save as the app went away.
+    private void updateJob() {
+        synchronized (jobLock) {
+            boolean due = running || (workAt > 0 && workAt - timer.now() <= JOB_LOOKAHEAD_MS);
+            if (engine.configured() && !visible && due) startJob();
+            else stopJob();
         }
     }
 
-    private void startService() {
-        synchronized (serviceLock) {
+    private void startJob() {
+        synchronized (jobLock) {
+            if (jobRequested) return;
             try {
-                service.start();
-                serviceRequested = true;
+                job.start();
+                jobRequested = true;
             } catch (RuntimeException error) {
-                // Android refused (for example, the app is already in the
-                // background). The backup still runs while the process lives.
-                Log.w(TAG, "Could not start the backup service", error);
+                // The backup still runs while the process lives.
+                Log.w(TAG, "Could not schedule the backup job", error);
             }
         }
     }
 
-    private void stopService() {
-        synchronized (serviceLock) {
-            serviceStarted = false;
-            serviceRequested = false;
-            service.stop();
+    private void stopJob() {
+        synchronized (jobLock) {
+            if (!jobRequested) return;
+            jobRequested = false;
+            job.stop();
         }
     }
 
@@ -758,18 +727,10 @@ final class BackupScheduler {
         };
     }
 
-    private static ServiceControl serviceControl(Context context) {
-        Handler main = new Handler(Looper.getMainLooper());
-        return new ServiceControl() {
-            public void start() {
-                ContextCompat.startForegroundService(context, new Intent(context, BackupService.class));
-            }
-            public void stop() {
-                main.post(BackupService::stopRunning);
-            }
-            public boolean backgroundStartRestricted() {
-                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
-            }
+    private static JobControl jobControl(Context context) {
+        return new JobControl() {
+            public void start() { BackupJob.schedule(context); }
+            public void stop() { BackupJob.cancel(context); }
         };
     }
 }

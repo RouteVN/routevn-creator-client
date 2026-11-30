@@ -3542,8 +3542,6 @@ androidBackup:
   someNotBackedUp: "部分專案尚未備份。"
   never: "從未"
   lastBackupAt: "上次備份：{time}"
-  notificationChannel: "專案備份"
-  notificationTitle: "正在備份專案"
 androidBackupErrors:
   failed: "無法完成備份。先前的備份已保留。請再試一次，或選擇其他本機資料夾。"
   lowSpace: "已暫停備份。請釋出裝置或備份位置的儲存空間。備份完成後，至少須保留 1 GB 的可用空間。"
