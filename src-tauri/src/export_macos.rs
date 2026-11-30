@@ -1,8 +1,7 @@
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
-
 use serde::Serialize;
 use tauri::ipc::Channel;
+
+use crate::export_progress::throttled_progress;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,27 +69,7 @@ pub async fn export_macos_application(
     on_progress: Channel<routevn_exporter::ZipExportProgress>,
 ) -> Result<ExportMacosApplicationResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let export_started = Instant::now();
-        let progress_state = Mutex::new((String::new(), Instant::now()));
-        let progress_callback = |mut progress: routevn_exporter::ZipExportProgress| {
-            let now = Instant::now();
-            progress.elapsed_ms =
-                u64::try_from(export_started.elapsed().as_millis()).unwrap_or(u64::MAX);
-            let Ok(mut state) = progress_state.lock() else {
-                return;
-            };
-            let phase_changed = state.0 != progress.phase;
-            let phase_complete = progress.total > 0 && progress.current == progress.total;
-            let interval_elapsed = now.duration_since(state.1) >= Duration::from_millis(150);
-            if !phase_changed && !phase_complete && !interval_elapsed {
-                return;
-            }
-
-            state.0.clone_from(&progress.phase);
-            state.1 = now;
-            drop(state);
-            let _ = on_progress.send(progress);
-        };
+        let progress_callback = throttled_progress(on_progress);
         export_macos_application_sync(
             template_path,
             output_path,
@@ -137,7 +116,7 @@ fn export_macos_application_sync(
 }
 
 #[cfg(target_os = "macos")]
-mod macos {
+pub(crate) mod macos {
     use std::collections::BTreeSet;
     use std::ffi::OsString;
     use std::fs;
@@ -145,6 +124,7 @@ mod macos {
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Component, Path, PathBuf};
     use std::process::{Command, Output};
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use super::ExportMacosApplicationResult;
 
@@ -152,15 +132,30 @@ mod macos {
     const PACKAGE_RESOURCE_NAME: &str = "routevn-package.bin";
     const ICON_RESOURCE_NAME: &str = "icon.icns";
 
-    struct MacosApplicationMetadata {
-        title: String,
-        short_version: String,
-        bundle_version: String,
-        application_identifier: String,
-        publisher: Option<String>,
-        description: Option<String>,
-        copyright: Option<String>,
-        category: Option<String>,
+    pub(crate) struct MacosApplicationMetadata {
+        pub title: String,
+        pub short_version: String,
+        pub bundle_version: String,
+        pub application_identifier: String,
+        pub publisher: Option<String>,
+        pub description: Option<String>,
+        pub copyright: Option<String>,
+        pub category: Option<String>,
+    }
+
+    /// What a game application is built from.
+    pub(crate) struct ApplicationSource<'a> {
+        pub template_path: &'a Path,
+        pub metadata: &'a MacosApplicationMetadata,
+        pub icon_png: &'a [u8],
+        pub assets: &'a [routevn_exporter::ZipAssetInput],
+        pub instructions_json: &'a str,
+    }
+
+    pub(crate) struct AssembledApplication {
+        pub path: PathBuf,
+        pub encrypted_payload_bytes: u64,
+        pub stats: routevn_exporter::PackageBinExportStats,
     }
 
     pub(super) fn export_macos_application_sync(
@@ -189,39 +184,92 @@ mod macos {
             copyright,
             category,
         };
-        validate_metadata(&metadata)?;
-        emit_progress(on_progress, "prepareApplication", 0, 0);
-        ensure_required_tools()?;
-
-        if icon_png.is_empty() {
-            return Err("A project icon is required for macOS application export.".to_string());
-        }
-
-        let template_path = PathBuf::from(template_path);
-        if !template_path.is_file() {
-            return Err(format!(
-                "The macOS player template is missing: {}.",
-                template_path.display()
-            ));
-        }
-
         let output_path = PathBuf::from(output_path);
+        validate_output_path(&output_path)?;
+        let temp = tempfile::tempdir()
+            .map_err(|error| format!("Failed to create a macOS export workspace: {error}"))?;
+        let application_directory = temp.path().join("application");
+        fs::create_dir_all(&application_directory)
+            .map_err(|error| format!("Failed to prepare the macOS export workspace: {error}"))?;
+        let application = assemble_application(
+            &ApplicationSource {
+                template_path: Path::new(&template_path),
+                metadata: &metadata,
+                icon_png: &icon_png,
+                assets: &assets,
+                instructions_json: &instructions_json,
+            },
+            temp.path(),
+            &application_directory,
+            on_progress,
+            &AtomicBool::new(false),
+        )?;
+
+        emit_progress(on_progress, "signApplication", 0, 0);
+        sign_application_inside_out(&application.path, false)?;
+        let verify = |application_path: &Path| {
+            verify_bundle(application_path, &metadata)?;
+            verify_ad_hoc_signatures(application_path)
+        };
+        emit_progress(on_progress, "verifyApplication", 0, 0);
+        verify(&application.path)?;
+        archive_application(
+            &application.path,
+            &output_path,
+            temp.path(),
+            &verify,
+            on_progress,
+        )?;
+
+        Ok(ExportMacosApplicationResult {
+            output_path: output_path.display().to_string(),
+            package_bin_bytes: application.stats.package_bin_bytes,
+            encrypted_payload_bytes: application.encrypted_payload_bytes,
+            stats: application.stats,
+        })
+    }
+
+    pub(crate) fn validate_output_path(output_path: &Path) -> Result<(), String> {
         if output_path.extension().and_then(|value| value.to_str()) != Some("zip") {
             return Err("The macOS application export path must end in .zip.".to_string());
         }
-        let output_parent = output_path
-            .parent()
-            .ok_or_else(|| "The macOS application export folder is required.".to_string())?;
-        fs::create_dir_all(output_parent).map_err(|error| {
-            format!(
-                "Failed to create the macOS application export folder {}: {error}",
-                output_parent.display()
-            )
-        })?;
+        Ok(())
+    }
 
-        let temp = tempfile::tempdir()
-            .map_err(|error| format!("Failed to create a macOS export workspace: {error}"))?;
-        let extract_directory = temp.path().join("template");
+    /// Builds the unsigned game application in `application_directory`:
+    /// fills in the player template, then packs and encrypts the game.
+    /// `workspace` holds the files it needs on the way and must be on the
+    /// same volume. The game goes through files, so a large one is never
+    /// held in memory. Packing and encrypting cannot be interrupted, so a
+    /// cancel request takes effect when each one ends.
+    pub(crate) fn assemble_application(
+        source: &ApplicationSource<'_>,
+        workspace: &Path,
+        application_directory: &Path,
+        on_progress: Option<&routevn_exporter::ZipExportProgressCallback<'_>>,
+        cancel: &AtomicBool,
+    ) -> Result<AssembledApplication, String> {
+        let check_cancelled = || {
+            if cancel.load(Ordering::SeqCst) {
+                return Err("The export was cancelled.".to_string());
+            }
+            Ok(())
+        };
+        let metadata = source.metadata;
+        validate_metadata(metadata)?;
+        emit_progress(on_progress, "prepareApplication", 0, 0);
+        ensure_required_tools()?;
+        if source.icon_png.is_empty() {
+            return Err("A project icon is required for macOS application export.".to_string());
+        }
+        if !source.template_path.is_file() {
+            return Err(format!(
+                "The macOS player template is missing: {}.",
+                source.template_path.display()
+            ));
+        }
+
+        let extract_directory = workspace.join("template");
         fs::create_dir_all(&extract_directory)
             .map_err(|error| format!("Failed to prepare the macOS template workspace: {error}"))?;
         run_tool(
@@ -230,7 +278,7 @@ mod macos {
                 OsString::from("-x"),
                 OsString::from("-k"),
                 OsString::from("--noqtn"),
-                template_path.as_os_str().to_os_string(),
+                source.template_path.as_os_str().to_os_string(),
                 extract_directory.as_os_str().to_os_string(),
             ],
             "expand the macOS player template",
@@ -251,7 +299,7 @@ mod macos {
         strip_application_signatures_inside_out(&template_app_path)?;
 
         let application_name = sanitize_application_name(&metadata.title)?;
-        let application_path = extract_directory.join(format!("{application_name}.app"));
+        let application_path = application_directory.join(format!("{application_name}.app"));
         fs::rename(&template_app_path, &application_path).map_err(|error| {
             format!(
                 "Failed to name the exported macOS application {}: {error}",
@@ -259,40 +307,67 @@ mod macos {
             )
         })?;
 
-        stamp_info_plist(&application_path, &metadata, &application_name)?;
-        stamp_icon(&application_path, &icon_png, temp.path())?;
+        stamp_info_plist(&application_path, metadata, &application_name)?;
+        stamp_icon(&application_path, source.icon_png, workspace)?;
 
-        let package_bin = routevn_exporter::create_package_bin_with_progress(
-            assets,
-            instructions_json,
+        check_cancelled()?;
+        let package_path = workspace.join("package.bin");
+        let stats = routevn_exporter::create_package_bin_file_with_progress(
+            &package_path,
+            source.assets,
+            source.instructions_json,
             on_progress,
         )
         .map_err(|error| format!("Failed to create RouteVN package payload: {error}"))?;
-        let package_bin_bytes = package_bin.package_bin.len() as u64;
         let package_resource_path = application_path
             .join("Contents")
             .join("Resources")
             .join(PACKAGE_RESOURCE_NAME);
+        check_cancelled()?;
         emit_progress(on_progress, "encryptPayload", 0, 0);
         let (key, nonce) = routevn_packager::payload::generate_payload_key_material();
         let payload_outcome =
-            routevn_packager::payload::write_standalone_chunked_encrypted_payload(
-                routevn_packager::payload::WriteStandaloneChunkedPayloadRequest {
+            routevn_packager::payload::write_standalone_chunked_encrypted_payload_from_file(
+                routevn_packager::payload::WriteStandaloneChunkedPayloadFromFileRequest {
+                    input_path: &package_path,
                     output_path: &package_resource_path,
-                    payload: &package_bin.package_bin,
                     key,
                     nonce,
                     chunk_size: routevn_packager::payload::DEFAULT_PAYLOAD_CHUNK_SIZE,
                 },
+                |current, total| emit_progress(on_progress, "encryptPayload", current, total),
             )
             .map_err(|error| format!("Failed to encrypt the macOS player payload: {error}"))?;
+        fs::remove_file(&package_path)
+            .map_err(|error| format!("Failed to remove the game package: {error}"))?;
+        check_cancelled()?;
 
-        emit_progress(on_progress, "signApplication", 0, 0);
-        sign_application_inside_out(&application_path)?;
-        emit_progress(on_progress, "verifyApplication", 0, 0);
-        verify_application(&application_path, &metadata)?;
+        Ok(AssembledApplication {
+            path: application_path,
+            encrypted_payload_bytes: payload_outcome.footer.encrypted_len,
+            stats,
+        })
+    }
 
-        let part_path = part_path_for(&output_path);
+    /// Zips the application next to `output_path`, checks the copy inside
+    /// the archive with `verify`, then moves the archive into place.
+    pub(crate) fn archive_application(
+        application_path: &Path,
+        output_path: &Path,
+        workspace: &Path,
+        verify: &dyn Fn(&Path) -> Result<(), String>,
+        on_progress: Option<&routevn_exporter::ZipExportProgressCallback<'_>>,
+    ) -> Result<(), String> {
+        let output_parent = output_path
+            .parent()
+            .ok_or_else(|| "The macOS application export folder is required.".to_string())?;
+        fs::create_dir_all(output_parent).map_err(|error| {
+            format!(
+                "Failed to create the macOS application export folder {}: {error}",
+                output_parent.display()
+            )
+        })?;
+        let part_path = part_path_for(output_path);
         if part_path.exists() {
             fs::remove_file(&part_path).map_err(|error| {
                 format!(
@@ -301,42 +376,40 @@ mod macos {
                 )
             })?;
         }
-        emit_progress(on_progress, "archiveApplication", 0, 0);
-        run_tool(
-            "/usr/bin/ditto",
-            [
-                OsString::from("-c"),
-                OsString::from("-k"),
-                OsString::from("--keepParent"),
-                OsString::from("--norsrc"),
-                OsString::from("--noextattr"),
-                OsString::from("--noqtn"),
-                OsString::from("--noacl"),
-                application_path.as_os_str().to_os_string(),
-                part_path.as_os_str().to_os_string(),
-            ],
-            "archive the macOS application",
-        )?;
-        emit_progress(on_progress, "verifyArchive", 0, 0);
-        verify_archive(&part_path, &metadata, temp.path())?;
+        let write = || {
+            emit_progress(on_progress, "archiveApplication", 0, 0);
+            run_tool(
+                "/usr/bin/ditto",
+                [
+                    OsString::from("-c"),
+                    OsString::from("-k"),
+                    OsString::from("--keepParent"),
+                    OsString::from("--norsrc"),
+                    OsString::from("--noextattr"),
+                    OsString::from("--noqtn"),
+                    OsString::from("--noacl"),
+                    application_path.as_os_str().to_os_string(),
+                    part_path.as_os_str().to_os_string(),
+                ],
+                "archive the macOS application",
+            )?;
+            emit_progress(on_progress, "verifyArchive", 0, 0);
+            verify_archive(&part_path, verify, workspace)?;
 
-        emit_progress(on_progress, "finalizeApplication", 0, 0);
-        fs::rename(&part_path, &output_path).map_err(|error| {
-            format!(
-                "Failed to finalize the macOS application export {}: {error}",
-                output_path.display()
-            )
-        })?;
-
-        Ok(ExportMacosApplicationResult {
-            output_path: output_path.display().to_string(),
-            package_bin_bytes,
-            encrypted_payload_bytes: payload_outcome.footer.encrypted_len,
-            stats: package_bin.stats,
+            emit_progress(on_progress, "finalizeApplication", 0, 0);
+            fs::rename(&part_path, output_path).map_err(|error| {
+                format!(
+                    "Failed to finalize the macOS application export {}: {error}",
+                    output_path.display()
+                )
+            })
+        };
+        write().inspect_err(|_| {
+            let _ = fs::remove_file(&part_path);
         })
     }
 
-    fn emit_progress(
+    pub(crate) fn emit_progress(
         on_progress: Option<&routevn_exporter::ZipExportProgressCallback<'_>>,
         phase: &str,
         current: u64,
@@ -352,7 +425,7 @@ mod macos {
         }
     }
 
-    fn validate_metadata(metadata: &MacosApplicationMetadata) -> Result<(), String> {
+    pub(crate) fn validate_metadata(metadata: &MacosApplicationMetadata) -> Result<(), String> {
         if metadata.title.trim().is_empty() {
             return Err("A project title is required for macOS application export.".to_string());
         }
@@ -455,7 +528,7 @@ mod macos {
         Ok(trimmed.chars().take(120).collect())
     }
 
-    fn require_single_application(directory: &Path) -> Result<PathBuf, String> {
+    pub(crate) fn require_single_application(directory: &Path) -> Result<PathBuf, String> {
         let entries = fs::read_dir(directory)
             .map_err(|error| format!("Failed to inspect the macOS player template: {error}"))?
             .collect::<Result<Vec<_>, _>>()
@@ -750,32 +823,44 @@ mod macos {
         )
     }
 
-    fn sign_application_inside_out(application_path: &Path) -> Result<(), String> {
+    /// Ad-hoc signs the application. `hardened_runtime` turns on the
+    /// hardened runtime, which Apple requires to notarize it: Xcode refuses
+    /// an archive whose application was signed without it.
+    pub(crate) fn sign_application_inside_out(
+        application_path: &Path,
+        hardened_runtime: bool,
+    ) -> Result<(), String> {
         let (macho_files, nested_bundles) = collect_nested_code_paths(application_path)?;
         for path in macho_files {
-            codesign(&path)?;
+            codesign(&path, hardened_runtime)?;
         }
         for path in nested_bundles {
-            codesign(&path)?;
+            codesign(&path, hardened_runtime)?;
         }
-        codesign(application_path)
+        codesign(application_path, hardened_runtime)
     }
 
-    fn codesign(path: &Path) -> Result<(), String> {
+    fn codesign(path: &Path, hardened_runtime: bool) -> Result<(), String> {
+        let mut args = vec![
+            OsString::from("--force"),
+            OsString::from("--sign"),
+            OsString::from("-"),
+            OsString::from("--timestamp=none"),
+        ];
+        if hardened_runtime {
+            args.push(OsString::from("--options=runtime"));
+        }
+        args.push(path.as_os_str().to_os_string());
         run_tool(
             "/usr/bin/codesign",
-            [
-                OsString::from("--force"),
-                OsString::from("--sign"),
-                OsString::from("-"),
-                OsString::from("--timestamp=none"),
-                path.as_os_str().to_os_string(),
-            ],
+            args,
             "ad-hoc sign the macOS application",
         )
     }
 
-    fn verify_application(
+    /// Checks everything about the finished application except who signed
+    /// it.
+    pub(crate) fn verify_bundle(
         application_path: &Path,
         metadata: &MacosApplicationMetadata,
     ) -> Result<(), String> {
@@ -805,8 +890,7 @@ mod macos {
                 application_path.as_os_str().to_os_string(),
             ],
             "verify the macOS application signature",
-        )?;
-        verify_ad_hoc_signatures(application_path)
+        )
     }
 
     fn verify_ad_hoc_signatures(application_path: &Path) -> Result<(), String> {
@@ -934,7 +1018,7 @@ mod macos {
 
     fn verify_archive(
         archive_path: &Path,
-        metadata: &MacosApplicationMetadata,
+        verify: &dyn Fn(&Path) -> Result<(), String>,
         temp_path: &Path,
     ) -> Result<(), String> {
         let verify_directory = temp_path.join("verify-archive");
@@ -952,7 +1036,7 @@ mod macos {
             "verify the macOS application archive",
         )?;
         let application_path = require_single_application(&verify_directory)?;
-        verify_application(&application_path, metadata)
+        verify(&application_path)
     }
 
     fn is_code_bundle(path: &Path) -> bool {
@@ -1014,17 +1098,17 @@ mod macos {
         PathBuf::from(value)
     }
 
-    fn run_tool<const N: usize>(
+    fn run_tool(
         command: &str,
-        args: [OsString; N],
+        args: impl IntoIterator<Item = OsString>,
         action: &str,
     ) -> Result<(), String> {
         run_tool_output(command, args, action).map(|_| ())
     }
 
-    fn run_tool_output<const N: usize>(
+    pub(crate) fn run_tool_output(
         command: &str,
-        args: [OsString; N],
+        args: impl IntoIterator<Item = OsString>,
         action: &str,
     ) -> Result<Output, String> {
         let output = Command::new(command)
@@ -1046,12 +1130,16 @@ mod macos {
     #[cfg(test)]
     mod tests {
         use std::path::{Path, PathBuf};
+        use std::sync::atomic::AtomicBool;
 
         use super::{
-            MacosApplicationMetadata, export_macos_application_sync, is_numeric_version,
-            is_valid_application_identifier, sanitize_application_name, stamp_icon,
-            validate_metadata,
+            ApplicationSource, MacosApplicationMetadata, assemble_application,
+            export_macos_application_sync, is_numeric_version, is_valid_application_identifier,
+            sanitize_application_name, sign_application_inside_out, stamp_icon, validate_metadata,
+            verify_bundle,
         };
+
+        const ACCEPTANCE_INSTRUCTIONS: &str = r#"{"projectData":{"screen":{"width":1280,"height":720},"story":{"initialSceneId":"scene-1","scenes":{"scene-1":{"initialSectionId":"section-1","sections":{"section-1":{"lines":[]}}}}}},"bundleMetadata":{"project":{"namespace":"acceptance"}}}"#;
 
         #[test]
         fn sanitizes_macos_application_names() {
@@ -1134,7 +1222,7 @@ mod macos {
                 template_path.display().to_string(),
                 output_path.display().to_string(),
                 Vec::new(),
-                r#"{"projectData":{"screen":{"width":1280,"height":720},"story":{"initialSceneId":"scene-1","scenes":{"scene-1":{"initialSectionId":"section-1","sections":{"section-1":{"lines":[]}}}}}},"bundleMetadata":{"project":{"namespace":"acceptance"}}}"#.to_string(),
+                ACCEPTANCE_INSTRUCTIONS.to_string(),
                 "Acceptance Game".to_string(),
                 "1.0.7".to_string(),
                 "8".to_string(),
@@ -1214,9 +1302,15 @@ mod macos {
                     .and_then(plist::Value::as_string),
                 Some("public.app-category.games")
             );
+            assert_launches(&application_path, &application_identifier);
+        }
+
+        /// Opens the game and checks that it creates its save database, which
+        /// needs its web view, the native bridge, and SQLite to work.
+        fn assert_launches(application_path: &Path, application_identifier: &str) {
             let mut launcher = std::process::Command::new("/usr/bin/open")
                 .args(["-W", "-n"])
-                .arg(&application_path)
+                .arg(application_path)
                 .spawn()
                 .unwrap();
             std::thread::sleep(std::time::Duration::from_secs(2));
@@ -1226,7 +1320,7 @@ mod macos {
             );
             let runtime_database_path = Path::new(&std::env::var("HOME").unwrap())
                 .join("Library/Application Support")
-                .join(&application_identifier)
+                .join(application_identifier)
                 .join("runtime.db");
             assert!(
                 runtime_database_path.is_file(),
@@ -1240,6 +1334,51 @@ mod macos {
             assert!(quit_status.success());
             assert!(launcher.wait().unwrap().success());
             std::fs::remove_dir_all(runtime_database_path.parent().unwrap()).unwrap();
+        }
+
+        /// Notarized games use the hardened runtime.
+        #[test]
+        fn launches_with_the_hardened_runtime() {
+            let temp = tempfile::tempdir().unwrap();
+            let application_identifier =
+                format!("vn.routevn.player.hardened-{}", std::process::id());
+            let metadata = MacosApplicationMetadata {
+                title: "Hardened Game".to_string(),
+                short_version: "1.0.7".to_string(),
+                bundle_version: "8".to_string(),
+                application_identifier: application_identifier.clone(),
+                publisher: None,
+                description: None,
+                copyright: None,
+                category: None,
+            };
+            let application = assemble_application(
+                &ApplicationSource {
+                    template_path: &Path::new(env!("CARGO_MANIFEST_DIR"))
+                        .join("assets/player-templates/macos/RouteVNPlayerTemplate.app.zip"),
+                    metadata: &metadata,
+                    icon_png: include_bytes!("../icons/128x128.png"),
+                    assets: &[],
+                    instructions_json: ACCEPTANCE_INSTRUCTIONS,
+                },
+                temp.path(),
+                temp.path(),
+                None,
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+            sign_application_inside_out(&application.path, true).unwrap();
+            verify_bundle(&application.path, &metadata).unwrap();
+            for architecture in ["arm64", "x86_64"] {
+                let output = std::process::Command::new("/usr/bin/codesign")
+                    .args(["-dvvv", "--arch", architecture])
+                    .arg(&application.path)
+                    .output()
+                    .unwrap();
+                let details = String::from_utf8_lossy(&output.stderr);
+                assert!(details.contains("(adhoc,runtime)"), "{details}");
+            }
+            assert_launches(&application.path, &application_identifier);
         }
     }
 }

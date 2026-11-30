@@ -5,9 +5,7 @@ import {
   isIosExportCancelledError,
   isValidIosBuildNumber,
   isValidIosBundleIdentifier,
-  isValidIosTeamId,
   isValidIosVersion,
-  pickIosTeamId,
 } from "../../src/internal/iosExport.js";
 
 describe("iOS export helpers", () => {
@@ -33,33 +31,16 @@ describe("iOS export helpers", () => {
     expect(isValidIosBuildNumber("1234567890")).toBe(false);
   });
 
-  it("checks bundle identifiers and team IDs", () => {
+  it("checks bundle identifiers", () => {
     expect(isValidIosBundleIdentifier("com.example.project-one")).toBe(true);
     expect(isValidIosBundleIdentifier("com.example.project_one")).toBe(false);
     expect(isValidIosBundleIdentifier("game")).toBe(false);
     expect(isValidIosBundleIdentifier(`com.${"a".repeat(160)}`)).toBe(false);
-    expect(isValidIosTeamId("ABCDE12345")).toBe(true);
-    expect(isValidIosTeamId("abcde12345")).toBe(false);
-    expect(isValidIosTeamId("ABCDE1234")).toBe(false);
   });
 
   it("names the IPA", () => {
     expect(createIosIpaFileName("Project: One", "1.2.3")).toBe(
       "Project- One-1.2.3.ipa",
     );
-  });
-
-  it("selects the remembered team, else the first paid one", () => {
-    const teams = [
-      { id: "PERSONAL12", free: true },
-      { id: "COMPANY123", free: false },
-    ];
-    expect(pickIosTeamId(teams, "PERSONAL12")).toBe("PERSONAL12");
-    expect(pickIosTeamId(teams, "GONE123456")).toBe("COMPANY123");
-    expect(pickIosTeamId(teams, "")).toBe("COMPANY123");
-    expect(pickIosTeamId([{ id: "PERSONAL12", free: true }])).toBe(
-      "PERSONAL12",
-    );
-    expect(pickIosTeamId([])).toBeUndefined();
   });
 });

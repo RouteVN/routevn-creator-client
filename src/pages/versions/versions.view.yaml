@@ -15,6 +15,10 @@ refs:
     eventListeners:
       click:
         handler: handleExportClick
+  finishMacosExportBtn:
+    eventListeners:
+      click:
+        handler: handleFinishMacosExportClick
   exportOptionsDialog:
     eventListeners:
       close:
@@ -69,6 +73,8 @@ refs:
     eventListeners:
       form-action:
         handler: handleMacosExportFormAction
+      form-change:
+        handler: handleMacosExportFormChange
   iosExportForm:
     eventListeners:
       form-action:
@@ -123,6 +129,8 @@ template:
                               - rvn-detail-view#detailView key=${selectedItemId} :fields=${detailFields}:
                                   - rtgl-view slot=actions d=v g=sm w=f:
                                       - rtgl-button#detailExportBtn data-version-id="${selectedItemId}" v=se s=sm pre=download w=f: ${exportButton}
+                                      - $if pendingMacosNotarizationId:
+                                          - rtgl-button#finishMacosExportBtn data-notarization-id="${pendingMacosNotarizationId}" v=pr s=sm pre=download w=f: ${finishMacosExportButton}
                         $else:
                           - rtgl-view wh=f av=c ah=c bgc=mu-fg:
                               - rtgl-text s=md c=mu-fg: ${noSelectionLabel}
@@ -136,6 +144,8 @@ template:
                   - rvn-detail-view#mobileDetailView key=${selectedItemId} :fields=${mobileDetailFields} :fillHeight=${mobileDetailFillHeight}:
                       - rtgl-view slot=actions d=v g=sm w=f:
                           - rtgl-button#detailExportBtn data-version-id="${selectedItemId}" v=se s=sm pre=download w=f: ${exportButton}
+                          - $if pendingMacosNotarizationId:
+                              - rtgl-button#finishMacosExportBtn data-notarization-id="${pendingMacosNotarizationId}" v=pr s=sm pre=download w=f: ${finishMacosExportButton}
   - $if isVersionDialogOpen:
       - rtgl-dialog#versionDialog ?open=${isVersionDialogOpen} s=md md-layout=fixed-top:
           - rtgl-view slot=content d=v w=f h=f overflow=hidden:

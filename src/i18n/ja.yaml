@@ -66,6 +66,10 @@ projectsPage:
   failedChangeLanguage: "言語を変更できませんでした。もう一度お試しください。"
   failedCreateCloudProject: "クラウドプロジェクトを作成できませんでした。もう一度お試しください。"
   failedCreateProject: "プロジェクトを作成できませんでした。選択したフォルダーを確認して、もう一度お試しください。"
+  templateNotFoundMessage: "このテンプレートは利用できなくなりました。別のテンプレートを選んでください。"
+  templateNeedsNewerAppMessage: "このテンプレートには新しいバージョンのRouteVN Creatorが必要です。アプリをアップデートしてからお使いください。"
+  templateInvalidMessage: "このテンプレートを開けませんでした。破損している可能性があります。"
+  templateDownloadFailedMessage: "テンプレートをダウンロードできませんでした。接続を確認して、もう一度お試しください。"
   failedCropProjectIcon: "プロジェクトアイコンをトリミングできませんでした。"
   failedDeleteProject: "プロジェクトデータを削除できませんでした。もう一度お試しください。"
   failedImportDownload: "プロジェクトアーカイブをダウンロードできませんでした。URLとインターネット接続を確認して、もう一度お試しください。"
@@ -166,6 +170,8 @@ projectsPage:
   resolutionHeightLabel: "解像度の高さ"
   resolutionInvalidDimensions: "解像度の幅と高さは正の整数で入力してください。"
   resolutionLabel: "解像度"
+  templateLabel: "テンプレート"
+  changeTemplateButton: "変更"
   resolutionWidthRequired: "解像度の幅は必須です。"
   resolutionWidthLabel: "解像度の幅"
   roleMember: "メンバー"
@@ -186,6 +192,9 @@ projectsPage:
   userNotFound: "ユーザーが見つかりません。"
   validEmailMessage: "有効なメールアドレスを入力してください。"
   zipFileTypeName: "ZIPファイル"
+  failedSelectTemplateFile: "テンプレートファイルを選択できませんでした。"
+  templateFileInvalidMessage: "このファイルはプロジェクトテンプレートではないか、破損しています。"
+  templateFileReadFailedMessage: "テンプレートファイルを読み込めませんでした。"
 projectLanguage:
   label: "プロジェクトの言語"
   description: "この言語によって、執筆目標を単語数と文字数のどちらで数えるかが決まります。"
@@ -223,6 +232,30 @@ projectLanguage:
   ukrainianOption: "ウクライナ語"
   malayOption: "マレー語"
   dutchOption: "オランダ語"
+projectTemplateDialog:
+  title: "テンプレートを選択"
+  closeLabel: "閉じる"
+  backButton: "戻る"
+  defaultTemplateTitle: "標準"
+  defaultTemplateSummary: "タイトル画面、プロローグ、すぐに使えるメニューが入っています。"
+  openTemplateLabel: "「{name}」を開く"
+  templatesLoading: "テンプレートを読み込んでいます"
+  templatesLoadFailed: "テンプレートを読み込めませんでした。接続を確認して、もう一度お試しください。"
+  retryButton: "再試行"
+  loadMoreButton: "さらに表示"
+  templateLoading: "テンプレートを読み込んでいます"
+  templateLoadFailed: "このテンプレートを読み込めませんでした。"
+  useTemplateButton: "テンプレートを使用"
+  screenshotLabel: "スクリーンショット {number}"
+  previousScreenshotLabel: "前のスクリーンショット"
+  nextScreenshotLabel: "次のスクリーンショット"
+  creatorLabel: "クリエイター"
+  resolutionLabel: "解像度"
+  languagesLabel: "言語"
+  versionLabel: "バージョン"
+  releasedLabel: "公開日"
+  lastUpdatedLabel: "最終更新日"
+  openTemplateFileButton: "ファイルを開く"
 projectPage:
   backToProjects: "プロジェクト一覧へ戻る"
   characterLabel: "キャラクター"
@@ -262,6 +295,25 @@ projectPage:
   warningTitle: "警告"
   wordsLabel: "単語数"
   errorDetailsLabel: "詳細:"
+  exportTemplate: "テンプレートとして出力"
+  exportingTemplateMessage: "プロジェクトの現在の状態と使用中のファイルを、履歴なしで保存しています。"
+  exportingTemplatePreparingStatus: "準備中…"
+  exportingTemplateReadingStatus: "ファイルを読み込んでいます… {percent}%"
+  exportingTemplateSavingStatus: "テンプレートを保存しています…"
+  exportingTemplateTitle: "テンプレートを出力中"
+  failedExportTemplate: "テンプレートを出力できませんでした。"
+  failedSelectTemplatePath: "テンプレートの保存先を選択できませんでした。"
+  projectActionsLabel: "プロジェクトの操作"
+  saveTemplateTitle: "テンプレートを保存"
+  templateExportedMessage: "テンプレートの保存先: {path}"
+  templateFileTooLargeMessage: "このプロジェクトには、テンプレートの 1 ファイルの上限 {limit} を超えるファイルがあります。"
+  templateFilesTooLargeMessage: "このプロジェクトが使用するファイルの合計が、テンプレートの上限 {limit} を超えています。"
+  templateStateTooLargeMessage: "このプロジェクトのデータ（ファイルを除く）が、テンプレートの上限 {limit} を超えています。"
+  templateTooManyFilesMessage: "このプロジェクトが使用するファイルの数が、テンプレートの上限 {limit} 個を超えています。"
+  templateUnsupportedFileIdMessage: "このプロジェクトには、テンプレートに入れられないファイルがあります。"
+  templateUnsupportedFileMessage: "このプロジェクトは {mimeType} のファイルを使用しています。この形式のファイルはテンプレートに入れられません。"
+  templateUnsupportedResolutionMessage: "このプロジェクトの解像度はテンプレートに使用できません。"
+  zipFileTypeName: "ZIPファイル"
 appPage:
   errorDetailsLabel: "詳細:"
   filePickerSourceTitle: "どこから選びますか？"
@@ -743,6 +795,38 @@ versionsPage:
   macosSigningApplicationStatus: "アプリケーションに署名しています…"
   macosVerifyingApplicationStatus: "アプリケーションを検証しています…"
   macosVerifyingArchiveStatus: "アプリケーションアーカイブを検証しています…"
+  macosSigningDescription: "公証済みのゲームはAppleの確認を受けているため、macOSで追加の操作なしに開けます。公証にはXcodeと有料のApple Developerチームが必要です。"
+  macosNotNotarizedOption: "未公証"
+  macosNotarizedOption: "公証済み"
+  macosNotNotarizedNotice: "ゲームをダウンロードしたプレイヤーは、開く前に「システム設定」→「プライバシーとセキュリティ」で許可する必要があります。"
+  macosNotarizedNotice: "XcodeがチームのDeveloper IDでゲームに署名し、必要に応じて証明書を作成して、確認のためにゲームをAppleに送信します。通常は数分で終わります。"
+  macosCheckingXcode: "Xcodeを確認しています…"
+  macosXcodeNotInstalledMessage: "公証ではXcodeを使ってアプリに署名します。Mac App StoreからXcode {minimum}以降をインストールし、一度開いてセットアップを完了してから、もう一度出力してください。"
+  macosXcodeOutdatedMessage: "公証にはXcode {minimum}以降が必要ですが、このMacのXcodeは{version}です。Mac App Storeでアップデートしてから、もう一度出力してください。"
+  macosXcodeNotReady: "Xcodeは公証の準備ができていません。Xcodeを一度開いてから、もう一度出力してください。"
+  macosNotarizationHostUnsupported: "公証済みのゲームは、XcodeがインストールされたMacでのみ出力できます。"
+  macosSubmitAppStep: "署名してAppleに送信"
+  macosWaitForAppleStep: "Appleの確認を待機"
+  macosSaveAppStep: "アプリを保存"
+  macosFinishLaterButton: "後で完了"
+  macosFinishExportButton: "macOS出力を完了"
+  macosNotarizationPendingTitle: "Appleの確認待ち"
+  macosNotarizationPendingMessage: "Appleはまだゲームを確認しています。後で保存するには、このバージョンを選択し、「macOS出力を完了」を選んでください。その間、RouteVN Creatorを閉じてもかまいません。"
+  macosNotarizationKeptNotice: "ゲームはすでにAppleに送信されています。もう一度試すには、このバージョンを選択し、「macOS出力を完了」を選んでください。"
+  macosNotarizedExportCompletedMessage: "公証済みのmacOSアプリを出力しました。\n保存先：{path}"
+  macosNotarizedExportCancelled: "macOS出力をキャンセルしました。"
+  macosNotarizedExportCancelFailed: "macOS出力を中止できませんでした。"
+  macosNotarizedExportFailed: "公証済みのmacOSアプリを出力できませんでした。"
+  macosNotarizedExportTimedOut: "macOS出力の手順に時間がかかりすぎたため、中止しました。Xcodeとインターネット接続を確認してから、もう一度お試しください。"
+  macosExportNotEnoughSpace: "空きストレージ容量が足りないため、macOSアプリを出力できません。空き容量を増やしてから、もう一度お試しください。"
+  macosTeamNotSignedIn: "このMacのXcodeは、選択したチームにサインインしていません。Xcode → Settings → Accountsでサインインしてから、もう一度お試しください。"
+  macosTeamCannotNotarize: "Xcodeは、このチームのDeveloper ID証明書を取得できませんでした。有料のApple Developerメンバーシップが必要で、証明書を作成できるのはチームのAccount Holderのみです。"
+  macosAgreementRequired: "Apple Developerアカウントで最新の契約に同意してから、もう一度お試しください。"
+  macosSubmitFailed: "Xcodeでゲームに署名してAppleに送信できませんでした。"
+  macosNotarizationRejected: "ゲームはAppleの公証を受けられませんでした。"
+  macosStatusUnavailable: "Appleから結果を取得できませんでした。インターネット接続を確認してから、もう一度お試しください。"
+  macosSubmissionMissing: "Appleに送信したゲームは、このMacに残っていません。バージョンをもう一度出力してください。"
+  macosPendingCheckFailed: "Appleの確認を待っているmacOS出力があるかどうかを確認できませんでした。"
   loadingMessage: "読み込み中…"
   nameDescription: "バージョン名は自由に付けられますが、1.0.0のように順に増える番号を付けることをおすすめします。"
   nameLabel: "名前"
@@ -2603,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "引き継がない"
   editSectionTitle: "セクションを編集"
   cannotDeleteReferencedSection: "このセクションは別のセクションの遷移先に指定されているため、削除できません。先にその遷移を削除してください。"
+  cannotDeleteFirstLineWithControl: "最初の行は「操作設定」アクションがある間は削除できません。この行を削除するには、先に「操作設定」アクションを削除してください。"
   failedDeleteSection: "セクションを削除できませんでした。"
   failedDuplicateSection: "セクションを複製できませんでした。"
   failedDownloadCanvas: "キャンバスをダウンロードできませんでした。"
@@ -3437,25 +3522,40 @@ androidBackup:
   notConfiguredTitle: バックアップ未設定
   configuredTitle: ローカルバックアップ
   configuredDescription: 自動バックアップが有効です。
+  attentionTitle: バックアップの確認が必要です
   setupFolder: バックアップフォルダーを設定
   changeFolder: フォルダーを変更
+  chooseFolderAgain: フォルダーを選び直す
+  tryAgain: 再試行
+  later: 後で
+  backUpNow: 今すぐバックアップ
+  backUpNowError: バックアップを開始できませんでした。もう一度お試しください。
   notConfigured: アプリの削除やデータの消去により、すべてのプロジェクトが失われます。
   running: バックアップ中…
-  upToDate: バックアップ済み
-  never: 未バックアップ
-  lastBackup: "前回のバックアップ:"
-  schedule: アプリを開いている間、変更を5分ごとにバックアップします。
+  preparing: プロジェクトの変更を確認中…
+  backingUp: "「{name}」をバックアップ中…"
+  copyingFiles: "ファイルをコピー中: {done} / {total}"
+  waiting: 編集を終えると、まもなく新しい変更がバックアップされます。
+  notBackedUpYet: まだバックアップされていません。まもなく最初のバックアップが始まります。
+  someNotBackedUp: まだバックアップされていないプロジェクトがあります。
+  never: なし
+  lastBackupAt: "前回のバックアップ: {time}"
+  notificationChannel: プロジェクトのバックアップ
+  notificationTitle: プロジェクトをバックアップ中
 androidBackupErrors:
   failed: バックアップを完了できませんでした。前回のバックアップは保持されています。再試行するか、別のローカルフォルダーを選んでください。
   lowSpace: 空き容量不足のためバックアップを停止しました。バックアップ後に1 GB以上の空き容量が残るよう、端末または保存先の容量を確保してください。
   unknownSpace: 空き容量を確認できません。別のローカルフォルダーを選んでください。
   reconnect: バックアップフォルダーにアクセスできません。ストレージを接続するか、フォルダーを選び直してください。
   localFolder: "この端末またはリムーバブルドライブのフォルダーを選んでください。クラウド上のフォルダーには対応していません。"
+  appFolder: "「Documents/RouteVN Backups」など、Androidのアプリ用ストレージ以外のフォルダーを選んでください。"
   nameConflict: 同名のバックアップフォルダーまたはファイルがあります。既存のバックアップを守るため、別のフォルダーを選んでください。
   invalidBackup: "既存のバックアップデータを検証できませんでした。データはそのまま残してあります。別のフォルダーを選んでください。"
+  projectDamaged: "このプロジェクトのデータが安全チェックに通らなかったため、バックアップしませんでした。前回のバックアップは保持され、置き換えられません。"
   verification: バックアップを検証できませんでした。再試行するか、別のローカルフォルダーを選んでください。
-  busy: "プロジェクトの保存または出力中です。次回の確認時にバックアップを再試行します。"
-  interrupted: バックアップが中断されました。次回の確認時に再試行します。
+  busy: "プロジェクトの保存または出力中です。数秒後にバックアップを再試行します。"
+  changed: バックアップ中にプロジェクトのファイルが変更されました。数秒後に再試行します。
+  interrupted: バックアップが中断されました。まもなく再試行します。
   assetConflict: "ファイルIDはすでに使用されています。既存のファイルは保持されています。"
 androidBackupSetup:
   title: バックアップフォルダーの設定
@@ -3487,7 +3587,6 @@ androidBackupSetup:
   nameConflictError: "バックアップと同じ名前のファイルがすでにあります。別のフォルダーを選んでください。"
   lowSpaceError: 空き容量が不足しています。バックアップ後に1 GB以上の空き容量が必要です。
   unknownSpaceError: 空き容量を確認できません。別のローカルフォルダーを選んでください。
-  busyError: バックアップ中です。完了してからフォルダーを変更してください。
 
 imageUploadValidation:
   title: "画像をアップロードできませんでした"

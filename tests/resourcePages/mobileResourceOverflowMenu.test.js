@@ -55,13 +55,15 @@ describe.each(families)(
       expect(view.showTagFilter).toBe(false);
       expect(view.showSearch).toBe(false);
       expect(view.showZoomPopoverButton).toBeFalsy();
+      expect(menu.showStoreButton).toBe(true);
+      expect(menu.showMenuButton).toBe(true);
       expect(menu.menu.items.map(({ value }) => value)).toEqual(
-        supportsZoom ? ["zoom", "filter", "import"] : ["filter", "import"],
+        supportsZoom ? ["zoom", "filter"] : ["filter"],
       );
       expect(menu.menuLabel).toBe("Actions");
     });
 
-    it("keeps desktop zoom and filters in the header", () => {
+    it("keeps desktop zoom, filters and the Asset Store button in the header with no three-dot menu", () => {
       const props = createProps(false, supportsZoom);
       const state = componentStore.createInitialState({ props });
       const view = componentStore.selectViewData({
@@ -73,6 +75,14 @@ describe.each(families)(
       expect(view.showTagFilter).toBe(true);
       expect(view.resourceImportMenuItems).toEqual([]);
       if (supportsZoom) expect(view.showZoomPopoverButton).toBe(true);
+
+      const actions = importStore.selectViewData({
+        state: importStore.createInitialState(),
+        props: { additionalMenuItems: view.resourceImportMenuItems },
+        i18n: EN_I18N,
+      });
+      expect(actions.showStoreButton).toBe(true);
+      expect(actions.showMenuButton).toBe(false);
     });
 
     it("hands menu actions to their popovers with the menu anchor and current filters", () => {

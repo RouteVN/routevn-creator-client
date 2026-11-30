@@ -29,10 +29,6 @@ export const isValidIosVersion = (value) =>
 export const isValidIosBuildNumber = (value) =>
   typeof value === "string" && /^[1-9]\d{0,8}$/.test(value);
 
-// An Apple Developer team ID.
-export const isValidIosTeamId = (value) =>
-  typeof value === "string" && /^[A-Z0-9]{10}$/.test(value);
-
 // The exporter rejects a cancelled export with this code. An export that is
 // cancelled before the exporter starts ends with the same error.
 export const createIosExportCancelledError = () => ({
@@ -45,12 +41,3 @@ export const isIosExportCancelledError = (error) => error?.code === "cancelled";
 
 export const createIosIpaFileName = (applicationName, version) =>
   `${sanitizeArtifactFileName(`${applicationName}-${version}`)}.ipa`;
-
-// The team the export dialog selects first: the one the game last used when
-// Xcode still has it, else the first team that can publish to the App Store.
-export const pickIosTeamId = (teams, rememberedTeamId) => {
-  if (teams.some((team) => team.id === rememberedTeamId)) {
-    return rememberedTeamId;
-  }
-  return (teams.find((team) => !team.free) ?? teams[0])?.id;
-};

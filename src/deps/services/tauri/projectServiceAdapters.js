@@ -3,9 +3,10 @@ import { normalizeAndroidBackgroundColor } from "../../../internal/androidExport
 import {
   createIosExportCancelledError,
   isValidIosBuildNumber,
-  isValidIosTeamId,
   isValidIosVersion,
 } from "../../../internal/iosExport.js";
+import { isValidAppleTeamId } from "../../../internal/appleTeams.js";
+import { createMacosNotarizationCancelledError } from "../../../internal/macosNotarization.js";
 import {
   mkdir,
   writeFile,
@@ -19,9 +20,9 @@ import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { fileTypeFromBuffer } from "file-type";
 import JSZip from "jszip";
 import {
-  loadTemplate,
-  getTemplateFiles,
-} from "../../clients/web/templateLoader.js";
+  copyProjectTemplateFiles,
+  loadProjectTemplate,
+} from "../../clients/web/projectTemplateSource.js";
 import {
   PROJECT_DB_NAME,
   createPersistedTauriProjectStore,
@@ -44,10 +45,6 @@ import {
   assertSupportedProjectState,
   createProjectCreateRepositoryEvent,
 } from "../shared/projectRepository.js";
-import {
-  resolveProjectResolutionForWrite,
-  scaleTemplateProjectStateForResolution,
-} from "../../../internal/projectResolution.js";
 import {
   createMainProjectionState,
   MAIN_PARTITION,
@@ -80,10 +77,6 @@ import {
   createSquareCroppedImageFile,
   getImageDimensions,
 } from "../../clients/web/fileProcessors.js";
-import {
-  filterTemplateFileIds,
-  resolveTemplateFontsForLanguage,
-} from "../../../internal/defaultTemplateFonts.js";
 import { createProjectFolderNotEmptyError } from "../../../internal/projectInitialization.js";
 
 const PROJECT_INFO_KEY = "projectInfo";
@@ -427,31 +420,6 @@ const createLocalOnlyProjectCollabSession = ({
     },
   };
 };
-
-async function copyTemplateFiles(templateId, targetPath, templateData) {
-  const templateFilesPath = `/templates/${templateId}/files/`;
-  const filesToCopy = filterTemplateFileIds({
-    templateData,
-    templateFileIds: await getTemplateFiles(templateId),
-  });
-
-  for (const fileId of filesToCopy) {
-    try {
-      const sourcePath = templateFilesPath + fileId;
-      const targetFilePath = await join(targetPath, fileId);
-
-      const response = await fetch(sourcePath);
-      if (response.ok) {
-        const blob = await response.blob();
-        const arrayBuffer = await blob.arrayBuffer();
-        const uint8Array = new Uint8Array(arrayBuffer);
-        await writeFile(targetFilePath, uint8Array);
-      }
-    } catch (error) {
-      console.error(`Failed to copy template file ${fileId}:`, error);
-    }
-  }
-}
 
 export const createTauriProjectServiceAdapters = ({
   collabLog,
@@ -1051,6 +1019,92 @@ export const createTauriProjectServiceAdapters = ({
     return result;
   };
 
+  // The Xcode status and the Apple teams that can notarize.
+  const getMacosNotarizationRequirements = async () =>
+    invoke("get_macos_notarization_requirements");
+
+  // The exporter clears its cancel request when it starts, so a request made
+  // while this adapter still collects the export's files is kept here.
+  let macosNotarizationCancelRequested = false;
+
+  const cancelMacosNotarization = async () => {
+    macosNotarizationCancelRequested = true;
+    await invoke("cancel_macos_notarization");
+  };
+
+  // Builds the game, has Xcode sign it and send it to Apple, and saves it
+  // once Apple approves it. Resolves with `status` `completed`, or `pending`
+  // when it stopped waiting for Apple.
+  const exportNotarizedMacosApplication = async ({
+    projectData,
+    fileEntries,
+    outputPath,
+    projectId,
+    versionId,
+    title,
+    shortVersion,
+    bundleVersion,
+    applicationIdentifier,
+    iconFileId,
+    teamId,
+    options = {},
+    getCurrentReference,
+  }) => {
+    const metadata = normalizeMacosApplicationMetadata({
+      title,
+      shortVersion,
+      bundleVersion,
+      applicationIdentifier,
+      iconFileId,
+    });
+    if (!isValidAppleTeamId(teamId)) {
+      throw new Error("Invalid Apple team ID.");
+    }
+    macosNotarizationCancelRequested = false;
+    const iconPng = await readMacosApplicationIconBytes({
+      iconFileId: metadata.iconFileId,
+      getCurrentReference,
+    });
+    const assets = await collectDistributionAssets({
+      fileEntries,
+      getCurrentReference,
+    });
+    const onProgress = new Channel();
+    if (options.onProgress) onProgress.onmessage = options.onProgress;
+    const request = {
+      templatePath: await resolveMacosPlayerTemplatePath(options),
+      outputPath,
+      assets,
+      instructionsJson: JSON.stringify(projectData),
+      iconPng,
+      projectId,
+      versionId,
+      title: metadata.title,
+      shortVersion: metadata.shortVersion,
+      bundleVersion: metadata.bundleVersion,
+      applicationIdentifier: metadata.applicationIdentifier,
+      teamId,
+    };
+    if (macosNotarizationCancelRequested) {
+      throw createMacosNotarizationCancelledError();
+    }
+    return invoke("export_notarized_macos_application", {
+      request,
+      onProgress,
+    });
+  };
+
+  // The games Apple has that are not saved yet, of every project.
+  const listMacosNotarizations = async () => invoke("list_macos_notarizations");
+
+  // Waits for a game sent to Apple earlier, then saves it. Resolves like
+  // exportNotarizedMacosApplication.
+  const finishMacosNotarization = async ({ id, outputPath, options = {} }) => {
+    const onProgress = new Channel();
+    if (options.onProgress) onProgress.onmessage = options.onProgress;
+    return invoke("finish_macos_notarization", { id, outputPath, onProgress });
+  };
+
   const ANDROID_PLAYER_TEMPLATES = {
     apk: {
       templatePath: "player-templates/android/RouteVNPlayerTemplate.apk",
@@ -1340,7 +1394,7 @@ export const createTauriProjectServiceAdapters = ({
     if (!isValidIosVersion(version) || !isValidIosBuildNumber(buildNumber)) {
       throw new Error("Invalid iOS version or build number.");
     }
-    if (!isValidIosTeamId(teamId)) {
+    if (!isValidAppleTeamId(teamId)) {
       throw new Error("Invalid Apple team ID.");
     }
     iosExportCancelRequested = false;
@@ -1497,21 +1551,16 @@ export const createTauriProjectServiceAdapters = ({
       const filesPath = await join(projectPath, "files");
       await mkdir(filesPath, { recursive: true });
 
-      const loadedTemplateData = await loadTemplate(template);
-      const languageTemplateData = resolveTemplateFontsForLanguage({
-        templateId: template,
-        templateData: loadedTemplateData,
+      const { templateData, files } = await loadProjectTemplate({
+        template,
         language: projectInfo?.language,
-      });
-      const resolvedProjectResolution = resolveProjectResolutionForWrite({
         projectResolution,
-        fallbackResolution: languageTemplateData.project?.resolution,
       });
-      const templateData = scaleTemplateProjectStateForResolution(
-        languageTemplateData,
-        resolvedProjectResolution,
-      );
-      await copyTemplateFiles(template, filesPath, templateData);
+      await copyProjectTemplateFiles({
+        files,
+        saveFile: async ({ fileId, bytes }) =>
+          writeFile(await join(filesPath, fileId), bytes),
+      });
 
       assertSupportedProjectState(templateData);
 
@@ -1754,6 +1803,11 @@ export const createTauriProjectServiceAdapters = ({
     createWindowsPortableExecutableToPath,
     createWindowsInstallerToPath,
     createMacosApplicationToPath,
+    getMacosNotarizationRequirements,
+    exportNotarizedMacosApplication,
+    cancelMacosNotarization,
+    listMacosNotarizations,
+    finishMacosNotarization,
     getIosExportAvailability,
     getIosExportRequirements,
     listIosDevices,

@@ -323,8 +323,9 @@ export const createProjectRepositoryService = ({
       platformDetails.copyright = "";
     }
 
-    // The Apple team the last iOS export used. The export dialog sets it.
-    if (platform === "ios") {
+    // The Apple team the last iOS export, or the last notarized macOS export,
+    // used. The export dialog sets it.
+    if (platform === "ios" || platform === "macos") {
       platformDetails.teamId = sourceInfo?.teamId ?? "";
     }
 

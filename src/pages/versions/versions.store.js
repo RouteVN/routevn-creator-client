@@ -94,7 +94,21 @@ const getExportConfirmationButtonLabel = (exportType, copy) => {
   return copy.exportWebButton ?? "Export Web";
 };
 
-const createMacosExportForm = (copy = {}) => ({
+const NOTARIZED = "formValues.signing == 'notarized'";
+const NOT_NOTARIZED = "formValues.signing != 'notarized'";
+
+// The team that signs a notarized game. Xcode is only checked once Notarized
+// is chosen, so the teams may not be known yet.
+const createMacosTeamField = (copy, { status, teams }) => {
+  const field =
+    status === "ready"
+      ? createAppleTeamField(copy, teams)
+      : { type: "read-only-text", content: copy.macosCheckingXcode };
+  field.$when = NOTARIZED;
+  return field;
+};
+
+const createMacosExportForm = (copy, notarization) => ({
   fields: [
     {
       type: "row",
@@ -123,6 +137,28 @@ const createMacosExportForm = (copy = {}) => ({
         },
       ],
     },
+    {
+      name: "signing",
+      type: "segmented-control",
+      label: copy.androidSigningLabel,
+      tooltip: { content: copy.macosSigningDescription },
+      clearable: false,
+      options: [
+        { value: "unnotarized", label: copy.macosNotNotarizedOption },
+        { value: "notarized", label: copy.macosNotarizedOption },
+      ],
+    },
+    {
+      $when: NOT_NOTARIZED,
+      type: "read-only-text",
+      content: copy.macosNotNotarizedNotice,
+    },
+    {
+      $when: NOTARIZED,
+      type: "read-only-text",
+      content: copy.macosNotarizedNotice,
+    },
+    createMacosTeamField(copy, notarization),
   ],
   actions: {
     layout: "",
@@ -241,7 +277,7 @@ const DEVELOPMENT = "formValues.distribution == 'development'";
 
 // The team Xcode signs with: one of the teams from Xcode's accounts, or a
 // typed team ID when Xcode lists none.
-const createIosTeamField = (copy, teams) => {
+const createAppleTeamField = (copy, teams) => {
   if (teams.length === 0) {
     return {
       name: "teamId",
@@ -291,7 +327,7 @@ const createIosExportForm = (copy, { teams, devices }) => ({
         },
       ],
     },
-    createIosTeamField(copy, teams),
+    createAppleTeamField(copy, teams),
     {
       name: "distribution",
       type: "segmented-control",
@@ -443,6 +479,12 @@ export const createInitialState = () => ({
     templateAvailable: false,
     hostSupported: false,
   },
+  // The open macOS export's signing choice, and what a notarized export
+  // needs from Xcode: `status` is `idle` until Notarized is chosen, then
+  // `loading`, then `ready` with the Apple teams that can notarize.
+  macosNotarization: { signing: "unnotarized", status: "idle", teams: [] },
+  // The project's games that Apple has and that are not saved yet.
+  pendingMacosNotarizations: [],
   iosExportAvailability: { available: false },
   // The open iOS export's choices: the Apple teams signed in to Xcode and
   // the connected devices.
@@ -582,6 +624,36 @@ export const setMacosExportAvailability = (
     !!availability?.templateAvailable;
   state.macosExportAvailability.hostSupported = !!availability?.hostSupported;
 };
+
+export const resetMacosNotarization = ({ state }, _payload = {}) => {
+  state.macosNotarization.signing = "unnotarized";
+  state.macosNotarization.status = "idle";
+  state.macosNotarization.teams = [];
+};
+
+export const setMacosSigning = ({ state }, { signing } = {}) => {
+  state.macosNotarization.signing = signing;
+};
+
+export const setMacosNotarizationOptions = (
+  { state },
+  { status, teams } = {},
+) => {
+  state.macosNotarization.status = status;
+  state.macosNotarization.teams = teams ?? [];
+};
+
+export const selectMacosNotarization = ({ state }) => state.macosNotarization;
+
+export const setPendingMacosNotarizations = (
+  { state },
+  { notarizations } = {},
+) => {
+  state.pendingMacosNotarizations = notarizations;
+};
+
+export const selectPendingMacosNotarization = ({ state }, notarizationId) =>
+  state.pendingMacosNotarizations.find(({ id }) => id === notarizationId);
 
 export const setIosExportAvailability = ({ state }, { availability } = {}) => {
   state.iosExportAvailability.available = !!availability?.available;
@@ -772,6 +844,9 @@ export const selectViewData = ({ state, i18n }) => {
     (state.platform === "tauri" &&
       state.macosExportAvailability.hostSupported) ||
     state.visualTestMode;
+  const pendingMacosNotarization = state.pendingMacosNotarizations.find(
+    ({ versionId }) => versionId === state.selectedItemId,
+  );
   const offersWindowsInstaller =
     state.exportConfirmation.exportType === "windows-executable" &&
     canExportWindowsInstaller;
@@ -879,7 +954,9 @@ export const selectViewData = ({ state, i18n }) => {
     canExportAndroidApk,
     showMacosExportForm:
       state.exportConfirmation.exportType === "macos-application",
-    macosExportForm: createMacosExportForm(copy),
+    macosExportForm: createMacosExportForm(copy, state.macosNotarization),
+    pendingMacosNotarizationId: pendingMacosNotarization?.id,
+    finishMacosExportButton: copy.macosFinishExportButton,
     showIosExportForm:
       state.exportConfirmation.exportType === "ios-application",
     iosExportForm: createIosExportForm(copy, state.iosExportOptions),

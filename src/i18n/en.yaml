@@ -66,6 +66,10 @@ projectsPage:
   failedChangeLanguage: "Failed to change language. Please try again."
   failedCreateCloudProject: "Failed to create cloud project. Please try again."
   failedCreateProject: "Failed to create project. Please check the selected folder and try again."
+  templateNotFoundMessage: "This template is no longer available. Choose another template."
+  templateNeedsNewerAppMessage: "This template needs a newer version of RouteVN Creator. Update the app to use it."
+  templateInvalidMessage: "This template could not be opened. It may be damaged."
+  templateDownloadFailedMessage: "The template could not be downloaded. Check your connection and try again."
   failedCropProjectIcon: "Failed to crop project icon."
   failedDeleteProject: "Failed to delete project data. Please try again."
   failedImportDownload: "Could not download the project archive. Check the URL and your connection, then try again."
@@ -166,6 +170,8 @@ projectsPage:
   resolutionHeightLabel: "Resolution Height"
   resolutionInvalidDimensions: "Resolution Width and Height must be positive integers."
   resolutionLabel: "Resolution"
+  templateLabel: "Template"
+  changeTemplateButton: "Change"
   resolutionWidthRequired: "Resolution Width is required."
   resolutionWidthLabel: "Resolution Width"
   roleMember: "Member"
@@ -186,6 +192,9 @@ projectsPage:
   userNotFound: "User not found."
   validEmailMessage: "Please enter a valid email address"
   zipFileTypeName: "ZIP Archive"
+  failedSelectTemplateFile: "Failed to select a template file."
+  templateFileInvalidMessage: "This file is not a project template, or it is damaged."
+  templateFileReadFailedMessage: "The template file could not be read."
 projectLanguage:
   label: "Project Language"
   description: "This language determines whether writing goals use word or character counts."
@@ -223,6 +232,30 @@ projectLanguage:
   ukrainianOption: "Ukrainian"
   malayOption: "Malaysian"
   dutchOption: "Dutch"
+projectTemplateDialog:
+  title: "Choose a Template"
+  closeLabel: "Close"
+  backButton: "Back"
+  defaultTemplateTitle: "Default"
+  defaultTemplateSummary: "A title screen, a prologue and ready-made menus to build on."
+  openTemplateLabel: "Open {name}"
+  templatesLoading: "Loading templates"
+  templatesLoadFailed: "Templates could not be loaded. Check your connection and try again."
+  retryButton: "Try Again"
+  loadMoreButton: "Load More"
+  templateLoading: "Loading template"
+  templateLoadFailed: "This template could not be loaded."
+  useTemplateButton: "Use Template"
+  screenshotLabel: "Screenshot {number}"
+  previousScreenshotLabel: "Previous screenshot"
+  nextScreenshotLabel: "Next screenshot"
+  creatorLabel: "Creator"
+  resolutionLabel: "Resolution"
+  languagesLabel: "Languages"
+  versionLabel: "Version"
+  releasedLabel: "Released"
+  lastUpdatedLabel: "Last updated"
+  openTemplateFileButton: "Open File"
 projectPage:
   backToProjects: "Back to Projects"
   characterLabel: "Character"
@@ -262,6 +295,25 @@ projectPage:
   warningTitle: "Warning"
   wordsLabel: "Words"
   errorDetailsLabel: "Details:"
+  exportTemplate: "Export as template"
+  exportingTemplateMessage: "Saving the project's current state and the files it uses, without its history."
+  exportingTemplatePreparingStatus: "Preparing…"
+  exportingTemplateReadingStatus: "Reading files… {percent}%"
+  exportingTemplateSavingStatus: "Saving template…"
+  exportingTemplateTitle: "Exporting Template"
+  failedExportTemplate: "Failed to export the template."
+  failedSelectTemplatePath: "Failed to choose where to save the template."
+  projectActionsLabel: "Project actions"
+  saveTemplateTitle: "Save Template"
+  templateExportedMessage: "Template saved to: {path}"
+  templateFileTooLargeMessage: "A file in this project is larger than {limit}, the most a template can hold in one file."
+  templateFilesTooLargeMessage: "The files this project uses are larger than {limit} in all, the most a template can hold."
+  templateStateTooLargeMessage: "This project's data, without its files, is larger than {limit}, the most a template can hold."
+  templateTooManyFilesMessage: "This project uses more than {limit} files, the most a template can hold."
+  templateUnsupportedFileIdMessage: "This project has a file a template cannot hold."
+  templateUnsupportedFileMessage: "This project uses a {mimeType} file. A template cannot hold files of that type."
+  templateUnsupportedResolutionMessage: "This project's resolution cannot be used for a template."
+  zipFileTypeName: "ZIP Archive"
 appPage:
   errorDetailsLabel: "Details:"
   filePickerSourceTitle: Choose source
@@ -743,6 +795,38 @@ versionsPage:
   macosSigningApplicationStatus: "Signing application..."
   macosVerifyingApplicationStatus: "Verifying application..."
   macosVerifyingArchiveStatus: "Verifying application archive..."
+  macosSigningDescription: "Apple checks notarized games, so macOS opens them without extra steps. Notarizing needs Xcode and a paid Apple Developer team."
+  macosNotNotarizedOption: "Not Notarized"
+  macosNotarizedOption: "Notarized"
+  macosNotNotarizedNotice: "After downloading the game, players must allow it in System Settings → Privacy & Security before they can open it."
+  macosNotarizedNotice: "Xcode signs the game with the team's Developer ID, making a certificate if needed, and sends it to Apple to check. This usually takes a few minutes."
+  macosCheckingXcode: "Checking Xcode…"
+  macosXcodeNotInstalledMessage: "Notarizing uses Xcode to sign the app. Install Xcode {minimum} or later from the Mac App Store, open it once to finish its setup, then export again."
+  macosXcodeOutdatedMessage: "Notarizing needs Xcode {minimum} or later, and this Mac has Xcode {version}. Update it from the Mac App Store, then export again."
+  macosXcodeNotReady: "Xcode isn't ready to notarize. Open Xcode once, then export again."
+  macosNotarizationHostUnsupported: "Notarized games can only be exported on a Mac with Xcode."
+  macosSubmitAppStep: "Sign and send to Apple"
+  macosWaitForAppleStep: "Wait for Apple"
+  macosSaveAppStep: "Save app"
+  macosFinishLaterButton: "Finish Later"
+  macosFinishExportButton: "Finish macOS Export"
+  macosNotarizationPendingTitle: "Waiting for Apple"
+  macosNotarizationPendingMessage: "Apple is still checking the game. To save it later, select this version and choose Finish macOS Export. You can close RouteVN Creator in the meantime."
+  macosNotarizationKeptNotice: "The game was already sent to Apple. To try again, select this version and choose Finish macOS Export."
+  macosNotarizedExportCompletedMessage: "Notarized macOS app exported.\nSaved to: {path}"
+  macosNotarizedExportCancelled: "macOS export cancelled."
+  macosNotarizedExportCancelFailed: "Failed to stop the macOS export."
+  macosNotarizedExportFailed: "Failed to export the notarized macOS app."
+  macosNotarizedExportTimedOut: "A step of the macOS export took too long and was stopped. Check Xcode and your internet connection, then try again."
+  macosExportNotEnoughSpace: "There is not enough free storage space to export the macOS app. Free up some space, then try again."
+  macosTeamNotSignedIn: "Xcode on this Mac isn't signed in to the chosen team. Sign in from Xcode → Settings → Accounts, then try again."
+  macosTeamCannotNotarize: "Xcode couldn't get a Developer ID certificate for this team. It needs a paid Apple Developer membership, and only the team's Account Holder can create the certificate."
+  macosAgreementRequired: "Accept the latest agreements in your Apple Developer account, then try again."
+  macosSubmitFailed: "Xcode couldn't sign the game and send it to Apple."
+  macosNotarizationRejected: "Apple didn't notarize the game."
+  macosStatusUnavailable: "Couldn't get the result from Apple. Check your internet connection, then try again."
+  macosSubmissionMissing: "The game sent to Apple is no longer on this Mac. Export the version again."
+  macosPendingCheckFailed: "Failed to check for macOS exports waiting for Apple."
   loadingMessage: "Loading..."
   nameDescription: "Version name can be anything, but it is recommended you use an incremental numbering system (for example 1.0.0)."
   nameLabel: "Name"
@@ -2603,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "Don't Inherit"
   editSectionTitle: "Edit Section"
   cannotDeleteReferencedSection: "This section can't be deleted because another section links to it. Remove those links first."
+  cannotDeleteFirstLineWithControl: "The first line can't be deleted while it has a Control action. To delete this line, remove its Control action first."
   failedDeleteSection: "Failed to delete section"
   failedDuplicateSection: "Failed to duplicate section"
   failedDownloadCanvas: "Failed to download canvas."
@@ -3437,25 +3522,40 @@ androidBackup:
   notConfiguredTitle: No backup set up
   configuredTitle: Local backups
   configuredDescription: Automatic backups are enabled.
+  attentionTitle: Backups need attention
   setupFolder: Set up backup folder
   changeFolder: Change folder
+  chooseFolderAgain: Choose folder again
+  tryAgain: Try again
+  later: Later
+  backUpNow: Back up now
+  backUpNowError: Could not start the backup. Try again.
   notConfigured: Uninstalling the app or clearing its data will delete all projects.
   running: Backing up…
-  upToDate: Up to date
-  never: Never backed up
-  lastBackup: 'Last backup:'
-  schedule: Automatic backup every 5 minutes
+  preparing: Checking projects for changes…
+  backingUp: "Backing up {name}…"
+  copyingFiles: "Copying files: {done} of {total}"
+  waiting: New changes are backed up shortly after you stop editing.
+  notBackedUpYet: Not backed up yet. The first backup starts shortly.
+  someNotBackedUp: Some projects are not backed up yet.
+  never: Never
+  lastBackupAt: "Last backup: {time}"
+  notificationChannel: Project backups
+  notificationTitle: Backing up projects
 androidBackupErrors:
   failed: Backup could not finish. Your previous backup is kept. Try again or choose another local folder.
   lowSpace: Backup paused. Free up space on your device or backup storage. At least 1 GB must remain free after the backup.
   unknownSpace: Available space could not be checked. Choose another local backup folder.
   reconnect: The backup folder is unavailable. Reconnect your storage or choose the folder again.
   localFolder: Choose a folder on this device or a removable drive. Cloud folders are not supported.
+  appFolder: Choose a folder outside Android app storage, such as Documents/RouteVN Backups.
   nameConflict: A backup folder or file with this name already exists. Choose a different backup folder to keep the existing backup safe.
   invalidBackup: The existing backup database could not be verified. It was kept. Choose a different backup folder.
+  projectDamaged: "This project's data did not pass a safety check, so it was not backed up. Your previous backup is kept and will not be replaced."
   verification: The backup copy could not be verified. Try again or choose another local folder.
-  busy: A project is being saved or exported. Backup will retry at the next scheduled check.
-  interrupted: Backup was interrupted. It will retry at the next scheduled check.
+  busy: A project is being saved or exported. Backup will try again in a few seconds.
+  changed: Project files changed during the backup. It will try again in a few seconds.
+  interrupted: Backup was interrupted. It will try again shortly.
   assetConflict: A file ID is already in use. The existing file was kept.
 androidBackupSetup:
   title: Setup backup folder
@@ -3487,7 +3587,6 @@ androidBackupSetup:
   nameConflictError: Existing files conflict with backup names. Choose another folder.
   lowSpaceError: Not enough free space. At least 1 GB must remain free after the backup.
   unknownSpaceError: Free space could not be checked. Choose another local folder.
-  busyError: A backup is running. Wait for it to finish before changing folders.
 
 imageUploadValidation:
   title: "Failed to upload image"
