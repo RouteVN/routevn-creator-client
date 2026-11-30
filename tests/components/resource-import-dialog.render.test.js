@@ -287,6 +287,93 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
+  it("shows a pack's license under its dates and opens its page", async () => {
+    appService.openUrl = vi.fn();
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+    const openPack = async (license) => {
+      appService.getAssetStorePack = vi.fn(async () => ({
+        ...card("pack-1", "Pack One"),
+        versionName: "1.0.0",
+        updatedAt: 1786579200000,
+        license,
+        ...packContents,
+      }));
+      const dialog = document.createElement(
+        "rvn-resource-import-dialog-render-test",
+      );
+      document.body.append(dialog);
+      dialog.store.setCatalogPage({ packs: [card("pack-1", "Pack One")] });
+      dialog.render();
+      dialog.shadowRoot
+        .querySelector('[data-pack-id="pack-1"]')
+        .dispatchEvent(
+          new MouseEvent("click", { bubbles: true, composed: true }),
+        );
+      await settle();
+      return dialog;
+    };
+
+    const dialog = await openPack({ type: "CC-BY-4.0" });
+    const packInfo = dialog.shadowRoot.querySelector("#packInfo");
+    const license = packInfo.querySelector("#packLicense");
+    expect(license.textContent).toContain("License");
+    // It follows the last update and comes before Import.
+    expect(packInfo.textContent.indexOf("Last updated")).toBeLessThan(
+      packInfo.textContent.indexOf("License"),
+    );
+    expect(
+      license.compareDocumentPosition(
+        packInfo.querySelector("#packImportButton"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const link = license.querySelector("#packLicenseLink");
+    expect(link.getAttribute("role")).toBe("link");
+    expect(link.textContent.trim()).toBe("CC BY 4.0");
+
+    link.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://creativecommons.org/licenses/by/4.0/",
+    );
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledTimes(1);
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledTimes(2);
+    // Holding Enter down opens it only once.
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledTimes(2);
+    dialog.remove();
+
+    // A license the app does not know shows its identifier, with no link.
+    const unknown = await openPack({ type: "CC-BY-SA-4.0" });
+    const unknownLicense = unknown.shadowRoot.querySelector("#packLicense");
+    expect(unknownLicense.textContent).toContain("CC-BY-SA-4.0");
+    expect(unknownLicense.querySelector("#packLicenseLink")).toBeNull();
+    unknown.remove();
+
+    // A pack without one shows no License row.
+    const none = await openPack(undefined);
+    expect(none.shadowRoot.querySelector("#packInfo")).not.toBeNull();
+    expect(none.shadowRoot.querySelector("#packLicense")).toBeNull();
+    expect(
+      none.shadowRoot.querySelector("#packInfo").textContent,
+    ).not.toContain("License");
+    none.remove();
+  });
+
   it("previews a color as a swatch of its value, on its card and full screen", () => {
     const dialog = document.createElement(
       "rvn-resource-import-dialog-render-test",

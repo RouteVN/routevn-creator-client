@@ -1,4 +1,5 @@
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
+import { describeContentLicense } from "../../internal/contentLicenses.js";
 import {
   formatCalendarDate,
   formatDimensions,
@@ -142,6 +143,7 @@ const createDetailView = ({ state, i18n, copy }) => {
       detail.template?.updatedAt === undefined
         ? undefined
         : formatCalendarDate(detail.template.updatedAt, dateTime),
+    license: describeContentLicense(detail.template?.license),
     useDisabled: !isLoaded,
   };
 };
@@ -198,6 +200,7 @@ export const selectViewData = ({ state, i18n }) => {
     versionLabel: copy.versionLabel,
     releasedLabel: copy.releasedLabel,
     lastUpdatedLabel: copy.lastUpdatedLabel,
+    licenseLabel: copy.licenseLabel,
     useTemplateLabel: copy.useTemplateButton,
   };
 };

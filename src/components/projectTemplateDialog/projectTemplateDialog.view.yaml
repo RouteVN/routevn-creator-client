@@ -51,6 +51,12 @@ refs:
         handler: handleScreenshotThumbnailClick
       keydown:
         handler: handleScreenshotThumbnailKeyDown
+  templateLicenseLink:
+    eventListeners:
+      click:
+        handler: handleLicenseLinkClick
+      keydown:
+        handler: handleLicenseLinkKeyDown
   useTemplateButton:
     eventListeners:
       click:
@@ -227,6 +233,15 @@ template:
                                   - rtgl-view d=v g=xs:
                                       - rtgl-text s=sm c=mu-fg: ${lastUpdatedLabel}
                                       - rtgl-text: ${detail.updated}
+                              # A license the app knows opens its page in the browser.
+                              - $if detail.license:
+                                  - rtgl-view#templateLicense d=v g=xs:
+                                      - rtgl-text s=sm c=mu-fg: ${licenseLabel}
+                                      - $if detail.license.url:
+                                          - 'rtgl-view#templateLicenseLink role=link tabindex=0 data-url="${detail.license.url}" cur=pointer':
+                                              - rtgl-text c=pr: ${detail.license.name}
+                                        $else:
+                                          - rtgl-text: ${detail.license.name}
                               - rtgl-button#useTemplateButton v=pr w=f ?disabled=${detail.useDisabled}: ${useTemplateLabel}
                           - rtgl-view#templateAbout d=v w=f g=md:
                               - $if detail.isLoading:

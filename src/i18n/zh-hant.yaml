@@ -255,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "版本"
   releasedLabel: "發布日期"
   lastUpdatedLabel: "上次更新"
+  licenseLabel: "授權條款"
   openTemplateFileButton: "開啟檔案"
 projectPage:
   backToProjects: "返回專案清單"
@@ -3410,6 +3411,7 @@ resourceImport:
   versionLabel: "版本"
   releasedLabel: "發布日期"
   lastUpdatedLabel: "上次更新"
+  licenseLabel: "授權條款"
   releaseNotesTitle: "版本資訊"
   assetsInPackTitle: "此素材包中的素材"
   previewAssetLabel: "預覽「{name}」"

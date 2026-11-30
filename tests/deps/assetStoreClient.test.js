@@ -507,6 +507,53 @@ describe("assetStoreClient", () => {
     });
   });
 
+  it("reads a pack's license by its SPDX identifier, and none when it has none or it is malformed", async () => {
+    const readLicense = async (license) => {
+      const { client } = createClient(() =>
+        rpcResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            assetPack: {
+              id: "AsPkPackOne00001",
+              data: { ...packItem("AsPkPackOne00001").data, license },
+            },
+            creator,
+            files,
+            manifest,
+            mediaFiles,
+          },
+        }),
+      );
+      const pack = await client.getAssetPackById({
+        assetPackId: "AsPkPackOne00001",
+      });
+      return pack.license;
+    };
+
+    expect(await readLicense({ type: "CC0-1.0" })).toEqual({ type: "CC0-1.0" });
+    expect(await readLicense({ type: "CC-BY-4.0" })).toEqual({
+      type: "CC-BY-4.0",
+    });
+    // A license this app does not know is kept by its identifier.
+    expect(await readLicense({ type: "CC-BY-SA-4.0" })).toEqual({
+      type: "CC-BY-SA-4.0",
+    });
+    // The store sends `null` for a pack without one; a pack listed before
+    // licenses has no `license` at all.
+    expect(await readLicense(null)).toBeUndefined();
+    expect(await readLicense(undefined)).toBeUndefined();
+    for (const malformed of [
+      "CC0-1.0",
+      {},
+      { type: 1 },
+      { type: "" },
+      { type: "<b>CC0</b>" },
+    ]) {
+      expect(await readLicense(malformed)).toBeUndefined();
+    }
+  });
+
   it("leaves out malformed description blocks instead of failing the pack page", async () => {
     const { client } = createClient(() =>
       rpcResponse({

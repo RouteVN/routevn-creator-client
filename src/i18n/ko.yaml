@@ -255,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "버전"
   releasedLabel: "출시일"
   lastUpdatedLabel: "마지막 업데이트"
+  licenseLabel: "라이선스"
   openTemplateFileButton: "파일 열기"
 projectPage:
   backToProjects: "프로젝트 목록으로"
@@ -3410,6 +3411,7 @@ resourceImport:
   versionLabel: "버전"
   releasedLabel: "출시일"
   lastUpdatedLabel: "마지막 업데이트"
+  licenseLabel: "라이선스"
   releaseNotesTitle: "업데이트 내용"
   assetsInPackTitle: "이 팩의 리소스"
   previewAssetLabel: "미리 보기: {name}"

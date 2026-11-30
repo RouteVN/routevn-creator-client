@@ -178,6 +178,22 @@ export const handleScreenshotViewerKeyDown = (deps, payload) => {
   render();
 };
 
+// A template's license opens its page in the system browser.
+export const handleLicenseLinkClick = (deps, payload) => {
+  const { appService } = deps;
+  appService.openUrl(payload._event.currentTarget.dataset.url);
+};
+
+// Enter opens it once; holding Enter down does not open it again.
+export const handleLicenseLinkKeyDown = (deps, payload) => {
+  const { appService } = deps;
+  const { _event } = payload;
+  if (_event.key !== "Enter") return;
+  _event.preventDefault();
+  if (_event.repeat) return;
+  appService.openUrl(_event.currentTarget.dataset.url);
+};
+
 // The form draws the template's cover small, so it takes the card's cover,
 // which is read small, with the page's loaded details.
 export const handleUseTemplateClick = (deps) => {

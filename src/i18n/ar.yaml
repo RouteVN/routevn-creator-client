@@ -251,6 +251,7 @@ projectTemplateDialog:
   versionLabel: "الإصدار"
   releasedLabel: "تاريخ الإصدار"
   lastUpdatedLabel: "آخر تحديث"
+  licenseLabel: "الترخيص"
   openTemplateFileButton: "فتح ملف"
 projectPage:
   backToProjects: "الرجوع إلى المشاريع"
@@ -3478,6 +3479,7 @@ resourceImport:
   versionLabel: "الإصدار"
   releasedLabel: "تاريخ الإصدار"
   lastUpdatedLabel: "آخر تحديث"
+  licenseLabel: "الترخيص"
   releaseNotesTitle: "الجديد"
   assetsInPackTitle: "الموارد في هذه الحزمة"
   previewAssetLabel: "معاينة \"{name}\""

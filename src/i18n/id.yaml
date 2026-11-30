@@ -255,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "Versi"
   releasedLabel: "Dirilis"
   lastUpdatedLabel: "Terakhir diperbarui"
+  licenseLabel: "Lisensi"
   openTemplateFileButton: "Buka file"
 projectPage:
   backToProjects: "Kembali ke daftar proyek"
@@ -3410,6 +3411,7 @@ resourceImport:
   versionLabel: "Versi"
   releasedLabel: "Dirilis"
   lastUpdatedLabel: "Terakhir diperbarui"
+  licenseLabel: "Lisensi"
   releaseNotesTitle: "Yang baru"
   assetsInPackTitle: "Aset dalam paket ini"
   previewAssetLabel: "Pratinjau “{name}”"
