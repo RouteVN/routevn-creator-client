@@ -83,6 +83,12 @@ strip = "debuginfo"
 
 [profile.release.package."*"]
 debug = false
+# Dependencies are linked into the app as libraries, where strip has no effect,
+# so this only reaches build-time libraries such as proc macros. Stripped with
+# Rust's bundled objcopy, a macro library can fail to load on macOS 27
+# ("mis-aligned LINKEDIT string pool"), which stops the release build. The app
+# binary is the workspace package and is still stripped.
+strip = "none"
 
 [profile.release.package.routevn-exporter]
 debug = "line-tables-only"
