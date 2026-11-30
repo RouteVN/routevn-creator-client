@@ -374,8 +374,8 @@ export const handleBeforeMount = (deps) => {
     listener: (event) => handleWindowKeyDown(deps, { _event: event }),
   });
   // Leaving saves waiting changes, then has the thumbnail brought up to date
-  // in the background, so leaving waits only for the save. A backup keeps
-  // the page open, so it only saves.
+  // in the background, so leaving waits only for the save. Going to the
+  // background or quitting keeps the page open, so it only saves.
   const unregisterBeforeNavigation = appService.registerBeforeNavigation(
     async ({ reason } = {}) => {
       const saved = await saveParticleChanges(deps);
@@ -383,8 +383,8 @@ export const handleBeforeMount = (deps) => {
         throw new Error("Failed to save particle before navigation.");
       }
       const particleId = store.selectParticleId();
-      // Only leaving the page draws its thumbnail. A backup, the app going to
-      // the background, or quitting only saves.
+      // Only leaving the page draws its thumbnail. The app going to the
+      // background or quitting only saves.
       if (particleId && !reason) {
         void projectService.requestParticleThumbnails({
           particleIds: [particleId],
@@ -403,8 +403,9 @@ export const handleBeforeMount = (deps) => {
     cleanupWindowResize();
     cleanupKeyboardShortcuts();
     // The graphics service is shared, and the next page can start its
-    // renderer while the save below runs, so this page's goes first.
-    void graphicsService.destroy();
+    // renderer while the save below runs, so this page's goes first. It may
+    // also have started it already, and that one stays.
+    void graphicsService.destroy({ onlyIfDetached: true });
     const saved = await saveParticleChanges(deps);
     if (!saved) {
       throw new Error("Failed to save particle during cleanup.");

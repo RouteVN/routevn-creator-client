@@ -10,10 +10,13 @@ import {
   IOS_XCODE_DOWNLOAD_URL,
   isIosExportCancelledError,
   isValidIosBuildNumber,
-  isValidIosTeamId,
   isValidIosVersion,
-  pickIosTeamId,
 } from "../../internal/iosExport.js";
+import {
+  isValidAppleTeamId,
+  pickAppleTeamId,
+} from "../../internal/appleTeams.js";
+import { createMacosNotarizationCancelledError } from "../../internal/macosNotarization.js";
 import { generateId } from "../../internal/id.js";
 import { formatElapsedSeconds, formatList } from "../../internal/dates.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
@@ -38,6 +41,13 @@ import {
   getIosExportSteps,
   withIosExportErrorDetails,
 } from "./support/iosExportSteps.js";
+import {
+  getMacosNotarizationErrorMessage,
+  getMacosNotarizationStepForPhase,
+  getMacosNotarizationStepLabels,
+  MACOS_FINISH_STEPS,
+  MACOS_NOTARIZATION_STEPS,
+} from "./support/macosNotarizationSteps.js";
 import { openExportStepsProgress } from "./support/exportStepsProgress.js";
 import { sanitizeArtifactFileName } from "../../internal/artifactFileName.js";
 import {
@@ -139,6 +149,21 @@ const refreshMacosExportAvailability = async (deps) => {
         hostSupported: false,
       },
     });
+  }
+};
+
+// Only the desktop app notarizes. Elsewhere there is nothing to finish.
+const refreshPendingMacosNotarizations = async (deps) => {
+  const { store, projectService, appService, i18n } = deps;
+  if (appService.getPlatform() !== "tauri") return;
+  const { p: projectId } = appService.getPayload();
+  try {
+    store.setPendingMacosNotarizations({
+      notarizations: await projectService.listMacosNotarizations(projectId),
+    });
+  } catch {
+    const copy = selectVersionsPageCopy(i18n);
+    appService.showToast({ message: copy.macosPendingCheckFailed });
   }
 };
 
@@ -650,6 +675,7 @@ export const handleAfterMount = async (deps) => {
     refreshMacosExportAvailability(deps),
     refreshAndroidExportAvailability(deps),
     refreshIosExportAvailability(deps),
+    refreshPendingMacosNotarizations(deps),
   ]);
   await refreshVersionsData(deps);
 };
@@ -904,6 +930,7 @@ const checkAndOpenExportConfirmation = async (
     return;
   }
 
+  if (exportType === "macos-application") store.resetMacosNotarization();
   store.closeDropdownMenu();
   store.setSelectedItemId({ itemId: versionId });
   store.openExportConfirmation({
@@ -941,6 +968,7 @@ const checkAndOpenExportConfirmation = async (
           ? version.name
           : "",
         buildNumber: "",
+        signing: "unnotarized",
       },
     });
   }
@@ -951,7 +979,7 @@ const checkAndOpenExportConfirmation = async (
     // Without teams from Xcode, the creator types the team ID.
     const teamId =
       teams.length > 0
-        ? pickIosTeamId(teams, applicationInfo.teamId)
+        ? pickAppleTeamId(teams, applicationInfo.teamId)
         : (applicationInfo.teamId ?? "");
     // A Personal Team makes development builds only.
     const personalTeam = teams.some((team) => team.id === teamId && team.free);
@@ -968,19 +996,34 @@ const checkAndOpenExportConfirmation = async (
   }
 };
 
-// Explains what this Mac needs before it can export for iOS.
-const showXcodeSetupDialog = async (deps, xcode) => {
+const IOS_XCODE_MESSAGE_KEYS = {
+  notInstalled: "iosXcodeNotInstalledMessage",
+  outdated: "iosXcodeOutdatedMessage",
+  iosPlatformMissing: "iosPlatformMissingMessage",
+  needsSetup: "iosXcodeSetupMessage",
+  other: "iosXcodeNotReady",
+};
+
+const MACOS_XCODE_MESSAGE_KEYS = {
+  notInstalled: "macosXcodeNotInstalledMessage",
+  outdated: "macosXcodeOutdatedMessage",
+  needsSetup: "iosXcodeSetupMessage",
+  unsupportedHost: "macosNotarizationHostUnsupported",
+  other: "macosXcodeNotReady",
+};
+
+// Explains what this computer needs before Xcode can sign an export.
+const showXcodeSetupDialog = async (deps, xcode, messageKeys) => {
   const { appService, i18n } = deps;
   const copy = selectVersionsPageCopy(i18n);
+  const message = copy[messageKeys[xcode.status] ?? messageKeys.other];
   if (xcode.status === "notInstalled" || xcode.status === "outdated") {
     const confirmed = await appService.showDialog({
       title: copy.iosXcodeRequiredTitle,
-      message: formatI18nCopy(
-        xcode.status === "notInstalled"
-          ? copy.iosXcodeNotInstalledMessage
-          : copy.iosXcodeOutdatedMessage,
-        { minimum: xcode.minimumVersion, version: xcode.version },
-      ),
+      message: formatI18nCopy(message, {
+        minimum: xcode.minimumVersion,
+        version: xcode.version,
+      }),
       confirmText: copy.iosGetXcodeButton,
       cancelText: copy.cancelButton,
     });
@@ -989,15 +1032,58 @@ const showXcodeSetupDialog = async (deps, xcode) => {
     }
     return;
   }
-  appService.showAlert({
-    title: copy.iosXcodeRequiredTitle,
-    message:
-      xcode.status === "iosPlatformMissing"
-        ? copy.iosPlatformMissingMessage
-        : xcode.status === "needsSetup"
-          ? copy.iosXcodeSetupMessage
-          : copy.iosXcodeNotReady,
+  appService.showAlert({ title: copy.iosXcodeRequiredTitle, message });
+};
+
+// Checks Xcode and reads the teams that can notarize, once Notarized is
+// chosen. Goes back to the other choice when Xcode is not ready. Returns
+// whether the dialog still needs the teams: it may have been closed, or the
+// choice changed, in the meantime.
+const loadMacosNotarizationOptions = async (deps) => {
+  const { appService, i18n, projectService, refs, render, store } = deps;
+  const copy = selectVersionsPageCopy(i18n);
+  store.setMacosNotarizationOptions({ status: "loading" });
+  render();
+  let requirements;
+  let requirementsError;
+  try {
+    requirements = await projectService.getMacosNotarizationRequirements();
+  } catch (error) {
+    requirementsError = error;
+  }
+  const ready = requirements?.xcode.status === "ready";
+  store.setMacosNotarizationOptions({
+    status: ready ? "ready" : "idle",
+    teams: requirements?.teams,
   });
+  render();
+  const { exportType } = store.selectExportConfirmation();
+  const { signing } = store.selectMacosNotarization();
+  if (exportType !== "macos-application" || signing !== "notarized") {
+    return false;
+  }
+  if (ready) return true;
+
+  const { macosExportForm } = refs;
+  store.setMacosSigning({ signing: "unnotarized" });
+  macosExportForm.setValues({ values: { signing: "unnotarized" } });
+  if (requirements) {
+    await showXcodeSetupDialog(
+      deps,
+      requirements.xcode,
+      MACOS_XCODE_MESSAGE_KEYS,
+    );
+    return false;
+  }
+  appService.showAlert({
+    message: withErrorDetails(
+      copy.iosRequirementsFailed,
+      requirementsError,
+      copy.errorDetailsLabel,
+    ),
+    title: copy.errorTitle,
+  });
+  return false;
 };
 
 // Checks Xcode and reads the Apple teams and connected devices the iOS
@@ -1023,7 +1109,11 @@ const loadIosExportOptions = async (deps) => {
   }
   const requirements = requirementsResult.value;
   if (requirements.xcode.status !== "ready") {
-    await showXcodeSetupDialog(deps, requirements.xcode);
+    await showXcodeSetupDialog(
+      deps,
+      requirements.xcode,
+      IOS_XCODE_MESSAGE_KEYS,
+    );
     return false;
   }
   let devices = [];
@@ -1813,18 +1903,51 @@ const runWindowsInstallerExport = async (deps, confirmation) => {
   }
 };
 
-const runMacosApplicationExport = async (deps, confirmation) => {
+// Asks where to save a macOS export. Returns nothing when that is cancelled
+// or fails.
+const promptMacosExportPath = async (deps, { version, applicationName }) => {
+  const { projectService, appService, i18n } = deps;
+  const copy = selectVersionsPageCopy(i18n);
+  const projectId = appService.getPayload().p ?? "";
+  let outputPath;
+  try {
+    outputPath = await projectService.promptMacosApplicationPath(
+      getVersionZipName({ appService, projectId, version, applicationName }),
+      {
+        title: copy.saveMacosApplicationDialogTitle,
+        fileTypeName: copy.macosApplicationFileTypeName,
+      },
+    );
+  } catch (error) {
+    appService.showAlert({
+      message: formatI18nCopy(
+        copy.failedOpenSaveDialog ?? "Failed to open save dialog: {message}",
+        { message: getMacosExportErrorMessage(error, copy) },
+      ),
+      title: copy.errorTitle ?? "Error",
+    });
+    return undefined;
+  }
+
+  if (outputPath === null) {
+    appService.closeAll();
+    return undefined;
+  }
+  return outputPath;
+};
+
+// Checks that this Mac can export the version and asks where to save it.
+// Returns nothing when it cannot go on.
+const prepareMacosExport = async (deps, { versionId, applicationInfo }) => {
   const { store, projectService, appService, i18n } = deps;
   const copy = selectVersionsPageCopy(i18n);
-  const { versionId, applicationInfo, nativeVersion } = confirmation;
-  const projectId = appService.getPayload().p ?? "";
   const version = store.selectVersion(versionId);
   if (!version) {
     appService.showAlert({
       message: copy.versionNotFound ?? "Version not found.",
       title: copy.errorTitle ?? "Error",
     });
-    return;
+    return undefined;
   }
 
   let availability;
@@ -1839,7 +1962,7 @@ const runMacosApplicationExport = async (deps, confirmation) => {
       ),
       title: copy.errorTitle ?? "Error",
     });
-    return;
+    return undefined;
   }
 
   if (!availability.application) {
@@ -1857,39 +1980,23 @@ const runMacosApplicationExport = async (deps, confirmation) => {
       ),
       title: copy.errorTitle ?? "Error",
     });
-    return;
+    return undefined;
   }
 
-  const applicationName = getVersionZipName({
-    appService,
-    projectId,
+  const outputPath = await promptMacosExportPath(deps, {
     version,
     applicationName: applicationInfo.applicationName,
   });
-  let outputPath;
-  try {
-    outputPath = await projectService.promptMacosApplicationPath(
-      applicationName,
-      {
-        title: copy.saveMacosApplicationDialogTitle,
-        fileTypeName: copy.macosApplicationFileTypeName,
-      },
-    );
-  } catch (error) {
-    appService.showAlert({
-      message: formatI18nCopy(
-        copy.failedOpenSaveDialog ?? "Failed to open save dialog: {message}",
-        { message: getMacosExportErrorMessage(error, copy) },
-      ),
-      title: copy.errorTitle ?? "Error",
-    });
-    return;
-  }
+  return outputPath && { version, outputPath };
+};
 
-  if (outputPath === null) {
-    appService.closeAll();
-    return;
-  }
+const runMacosApplicationExport = async (deps, confirmation) => {
+  const { projectService, appService, i18n } = deps;
+  const copy = selectVersionsPageCopy(i18n);
+  const { versionId, applicationInfo, nativeVersion } = confirmation;
+  const prepared = await prepareMacosExport(deps, confirmation);
+  if (!prepared) return;
+  const { version, outputPath } = prepared;
 
   const progressDialog = appService.showProgressDialog({
     message:
@@ -1968,6 +2075,176 @@ const runMacosApplicationExport = async (deps, confirmation) => {
       title: copy.errorTitle ?? "Error",
     });
   }
+};
+
+// Runs a notarized export, or the rest of one, in a progress dialog, then
+// shows how it ended. `run` gets `onProgress`, and `isStopRequested` for work
+// before the exporter runs. Until Apple has the game, the dialog's button
+// cancels the export. After that, it stops waiting so that the export can be
+// finished later. Returns whether Xcode signed the game.
+const runMacosNotarization = async (deps, { steps, run }) => {
+  const { appService, projectService, i18n, render } = deps;
+  const copy = selectVersionsPageCopy(i18n);
+  const progressFormats = createExportProgressFormats(i18n);
+  let stopRequested = false;
+  let waiting = steps[0] === "wait";
+  const getStopButton = () => ({
+    label: waiting ? copy.macosFinishLaterButton : copy.cancelButton,
+    disabled: false,
+  });
+  const { progressDialog, showStep } = openExportStepsProgress({
+    appService,
+    message: copy.macosApplicationInProgressMessage,
+    title: copy.macosApplicationInProgressTitle,
+    labels: getMacosNotarizationStepLabels(copy),
+    steps,
+    cancel: {
+      label: getStopButton().label,
+      onCancel: async () => {
+        if (stopRequested) return;
+        stopRequested = true;
+        progressDialog.update({
+          cancel: {
+            label: waiting
+              ? copy.macosFinishLaterButton
+              : copy.iosExportCancellingButton,
+            disabled: true,
+          },
+        });
+        try {
+          await projectService.cancelMacosNotarization();
+        } catch {
+          stopRequested = false;
+          progressDialog.update({ cancel: getStopButton() });
+          appService.showToast({
+            message: copy.macosNotarizedExportCancelFailed,
+          });
+        }
+      },
+    },
+  });
+  const onProgress = (progress) => {
+    const step = getMacosNotarizationStepForPhase(progress.phase);
+    if (step === "wait" && !waiting) {
+      waiting = true;
+      if (!stopRequested) progressDialog.update({ cancel: getStopButton() });
+    }
+    showStep(step, formatAndroidApkExportProgress(progress, progressFormats));
+  };
+
+  let result;
+  let exportError;
+  try {
+    await progressDialog.waitForPaint();
+    result = await run({ onProgress, isStopRequested: () => stopRequested });
+  } catch (error) {
+    exportError = error;
+  } finally {
+    progressDialog.close();
+  }
+  await refreshPendingMacosNotarizations(deps);
+  render();
+
+  if (exportError?.code === "cancelled") {
+    appService.showToast({ message: copy.macosNotarizedExportCancelled });
+  } else if (exportError !== undefined) {
+    let message = getMacosNotarizationErrorMessage(exportError, copy);
+    if (exportError?.pending) {
+      message = `${message}\n${copy.macosNotarizationKeptNotice}`;
+    }
+    appService.showAlert({
+      message: withIosExportErrorDetails(
+        message,
+        exportError,
+        copy.errorDetailsLabel,
+      ),
+      title: copy.errorTitle,
+    });
+  } else if (result.status === "pending") {
+    appService.showAlert({
+      message: copy.macosNotarizationPendingMessage,
+      title: copy.macosNotarizationPendingTitle,
+    });
+  } else {
+    appService.showAlert({
+      message: formatI18nCopy(copy.macosNotarizedExportCompletedMessage, {
+        path: appService.getFileDisplayPath(result.outputPath),
+      }),
+      title: copy.exportCompletedTitle,
+    });
+  }
+  return exportError === undefined || exportError?.pending === true;
+};
+
+const runNotarizedMacosExport = async (deps, confirmation) => {
+  const { projectService, appService, i18n } = deps;
+  const copy = selectVersionsPageCopy(i18n);
+  const { versionId, applicationInfo, nativeVersion, teamId } = confirmation;
+  const prepared = await prepareMacosExport(deps, confirmation);
+  if (!prepared) return;
+  const { version, outputPath } = prepared;
+
+  const signed = await runMacosNotarization(deps, {
+    steps: MACOS_NOTARIZATION_STEPS,
+    run: async ({ onProgress, isStopRequested }) => {
+      const { projectInfo, transformedData, fileEntries } =
+        await createVersionExportData({
+          appService,
+          applicationInfo,
+          projectService,
+          version,
+        });
+      // The exporter only hears a cancel request once it runs.
+      if (isStopRequested()) throw createMacosNotarizationCancelledError();
+      return projectService.exportNotarizedMacosApplication(
+        transformedData,
+        fileEntries,
+        outputPath,
+        {
+          projectId: appService.getPayload().p,
+          versionId,
+          title: getProjectExportTitle({ projectInfo, applicationInfo }),
+          shortVersion: nativeVersion.shortVersion,
+          bundleVersion: nativeVersion.bundleVersion,
+          applicationIdentifier: applicationInfo.applicationIdentifier,
+          iconFileId: applicationInfo.iconFileId,
+          teamId,
+        },
+        { onProgress },
+      );
+    },
+  });
+  // The next notarized export selects the team this one signed with.
+  if (!signed || teamId === applicationInfo.teamId) return;
+  try {
+    await projectService.updateCurrentPlatformDetails("macos", { teamId });
+  } catch {
+    appService.showToast({ message: copy.iosTeamSaveFailed });
+  }
+};
+
+// Saves a game that Apple was still checking when its export stopped waiting.
+export const handleFinishMacosExportClick = async (deps, payload) => {
+  const { projectService, store } = deps;
+  payload._event.stopPropagation();
+  const { notarizationId } = payload._event.currentTarget.dataset;
+  const notarization = store.selectPendingMacosNotarization(notarizationId);
+  const outputPath = await promptMacosExportPath(deps, {
+    version: store.selectVersion(notarization.versionId),
+    applicationName: notarization.title,
+  });
+  if (!outputPath) return;
+  await runMacosNotarization(deps, {
+    steps: MACOS_FINISH_STEPS,
+    run: async ({ onProgress, isStopRequested }) => {
+      // The exporter only hears a stop request once it runs.
+      if (isStopRequested()) return { status: "pending", id: notarizationId };
+      return projectService.finishMacosNotarization(
+        { id: notarizationId, outputPath },
+        { onProgress },
+      );
+    },
+  });
 };
 
 // What differs between an APK and an App Bundle export.
@@ -2298,7 +2575,7 @@ export const handleMacosExportFormAction = async (deps, payload) => {
   } else if (!isValidNativeApplicationVersion(version)) {
     message =
       copy.macosExportVersionInvalid ??
-      "Version must contain three numeric components, for example 1.2.0.";
+      "Version must contain three numeric components, for example 1.2.0";
   } else if (!buildNumber) {
     message =
       copy.macosExportBuildNumberRequired ??
@@ -2319,9 +2596,66 @@ export const handleMacosExportFormAction = async (deps, payload) => {
 
   const confirmation = store.selectExportConfirmation();
   const nativeVersion = createMacosNativeVersion(version, buildNumber);
+  if (values.signing !== "notarized") {
+    store.closeExportConfirmation();
+    render();
+    await runMacosApplicationExport(deps, { ...confirmation, nativeVersion });
+    return;
+  }
+
+  const { status, teams } = store.selectMacosNotarization();
+  if (status !== "ready") {
+    appService.showToast({ message: copy.macosCheckingXcode });
+    return;
+  }
+  // Without teams from Xcode, the creator typed the team ID.
+  const typedTeam = teams.length === 0;
+  const teamId = typedTeam
+    ? (values.teamId ?? "").trim().toUpperCase()
+    : values.teamId;
+  let teamMessage;
+  if (!teamId || (!typedTeam && !teams.some(({ id }) => id === teamId))) {
+    teamMessage = copy.iosTeamRequired;
+  } else if (!isValidAppleTeamId(teamId)) {
+    teamMessage = copy.iosTeamIdInvalid;
+  }
+  if (teamMessage) {
+    appService.showAlert({ message: teamMessage, title: copy.warningTitle });
+    return;
+  }
   store.closeExportConfirmation();
   render();
-  await runMacosApplicationExport(deps, { ...confirmation, nativeVersion });
+  await runNotarizedMacosExport(deps, {
+    ...confirmation,
+    nativeVersion,
+    teamId,
+  });
+};
+
+// Choosing Notarized checks Xcode, then selects a team. The form drops the
+// team while the other choice is selected, so it is set each time.
+export const handleMacosExportFormChange = async (deps, payload) => {
+  const { refs, store } = deps;
+  const { name, value } = payload._event.detail;
+  if (name !== "signing") return;
+  store.setMacosSigning({ signing: value });
+  if (value !== "notarized") return;
+  const { status } = store.selectMacosNotarization();
+  // The check that is already running selects the team when it ends.
+  if (status === "loading") return;
+  if (status === "idle" && !(await loadMacosNotarizationOptions(deps))) return;
+
+  const { macosExportForm } = refs;
+  const { teams } = store.selectMacosNotarization();
+  const { applicationInfo } = store.selectExportConfirmation();
+  macosExportForm.setValues({
+    values: {
+      teamId:
+        teams.length > 0
+          ? pickAppleTeamId(teams, applicationInfo.teamId)
+          : (applicationInfo.teamId ?? ""),
+    },
+  });
 };
 
 const runIosApplicationExport = async (deps, confirmation) => {
@@ -2529,7 +2863,7 @@ export const handleIosExportFormAction = async (deps, payload) => {
   else if (!isValidIosBuildNumber(buildNumber))
     message = copy.iosExportBuildNumberInvalid;
   else if (!teamId || (!typedTeam && !team)) message = copy.iosTeamRequired;
-  else if (typedTeam && !isValidIosTeamId(teamId))
+  else if (typedTeam && !isValidAppleTeamId(teamId))
     message = copy.iosTeamIdInvalid;
   else if (team?.free && distribution === "appStore")
     message = copy.iosPersonalTeamAppStore;

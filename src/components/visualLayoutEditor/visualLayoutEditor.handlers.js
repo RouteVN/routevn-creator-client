@@ -191,18 +191,56 @@ const updateElement = (deps, { itemId, item }) => {
   queueSave(deps);
 };
 
+// With nothing selected, the panel under the canvas on touch screens goes
+// back to the Elements list and stays on it for the next pick, as in the
+// layout editor. That covers Back, a tap on empty canvas, and the canvas
+// clearing its selection.
 const selectElement = (deps, itemId) => {
   const { refs, render, store } = deps;
   store.setSelectedItemId({ itemId });
+  if (!itemId) {
+    store.openMobileFileExplorer();
+  }
   render();
   if (itemId) {
     refs.fileExplorer?.selectItem?.({ itemId });
   }
 };
 
+// Rotating a tablet moves the Elements list between the left pane and the
+// panel under the canvas. The one that mounts has no selection of its own, so
+// it is pointed at the selected element once it is there.
+const selectElementInNewExplorer = (deps) => {
+  const { refs, store } = deps;
+  const itemId = store.selectSelectedItemId();
+  if (!itemId) {
+    return;
+  }
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      refs.fileExplorer?.selectItem?.({ itemId });
+    });
+  });
+};
+
 export const handleBeforeMount = (deps) => {
-  const { store, subject, uiConfig } = deps;
+  const { appService, render, store, subject, uiConfig } = deps;
   store.setUiConfig({ uiConfig });
+  store.setTouchLandscape({ isTouchLandscape: appService.isTouchLandscape() });
+  const unsubscribeTouchLandscape = appService.subscribeTouchLandscape(
+    (isTouchLandscape) => {
+      if (isTouchLandscape === store.selectIsTouchLandscape()) {
+        return;
+      }
+
+      store.setTouchLandscape({ isTouchLandscape });
+      // Moving the panels rebuilds them, which closes an open popover
+      // without a cancel, so its value shown on the canvas goes too.
+      store.clearCanvasPreviewItem();
+      render();
+      selectElementInNewExplorer(deps);
+    },
+  );
 
   const saves = merge(
     subject.pipe(
@@ -223,6 +261,7 @@ export const handleBeforeMount = (deps) => {
     .subscribe();
 
   return async () => {
+    unsubscribeTouchLandscape();
     saves.unsubscribe();
     await saveLayoutElements(deps);
   };
@@ -278,11 +317,30 @@ export const handleCanvasBackgroundClick = (deps, payload) => {
 
 export const handleFileExplorerItemClick = (deps, payload) => {
   const { refs, store } = deps;
-  const { itemId } = payload._event.detail ?? {};
+  const { itemId, source } = payload._event.detail ?? {};
   if (itemId && store.selectSelectedItemId() === itemId) {
     refs.layoutEditorCanvas?.useDefaultSelectionOccurrence?.();
   }
+  // On touch an element picked in the list opens in the panel under the
+  // canvas. Stepping with the up and down buttons keeps the list open.
+  if (itemId && store.selectIsTouchMode() && source !== "navigation") {
+    store.closeMobileFileExplorer();
+  }
   selectElement(deps, itemId);
+};
+
+// Back from an element to the Elements list, with nothing selected, as in
+// the layout editor.
+export const handleNodeDetailBackClick = (deps) => {
+  selectElement(deps, undefined);
+};
+
+export const handleNodeMovePreviousClick = ({ refs }) => {
+  refs.fileExplorer.navigateSelection({ direction: "previous", clamp: true });
+};
+
+export const handleNodeMoveNextClick = ({ refs }) => {
+  refs.fileExplorer.navigateSelection({ direction: "next", clamp: true });
 };
 
 // Adds elements asked for in the "new" menu, the first one selected.

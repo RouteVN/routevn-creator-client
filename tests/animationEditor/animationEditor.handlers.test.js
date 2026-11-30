@@ -107,6 +107,7 @@ describe("animationEditor.handlers", () => {
     };
     const cancelAnimationFrame = vi.fn();
     vi.stubGlobal("cancelAnimationFrame", cancelAnimationFrame);
+    const graphicsService = { destroy: vi.fn(async () => {}) };
 
     try {
       const cleanup = handleBeforeMount({
@@ -118,6 +119,7 @@ describe("animationEditor.handlers", () => {
           }),
         },
         browserEventsClient,
+        graphicsService,
         store,
         subject,
         uiConfig: { mode: "desktop" },
@@ -137,6 +139,10 @@ describe("animationEditor.handlers", () => {
       });
       expect(cancelAnimationFrame).toHaveBeenCalledWith(42);
       expect(store.stopPreviewPlayback).toHaveBeenCalledWith({});
+      // The preview's graphics go, unless the next page has started its own.
+      expect(graphicsService.destroy).toHaveBeenCalledWith({
+        onlyIfDetached: true,
+      });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -483,6 +489,7 @@ describe("animationEditor.handlers", () => {
         browserEventsClient: {
           subscribeWindowEvent: vi.fn(() => vi.fn()),
         },
+        graphicsService: { destroy: vi.fn(async () => {}) },
         refs: { timelineScrollContainer },
         render,
         store,
@@ -1729,7 +1736,7 @@ describe("animationEditor.handlers", () => {
     const render = vi.fn();
 
     handleSelectedKeyframeAddClick(
-      { render, store },
+      { appService: { getDocumentDirection: () => "ltr" }, render, store },
       {
         _event: {
           currentTarget: {
@@ -3826,11 +3833,11 @@ describe("animationEditor.handlers", () => {
       projectService.updateAnimation.mock.invocationCallOrder[0],
     );
 
-    // An edit with the same preview images saves without them. A backup
-    // keeps the page open, so it only saves.
+    // An edit with the same preview images saves without them. Going to
+    // the background keeps the page open, so it only saves.
     store.selectAnimationName.mockReturnValue("Fade Out");
     version = 3;
-    await beforeNavigation({ reason: "backup" });
+    await beforeNavigation({ reason: "background" });
     expect(projectService.updateAnimation.mock.lastCall[0].data).toEqual({
       name: "Fade Out",
       description: "",

@@ -1711,6 +1711,53 @@ export const createProjectExportService = ({
     });
   };
 
+  // Hosts that cannot notarize report that, so the page can say so.
+  service.getMacosNotarizationRequirements = async () => {
+    if (typeof fileAdapter.getMacosNotarizationRequirements !== "function") {
+      return { xcode: { status: "unsupportedHost" }, teams: [] };
+    }
+    return fileAdapter.getMacosNotarizationRequirements();
+  };
+
+  service.exportNotarizedMacosApplication = async (
+    projectData,
+    fileEntries,
+    outputPath,
+    metadata = {},
+    options = {},
+  ) =>
+    fileAdapter.exportNotarizedMacosApplication({
+      projectData,
+      fileEntries: normalizeExportFileEntries(fileEntries),
+      outputPath,
+      projectId: metadata.projectId,
+      versionId: metadata.versionId,
+      title: metadata.title,
+      shortVersion: metadata.shortVersion,
+      bundleVersion: metadata.bundleVersion,
+      applicationIdentifier: metadata.applicationIdentifier,
+      iconFileId: metadata.iconFileId,
+      teamId: metadata.teamId,
+      options,
+      getCurrentReference,
+    });
+
+  // Cancels the running notarized export. Once Apple has the game, it only
+  // stops waiting, and the export can be finished later.
+  service.cancelMacosNotarization = async () =>
+    fileAdapter.cancelMacosNotarization();
+
+  // The project's games that Apple has and that are not saved yet, newest
+  // first.
+  service.listMacosNotarizations = async (projectId) => {
+    if (typeof fileAdapter.listMacosNotarizations !== "function") return [];
+    const notarizations = await fileAdapter.listMacosNotarizations();
+    return notarizations.filter((entry) => entry.projectId === projectId);
+  };
+
+  service.finishMacosNotarization = async ({ id, outputPath }, options = {}) =>
+    fileAdapter.finishMacosNotarization({ id, outputPath, options });
+
   service.getAndroidExportAvailability = async (options = {}) => {
     if (typeof fileAdapter.getAndroidExportAvailability !== "function") {
       return { available: false };

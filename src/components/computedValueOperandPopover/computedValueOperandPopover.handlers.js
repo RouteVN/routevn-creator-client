@@ -26,7 +26,7 @@ const submitValue = (deps) => {
 };
 
 export const handleOnUpdate = (deps, payload) => {
-  const { store } = deps;
+  const { render, store } = deps;
   const wasOpen = payload.oldProps.open === true;
   const isOpen = payload.newProps.open === true;
   if (wasOpen || !isOpen) {
@@ -37,6 +37,9 @@ export const handleOnUpdate = (deps, payload) => {
     valueTypes: payload.newProps.valueTypes,
     initialValue: payload.newProps.initialValue,
   });
+  // Rettangoli renders the new props before calling this handler, so the
+  // view still shows the previous value type until it renders again.
+  render();
 };
 
 export const handleValueInput = (deps, payload) => {

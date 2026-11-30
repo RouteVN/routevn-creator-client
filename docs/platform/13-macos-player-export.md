@@ -10,11 +10,17 @@ release.
 
 RouteVN Creator exports one `<game>.app.zip` containing one universal macOS
 application. Export is available only from a macOS Creator host with the
-bundled template and the required system tools. It does not run Cargo, require
-Xcode, use a Developer ID certificate, or notarize the result.
+bundled template and the required system tools. It does not run Cargo.
 
-The player is ad-hoc signed. A transferred archive may therefore require the
-recipient to approve opening the application in macOS Privacy & Security.
+The export dialog's Signing field has two choices:
+
+- Not Notarized, the default: the player is ad-hoc signed. This does not
+  check or need Xcode or an Apple Account. Players who download the game must
+  allow it in macOS System Settings > Privacy & Security before they can open
+  it.
+- Notarized: Xcode signs the player with the creator's Developer ID and sends
+  it to Apple, and the exported application has Apple's ticket attached. See
+  [Notarized Export](#notarized-export).
 
 ## Bundled Template
 
@@ -107,14 +113,15 @@ MP3, Ogg, WAV, and other supported audio to play under WebKit's audio policy.
 
 ## Export Transaction
 
-The native exporter:
+The export that is not notarized:
 
 1. validates host capabilities, trusted template path, destination, metadata,
    project icon, and package bytes
 2. expands exactly `RouteVNPlayerTemplate.app` with `ditto`
 3. rejects unsafe or escaping symlinks and non-universal Mach-O files
 4. removes all template code signatures before changing the application
-5. writes the encrypted standalone package resource
+5. writes the game package to a file and encrypts it from that file as the
+   standalone package resource, so the game is never held in memory
 6. stamps top-level plist metadata and installs the ICNS icon
 7. ad-hoc signs nested native code deepest-first and the application last
 8. verifies every architecture is exclusively ad-hoc signed and contains no
@@ -136,6 +143,133 @@ macOS hosts where `iconutil` rejects an otherwise valid generated iconset.
 Temporary output is isolated and removed after success or failure. Existing
 destination archives are not replaced until final verification succeeds.
 
+## Notarized Export
+
+A notarized export needs a Mac with Xcode 26 or later, set up, and a paid
+Apple Developer team whose account is signed in to Xcode (Xcode > Settings >
+Accounts). Creator never handles certificates, passwords, or keys: Xcode
+signs, uploads, and attaches the ticket. Only the team's Account Holder can
+create a Developer ID certificate. Other accounts need access to the team's
+cloud-managed Developer ID certificates.
+
+Choosing Notarized checks Xcode and reads its teams, again each time the
+dialog opens. When Xcode is not ready, the dialog explains why and goes back
+to Not Notarized. The dialog offers the paid teams and selects the one in
+`platformDetails.macos.teamId`, else the first. When Xcode lists none, it asks
+for the 10-character Team ID. The team is saved once Apple has the game.
+
+`src-tauri/src/notarize_macos.rs`, `export_notarized_macos_application`:
+
+1. validate the request, check that Xcode is ready, and check the free space
+   (below)
+2. create `macos-notarization/<id>/` in Creator's app data folder. It holds
+   the Xcode archive until the application is saved
+3. build the application as steps 1 to 6 above do, inside
+   `Game.xcarchive/Products/Applications/`
+4. sign it ad hoc with the hardened runtime, which Apple requires, and verify
+   it. The player needs no entitlements
+5. write the archive's `Info.plist` as iOS export does, with both
+   architectures
+6. run `xcodebuild -exportArchive -allowProvisioningUpdates` with `method`
+   `developer-id`, `destination` `upload`, `signingStyle` `automatic`, and the
+   team
+7. write `submission.json` next to the archive: the project, version, team,
+   metadata, and time. It replaces an older submission of the same version
+8. run `xcodebuild -exportNotarizedApp` every 30 seconds until Apple has
+   checked the game. Once Apple approves it, this exports the application
+   with its ticket into a temporary folder
+9. verify the application, and the copy in the finished archive: everything
+   the other export checks except who signed it, and on each architecture a
+   Developer ID authority, the chosen team, and the hardened runtime. Also run
+   `xcrun stapler validate`
+10. save the archive as step 10 above does, then delete the submission
+
+Before Apple has the game, a failed or cancelled export deletes its folder.
+After that, the folder is kept until the game is saved or Apple rejects it. A
+rejection's message starts with the issues in Apple's log, when Xcode saved
+it in the archive (`Submissions/<id>/notarization-log.json`).
+
+Progress phases are `prepareApplication`, the package phases shared with
+other exports, `encryptPayload`, `signApplication`, `submitApplication`,
+`waitNotarization`, `verifyApplication`, and the archive phases. The Versions
+dialog groups them into the steps Prepare project, Pack game files, Build
+app, Sign and send to Apple, Wait for Apple, and Save app
+(`src/pages/versions/support/macosNotarizationSteps.js`).
+
+Failures reject with `{ code, message, pending }`, where `message` holds the
+details and `pending` is true when the export can still be finished. Codes
+are `invalid-request`, `not-enough-space`, `xcode-unavailable`,
+`team-not-signed-in`, `team-cannot-notarize`, `agreement-required`,
+`submit-failed`, `notarization-rejected`, `status-unavailable`,
+`submission-missing`, `timed-out`, `cancelled`, `unsupported-host`, and
+`export-failed`. Codes are matched from Xcode's output. An unrecognized
+message while sending the game becomes `submit-failed`. While waiting, it
+counts as a failed status check: the third in a row ends the wait with
+`status-unavailable` and keeps the submission.
+
+### Finishing Later
+
+Apple usually answers within minutes, but sometimes takes longer. Until Apple
+has the game, the progress dialog's button cancels the export. While waiting
+for Apple, it is Finish Later, which stops waiting and keeps the submission,
+also after Creator is closed.
+
+A version with a kept submission shows Finish macOS Export in its details. It
+asks where to save the game, then continues from step 8
+(`finish_macos_notarization`). The save location is not stored, so an old
+location never replaces a newer file. `list_macos_notarizations` lists the
+kept submissions and deletes those older than 30 days. It also deletes
+folders without a submission once they are a day old, because another Creator
+window may still be building or uploading in a newer one. Submissions stay on
+the Mac that made them.
+
+### Free Space And Time Limits
+
+Before it writes anything, the export rejects with `not-enough-space` when a
+volume has less free space than its estimated need. `package` is the size of
+the assets and instructions, and `player` is four times the size of the
+template archive. Folders on one volume add up, and each volume adds the
+64 MB margin. The archive in the app data folder holds the built game and the
+signed copy that Xcode keeps:
+
+| Folder           | Space                            |
+| ---------------- | -------------------------------- |
+| App data folder  | two packages and two `player`s   |
+| Temporary folder | two packages and one `player`    |
+| Output folder    | one package and the template zip |
+
+Xcode's tools run as in iOS export, with these limits:
+
+| Tool                                         | Limit      |
+| -------------------------------------------- | ---------- |
+| Xcode checks                                 | 60 seconds |
+| `xcodebuild -exportArchive` to sign and send | 3 hours    |
+| `xcodebuild -exportNotarizedApp`, each time  | 30 minutes |
+| `stapler validate`                           | 10 minutes |
+
+Waiting for Apple has no limit of its own.
+
+### Testing Without the UI
+
+An ignored Rust test notarizes a game folder that holds `instructions.json`
+and `assets.json`, as the iOS export test does. It **uploads the game to
+Apple** under the team, and Xcode may create a Developer ID certificate:
+
+```bash
+cd src-tauri
+ROUTEVN_NOTARIZATION_TEST=<input folder> \
+ROUTEVN_NOTARIZATION_STORAGE=<folder for submissions> \
+ROUTEVN_NOTARIZATION_OUTPUT="/tmp/Project One.app.zip" \
+ROUTEVN_NOTARIZATION_NAME="Project One" \
+ROUTEVN_NOTARIZATION_BUNDLE_ID=com.example.project-one \
+ROUTEVN_NOTARIZATION_TEAM=<team id> \
+cargo test --lib notarizes_a_game -- --ignored --nocapture
+```
+
+`ROUTEVN_NOTARIZATION_FINISH_LATER=1` stops waiting once Apple has the game
+and prints the submission's ID. To finish it without another upload, run the
+test again without that variable and set `ROUTEVN_NOTARIZATION_ID` to the ID.
+
 ## Creator Boundary
 
 The shared project export facade exposes:
@@ -143,6 +277,11 @@ The shared project export facade exposes:
 - `getMacosExportAvailability`
 - `promptMacosApplicationPath`
 - `createMacosApplicationToPath`
+- `getMacosNotarizationRequirements`
+- `exportNotarizedMacosApplication`
+- `cancelMacosNotarization`
+- `listMacosNotarizations`
+- `finishMacosNotarization`
 
 The Versions page refreshes real host/template/tool availability and shows the
 macOS action only for a capable Tauri host. Destination cancellation is a
@@ -154,6 +293,8 @@ managed progress dialog and uses stable localized toast messages.
 - template build: `scripts/build-macos-player-template.js`
 - release signing: `scripts/prepare-macos-player-template-release.js`
 - native exporter: `src-tauri/src/export_macos.rs`
+- notarized export: `src-tauri/src/notarize_macos.rs`
+- Xcode tools, shared with iOS export: `src-tauri/src/xcode.rs`
 - shared payload: `crates/routevn-packager/src/payload.rs`
 - shared player shell:
   `crates/routevn-packager/tauri-shell/src-tauri/src/lib.rs`
@@ -167,3 +308,15 @@ Before release, run the export, launch, identity isolation, and same-project
 save-reuse matrix on both Apple silicon and Intel Macs. Universal Mach-O
 validation proves both slices are present, but it does not replace a real
 Intel-host launch and persistence check.
+
+The automated tests run notarized export with a stand-in for `xcodebuild` and
+launch a player with the hardened runtime, but never contact Apple. Before
+release, also export a real game as Notarized with a Developer ID team:
+
+- check the upload, the wait, Finish Later, and Finish macOS Export, and that
+  Xcode's real messages match the codes above
+- check the saved application with `spctl --assess --type execute -vv` and
+  `xcrun stapler validate`
+- download the archive on another Mac, on Apple silicon and Intel, and check
+  that the game opens without a change in Privacy & Security, and that its
+  audio, video, and saves work

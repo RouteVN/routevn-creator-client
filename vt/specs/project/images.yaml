@@ -19,17 +19,17 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: rtgl-form#createProjectForm rtgl-input#field0 input
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
     state: attached
     timeoutMs: 5000
   - action: select
-    selector: rtgl-form#createProjectForm rtgl-input#field0 input
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
     steps:
       - action: clear
       - action: write
         value: VT Images Workflow
   - action: select
-    selector: rtgl-form#createProjectForm rtgl-input#field1 input
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
     steps:
       - action: clear
       - action: write
@@ -109,21 +109,34 @@ steps:
     value: /project/images
   - action: wait
     ms: 450
-  - action: select
+  - action: waitFor
+    selector: "rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: hidden
     selector: "rvn-resource-import-action #menuButton"
+  - action: select
+    selector: "rvn-resource-import-action #storeButton"
     steps:
       - action: click
   - action: waitFor
-    selector: "rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Import')"
+    selector: "rvn-resource-import-dialog rtgl-dialog#dialog[open] #dialogCloseButton"
     state: visible
     timeoutMs: 5000
-  - action: keypress
-    key: Escape
   - action: waitFor
-    selector: "rvn-resource-import-action #menu"
+    selector: "rvn-resource-import-dialog #catalogRetryButton"
+    state: visible
+    timeoutMs: 15000
+  - action: screenshot
+  - action: select
+    selector: "rvn-resource-import-dialog #dialogCloseButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog rtgl-dialog#dialog[open]"
     state: hidden
     timeoutMs: 5000
-  - action: screenshot
   - action: waitFor
     selector: "rvn-media-resources-view#groupview #itemRef0x0"
     state: visible
