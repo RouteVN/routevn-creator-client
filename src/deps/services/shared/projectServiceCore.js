@@ -1308,6 +1308,13 @@ export const createProjectServiceCore = ({
     promptMacosApplicationPath: exportService.promptMacosApplicationPath,
     getMacosExportAvailability: exportService.getMacosExportAvailability,
     createMacosApplicationToPath: exportService.createMacosApplicationToPath,
+    getMacosNotarizationRequirements:
+      exportService.getMacosNotarizationRequirements,
+    exportNotarizedMacosApplication:
+      exportService.exportNotarizedMacosApplication,
+    cancelMacosNotarization: exportService.cancelMacosNotarization,
+    listMacosNotarizations: exportService.listMacosNotarizations,
+    finishMacosNotarization: exportService.finishMacosNotarization,
     getIosExportAvailability: exportService.getIosExportAvailability,
     getIosExportRequirements: exportService.getIosExportRequirements,
     listIosDevices: exportService.listIosDevices,

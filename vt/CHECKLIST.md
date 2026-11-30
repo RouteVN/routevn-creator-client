@@ -9,7 +9,7 @@ Current target: one broader spec per page, with responsive coverage folded into 
 - Project overview page with edit submit coverage.
 - About page route coverage.
 - Appearance page route, theme cards, and theme switching coverage.
-- Versions page empty, create, and edit coverage.
+- Versions page empty, create, macOS export signing choice, and edit coverage.
 - Web server release route and web-platform empty state coverage.
 - Scenes page map creation, preview, scene editor, and sections overview coverage.
 - Scene editor Random action: empty Submit warning, outcome weights and chances, submit, and reopen.

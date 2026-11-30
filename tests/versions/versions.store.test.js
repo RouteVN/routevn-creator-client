@@ -207,7 +207,7 @@ describe("versions store export actions", () => {
       },
     );
 
-    const viewData = selectViewData({ state });
+    const viewData = selectViewData({ state, i18n: EN_I18N });
 
     expect(viewData.exportConfirmationTitle).toBe("Confirm macOS App Export");
     expect(viewData.exportConfirmationFields).toEqual(
@@ -236,6 +236,27 @@ describe("versions store export actions", () => {
           }),
         ],
       },
+      expect.objectContaining({
+        name: "signing",
+        type: "segmented-control",
+        label: "Signing",
+        options: [
+          { value: "unnotarized", label: "Not Notarized" },
+          { value: "notarized", label: "Notarized" },
+        ],
+      }),
+      expect.objectContaining({
+        $when: "formValues.signing != 'notarized'",
+        content: EN_I18N.versionsPage.macosNotNotarizedNotice,
+      }),
+      expect.objectContaining({
+        $when: "formValues.signing == 'notarized'",
+        content: EN_I18N.versionsPage.macosNotarizedNotice,
+      }),
+      expect.objectContaining({
+        $when: "formValues.signing == 'notarized'",
+        content: EN_I18N.versionsPage.macosCheckingXcode,
+      }),
     ]);
     expect(viewData.macosExportForm.actions.buttons).toEqual([
       {

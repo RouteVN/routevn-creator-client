@@ -1,6 +1,6 @@
 ---
 title: Project Versions Workflow
-description: Covers the versions page empty state, version creation, and version edit submit flow.
+description: Covers the versions page empty state, version creation, the macOS export signing choice, and version edit submit flow.
 url: /projects
 skipInitialScreenshot: true
 viewport:
@@ -197,6 +197,40 @@ steps:
     timeoutMs: 5000
   - action: waitFor
     selector: "#macosExportForm rtgl-input#field0 input"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "#macosExportForm rtgl-segmented-control[data-field-name='signing'] #option0[aria-pressed='true']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "#macosExportForm rtgl-segmented-control[data-field-name='signing'] #option1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: text
+    selector: "rtgl-global-ui .dialog-message"
+    value: "Notarized games can only be exported on a Mac with Xcode."
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "rtgl-global-ui #confirmButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+    state: detached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#macosExportForm rtgl-segmented-control[data-field-name='signing'] #option0[aria-pressed='true']"
     state: visible
     timeoutMs: 5000
   - action: wait

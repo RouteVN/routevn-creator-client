@@ -181,6 +181,9 @@ Current keys:
     - `applicationName`
     - `iconFileId`
     - `applicationIdentifier`
+    - `teamId`: the Apple Developer team the last notarized export signed
+      with, blank until then; the Versions page writes it once Apple has the
+      game, and the export dialog selects it first next time
   - no platform record exists until the user adds that platform from Platform
     Details and submits its create form
   - the create form is prefilled from the current project name; cancelling it
@@ -205,7 +208,9 @@ Current keys:
     and passes validation
   - after preflight passes, every export shows the selected version and the
     platform record in a confirmation dialog; macOS export additionally asks
-    for Version and Build Number before save-path selection and bundle creation
+    for Version, Build Number, and Signing (and an Apple team for a notarized
+    export) before save-path selection and bundle creation; the Signing choice
+    is not persisted; see `13-macos-player-export.md`
   - image deletion treats each native platform `iconFileId` as a live
     reference and is blocked while the image file is used by a native platform
     details record
