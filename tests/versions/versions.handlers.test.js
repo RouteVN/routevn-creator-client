@@ -167,6 +167,7 @@ const createDeps = ({ repository, version, editingVersionId } = {}) => {
       closePlatformDetailsDialog: vi.fn(),
       openExportOptions: vi.fn(),
       closeExportOptions: vi.fn(),
+      resetMacosNotarization: vi.fn(),
     },
     progressDialog,
     render: vi.fn(),
@@ -1570,6 +1571,7 @@ describe("versions macOS export handlers", () => {
       values: {
         version: "",
         buildNumber: "",
+        signing: "unnotarized",
       },
     });
     expect(deps.appService.showProgressDialog).toHaveBeenCalledWith({
@@ -1634,6 +1636,7 @@ describe("versions macOS export handlers", () => {
       values: {
         version: "1.2.3",
         buildNumber: "",
+        signing: "unnotarized",
       },
     });
   });
@@ -2012,8 +2015,11 @@ it("tells the creator to free up space when the Android export lacks it", async 
   expect(deps.progressDialog.close).toHaveBeenCalledTimes(1);
 });
 
-it("refreshes Android availability during Versions setup", async () => {
+it("refreshes availability and pending macOS exports during Versions setup", async () => {
   const deps = createAndroidDeps();
+  const notarizations = [{ id: "1-1", versionId: "version-1" }];
+  deps.store.setPendingMacosNotarizations = vi.fn();
+  deps.projectService.listMacosNotarizations = vi.fn(async () => notarizations);
   deps.store.setAndroidExportAvailability = vi.fn();
   deps.store.setMacosExportAvailability = vi.fn();
   deps.store.setWindowsExportAvailability = vi.fn();
@@ -2024,6 +2030,12 @@ it("refreshes Android availability during Versions setup", async () => {
   await handleAfterMount(deps);
   expect(deps.store.setAndroidExportAvailability).toHaveBeenCalledWith({
     availability: { available: true },
+  });
+  expect(deps.projectService.listMacosNotarizations).toHaveBeenCalledWith(
+    "project-1",
+  );
+  expect(deps.store.setPendingMacosNotarizations).toHaveBeenCalledWith({
+    notarizations,
   });
 });
 

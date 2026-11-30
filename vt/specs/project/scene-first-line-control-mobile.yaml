@@ -1,0 +1,141 @@
+---
+title: Scene First Line Control Mobile
+description: Covers the line menu's Delete on a section's first line that has a Control action, and its warning, in the touch layout on a phone.
+url: /projects?vt-input-mode=touch
+skipInitialScreenshot: true
+viewport:
+  id: mobile
+  width: 390
+  height: 844
+steps:
+  - action: waitFor
+    selector: "#mobileCreateMenuButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileCreateMenuButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: First line control coverage on a phone.
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#mobileTabItem1"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileTabItem1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-mobile-sidebar [data-item-id='scene-map']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-mobile-sidebar [data-item-id='scene-map']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-scenes
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#whiteboard #itemRef0"
+    state: visible
+    timeoutMs: 10000
+  # The Prologue scene, whose first line has the Control action.
+  - action: select
+    selector: "#whiteboard [id^='itemRef']:has-text('Prologue')"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: "#mobileKeyboardToolbar [data-action-id='undo']"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(5)"
+    state: visible
+    timeoutMs: 10000
+  # A long press on a line arrives as the browser's context menu event.
+  - action: select
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(1)"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  # The line stays, and a warning says to remove the Control action first.
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: text
+    selector: "rtgl-global-ui .dialog-message"
+    value: "The first line can't be deleted while it has a Control action. To delete this line, remove its Control action first."
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "rtgl-global-ui #confirmButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepAll = (root, selector, found = []) => { found.push(...(root.querySelectorAll?.(selector) ?? [])); for (const node of root.querySelectorAll?.('*') ?? []) { if (node.shadowRoot) deepAll(node.shadowRoot, selector, found); } return found; }; return deepAll(document, 'rvn-lexical-scene-document-editor .editor-paragraph').length; })()"
+    value: 5
+  - action: wait
+    ms: 250
+  - action: screenshot
+---

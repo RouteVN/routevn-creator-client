@@ -9,6 +9,12 @@ const resolveMenuPosition = (element, direction) => {
   };
 };
 
+export const handleStoreButtonClick = (deps) => {
+  const { render, store } = deps;
+  store.openImportDialog();
+  render();
+};
+
 export const handleMenuButtonClick = (deps, payload) => {
   const { appService, render, store } = deps;
   const { _event } = payload;
@@ -33,17 +39,13 @@ export const handleMenuItemClick = (deps, payload) => {
   const { item } = payload._event.detail;
   const position = store.selectMenuPosition();
   store.closeMenu();
-  if (item.value === "import") {
-    store.openImportDialog();
-  } else {
-    dispatchEvent(
-      new CustomEvent("menu-action", {
-        detail: { item, position },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
+  dispatchEvent(
+    new CustomEvent("menu-action", {
+      detail: { item, position },
+      bubbles: true,
+      composed: true,
+    }),
+  );
   render();
 };
 

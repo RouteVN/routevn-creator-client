@@ -192,6 +192,9 @@ projectsPage:
   userNotFound: "未找到该用户。"
   validEmailMessage: "请输入有效的邮箱地址"
   zipFileTypeName: "ZIP 文件"
+  failedSelectTemplateFile: "无法选择模板文件。"
+  templateFileInvalidMessage: "此文件不是项目模板，或文件已损坏。"
+  templateFileReadFailedMessage: "无法读取模板文件。"
 projectLanguage:
   label: "项目语言"
   description: "此语言决定写作目标按词数还是字数计算。"
@@ -252,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "版本"
   releasedLabel: "发布日期"
   lastUpdatedLabel: "最近更新"
+  openTemplateFileButton: "打开文件"
 projectPage:
   backToProjects: "返回项目列表"
   characterLabel: "角色"
@@ -291,6 +295,25 @@ projectPage:
   warningTitle: "警告"
   wordsLabel: "词数"
   errorDetailsLabel: "详细信息："
+  exportTemplate: "导出为模板"
+  exportingTemplateMessage: "正在保存项目的当前状态及其使用的文件，不含历史记录。"
+  exportingTemplatePreparingStatus: "正在准备……"
+  exportingTemplateReadingStatus: "正在读取文件……{percent}%"
+  exportingTemplateSavingStatus: "正在保存模板……"
+  exportingTemplateTitle: "正在导出模板"
+  failedExportTemplate: "无法导出模板。"
+  failedSelectTemplatePath: "无法选择模板的保存位置。"
+  projectActionsLabel: "项目操作"
+  saveTemplateTitle: "保存模板"
+  templateExportedMessage: "模板已保存到：{path}"
+  templateFileTooLargeMessage: "此项目中有文件大于 {limit}，超出了模板中单个文件的上限。"
+  templateFilesTooLargeMessage: "此项目使用的文件总大小超过 {limit}，超出了模板的上限。"
+  templateStateTooLargeMessage: "此项目的数据（不含文件）超过 {limit}，超出了模板的上限。"
+  templateTooManyFilesMessage: "此项目使用的文件超过 {limit} 个，超出了模板的上限。"
+  templateUnsupportedFileIdMessage: "此项目中有无法放入模板的文件。"
+  templateUnsupportedFileMessage: "此项目使用了 {mimeType} 文件。模板无法包含此类型的文件。"
+  templateUnsupportedResolutionMessage: "此项目的分辨率无法用于模板。"
+  zipFileTypeName: "ZIP 文件"
 appPage:
   errorDetailsLabel: "详细信息："
   filePickerSourceTitle: 选择来源
@@ -772,6 +795,38 @@ versionsPage:
   macosSigningApplicationStatus: "正在为应用签名……"
   macosVerifyingApplicationStatus: "正在验证应用……"
   macosVerifyingArchiveStatus: "正在验证应用压缩包……"
+  macosSigningDescription: "已公证的游戏经过 Apple 检查，因此 macOS 无需额外步骤即可打开。公证需要 Xcode 和付费的 Apple Developer 团队。"
+  macosNotNotarizedOption: "未公证"
+  macosNotarizedOption: "已公证"
+  macosNotNotarizedNotice: "玩家下载游戏后，必须先在“系统设置 → 隐私与安全”中允许该游戏，才能打开它。"
+  macosNotarizedNotice: "Xcode 会使用团队的 Developer ID 为游戏签名，必要时会创建证书，然后将游戏发送给 Apple 检查。这通常需要几分钟。"
+  macosCheckingXcode: "正在检查 Xcode……"
+  macosXcodeNotInstalledMessage: "公证需要使用 Xcode 为应用签名。请从 Mac App Store 安装 Xcode {minimum} 或更高版本，打开一次以完成设置，然后重新导出。"
+  macosXcodeOutdatedMessage: "公证需要 Xcode {minimum} 或更高版本，而这台 Mac 上的是 Xcode {version}。请从 Mac App Store 更新，然后重新导出。"
+  macosXcodeNotReady: "Xcode 尚未准备好进行公证。请打开一次 Xcode，然后重新导出。"
+  macosNotarizationHostUnsupported: "已公证的游戏只能在装有 Xcode 的 Mac 上导出。"
+  macosSubmitAppStep: "签名并发送给 Apple"
+  macosWaitForAppleStep: "等待 Apple 检查"
+  macosSaveAppStep: "保存应用"
+  macosFinishLaterButton: "稍后完成"
+  macosFinishExportButton: "完成 macOS 导出"
+  macosNotarizationPendingTitle: "正在等待 Apple 检查"
+  macosNotarizationPendingMessage: "Apple 仍在检查游戏。如需稍后保存，请选择此版本，然后选择“完成 macOS 导出”。在此期间，你可以关闭 RouteVN Creator。"
+  macosNotarizationKeptNotice: "游戏已经发送给 Apple。如需重试，请选择此版本，然后选择“完成 macOS 导出”。"
+  macosNotarizedExportCompletedMessage: "已导出已公证的 macOS 应用。\n保存位置：{path}"
+  macosNotarizedExportCancelled: "已取消 macOS 导出。"
+  macosNotarizedExportCancelFailed: "无法停止 macOS 导出。"
+  macosNotarizedExportFailed: "无法导出已公证的 macOS 应用。"
+  macosNotarizedExportTimedOut: "macOS 导出的某个步骤耗时过长，已停止。请检查 Xcode 和网络连接，然后重试。"
+  macosExportNotEnoughSpace: "可用存储空间不足，无法导出 macOS 应用。请释放一些空间后重试。"
+  macosTeamNotSignedIn: "这台 Mac 上的 Xcode 未登录所选团队。请在 Xcode → Settings → Accounts 中登录，然后重试。"
+  macosTeamCannotNotarize: "Xcode 无法获取此团队的 Developer ID 证书。这需要付费的 Apple Developer 会员资格，并且只有团队的账户持有人才能创建该证书。"
+  macosAgreementRequired: "请在你的 Apple Developer 账户中接受最新的协议，然后重试。"
+  macosSubmitFailed: "Xcode 无法为游戏签名并将其发送给 Apple。"
+  macosNotarizationRejected: "游戏未通过 Apple 公证。"
+  macosStatusUnavailable: "无法从 Apple 获取结果。请检查网络连接，然后重试。"
+  macosSubmissionMissing: "发送给 Apple 的游戏已不在这台 Mac 上。请重新导出该版本。"
+  macosPendingCheckFailed: "无法确认是否有正在等待 Apple 检查的 macOS 导出。"
   loadingMessage: "正在加载……"
   nameDescription: "版本名称可以任意指定，但建议使用递增的版本编号（例如 1.0.0）。"
   nameLabel: "名称"
@@ -1421,7 +1476,9 @@ audioEffectsEditorPage:
   outgoingLabel: "原音频"
   outgoingSoundLabel: "原音频"
   panPropertyLabel: "声像"
+  panValueHint: "加到 BGM 或音频所设的声像上：0 保持不变。"
   playbackRatePropertyLabel: "播放速度"
+  playbackRateValueHint: "与 BGM 或音频所设的播放速度相乘：1 保持不变。"
   previewButton: "预览"
   previewSoundLabel: "预览音频"
   previewTitle: "预览"
@@ -1445,6 +1502,7 @@ audioEffectsEditorPage:
   valueSourceLabel: "值来源"
   valueTypeLabel: "值类型"
   volumePropertyLabel: "音量"
+  volumeValueHint: "BGM 或音频所设音量的百分比：100 保持不变，0 为静音。"
   deleteKeyframeButton: "删除关键帧"
 imagesPage:
   deleteTargetFallback: "这张图像"
@@ -2629,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "不继承"
   editSectionTitle: "编辑段落"
   cannotDeleteReferencedSection: "该段落是其他段落的跳转目标，无法删除。请先移除这些跳转。"
+  cannotDeleteFirstLineWithControl: "第一行带有“控制项”动作时无法删除。如需删除此行，请先移除其中的“控制项”动作。"
   failedDeleteSection: "无法删除段落。"
   failedDuplicateSection: "无法复制段落。"
   failedDownloadCanvas: "无法下载画布。"
@@ -3463,25 +3522,40 @@ androidBackup:
   notConfiguredTitle: 尚未设置备份
   configuredTitle: 本地备份
   configuredDescription: 自动备份已启用。
+  attentionTitle: 备份需要处理
   setupFolder: 设置备份文件夹
   changeFolder: 更改文件夹
+  chooseFolderAgain: 重新选择文件夹
+  tryAgain: 重试
+  later: 稍后
+  backUpNow: 立即备份
+  backUpNowError: 无法开始备份。请重试。
   notConfigured: 卸载应用或清除应用数据会删除所有项目。
   running: "正在备份……"
-  upToDate: 已备份
-  never: 尚未备份
-  lastBackup: 上次备份：
-  schedule: "应用打开期间，每 5 分钟备份有更改的项目。"
+  preparing: 正在检查项目更改……
+  backingUp: "正在备份“{name}”……"
+  copyingFiles: "正在复制文件：{done} / {total}"
+  waiting: 停止编辑后不久，新的更改就会备份。
+  notBackedUpYet: 尚未备份。首次备份即将开始。
+  someNotBackedUp: 部分项目尚未备份。
+  never: 从未
+  lastBackupAt: "上次备份：{time}"
+  notificationChannel: 项目备份
+  notificationTitle: 正在备份项目
 androidBackupErrors:
   failed: 无法完成备份。之前的备份已保留。请重试或选择其他本地文件夹。
   lowSpace: "备份已暂停。请释放设备或备份存储空间，确保备份完成后至少还有 1 GB 可用空间。"
   unknownSpace: 无法检查可用空间。请选择其他本地备份文件夹。
   reconnect: 无法访问备份文件夹。请重新连接存储设备或重新选择文件夹。
   localFolder: 请选择此设备或可移动存储设备中的文件夹。不支持云端文件夹。
+  appFolder: "请选择 Android 应用存储目录之外的文件夹，例如 Documents/RouteVN Backups。"
   nameConflict: 已有同名的备份文件夹或文件。请选择其他备份文件夹，以保护现有备份。
   invalidBackup: "无法验证现有的备份数据库，已将其保留。请选择其他备份文件夹。"
+  projectDamaged: "此项目的数据未通过安全检查，因此未进行备份。之前的备份已保留，不会被替换。"
   verification: 无法验证备份副本。请重试或选择其他本地文件夹。
-  busy: 项目正在保存或导出。将在下次定时检查时重试备份。
-  interrupted: 备份已中断。将在下次定时检查时重试。
+  busy: 项目正在保存或导出。将在几秒后重试备份。
+  changed: 备份期间项目文件发生了更改。将在几秒后重试。
+  interrupted: 备份已中断。将很快重试。
   assetConflict: "文件 ID 已被使用。现有文件已保留。"
 androidBackupSetup:
   title: 设置备份文件夹
@@ -3513,7 +3587,6 @@ androidBackupSetup:
   nameConflictError: 现有文件与备份名称冲突。请选择其他文件夹。
   lowSpaceError: "可用空间不足。备份完成后至少需要保留 1 GB 可用空间。"
   unknownSpaceError: 无法检查可用空间。请选择其他本地文件夹。
-  busyError: 正在备份。请等待完成后再更改文件夹。
 
 imageUploadValidation:
   title: "图片上传失败"

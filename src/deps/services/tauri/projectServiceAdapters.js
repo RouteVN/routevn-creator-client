@@ -3,9 +3,10 @@ import { normalizeAndroidBackgroundColor } from "../../../internal/androidExport
 import {
   createIosExportCancelledError,
   isValidIosBuildNumber,
-  isValidIosTeamId,
   isValidIosVersion,
 } from "../../../internal/iosExport.js";
+import { isValidAppleTeamId } from "../../../internal/appleTeams.js";
+import { createMacosNotarizationCancelledError } from "../../../internal/macosNotarization.js";
 import {
   mkdir,
   writeFile,
@@ -1018,6 +1019,92 @@ export const createTauriProjectServiceAdapters = ({
     return result;
   };
 
+  // The Xcode status and the Apple teams that can notarize.
+  const getMacosNotarizationRequirements = async () =>
+    invoke("get_macos_notarization_requirements");
+
+  // The exporter clears its cancel request when it starts, so a request made
+  // while this adapter still collects the export's files is kept here.
+  let macosNotarizationCancelRequested = false;
+
+  const cancelMacosNotarization = async () => {
+    macosNotarizationCancelRequested = true;
+    await invoke("cancel_macos_notarization");
+  };
+
+  // Builds the game, has Xcode sign it and send it to Apple, and saves it
+  // once Apple approves it. Resolves with `status` `completed`, or `pending`
+  // when it stopped waiting for Apple.
+  const exportNotarizedMacosApplication = async ({
+    projectData,
+    fileEntries,
+    outputPath,
+    projectId,
+    versionId,
+    title,
+    shortVersion,
+    bundleVersion,
+    applicationIdentifier,
+    iconFileId,
+    teamId,
+    options = {},
+    getCurrentReference,
+  }) => {
+    const metadata = normalizeMacosApplicationMetadata({
+      title,
+      shortVersion,
+      bundleVersion,
+      applicationIdentifier,
+      iconFileId,
+    });
+    if (!isValidAppleTeamId(teamId)) {
+      throw new Error("Invalid Apple team ID.");
+    }
+    macosNotarizationCancelRequested = false;
+    const iconPng = await readMacosApplicationIconBytes({
+      iconFileId: metadata.iconFileId,
+      getCurrentReference,
+    });
+    const assets = await collectDistributionAssets({
+      fileEntries,
+      getCurrentReference,
+    });
+    const onProgress = new Channel();
+    if (options.onProgress) onProgress.onmessage = options.onProgress;
+    const request = {
+      templatePath: await resolveMacosPlayerTemplatePath(options),
+      outputPath,
+      assets,
+      instructionsJson: JSON.stringify(projectData),
+      iconPng,
+      projectId,
+      versionId,
+      title: metadata.title,
+      shortVersion: metadata.shortVersion,
+      bundleVersion: metadata.bundleVersion,
+      applicationIdentifier: metadata.applicationIdentifier,
+      teamId,
+    };
+    if (macosNotarizationCancelRequested) {
+      throw createMacosNotarizationCancelledError();
+    }
+    return invoke("export_notarized_macos_application", {
+      request,
+      onProgress,
+    });
+  };
+
+  // The games Apple has that are not saved yet, of every project.
+  const listMacosNotarizations = async () => invoke("list_macos_notarizations");
+
+  // Waits for a game sent to Apple earlier, then saves it. Resolves like
+  // exportNotarizedMacosApplication.
+  const finishMacosNotarization = async ({ id, outputPath, options = {} }) => {
+    const onProgress = new Channel();
+    if (options.onProgress) onProgress.onmessage = options.onProgress;
+    return invoke("finish_macos_notarization", { id, outputPath, onProgress });
+  };
+
   const ANDROID_PLAYER_TEMPLATES = {
     apk: {
       templatePath: "player-templates/android/RouteVNPlayerTemplate.apk",
@@ -1307,7 +1394,7 @@ export const createTauriProjectServiceAdapters = ({
     if (!isValidIosVersion(version) || !isValidIosBuildNumber(buildNumber)) {
       throw new Error("Invalid iOS version or build number.");
     }
-    if (!isValidIosTeamId(teamId)) {
+    if (!isValidAppleTeamId(teamId)) {
       throw new Error("Invalid Apple team ID.");
     }
     iosExportCancelRequested = false;
@@ -1716,6 +1803,11 @@ export const createTauriProjectServiceAdapters = ({
     createWindowsPortableExecutableToPath,
     createWindowsInstallerToPath,
     createMacosApplicationToPath,
+    getMacosNotarizationRequirements,
+    exportNotarizedMacosApplication,
+    cancelMacosNotarization,
+    listMacosNotarizations,
+    finishMacosNotarization,
     getIosExportAvailability,
     getIosExportRequirements,
     listIosDevices,

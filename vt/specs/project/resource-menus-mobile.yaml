@@ -1,6 +1,6 @@
 ---
 title: Mobile Resource Menus
-description: Verifies compact mobile headers, Zoom and Filter actions, popover handoff, file explorers, and primary long-press actions without opening the selected-item sheet.
+description: Verifies compact mobile headers, the Asset Store button beside the Zoom and Filter menu, popover handoff, file explorers, and primary long-press actions without opening the selected-item sheet.
 url: /projects?vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:
@@ -76,6 +76,10 @@ steps:
     selector: "rvn-images rvn-resource-import-action #menuButton"
     state: visible
     timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 10000
   - action: assert
     type: hidden
     selector: "rvn-images #tagFilterButton"
@@ -90,10 +94,9 @@ steps:
     selector: "rvn-images rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Filter')"
     state: visible
     timeoutMs: 10000
-  - action: waitFor
+  - action: assert
+    type: hidden
     selector: "rvn-images rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Import')"
-    state: visible
-    timeoutMs: 10000
   - action: waitFor
     selector: "rvn-images rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Zoom')"
     state: visible
@@ -181,6 +184,10 @@ steps:
     selector: "rvn-colors rvn-resource-import-action #menuButton"
     state: visible
     timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-colors rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 10000
   - action: assert
     type: hidden
     selector: "rvn-colors #tagFilterButton"
@@ -195,10 +202,9 @@ steps:
     selector: "rvn-colors rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Filter')"
     state: visible
     timeoutMs: 10000
-  - action: waitFor
+  - action: assert
+    type: hidden
     selector: "rvn-colors rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Import')"
-    state: visible
-    timeoutMs: 10000
   - action: waitFor
     selector: "rvn-colors rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Zoom')"
     state: visible
@@ -363,6 +369,10 @@ steps:
     selector: "rvn-characters rvn-resource-import-action #menuButton"
     state: visible
     timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-characters rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 10000
   - action: assert
     type: hidden
     selector: "rvn-characters #tagFilterButton"
@@ -377,10 +387,9 @@ steps:
     selector: "rvn-characters rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Filter')"
     state: visible
     timeoutMs: 10000
-  - action: waitFor
+  - action: assert
+    type: hidden
     selector: "rvn-characters rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Import')"
-    state: visible
-    timeoutMs: 10000
   - action: assert
     type: hidden
     selector: "rvn-characters rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Zoom')"
@@ -437,6 +446,10 @@ steps:
     selector: "rvn-text-styles rvn-resource-import-action #menuButton"
     state: visible
     timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-text-styles rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 10000
   - action: assert
     type: hidden
     selector: "rvn-text-styles #tagFilterButton"
@@ -451,10 +464,9 @@ steps:
     selector: "rvn-text-styles rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Filter')"
     state: visible
     timeoutMs: 10000
-  - action: waitFor
+  - action: assert
+    type: hidden
     selector: "rvn-text-styles rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Import')"
-    state: visible
-    timeoutMs: 10000
   - action: waitFor
     selector: "rvn-text-styles rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Zoom')"
     state: visible
@@ -542,6 +554,10 @@ steps:
     selector: "rvn-variables rvn-resource-import-action #menuButton"
     state: visible
     timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-variables rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 10000
   - action: assert
     type: hidden
     selector: "rvn-variables #tagFilterButton"
@@ -556,10 +572,9 @@ steps:
     selector: "rvn-variables rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Filter')"
     state: visible
     timeoutMs: 10000
-  - action: waitFor
+  - action: assert
+    type: hidden
     selector: "rvn-variables rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Import')"
-    state: visible
-    timeoutMs: 10000
   - action: assert
     type: hidden
     selector: "rvn-variables rvn-resource-import-action #menu[open] [role='menuitem']:has-text('Zoom')"

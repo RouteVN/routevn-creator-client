@@ -178,6 +178,55 @@ describe("project template dialog rendering", () => {
     ).toBe(false);
     dialog.remove();
   });
+
+  // Reusing the list's scrolling view would open the page as far down as the
+  // list was scrolled.
+  it("opens a template's page in its own scrolling view", () => {
+    const dialog = document.createElement(
+      "rvn-project-template-dialog-render-test",
+    );
+    document.body.append(dialog);
+    dialog.store.setCatalogPage({ templates: [card("one")], nextCursor: "" });
+    dialog.render();
+    const listScroll = dialog.shadowRoot.querySelector("#templateListScroll");
+    expect(listScroll).not.toBeNull();
+
+    dialog.store.openDetail({ requestId: "detail-1", card: card("one") });
+    dialog.render();
+
+    expect(listScroll.isConnected).toBe(false);
+    expect(
+      dialog.shadowRoot.querySelector("#templateDetailScroll"),
+    ).not.toBeNull();
+    dialog.remove();
+  });
+});
+
+describe("project template dialog Open File", () => {
+  it("asks for a template file beside the list, not a template's page", () => {
+    const dialog = document.createElement(
+      "rvn-project-template-dialog-render-test",
+    );
+    document.body.append(dialog);
+    dialog.store.setCatalogPage({ templates: [card("one")], nextCursor: "" });
+    dialog.render();
+    const opened = [];
+    dialog.addEventListener("template-file-open", (event) =>
+      opened.push(event),
+    );
+
+    const button = dialog.shadowRoot.querySelector("#openTemplateFileButton");
+    expect(button.textContent.trim()).toBe("Open File");
+    button.click();
+    expect(opened).toHaveLength(1);
+
+    dialog.store.openDetail({ requestId: "detail-1", card: card("one") });
+    dialog.render();
+    expect(
+      dialog.shadowRoot.querySelector("#openTemplateFileButton"),
+    ).toBeNull();
+    dialog.remove();
+  });
 });
 
 describe("project create dialog template row", () => {
@@ -226,6 +275,35 @@ describe("project create dialog template row", () => {
     );
     expect(row().textContent).not.toContain("×");
     expect(choosesResolution()).toBe(true);
+    dialog.remove();
+  });
+
+  // A template file is made for one resolution, as a store template is, and
+  // has no cover.
+  it("shows a template file's title and resolution", async () => {
+    const dialog = document.createElement(
+      "rvn-project-create-dialog-render-test",
+    );
+    dialog.platform = "web";
+    dialog.projectTemplate = {
+      id: "file",
+      source: "file",
+      title: "Night Train",
+      resolution: { width: 1280, height: 720 },
+      file: new File(["zip"], "night-train.zip"),
+    };
+    document.body.append(dialog);
+
+    const row = dialog.shadowRoot.querySelector(
+      "[slot=project-template-selector]",
+    );
+    expect(row.textContent).toContain("Night Train");
+    expect(row.textContent).toContain("1280 × 720");
+    expect(row.querySelector("rtgl-image")).toBeNull();
+    expect(row.querySelector("rtgl-svg[svg=image]")).not.toBeNull();
+    expect(
+      dialog.shadowRoot.querySelector("rtgl-form").context.chooseResolution,
+    ).toBe(false);
     dialog.remove();
   });
 });

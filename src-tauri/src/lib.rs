@@ -18,11 +18,13 @@ mod error_reporting;
 mod export_android;
 mod export_ios;
 mod export_macos;
+mod export_progress;
 mod export_windows;
 mod export_zip;
 mod linux_desktop_integration;
 #[cfg(target_os = "macos")]
 mod macos_fullscreen_escape;
+mod notarize_macos;
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod project_import;
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -68,6 +70,7 @@ mod static_web_server;
 mod test_crash;
 mod update_device_info;
 mod windows_system_menu;
+mod xcode;
 
 #[cfg(target_os = "linux")]
 fn configure_linux_graphics_workarounds() {
@@ -138,6 +141,11 @@ pub fn run() {
             export_ios::list_ios_devices,
             export_macos::export_macos_application,
             export_macos::get_macos_export_host_capabilities,
+            notarize_macos::cancel_macos_notarization,
+            notarize_macos::export_notarized_macos_application,
+            notarize_macos::finish_macos_notarization,
+            notarize_macos::get_macos_notarization_requirements,
+            notarize_macos::list_macos_notarizations,
             export_zip::create_distribution_zip_streamed,
             export_windows::export_windows_installer,
             export_windows::export_windows_installer_from_project,

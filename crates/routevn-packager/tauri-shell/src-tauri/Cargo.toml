@@ -48,3 +48,11 @@ windows = { version = "=0.61.3", features = [
 
 [dev-dependencies]
 tempfile = "3.23.0"
+
+# Dependencies are linked into the player as libraries, where strip has no
+# effect, so this only reaches build-time libraries such as proc macros.
+# Stripped with Rust's bundled objcopy, a macro library can fail to load on
+# macOS 27 ("mis-aligned LINKEDIT string pool"), which stops the release build.
+# The player binary is the workspace package and keeps Cargo's default strip.
+[profile.release.package."*"]
+strip = "none"

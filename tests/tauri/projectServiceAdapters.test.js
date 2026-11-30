@@ -705,6 +705,149 @@ describe("tauri project service adapters preflight reads", () => {
     expect(mocked.channels[0].messageHandler).toBe(onProgress);
   });
 
+  const createNotarizedExportOptions = (overrides = {}) => ({
+    projectData: { story: {} },
+    fileEntries: [{ fileId: "image-1", mimeType: "image/png" }],
+    outputPath: "/exports/Game.app.zip",
+    projectId: "project-1",
+    versionId: "version-1",
+    title: "Game",
+    shortVersion: "1.0.3",
+    bundleVersion: "4",
+    applicationIdentifier: "com.example.game",
+    iconFileId: "icon-1",
+    teamId: "ABCDE12345",
+    getCurrentReference: () => ({ projectPath: "/projects/demo" }),
+    ...overrides,
+  });
+
+  it("invokes notarized macOS export and finishes one later", async () => {
+    mocked.exists.mockResolvedValue(true);
+    mocked.resolveResource.mockImplementation(
+      async (path) => `/resources/${path}`,
+    );
+    mocked.readFile.mockResolvedValue(Uint8Array.from([1, 2, 3]));
+    const result = { status: "completed", outputPath: "/exports/Game.app.zip" };
+    mocked.invoke.mockResolvedValue(result);
+    const { fileAdapter } = createTauriProjectServiceAdapters({
+      collabLog: () => {},
+      creatorVersion: 2,
+    });
+    const onProgress = vi.fn();
+
+    expect(
+      await fileAdapter.exportNotarizedMacosApplication(
+        createNotarizedExportOptions({ options: { onProgress } }),
+      ),
+    ).toBe(result);
+    expect(mocked.invoke).toHaveBeenLastCalledWith(
+      "export_notarized_macos_application",
+      {
+        request: {
+          templatePath:
+            "/resources/player-templates/macos/RouteVNPlayerTemplate.app.zip",
+          outputPath: "/exports/Game.app.zip",
+          assets: [
+            {
+              id: "image-1",
+              path: "/projects/demo/files/image-1",
+              mime: "image/png",
+            },
+          ],
+          instructionsJson: JSON.stringify({ story: {} }),
+          iconPng: [1, 2, 3],
+          projectId: "project-1",
+          versionId: "version-1",
+          title: "Game",
+          shortVersion: "1.0.3",
+          bundleVersion: "4",
+          applicationIdentifier: "com.example.game",
+          teamId: "ABCDE12345",
+        },
+        onProgress: mocked.channels[0],
+      },
+    );
+    expect(mocked.channels[0].messageHandler).toBe(onProgress);
+
+    await fileAdapter.getMacosNotarizationRequirements();
+    expect(mocked.invoke).toHaveBeenLastCalledWith(
+      "get_macos_notarization_requirements",
+    );
+    await fileAdapter.listMacosNotarizations();
+    expect(mocked.invoke).toHaveBeenLastCalledWith("list_macos_notarizations");
+    expect(
+      await fileAdapter.finishMacosNotarization({
+        id: "1-1",
+        outputPath: "/exports/Game.app.zip",
+        options: { onProgress },
+      }),
+    ).toBe(result);
+    expect(mocked.invoke).toHaveBeenLastCalledWith(
+      "finish_macos_notarization",
+      {
+        id: "1-1",
+        outputPath: "/exports/Game.app.zip",
+        onProgress: mocked.channels[1],
+      },
+    );
+    expect(mocked.channels[1].messageHandler).toBe(onProgress);
+  });
+
+  it("rejects an invalid team before notarized macOS export", async () => {
+    const { fileAdapter } = createTauriProjectServiceAdapters({
+      collabLog: () => {},
+      creatorVersion: 2,
+    });
+    mocked.invoke.mockClear();
+    await expect(
+      fileAdapter.exportNotarizedMacosApplication(
+        createNotarizedExportOptions({ teamId: "team" }),
+      ),
+    ).rejects.toThrow("Invalid Apple team ID.");
+    expect(mocked.invoke).not.toHaveBeenCalled();
+  });
+
+  it("cancels notarized macOS export, also before the exporter has started", async () => {
+    mocked.exists.mockResolvedValue(true);
+    mocked.resolveResource.mockImplementation(
+      async (path) => `/resources/${path}`,
+    );
+    mocked.invoke.mockResolvedValue(undefined);
+    const { fileAdapter } = createTauriProjectServiceAdapters({
+      collabLog: () => {},
+      creatorVersion: 2,
+    });
+    // Cancelled while the export still reads its icon.
+    mocked.readFile.mockImplementationOnce(async () => {
+      await fileAdapter.cancelMacosNotarization();
+      return Uint8Array.from([1, 2, 3]);
+    });
+    await expect(
+      fileAdapter.exportNotarizedMacosApplication(
+        createNotarizedExportOptions(),
+      ),
+    ).rejects.toEqual({
+      code: "cancelled",
+      message: "The macOS export was cancelled.",
+      pending: false,
+    });
+    expect(mocked.invoke).toHaveBeenCalledWith("cancel_macos_notarization");
+    expect(mocked.invoke).not.toHaveBeenCalledWith(
+      "export_notarized_macos_application",
+      expect.anything(),
+    );
+
+    // The next export starts: the old request is forgotten.
+    mocked.readFile.mockResolvedValue(Uint8Array.from([1, 2, 3]));
+    await fileAdapter.exportNotarizedMacosApplication(
+      createNotarizedExportOptions(),
+    );
+    expect(mocked.invoke).toHaveBeenLastCalledWith(
+      "export_notarized_macos_application",
+      expect.anything(),
+    );
+  });
+
   it("rejects unsupported project icon bytes before macOS export", async () => {
     mocked.readFile.mockResolvedValue(Uint8Array.from([1, 2, 3]));
     mocked.fileTypeFromBuffer.mockResolvedValue({

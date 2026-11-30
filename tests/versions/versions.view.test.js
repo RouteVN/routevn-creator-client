@@ -85,6 +85,19 @@ describe("versions view export actions", () => {
     expect(versionsView).not.toContain("detailWindowsExeBtn");
   });
 
+  it("offers to finish a macOS export in the desktop and mobile details", () => {
+    expect(
+      versionsView.match(/\$if pendingMacosNotarizationId:/g),
+    ).toHaveLength(2);
+    expect(
+      versionsView.match(
+        /rtgl-button#finishMacosExportBtn data-notarization-id="\$\{pendingMacosNotarizationId\}"/g,
+      ),
+    ).toHaveLength(2);
+    expect(versionsView).toContain("handler: handleFinishMacosExportClick");
+    expect(versionsView).toContain("handler: handleMacosExportFormChange");
+  });
+
   it("lists the export options as a grid of boxes in a dialog", () => {
     expect(versionsView).toContain(
       "rtgl-dialog#exportOptionsDialog ?open=${isExportOptionsOpen} s=md:",

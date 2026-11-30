@@ -192,6 +192,9 @@ projectsPage:
   userNotFound: "ไม่พบผู้ใช้"
   validEmailMessage: "ป้อนอีเมลที่ถูกต้อง"
   zipFileTypeName: "ไฟล์ ZIP"
+  failedSelectTemplateFile: "ไม่สามารถเลือกไฟล์เทมเพลตได้"
+  templateFileInvalidMessage: "ไฟล์นี้ไม่ใช่เทมเพลตโปรเจกต์ หรือไฟล์อาจเสียหาย"
+  templateFileReadFailedMessage: "อ่านไฟล์เทมเพลตไม่ได้"
 projectLanguage:
   label: "ภาษาของโปรเจกต์"
   description: "ภาษานี้กำหนดว่าเป้าหมายการเขียนจะนับเป็นจำนวนคำหรือจำนวนตัวอักษร"
@@ -252,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "เวอร์ชัน"
   releasedLabel: "เผยแพร่เมื่อ"
   lastUpdatedLabel: "อัปเดตล่าสุด"
+  openTemplateFileButton: "เปิดไฟล์"
 projectPage:
   backToProjects: "กลับไปหน้าโปรเจกต์"
   characterLabel: "ตัวละคร"
@@ -291,6 +295,25 @@ projectPage:
   warningTitle: "คำเตือน"
   wordsLabel: "คำ"
   errorDetailsLabel: "รายละเอียด:"
+  exportTemplate: "ส่งออกเป็นเทมเพลต"
+  exportingTemplateMessage: "กำลังบันทึกสถานะปัจจุบันของโปรเจกต์และไฟล์ที่ใช้ โดยไม่รวมประวัติ"
+  exportingTemplatePreparingStatus: "กำลังเตรียม…"
+  exportingTemplateReadingStatus: "กำลังอ่านไฟล์… {percent}%"
+  exportingTemplateSavingStatus: "กำลังบันทึกเทมเพลต…"
+  exportingTemplateTitle: "กำลังส่งออกเทมเพลต"
+  failedExportTemplate: "ส่งออกเทมเพลตไม่สำเร็จ"
+  failedSelectTemplatePath: "ไม่สามารถเลือกตำแหน่งบันทึกเทมเพลตได้"
+  projectActionsLabel: "การดำเนินการของโปรเจกต์"
+  saveTemplateTitle: "บันทึกเทมเพลต"
+  templateExportedMessage: "บันทึกเทมเพลตไว้ที่: {path}"
+  templateFileTooLargeMessage: "โปรเจกต์นี้มีไฟล์ที่ใหญ่กว่า {limit} ซึ่งเป็นขนาดสูงสุดของไฟล์หนึ่งไฟล์ในเทมเพลต"
+  templateFilesTooLargeMessage: "ไฟล์ที่โปรเจกต์นี้ใช้มีขนาดรวมเกิน {limit} ซึ่งเป็นขนาดสูงสุดของเทมเพลต"
+  templateStateTooLargeMessage: "ข้อมูลของโปรเจกต์นี้ (ไม่รวมไฟล์) มีขนาดเกิน {limit} ซึ่งเป็นขนาดสูงสุดของเทมเพลต"
+  templateTooManyFilesMessage: "โปรเจกต์นี้ใช้ไฟล์เกิน {limit} ไฟล์ ซึ่งเป็นจำนวนสูงสุดที่เทมเพลตรองรับ"
+  templateUnsupportedFileIdMessage: "โปรเจกต์นี้มีไฟล์ที่ใส่ในเทมเพลตไม่ได้"
+  templateUnsupportedFileMessage: "โปรเจกต์นี้ใช้ไฟล์ {mimeType} เทมเพลตไม่รองรับไฟล์ประเภทนี้"
+  templateUnsupportedResolutionMessage: "ใช้ความละเอียดของโปรเจกต์นี้กับเทมเพลตไม่ได้"
+  zipFileTypeName: "ไฟล์ ZIP"
 appPage:
   errorDetailsLabel: "รายละเอียด:"
   filePickerSourceTitle: เลือกแหล่งที่มา
@@ -772,6 +795,38 @@ versionsPage:
   macosSigningApplicationStatus: "กำลังลงนามแอปพลิเคชัน..."
   macosVerifyingApplicationStatus: "กำลังตรวจสอบแอปพลิเคชัน..."
   macosVerifyingArchiveStatus: "กำลังตรวจสอบไฟล์บีบอัดของแอปพลิเคชัน..."
+  macosSigningDescription: "เกมที่รับรองแล้วผ่านการตรวจสอบจาก Apple ดังนั้น macOS จึงเปิดเกมได้โดยไม่ต้องมีขั้นตอนเพิ่มเติม การรับรองต้องใช้ Xcode และทีม Apple Developer แบบชำระเงิน"
+  macosNotNotarizedOption: "ยังไม่รับรอง"
+  macosNotarizedOption: "รับรองแล้ว"
+  macosNotNotarizedNotice: "หลังจากดาวน์โหลดเกม ผู้เล่นต้องอนุญาตเกมใน \"การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย\" ก่อนจึงจะเปิดเกมได้"
+  macosNotarizedNotice: "Xcode จะลงนามเกมด้วย Developer ID ของทีม สร้างใบรับรองให้หากจำเป็น แล้วส่งเกมให้ Apple ตรวจสอบ โดยปกติจะใช้เวลาไม่กี่นาที"
+  macosCheckingXcode: "กำลังตรวจสอบ Xcode…"
+  macosXcodeNotInstalledMessage: "การรับรองใช้ Xcode ในการลงนามแอป ติดตั้ง Xcode {minimum} ขึ้นไปจาก Mac App Store เปิดหนึ่งครั้งเพื่อตั้งค่าให้เสร็จ แล้วส่งออกอีกครั้ง"
+  macosXcodeOutdatedMessage: "การรับรองต้องใช้ Xcode {minimum} ขึ้นไป แต่ Mac เครื่องนี้มี Xcode {version} อัปเดตจาก Mac App Store แล้วส่งออกอีกครั้ง"
+  macosXcodeNotReady: "Xcode ยังไม่พร้อมสำหรับการรับรอง เปิด Xcode หนึ่งครั้ง แล้วส่งออกอีกครั้ง"
+  macosNotarizationHostUnsupported: "ส่งออกเกมที่รับรองแล้วได้บน Mac ที่มี Xcode เท่านั้น"
+  macosSubmitAppStep: "ลงนามและส่งให้ Apple"
+  macosWaitForAppleStep: "รอ Apple ตรวจสอบ"
+  macosSaveAppStep: "บันทึกแอป"
+  macosFinishLaterButton: "ทำให้เสร็จภายหลัง"
+  macosFinishExportButton: "ส่งออกสำหรับ macOS ให้เสร็จ"
+  macosNotarizationPendingTitle: "กำลังรอ Apple ตรวจสอบ"
+  macosNotarizationPendingMessage: "Apple ยังตรวจสอบเกมอยู่ หากต้องการบันทึกเกมภายหลัง ให้เลือกเวอร์ชันนี้ แล้วเลือก \"ส่งออกสำหรับ macOS ให้เสร็จ\" ระหว่างนี้คุณปิด RouteVN Creator ได้"
+  macosNotarizationKeptNotice: "ส่งเกมให้ Apple ไปแล้ว หากต้องการลองอีกครั้ง ให้เลือกเวอร์ชันนี้ แล้วเลือก \"ส่งออกสำหรับ macOS ให้เสร็จ\""
+  macosNotarizedExportCompletedMessage: "ส่งออกแอป macOS ที่รับรองแล้วเสร็จสิ้น\nบันทึกไปที่: {path}"
+  macosNotarizedExportCancelled: "ยกเลิกการส่งออกสำหรับ macOS แล้ว"
+  macosNotarizedExportCancelFailed: "หยุดการส่งออกสำหรับ macOS ไม่สำเร็จ"
+  macosNotarizedExportFailed: "ส่งออกแอป macOS ที่รับรองแล้วไม่สำเร็จ"
+  macosNotarizedExportTimedOut: "ขั้นตอนหนึ่งของการส่งออกสำหรับ macOS ใช้เวลานานเกินไปและถูกหยุด โปรดตรวจสอบ Xcode และการเชื่อมต่ออินเทอร์เน็ต แล้วลองอีกครั้ง"
+  macosExportNotEnoughSpace: "พื้นที่จัดเก็บว่างไม่เพียงพอสำหรับการส่งออกแอป macOS โปรดเพิ่มพื้นที่ว่างแล้วลองอีกครั้ง"
+  macosTeamNotSignedIn: "Xcode บน Mac เครื่องนี้ยังไม่ได้ลงชื่อเข้าใช้ทีมที่เลือก ลงชื่อเข้าใช้จาก Xcode → Settings → Accounts แล้วลองอีกครั้ง"
+  macosTeamCannotNotarize: "Xcode ไม่สามารถรับใบรับรอง Developer ID สำหรับทีมนี้ได้ ต้องเป็นสมาชิก Apple Developer แบบชำระเงิน และมีเพียง Account Holder ของทีมเท่านั้นที่สร้างใบรับรองนี้ได้"
+  macosAgreementRequired: "ยอมรับข้อตกลงล่าสุดในบัญชี Apple Developer ของคุณ แล้วลองอีกครั้ง"
+  macosSubmitFailed: "Xcode ลงนามเกมและส่งให้ Apple ไม่สำเร็จ"
+  macosNotarizationRejected: "Apple ไม่ได้รับรองเกมนี้"
+  macosStatusUnavailable: "รับผลลัพธ์จาก Apple ไม่สำเร็จ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองอีกครั้ง"
+  macosSubmissionMissing: "เกมที่ส่งให้ Apple ไม่อยู่บน Mac เครื่องนี้แล้ว ส่งออกเวอร์ชันนี้อีกครั้ง"
+  macosPendingCheckFailed: "ตรวจสอบการส่งออกสำหรับ macOS ที่กำลังรอ Apple ไม่สำเร็จ"
   loadingMessage: "กำลังโหลด..."
   nameDescription: "ตั้งชื่อเวอร์ชันอย่างไรก็ได้ แต่แนะนำให้ใช้ตัวเลขที่เพิ่มขึ้นตามลำดับ (เช่น 1.0.0)"
   nameLabel: "ชื่อ"
@@ -1421,7 +1476,9 @@ audioEffectsEditorPage:
   outgoingLabel: "ขาออก"
   outgoingSoundLabel: "เสียงขาออก"
   panPropertyLabel: "แพน"
+  panValueHint: "บวกเข้ากับแพนที่ตั้งไว้สำหรับ BGM หรือเสียง: 0 คงไว้เท่าเดิม"
   playbackRatePropertyLabel: "ความเร็วการเล่น"
+  playbackRateValueHint: "คูณกับความเร็วการเล่นที่ตั้งไว้สำหรับ BGM หรือเสียง: 1 คงไว้เท่าเดิม"
   previewButton: "ดูตัวอย่าง"
   previewSoundLabel: "เสียงตัวอย่าง"
   previewTitle: "ตัวอย่าง"
@@ -1445,6 +1502,7 @@ audioEffectsEditorPage:
   valueSourceLabel: "แหล่งที่มาของค่า"
   valueTypeLabel: "ประเภทค่า"
   volumePropertyLabel: "ระดับเสียง"
+  volumeValueHint: "เปอร์เซ็นต์ของระดับเสียงที่ตั้งไว้สำหรับ BGM หรือเสียง: 100 คงไว้เท่าเดิม และ 0 คือไม่มีเสียง"
   deleteKeyframeButton: "ลบคีย์เฟรม"
 imagesPage:
   deleteTargetFallback: "รูปภาพนี้"
@@ -2629,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "ไม่สืบทอด"
   editSectionTitle: "แก้ไขส่วน"
   cannotDeleteReferencedSection: "ไม่สามารถลบส่วนนี้ได้เนื่องจากมีส่วนอื่นลิงก์มาที่ส่วนนี้ ลบลิงก์เหล่านั้นก่อน"
+  cannotDeleteFirstLineWithControl: "ไม่สามารถลบบรรทัดแรกได้ขณะที่ยังมีแอ็กชัน “การควบคุม” อยู่ หากต้องการลบบรรทัดนี้ ให้ลบแอ็กชันดังกล่าวก่อน"
   failedDeleteSection: "ลบส่วนไม่สำเร็จ"
   failedDuplicateSection: "ทำสำเนาส่วนไม่สำเร็จ"
   failedDownloadCanvas: "ดาวน์โหลดแคนวาสไม่สำเร็จ"
@@ -3463,25 +3522,40 @@ androidBackup:
   notConfiguredTitle: ยังไม่ได้ตั้งค่าการสำรองข้อมูล
   configuredTitle: การสำรองข้อมูลในเครื่อง
   configuredDescription: เปิดใช้งานการสำรองข้อมูลอัตโนมัติแล้ว
+  attentionTitle: การสำรองข้อมูลต้องได้รับการตรวจสอบ
   setupFolder: ตั้งค่าโฟลเดอร์สำรองข้อมูล
   changeFolder: เปลี่ยนโฟลเดอร์
+  chooseFolderAgain: เลือกโฟลเดอร์อีกครั้ง
+  tryAgain: ลองอีกครั้ง
+  later: ไว้ภายหลัง
+  backUpNow: สำรองข้อมูลตอนนี้
+  backUpNowError: ไม่สามารถเริ่มการสำรองข้อมูลได้ ลองอีกครั้ง
   notConfigured: หากถอนการติดตั้งแอปหรือล้างข้อมูลแอป โปรเจกต์ทั้งหมดจะถูกลบ
   running: กำลังสำรองข้อมูล…
-  upToDate: เป็นปัจจุบันแล้ว
-  never: ยังไม่เคยสำรองข้อมูล
-  lastBackup: 'สำรองข้อมูลล่าสุด:'
-  schedule: สำรองข้อมูลอัตโนมัติทุก 5 นาที
+  preparing: กำลังตรวจหาการเปลี่ยนแปลงในโปรเจกต์…
+  backingUp: "กำลังสำรองข้อมูล {name}…"
+  copyingFiles: "กำลังคัดลอกไฟล์: {done} จาก {total}"
+  waiting: การเปลี่ยนแปลงใหม่จะได้รับการสำรองข้อมูลไม่นานหลังจากที่คุณหยุดแก้ไข
+  notBackedUpYet: ยังไม่ได้สำรองข้อมูล การสำรองข้อมูลครั้งแรกจะเริ่มในอีกไม่ช้า
+  someNotBackedUp: บางโปรเจกต์ยังไม่ได้สำรองข้อมูล
+  never: ไม่เคย
+  lastBackupAt: "สำรองข้อมูลล่าสุด: {time}"
+  notificationChannel: ข้อมูลสำรองของโปรเจกต์
+  notificationTitle: กำลังสำรองข้อมูลโปรเจกต์
 androidBackupErrors:
   failed: สำรองข้อมูลไม่สำเร็จ ข้อมูลสำรองก่อนหน้ายังคงอยู่ ลองอีกครั้งหรือเลือกโฟลเดอร์อื่นในเครื่อง
   lowSpace: หยุดสำรองข้อมูลชั่วคราวแล้ว เพิ่มพื้นที่ว่างในอุปกรณ์หรือพื้นที่จัดเก็บข้อมูลสำรอง ต้องมีพื้นที่ว่างเหลืออย่างน้อย 1 GB หลังการสำรองข้อมูล
   unknownSpace: ไม่สามารถตรวจสอบพื้นที่ว่างได้ เลือกโฟลเดอร์สำรองข้อมูลอื่นในเครื่อง
   reconnect: ไม่สามารถเข้าถึงโฟลเดอร์สำรองข้อมูลได้ เชื่อมต่อพื้นที่จัดเก็บใหม่หรือเลือกโฟลเดอร์อีกครั้ง
   localFolder: เลือกโฟลเดอร์ในอุปกรณ์นี้หรือในไดรฟ์แบบถอดได้ ไม่รองรับโฟลเดอร์บนคลาวด์
+  appFolder: เลือกโฟลเดอร์ที่อยู่นอกพื้นที่จัดเก็บของแอป Android เช่น Documents/RouteVN Backups
   nameConflict: มีโฟลเดอร์หรือไฟล์สำรองข้อมูลชื่อนี้อยู่แล้ว เลือกโฟลเดอร์สำรองข้อมูลอื่นเพื่อให้ข้อมูลสำรองที่มีอยู่ปลอดภัย
   invalidBackup: ไม่สามารถตรวจสอบฐานข้อมูลสำรองที่มีอยู่ได้ ระบบยังคงเก็บฐานข้อมูลนี้ไว้ เลือกโฟลเดอร์สำรองข้อมูลอื่น
+  projectDamaged: "ข้อมูลของโปรเจกต์นี้ไม่ผ่านการตรวจสอบความปลอดภัย จึงไม่ได้สำรองข้อมูล ข้อมูลสำรองก่อนหน้ายังคงอยู่และจะไม่ถูกแทนที่"
   verification: ไม่สามารถตรวจสอบสำเนาข้อมูลสำรองได้ ลองอีกครั้งหรือเลือกโฟลเดอร์อื่นในเครื่อง
-  busy: กำลังบันทึกหรือส่งออกโปรเจกต์ ระบบจะลองสำรองข้อมูลอีกครั้งในการตรวจสอบตามกำหนดครั้งถัดไป
-  interrupted: การสำรองข้อมูลถูกขัดจังหวะ ระบบจะลองอีกครั้งในการตรวจสอบตามกำหนดครั้งถัดไป
+  busy: กำลังบันทึกหรือส่งออกโปรเจกต์ ระบบจะลองสำรองข้อมูลอีกครั้งในอีกไม่กี่วินาที
+  changed: ไฟล์โปรเจกต์มีการเปลี่ยนแปลงระหว่างการสำรองข้อมูล ระบบจะลองอีกครั้งในอีกไม่กี่วินาที
+  interrupted: การสำรองข้อมูลถูกขัดจังหวะ ระบบจะลองอีกครั้งในไม่ช้า
   assetConflict: ID ไฟล์นี้ถูกใช้งานอยู่แล้ว ระบบเก็บไฟล์ที่มีอยู่ไว้
 androidBackupSetup:
   title: ตั้งค่าโฟลเดอร์สำรองข้อมูล
@@ -3513,7 +3587,6 @@ androidBackupSetup:
   nameConflictError: ไฟล์ที่มีอยู่มีชื่อซ้ำกับชื่อข้อมูลสำรอง เลือกโฟลเดอร์อื่น
   lowSpaceError: พื้นที่ว่างไม่เพียงพอ ต้องมีพื้นที่ว่างเหลืออย่างน้อย 1 GB หลังการสำรองข้อมูล
   unknownSpaceError: ไม่สามารถตรวจสอบพื้นที่ว่างได้ เลือกโฟลเดอร์อื่นในเครื่อง
-  busyError: กำลังสำรองข้อมูล รอให้เสร็จก่อนเปลี่ยนโฟลเดอร์
 
 imageUploadValidation:
   title: "อัปโหลดรูปภาพไม่สำเร็จ"

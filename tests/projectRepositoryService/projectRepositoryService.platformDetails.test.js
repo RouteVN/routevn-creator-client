@@ -143,6 +143,28 @@ describe("projectRepositoryService platform details", () => {
     });
   });
 
+  it("keeps the macOS team of a notarized export through later edits", async () => {
+    const { service, getPlatformDetails } = createHarness();
+    await service.createCurrentPlatformDetails("macos", {
+      applicationIdentifier: "com.example.project-one",
+    });
+    expect(getPlatformDetails("macos").teamId).toBe("");
+    await service.updateCurrentPlatformDetails("macos", {
+      teamId: "ABCDE12345",
+    });
+    // An edit from Platform Details, which has no team field for macOS.
+    await service.updateCurrentPlatformDetails("macos", {
+      applicationName: "Project One HD",
+      applicationIdentifier: "com.example.project-one",
+      iconFileId: "mac-icon-1",
+    });
+    expect(await service.getCurrentPlatformDetails("macos")).toMatchObject({
+      applicationName: "Project One HD",
+      iconFileId: "mac-icon-1",
+      teamId: "ABCDE12345",
+    });
+  });
+
   it("persists optional Android icons and clears them on a later save", async () => {
     const { service, getPlatformDetails } = createHarness();
     await service.createCurrentPlatformDetails("android", {
@@ -272,6 +294,7 @@ describe("projectRepositoryService platform details", () => {
       applicationName: "Project One",
       iconFileId: "project-icon-1",
       applicationIdentifier: "",
+      teamId: "",
     });
     await expect(
       harness.service.createCurrentPlatformDetails("web"),
