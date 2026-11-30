@@ -255,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "Wersja"
   releasedLabel: "Data wydania"
   lastUpdatedLabel: "Ostatnia aktualizacja"
+  licenseLabel: "Licencja"
   openTemplateFileButton: "Otwórz plik"
 projectPage:
   backToProjects: "Wróć do projektów"
@@ -3446,6 +3447,7 @@ resourceImport:
   versionLabel: "Wersja"
   releasedLabel: "Data wydania"
   lastUpdatedLabel: "Ostatnia aktualizacja"
+  licenseLabel: "Licencja"
   releaseNotesTitle: "Co nowego"
   assetsInPackTitle: "Zasoby w tym pakiecie"
   previewAssetLabel: "Podgląd: {name}"

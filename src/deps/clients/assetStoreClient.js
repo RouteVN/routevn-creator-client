@@ -284,6 +284,18 @@ const readTemplateCard = ({ id, data, creator: creatorData }, fileUrls) => {
   };
 };
 
+// An SPDX license identifier, such as `CC-BY-4.0`.
+const SPDX_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
+
+// A pack's or template's license as `{ type }`, by its SPDX identifier, or
+// undefined when it has none (`null`) or the value is not a license.
+const readLicense = (license) =>
+  isObject(license) &&
+  typeof license.type === "string" &&
+  SPDX_ID_PATTERN.test(license.type)
+    ? { type: license.type }
+    : undefined;
+
 // A template's screenshots, in order, as `[{ url }]`; one whose file is not
 // mapped to a usable URL is left out.
 const readScreenshots = (screenshotFileIds, fileUrls) =>
@@ -431,6 +443,7 @@ export const createAssetStoreClient = ({
       pack.updatedAt = isTimestamp(data.lastUpdatedAt)
         ? data.lastUpdatedAt
         : undefined;
+      pack.license = readLicense(data.license);
       pack.manifest = result.manifest;
       pack.mediaFileUrls = readMediaFileUrls(result.mediaFiles);
       return pack;
@@ -573,6 +586,7 @@ export const createAssetStoreClient = ({
       template.updatedAt = isTimestamp(data.lastUpdatedAt)
         ? data.lastUpdatedAt
         : undefined;
+      template.license = readLicense(data.license);
       return template;
     },
 

@@ -477,6 +477,20 @@ export const handlePackCreatorKeyDown = (deps, payload) => {
   return openCreator(deps, store.selectPack().creator.id);
 };
 
+// A pack's license opens its page in the system browser.
+export const handleLicenseLinkClick = (deps, payload) => {
+  const { appService } = deps;
+  appService.openUrl(payload._event.currentTarget.dataset.url);
+};
+
+export const handleLicenseLinkKeyDown = (deps, payload) => {
+  const { appService } = deps;
+  const { _event } = payload;
+  if (_event.key !== "Enter") return;
+  _event.preventDefault();
+  appService.openUrl(_event.currentTarget.dataset.url);
+};
+
 export const handleCreatorBack = (deps) => {
   const { store, render } = deps;
   store.returnFromCreatorPage();

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createComponent, createI18nRuntime } from "@rettangoli/fe";
 import yaml from "js-yaml";
 import { parse } from "jempl";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as templateHandlers from "../../src/components/projectTemplateDialog/projectTemplateDialog.handlers.js";
 import * as templateStore from "../../src/components/projectTemplateDialog/projectTemplateDialog.store.js";
 import * as createHandlers from "../../src/components/projectCreateDialog/projectCreateDialog.handlers.js";
@@ -46,6 +46,9 @@ const card = (id) => ({
   creator,
 });
 
+// The template dialog's app service; tests set the calls they need.
+const templateAppService = {};
+
 const texts = (element) =>
   [...element.querySelectorAll("rtgl-text")].map((text) =>
     text.textContent.trim(),
@@ -63,7 +66,7 @@ beforeAll(() => {
         store: templateStore,
         ...loadComponentFiles("projectTemplateDialog", "projectTemplateDialog"),
       },
-      { appService: {}, __rtglI18nRuntime: i18nRuntime },
+      { appService: templateAppService, __rtglI18nRuntime: i18nRuntime },
     ),
   );
   customElements.define(
@@ -168,6 +171,62 @@ describe("project template dialog rendering", () => {
       root.querySelector("#useTemplateButton").hasAttribute("disabled"),
     ).toBe(false);
     dialog.remove();
+  });
+
+  it("shows a template's license under its dates and opens its page", () => {
+    templateAppService.openUrl = vi.fn();
+    const openDetail = (license) => {
+      const dialog = document.createElement(
+        "rvn-project-template-dialog-render-test",
+      );
+      document.body.append(dialog);
+      dialog.store.openDetail({ requestId: "detail-1", card: card("one") });
+      dialog.store.setDetail({
+        template: {
+          ...card("one"),
+          description: [],
+          screenshots: [],
+          versionName: "1.0.0",
+          updatedAt: 1795100000000,
+          license,
+        },
+      });
+      dialog.render();
+      return dialog;
+    };
+
+    const dialog = openDetail({ type: "CC0-1.0" });
+    const info = dialog.shadowRoot.querySelector("#templateInfo");
+    const license = info.querySelector("#templateLicense");
+    expect(texts(license)).toEqual(["License", "CC0 1.0"]);
+    expect(info.textContent.indexOf("Last updated")).toBeLessThan(
+      info.textContent.indexOf("License"),
+    );
+    const link = license.querySelector("#templateLicenseLink");
+    expect(link.getAttribute("role")).toBe("link");
+
+    link.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(templateAppService.openUrl.mock.calls).toEqual([
+      ["https://creativecommons.org/publicdomain/zero/1.0/"],
+      ["https://creativecommons.org/publicdomain/zero/1.0/"],
+    ]);
+    dialog.remove();
+
+    const unknown = openDetail({ type: "CC-BY-SA-4.0" });
+    const unknownLicense = unknown.shadowRoot.querySelector("#templateLicense");
+    expect(texts(unknownLicense)).toEqual(["License", "CC-BY-SA-4.0"]);
+    expect(unknownLicense.querySelector("#templateLicenseLink")).toBeNull();
+    unknown.remove();
+
+    const none = openDetail(undefined);
+    expect(none.shadowRoot.querySelector("#templateInfo")).not.toBeNull();
+    expect(none.shadowRoot.querySelector("#templateLicense")).toBeNull();
+    none.remove();
   });
 
   // Reusing the list's scrolling view would open the page as far down as the

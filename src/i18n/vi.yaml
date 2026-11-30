@@ -255,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "Phiên bản"
   releasedLabel: "Ngày phát hành"
   lastUpdatedLabel: "Cập nhật lần cuối"
+  licenseLabel: "Giấy phép"
   openTemplateFileButton: "Mở tệp"
 projectPage:
   backToProjects: "Quay lại danh sách dự án"
@@ -3410,6 +3411,7 @@ resourceImport:
   versionLabel: "Phiên bản"
   releasedLabel: "Ngày phát hành"
   lastUpdatedLabel: "Cập nhật lần cuối"
+  licenseLabel: "Giấy phép"
   releaseNotesTitle: "Có gì mới"
   assetsInPackTitle: "Tài nguyên trong gói này"
   previewAssetLabel: "Xem trước {name}"

@@ -178,6 +178,20 @@ export const handleScreenshotViewerKeyDown = (deps, payload) => {
   render();
 };
 
+// A template's license opens its page in the system browser.
+export const handleLicenseLinkClick = (deps, payload) => {
+  const { appService } = deps;
+  appService.openUrl(payload._event.currentTarget.dataset.url);
+};
+
+export const handleLicenseLinkKeyDown = (deps, payload) => {
+  const { appService } = deps;
+  const { _event } = payload;
+  if (_event.key !== "Enter") return;
+  _event.preventDefault();
+  appService.openUrl(_event.currentTarget.dataset.url);
+};
+
 export const handleUseTemplateClick = (deps) => {
   const { store } = deps;
   emitTemplateSelect(

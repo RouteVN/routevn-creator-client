@@ -97,6 +97,12 @@ refs:
         handler: handlePackCreatorClick
       keydown:
         handler: handlePackCreatorKeyDown
+  packLicenseLink:
+    eventListeners:
+      click:
+        handler: handleLicenseLinkClick
+      keydown:
+        handler: handleLicenseLinkKeyDown
   creatorBackButton:
     eventListeners:
       click:
@@ -338,6 +344,15 @@ template:
                                       - rtgl-view d=v g=xs:
                                           - rtgl-text s=sm c=mu-fg: ${pack.updatedLabel}
                                           - rtgl-text: ${pack.updated}
+                                  # A license the app knows opens its page in the browser.
+                                  - $if pack.license:
+                                      - rtgl-view#packLicense d=v g=xs:
+                                          - rtgl-text s=sm c=mu-fg: ${pack.licenseLabel}
+                                          - $if pack.license.url:
+                                              - 'rtgl-view#packLicenseLink role=link tabindex=0 data-url="${pack.license.url}" cur=pointer':
+                                                  - rtgl-text c=pr: ${pack.license.name}
+                                            $else:
+                                              - rtgl-text: ${pack.license.name}
                                   - rtgl-button#packImportButton v=pr w=f ?disabled=${pack.importDisabled}: ${pack.importLabel}
                       - 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
           - $if isCreatorStep && !isBusy:

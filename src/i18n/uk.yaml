@@ -255,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "Версія"
   releasedLabel: "Дата випуску"
   lastUpdatedLabel: "Останнє оновлення"
+  licenseLabel: "Ліцензія"
   openTemplateFileButton: "Відкрити файл"
 projectPage:
   backToProjects: "Назад до проєктів"
@@ -3446,6 +3447,7 @@ resourceImport:
   versionLabel: "Версія"
   releasedLabel: "Дата випуску"
   lastUpdatedLabel: "Останнє оновлення"
+  licenseLabel: "Ліцензія"
   releaseNotesTitle: "Що нового"
   assetsInPackTitle: "Ресурси в цьому пакеті"
   previewAssetLabel: "Попередній перегляд ресурсу «{name}»"

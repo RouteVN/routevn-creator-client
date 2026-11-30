@@ -255,6 +255,7 @@ projectTemplateDialog:
   versionLabel: "バージョン"
   releasedLabel: "公開日"
   lastUpdatedLabel: "最終更新日"
+  licenseLabel: "ライセンス"
   openTemplateFileButton: "ファイルを開く"
 projectPage:
   backToProjects: "プロジェクト一覧へ戻る"
@@ -3410,6 +3411,7 @@ resourceImport:
   versionLabel: "バージョン"
   releasedLabel: "公開日"
   lastUpdatedLabel: "最終更新日"
+  licenseLabel: "ライセンス"
   releaseNotesTitle: "更新内容"
   assetsInPackTitle: "このパッケージの素材"
   previewAssetLabel: "「{name}」をプレビュー"

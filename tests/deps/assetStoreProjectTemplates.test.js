@@ -211,6 +211,37 @@ describe("asset store project templates", () => {
     });
   });
 
+  it("reads a template's license, and none when it has none or it is malformed", async () => {
+    const readLicense = async (license) => {
+      const { client } = createClient(() =>
+        rpcResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            projectTemplate: {
+              id: "Tp1TemplateOne01",
+              data: { ...cardData(), license },
+            },
+            creator,
+            files,
+          },
+        }),
+      );
+      const template = await client.getProjectTemplateById({
+        projectTemplateId: "Tp1TemplateOne01",
+      });
+      return template.license;
+    };
+
+    expect(await readLicense({ type: "CC-BY-4.0" })).toEqual({
+      type: "CC-BY-4.0",
+    });
+    expect(await readLicense({ type: "CC0-1.0" })).toEqual({ type: "CC0-1.0" });
+    expect(await readLicense(null)).toBeUndefined();
+    expect(await readLicense(undefined)).toBeUndefined();
+    expect(await readLicense({ type: "CC 0" })).toBeUndefined();
+  });
+
   it("reads a template without a device when the device can't be read", async () => {
     const { client, fetchImpl } = createClient(
       () =>

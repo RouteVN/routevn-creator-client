@@ -5,6 +5,7 @@ import {
   formatList,
   formatPercent,
 } from "../../internal/dates.js";
+import { describeContentLicense } from "../../internal/contentLicenses.js";
 import { generateId } from "../../internal/id.js";
 
 const STORE_STEP = "store";
@@ -988,6 +989,7 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     versionName: pack.versionName,
     released: formatDay(pack.releasedAt),
     updated: formatDay(pack.updatedAt),
+    license: describeContentLicense(pack.license),
     releaseNotes: pack.releaseNotes,
     releaseNotesTitle: copy.releaseNotesTitle ?? "What's new",
     backLabel: copy.backButton ?? "Back",
@@ -999,6 +1001,7 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     versionLabel: copy.versionLabel ?? "Version",
     releasedLabel: copy.releasedLabel ?? "Released",
     updatedLabel: copy.lastUpdatedLabel ?? "Last updated",
+    licenseLabel: copy.licenseLabel ?? "License",
     assetsTitle: copy.assetsInPackTitle ?? "Assets in this pack",
     isLoadingAssets:
       state.packStatus === "details" || state.packStatus === "assets",

@@ -15,8 +15,10 @@ templates as cards, newest first, with Load More while pages remain. Choosing
 the bundled template returns to the form. A store template opens its page: its
 screenshots, one at a time in a 16:9 frame with previous and next and a row of
 thumbnails (Left and Right move between them while the frame has focus), its
-description, and its summary, creator, resolution, languages, version and
-dates. Use Template returns to the form with that template.
+description, and its summary, creator, resolution, languages, version, dates
+and license. The license shows as on a [pack page](import-packages.md), only
+when the template has one. Use Template returns to the form with that
+template.
 
 Open File, beside the list, picks a [template file](#template-files) instead.
 Its manifest is read and checked at once; the form then shows the package's
@@ -103,7 +105,7 @@ with the same headers and the same development address as the
 | Method                                     | Params                                                   | Used for                                                                                                                                                                                                                                                |
 | ------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `assetStore.listProjectTemplates`          | `{query, creatorModelSchema, page: {cursor, limit: 20}}` | Template cards. Each item carries `data`, with the title, summary, cover and screenshot file IDs, languages, `resolution` (`{width, height}`), `creatorModelSchema`, pricing and listing date, and its `creator`; `files` maps the file IDs to URLs     |
-| `assetStore.getProjectTemplateById`        | `{projectTemplateId, device}`                            | A template's page: the card fields with the rich-text description, `versionName`, `releaseNotes` and `lastUpdatedAt`. Sending `device` counts one view, as opening a pack's page does                                                                   |
+| `assetStore.getProjectTemplateById`        | `{projectTemplateId, device}`                            | A template's page: the card fields with the rich-text description, `versionName`, `releaseNotes`, `lastUpdatedAt` and `license`, `{type}` or `null`. Sending `device` counts one view, as opening a pack's page does                                    |
 | `assetStore.getProjectTemplateDownloadUrl` | `{projectTemplateId, device}`                            | Creating a project: `{versionName, downloadUrl, expiresAt, size, directoryOffset, directorySize}`, the package's signed URL, which allows byte ranges. Sending `device`, when creation starts, counts one download; a fresh URL is asked for without it |
 
 - `creatorModelSchema` is the app's Creator model schema version. The store

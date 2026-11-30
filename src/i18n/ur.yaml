@@ -251,6 +251,7 @@ projectTemplateDialog:
   versionLabel: "ورژن"
   releasedLabel: "ریلیز کی تاریخ"
   lastUpdatedLabel: "آخری اپ ڈیٹ"
+  licenseLabel: "لائسنس"
   openTemplateFileButton: "فائل کھولیں"
 projectPage:
   backToProjects: "پروجیکٹس پر واپس جائیں"
@@ -3406,6 +3407,7 @@ resourceImport:
   versionLabel: "ورژن"
   releasedLabel: "ریلیز کی تاریخ"
   lastUpdatedLabel: "آخری اپ ڈیٹ"
+  licenseLabel: "لائسنس"
   releaseNotesTitle: "نیا کیا ہے"
   assetsInPackTitle: "اس پیک کے اثاثے"
   previewAssetLabel: "{name} کا پیش منظر"
