@@ -31,15 +31,15 @@ describe("computedValueOperandPopover", () => {
     expect(view).toContain("rtgl-button#valueSubmit");
   });
 
-  it("resets the input when opened without re-entering render", () => {
-    const resetValue = vi.fn();
-    const render = vi.fn();
-    const focus = vi.fn();
-    const valueInput = { value: 8, focus };
+  // Rettangoli renders the new props before it calls handleOnUpdate, so the
+  // reset has to render again or the view keeps the previous value type.
+  it("resets the input when opened, then renders the reset value", () => {
+    const calls = [];
+    const resetValue = vi.fn(() => calls.push("resetValue"));
+    const render = vi.fn(() => calls.push("render"));
 
     handleOnUpdate(
       {
-        refs: { valueInput },
         render,
         store: { resetValue },
       },
@@ -53,8 +53,26 @@ describe("computedValueOperandPopover", () => {
       valueTypes: ["boolean"],
       initialValue: undefined,
     });
+    expect(calls).toEqual(["resetValue", "render"]);
+  });
+
+  it("keeps the typed value while it stays open", () => {
+    const resetValue = vi.fn();
+    const render = vi.fn();
+
+    handleOnUpdate(
+      {
+        render,
+        store: { resetValue },
+      },
+      {
+        oldProps: { open: true, valueTypes: ["number"] },
+        newProps: { open: true, valueTypes: ["number"], x: 40 },
+      },
+    );
+
+    expect(resetValue).not.toHaveBeenCalled();
     expect(render).not.toHaveBeenCalled();
-    expect(focus).not.toHaveBeenCalled();
   });
 
   it("prefills an existing literal when editing", () => {

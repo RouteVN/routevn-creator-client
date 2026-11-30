@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  clearSearchPopoverFocusPending,
   closeAssetPreview,
+  closeSearchPopover,
+  openSearchPopover,
   returnFromCreatorPage,
+  selectSearchPopoverFocusPending,
   setCreatorError,
   setCreatorPage,
   startCreatorLoad,
@@ -10,6 +14,7 @@ import {
   openPackStep,
   openStoreStep,
   reopenLoadedPlan,
+  selectChoiceFieldValues,
   selectViewData,
   setAllResourcesSelected,
   setCatalogError,
@@ -19,6 +24,7 @@ import {
   setPackLoadError,
   setPackPage,
   setResourceSelected,
+  setSearchText,
   togglePackGroup,
   setPlan,
   startCatalogLoad,
@@ -210,6 +216,50 @@ describe("resource-import-dialog.store", () => {
       isCatalogEmpty: true,
       isNoResults: false,
     });
+  });
+
+  it("opens the phone search popover under its button and focuses it once", () => {
+    const state = createInitialState();
+    syncFromProps({ state }, { props: { open: true } });
+    expect(selectViewData({ state, i18n: {} }).catalog).toMatchObject({
+      searchButtonVariant: "ol",
+      clearSearchLabel: "Clear",
+      clearSearchDisabled: true,
+    });
+    setSearchText({ state }, { value: "fo" });
+    expect(
+      selectViewData({
+        state,
+        i18n: { resourceImport: { clearButton: "Effacer" } },
+      }).catalog,
+    ).toMatchObject({
+      clearSearchLabel: "Effacer",
+      clearSearchDisabled: false,
+    });
+
+    openSearchPopover({ state }, { position: { x: 340, y: 56 } });
+    expect(selectViewData({ state, i18n: {} }).searchPopover).toEqual({
+      isOpen: true,
+      focusPending: true,
+      position: { x: 340, y: 56 },
+    });
+    expect(selectSearchPopoverFocusPending({ state })).toBe(true);
+    clearSearchPopoverFocusPending({ state });
+    expect(selectSearchPopoverFocusPending({ state })).toBe(false);
+
+    // The button stays filled while a search narrows the list.
+    setCatalogQuery({ state }, { query: "forest" });
+    closeSearchPopover({ state });
+    expect(selectViewData({ state, i18n: {} })).toMatchObject({
+      searchPopover: { isOpen: false, focusPending: false },
+      catalog: { searchButtonVariant: "pr" },
+    });
+
+    // Reopening the dialog starts with the popover closed.
+    openSearchPopover({ state }, { position: { x: 340, y: 56 } });
+    syncFromProps({ state }, { props: { open: false } });
+    syncFromProps({ state }, { props: { open: true } });
+    expect(state.searchPopover.isOpen).toBe(false);
   });
 
   it("groups the pack's assets by folder, labelled with their path, and collapses a group", () => {
@@ -534,6 +584,9 @@ describe("resource-import-dialog.store", () => {
     });
 
     setResourceSelected({ state }, { sourceId: "source.one", selected: true });
+    expect(selectChoiceFieldValues({ state })).toMatchObject({
+      link_0: "section-2",
+    });
     expect(linkFields()).toEqual([
       expect.objectContaining({
         name: "link_0",
@@ -625,15 +678,25 @@ describe("resource-import-dialog.store", () => {
         field.name?.startsWith("dependency_"),
       );
 
-    // A resource of the same name starts selected; else nothing, to choose.
+    // A resource of the same name starts selected; else the pack's own.
     expect(state.reviewValues).toMatchObject({
       dependency_0: "font-2",
-      dependency_1: "",
+      dependency_1: "pack",
     });
     expect(dependencyFields()).toEqual([]);
+    expect(selectChoiceFieldValues({ state })).toEqual({});
 
+    // Each select a selection adds comes with the value it starts at, which
+    // the dialog sets on the form.
     setResourceSelected({ state }, { sourceId: "source.one", selected: true });
+    expect(selectChoiceFieldValues({ state })).toEqual({
+      dependency_0: "font-2",
+    });
     setResourceSelected({ state }, { sourceId: "source.two", selected: true });
+    expect(selectChoiceFieldValues({ state })).toEqual({
+      dependency_0: "font-2",
+      dependency_1: "pack",
+    });
     expect(dependencyFields()).toEqual([
       expect.objectContaining({
         name: "dependency_0",

@@ -1,6 +1,7 @@
 import { debounceTime, filter } from "rxjs";
 import { ASSET_PACKAGE_RESOURCE_CONFIGS } from "../../internal/assetPackageResources.js";
 import { generateId } from "../../internal/id.js";
+import { getInlineEndX } from "../../internal/textDirection.js";
 
 const SELECTION_STEP = "selection";
 const STORE_SEARCH_ACTION = "resourceImport.storeSearch";
@@ -273,6 +274,72 @@ export const handleStoreSearchInput = (deps, payload) => {
   });
 };
 
+// On phones the search opens in a popover under the header's search button.
+export const handleStoreSearchButtonClick = (deps, payload) => {
+  const { appService, store, refs, render } = deps;
+  const { storeSearchButton } = refs;
+  payload._event.stopPropagation();
+  const rect = storeSearchButton.getBoundingClientRect();
+  store.openSearchPopover({
+    position: {
+      x: Math.round(getInlineEndX(rect, appService.getDocumentDirection())),
+      y: Math.round(rect.bottom),
+    },
+  });
+  render();
+};
+
+export const handleStoreSearchPopoverPositioned = (deps) => {
+  const { store, refs } = deps;
+  const { storeSearchPopoverInput } = refs;
+  if (!store.selectSearchPopoverFocusPending()) return;
+  store.clearSearchPopoverFocusPending();
+  storeSearchPopoverInput.focus();
+};
+
+export const handleStoreSearchPopoverClose = (deps) => {
+  const { store, render } = deps;
+  store.closeSearchPopover();
+  render();
+};
+
+// The Search button, Enter or the keyboard's search key runs the search at
+// once, in place of the one waiting for typing to settle, and closes the
+// popover to show the results.
+export const handleStoreSearchSubmit = (deps) => {
+  const { store, subject, render } = deps;
+  subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
+    instanceId: store.selectInstanceId(),
+  });
+  store.closeSearchPopover();
+  render();
+  searchCatalog(deps, store.selectSearchText());
+};
+
+export const handleStoreSearchPopoverKeyDown = (deps, payload) => {
+  const { _event } = payload;
+  // An Enter that ends an input method composition only picks the text.
+  if (_event.key !== "Enter" || _event.isComposing || _event.keyCode === 229) {
+    return;
+  }
+  // Closing the popover focuses the search button again, which this Enter
+  // would otherwise press, opening the popover again.
+  _event.preventDefault();
+  handleStoreSearchSubmit(deps);
+};
+
+// Clear empties the search and shows every pack at once, leaving the popover
+// open for another search.
+export const handleStoreSearchClear = (deps) => {
+  const { store, subject, render } = deps;
+  subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
+    instanceId: store.selectInstanceId(),
+  });
+  store.setSearchText({ value: "" });
+  render();
+  searchCatalog(deps, "");
+};
+
 export const handleCatalogRetry = (deps) => {
   const { store } = deps;
   return loadCatalog(deps, { cursor: store.selectCatalogFailedCursor() });
@@ -284,13 +351,14 @@ export const handleLoadMorePacks = (deps) => {
 };
 
 // Opens the pack page at once from the pack's card, then loads the pack's
-// details, with its description, and, from the manifest inside its published
-// package, the import plan whose assets the page lists. Reopening the pack
-// whose plan is loaded, from its creator's page, keeps the choices made for
-// it; opening another pack leaves this one. A response for a pack the user
-// has left is dropped, and a plan made for it is freed. The details read
-// counts one view of the pack; showing it again without that read counts
-// none.
+// details, with its description, and, from its package's manifest, the
+// import plan whose assets the page lists; the page shows the package's
+// media from their own URLs, and only an import reads the package. Reopening
+// the pack whose plan is loaded, from its creator's page, keeps the choices
+// made for it; opening another pack leaves this one. A response for a pack
+// the user has left is dropped, and a plan made for it is freed. The details
+// read counts one view of the pack; showing it again without that read
+// counts none. Each import started counts one download.
 const openPack = async (deps, packId) => {
   const { appService, projectService, store, render } = deps;
   if (store.selectPlan() && store.selectPlanPackId() === packId) {
@@ -308,10 +376,7 @@ const openPack = async (deps, packId) => {
   render();
   let pack;
   try {
-    pack = await appService.getAssetStorePack({
-      assetPackId: packId,
-      view: true,
-    });
+    pack = await appService.getAssetStorePack({ assetPackId: packId });
   } catch (error) {
     if (store.selectOperationId() !== operationId) return;
     store.setPackLoadError({
@@ -325,7 +390,16 @@ const openPack = async (deps, packId) => {
   render();
 
   const result = await projectService.createResourceImportPlan({
-    zip: pack.package,
+    assetPack: {
+      id: packId,
+      manifest: pack.manifest,
+      fileUrls: pack.mediaFileUrls,
+      getZip: ({ importing = false } = {}) =>
+        appService.getAssetStorePackDownload({
+          assetPackId: packId,
+          countDownload: importing,
+        }),
+    },
     operationId,
     dependencyFolderName: pack.title,
   });
@@ -401,6 +475,22 @@ export const handlePackCreatorKeyDown = (deps, payload) => {
   if (_event.key !== "Enter" && _event.key !== " ") return;
   _event.preventDefault();
   return openCreator(deps, store.selectPack().creator.id);
+};
+
+// A pack's license opens its page in the system browser.
+export const handleLicenseLinkClick = (deps, payload) => {
+  const { appService } = deps;
+  appService.openUrl(payload._event.currentTarget.dataset.url);
+};
+
+// Enter opens it once; holding Enter down does not open it again.
+export const handleLicenseLinkKeyDown = (deps, payload) => {
+  const { appService } = deps;
+  const { _event } = payload;
+  if (_event.key !== "Enter") return;
+  _event.preventDefault();
+  if (_event.repeat) return;
+  appService.openUrl(_event.currentTarget.dataset.url);
 };
 
 export const handleCreatorBack = (deps) => {
@@ -551,7 +641,7 @@ const mergeReviewValues = (store, values) => {
 };
 
 const handleReviewSubmit = async (deps, values) => {
-  const { appService, dispatchEvent, projectService, store, render } = deps;
+  const { dispatchEvent, projectService, store, render } = deps;
   store.saveReviewValues({ values });
   const plan = store.selectPlan();
   const choices = buildReviewPayload({ plan, values });
@@ -571,11 +661,6 @@ const handleReviewSubmit = async (deps, values) => {
   const operationId = generateId();
   store.startExecution({ values, operationId });
   render();
-  // Each import started is one download of the pack. The import doesn't wait
-  // for it.
-  appService.sendAssetStorePackDownload({
-    assetPackId: store.selectPlanPackId(),
-  });
   const result = await projectService.executeResourceImportPlan({
     planId: plan.planId,
     operationId,
@@ -611,6 +696,15 @@ export const handleSelectionBack = (deps) => {
   }
   store.openPackStep();
   render();
+};
+
+// The form reports its values only on Import, so each dependency and link
+// choice is kept as it is made: after Back, even on to the creator's page and
+// back, the pack's Import reopens the selection with it.
+export const handleFormChange = (deps, payload) => {
+  const { store } = deps;
+  const { name, value } = payload._event.detail;
+  store.saveReviewValues({ values: { [name]: value } });
 };
 
 // The URL step's Import reads the package the URL links to. A URL that
@@ -695,14 +789,32 @@ const findResourceSelectionCard = (_event) =>
     .composedPath()
     .find((target) => target?.dataset?.resourceSourceId !== undefined);
 
+// The form takes its starting values only when it opens, so a dependency or
+// link select that a change of selection adds starts at its value here: the
+// project's resource of the same name, else for a dependency the pack's own.
+// Selects already shown keep what the user chose.
+const startNewChoiceFields = (deps, shownValues) => {
+  const { store, refs } = deps;
+  const { workflowForm } = refs;
+  const newValues = Object.fromEntries(
+    Object.entries(store.selectChoiceFieldValues()).filter(
+      ([name]) => !Object.hasOwn(shownValues, name),
+    ),
+  );
+  if (Object.keys(newValues).length === 0) return;
+  workflowForm.setValues({ values: newValues });
+};
+
 const toggleResourceSelection = (deps, _event) => {
   const { store, render } = deps;
   const card = findResourceSelectionCard(_event);
   if (!card) return;
   const sourceId = card.dataset.resourceSourceId;
   const selected = card.getAttribute("aria-pressed") !== "true";
+  const shownValues = store.selectChoiceFieldValues();
   store.setResourceSelected({ sourceId, selected });
   render();
+  startNewChoiceFields(deps, shownValues);
 };
 
 export const handleResourceSelectionToggle = (deps, payload) => {
@@ -721,8 +833,10 @@ export const handleSelectionToggleAll = (deps, payload) => {
   const { store, render } = deps;
   const { currentTarget } = payload._event;
   const selected = currentTarget.dataset.allSelected !== "true";
+  const shownValues = store.selectChoiceFieldValues();
   store.setAllResourcesSelected({ selected });
   render();
+  startNewChoiceFields(deps, shownValues);
 };
 
 export const handleCancelProgress = (deps) => {

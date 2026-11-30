@@ -170,6 +170,12 @@ package, and import rejects one that has them.
 The creator exports v3 when a character it carries has sprite tags, and v2
 otherwise, so a package without them opens in apps that read only v2.
 
+An animation in a package keeps its `thumbnailFileId` and carries no
+`thumbnailSourceHash`. App versions on `@routevn/creator-model` before 1.21.0
+read these schemas and reject a package whose animation has that field, so the
+exporter leaves it out, and the app that imports the animation draws its
+thumbnail again. Transforms, particles and layouts keep theirs.
+
 The creator exports only `package.kind`. Catalog metadata such as package id,
 name, version, description, publisher, or source may be supplied by a publishing
 system, but is not required in a creator-generated manifest.
@@ -284,15 +290,23 @@ the matching project collections, after the project's own folders and
 resources, in package order. The dependencies the selected picks use come
 along: each type's go into one new top-level folder after the pack's own,
 named after the pack, and numbered ("Fantasy UI 2") when the project or the
-pack already has a top-level folder by that name. A dependency no selected
-pick uses is not imported. Import does not ask for replacement destination
-folders or media substitutions.
+pack already has a top-level folder by that name. The numbering follows the
+project as it is when Import runs. A dependency no selected pick uses is not
+imported. Import does not ask for replacement destination folders or media
+substitutions.
+
+Changes to the project after a pack's page opens, such as the thumbnails
+a page saves in the background, do not stop the import. Import checks the
+project as it is when it runs: the same project must still be open and no
+imported id may already be taken, and the imported resources then go through
+the project model's validation like any other change.
 
 Choose Resources lists, under Dependencies, each dependency the selected
 resources bring, with a choice of the project's resources of its type, and for
-a layout, of its layout type. Each must be chosen, the pack's own or one of the project's: it starts at
-the project's resource of the same name, or else unchosen, and Import is
-refused until every one is chosen. A dependency replaced with the project's
+a layout, of its layout type. Each is the pack's own or one of the project's:
+it starts at the project's resource of the same name, so a pack imported again
+reuses what it brought before, or else at the pack's own, "Use the pack's", the
+first choice. A dependency replaced with the project's
 resource is not imported: every reference to it points at that resource
 instead, and what only it used is left out too. Import checks that each
 replacement still exists and is of the dependency's type.
@@ -414,13 +428,17 @@ any, and every asset in the pack, read from its manifest. Only the author's pick
 type's own assets and one for each folder, labelled with its path such as
 Images > Masks, collapsible, with each asset on a card that shows its name.
 Beside them, a pack info panel holds the cover, the summary under it, the
-creator, version, release and update dates, and Import, and stays in view
-while the page scrolls; narrower windows show the panel above the description.
+creator, version, release and update dates, license, and Import, and stays in
+view while the page scrolls; narrower windows show the panel above the
+description. The license shows only when the pack has one. CC0 1.0 and CC BY
+4.0 show by those names and open their Creative Commons page in the system
+browser; another license shows its SPDX identifier, with nothing to open.
 The page opens at once with what the pack's card carries: title, summary,
 cover, creator and release date. The pack's details then replace what the card
-showed, adding the description, version, release notes and last update. The
-assets come last, once its manifest is
-read; Import waits for them. Back while
+showed, adding the description, version, release notes, last update and
+license. The
+assets come last, from the package's manifest, which the details carry; Import
+waits for them. Back while
 the page loads cancels its requests. Clicking an asset previews it full screen,
 with its whole description, using its full-size preview file when the pack has
 one. The pack's creator opens the creator page: avatar, name, bio, profile
@@ -440,25 +458,35 @@ purchases, so it requests and shows free packs only; the creator page leaves out
 the creator's other packs, and a creator with none free shows that they have no
 packs yet.
 
-The client calls three JSON-RPC methods at `https://api1.routevn.com/asset-store/rpc`,
+The client calls four JSON-RPC methods at `https://api1.routevn.com/asset-store/rpc`,
 with the `X-RouteVN-RPC: 1` header and no credentials:
 
-| Method                        | Params                                                            | Used for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `assetStore.listAssetPacks`   | `{query, pricingType: "FREE", assetTypes, page: {cursor, limit}}` | Pack cards. Each item carries `data`, with the title, `summary` (one line of 0 to 300 characters, trimmed; `""` when missing or not text), cover, pricing, `assetCounts` and listing date, and its `creator`; `files` maps cover and avatar IDs to URLs. `assetTypes` is `null` or a list of asset types, such as `IMAGES`. `assetCounts` maps each asset type the pack has to its count, such as `{"IMAGES": 30, "SOUNDS": 20}`; types the app does not know and counts that are not positive are left out. |
-| `assetStore.getAssetPackById` | `{assetPackId}`                                                   | The pack page's details: the card fields, including `summary`, the rich-text description, the version, its plain-text `releaseNotes` and last update, and `data.package`: `{fileId, size, directoryOffset, directorySize}`, the published package's ZIP (its `files` URL), its byte size, and where its central directory starts and how long it is. The description shows as plain paragraphs and its images, each by its `files` URL; a malformed block is left out.                                       |
-| `assetStore.getCreatorById`   | `{creatorId}`                                                     | The creator page: the profile and `assetPacks`, up to 100 of the creator's packs, newest first, each with the card fields and no `creator` of its own; `files` maps the avatar and covers to URLs.                                                                                                                                                                                                                                                                                                           |
+| Method                               | Params                                                            | Used for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assetStore.listAssetPacks`          | `{query, pricingType: "FREE", assetTypes, page: {cursor, limit}}` | Pack cards. Each item carries `data`, with the title, `summary` (one line of 0 to 300 characters, trimmed; `""` when missing or not text), cover, pricing, `assetCounts` and listing date, and its `creator`; `files` maps cover and avatar IDs to URLs. `assetTypes` is `null` or a list of asset types, such as `IMAGES`. `assetCounts` maps each asset type the pack has to its count, such as `{"IMAGES": 30, "SOUNDS": 20}`; types the app does not know and counts that are not positive are left out.                                                                                                                                          |
+| `assetStore.getAssetPackById`        | `{assetPackId, device}`                                           | The pack page's details: the card fields, including `summary`, the rich-text description, the version, its plain-text `releaseNotes` and last update, and `license`, `{type}` by SPDX identifier or `null` without one; `manifest`, the package's `asset-package.json`; and `mediaFiles`, `[{id, url}]`, a public URL for each of the package's image, audio and video files, by its ID in the manifest. The description shows as plain paragraphs and its images, each by its `files` URL; a malformed block is left out. The answer may be up to 4 MiB. It also carries `data.package` for older versions of the app, which this one does not read. |
+| `assetStore.getAssetPackDownloadUrl` | `{assetPackId, device}`                                           | Import: `downloadUrl`, a signed URL of the package's ZIP that allows byte ranges and stops working at `expiresAt`; `size`, its byte size; `directoryOffset` and `directorySize`, where its central directory starts and how long it is; and `versionName`.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `assetStore.getCreatorById`          | `{creatorId}`                                                     | The creator page: the profile and `assetPacks`, up to 100 of the creator's packs, newest first, each with the card fields and no `creator` of its own; `files` maps the avatar and covers to URLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
-Opening a pack's page adds `view: true` and `device` to its
+Each answer lists its images once in `files`, as `{fileId, url}`, and items
+refer to them by ID. An image's entry may also carry `variants`,
+`{width640, width1920}`: copies at most 640 and 1920 px wide. Images drawn
+small, the covers on pack cards and every creator avatar, use `width640` when
+the entry has it and `url` otherwise. The pack page's cover, once its details
+replace the card's, and its description images use `url`. The package's media
+files in `mediaFiles` have no variants.
+
+A read that carries `device` counts, and one without it counts nothing; the
+API answers the same either way. Opening a pack's page sends `device` with its
 `assetStore.getAssetPackById` read, which counts one view of the pack. Starting
-an import, once the chosen resources pass their checks, reads the pack again
-with `download: true` and `device`, which counts one download, however many of
-the pack's files the import reads; each import started is one download. The
-import does not wait for that read, and a failed one does not stop it. The API
-answers the same with or without the flags. Every other read leaves them out,
-and so does showing a pack page again without reading the pack, such as
-reopening it from its creator's page. `device` says what the view or download
-was made on:
+an import, once the chosen resources pass their checks, sends `device` with
+`assetStore.getAssetPackDownloadUrl`, which counts one download, however many
+of the pack's files the import reads; each import started is one download. The
+import reads the package from the URL it answers, so it waits for it, and a
+failed one stops the import with a message. The pack list, creator pages and a
+fresh package URL during an import leave `device` out, and so does showing a
+pack page again without reading the pack, such as reopening it from its
+creator's page. `device` says what the view or download was made on:
 
 | Field        | Value                                                                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -473,8 +501,7 @@ was made on:
 | `appVersion` | The app's version, such as `1.22.1`.                                                                                                                                   |
 
 A fact that can't be read is left out. When the device ID can't be read, the
-read goes out without the flag and `device`, and the page or the import goes
-on as usual. Neither sends `source`: nothing outside the app leads to a pack's
+read goes out without `device`, and the page or the import goes on as usual. Neither sends `source`: nothing outside the app leads to a pack's
 page.
 
 Development builds call `http://127.0.0.1:3100/asset-store/rpc` instead. Set
@@ -486,19 +513,29 @@ map to a usable URL are left out.
 ## Reading a published package
 
 The asset store publishes each pack's package as the ZIP its publisher
-uploaded, and the app reads it in place: never downloading it whole and never
-unpacking it on a server. Every entry is stored (uncompressed); the API refuses
-anything else at upload. The app reads:
+uploaded. A pack page reads nothing from it: the pack's details carry its
+manifest and a public URL for each image, audio and video file, and a preview
+fetches its file whole from that URL as its card scrolls into view or its asset
+opens full screen. Import reads the ZIP in place, never downloading it whole,
+from the signed URL `assetStore.getAssetPackDownloadUrl` answers. Every entry
+is stored (uncompressed); the API refuses anything else at upload. Import
+reads:
 
 1. the central directory, the ZIP's table of contents, with one byte range at
    the `directoryOffset` and `directorySize` the API sends;
 2. `asset-package.json`, the manifest, as one more range: its local header and
-   data;
-3. each file it needs, a preview as its card scrolls into view or a file Import
-   downloads, as one range per file: the entry named by the file's
-   `source.url` without its leading `./`, such as `files/<id>`. A second range
-   follows only when an entry's local header is longer than its directory
-   record says.
+   data. It must be the manifest the pack page showed; otherwise the pack was
+   updated since, and the import stops and asks to open the pack again;
+3. each file it needs that a preview has not already fetched, as one range per
+   file: the entry named by the file's `source.url` without its leading `./`,
+   such as `files/<id>`. A second range follows only when an entry's local
+   header is longer than its directory record says.
+
+A signed URL stops working at `expiresAt`. Import asks for a fresh one, without
+`device`, 30 seconds before then, and when the server refuses the URL it has.
+It takes a URL to last at least one minute and at most ten, whatever the
+device's clock says of `expiresAt`. A fresh URL must name a package of the same
+size and directory place, or the import stops as when the manifest differs.
 
 Every request names both ends of its range (`Range: bytes=<start>-<end>`), so a
 cross-origin read needs no CORS preflight, and nothing depends on reading the

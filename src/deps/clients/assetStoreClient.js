@@ -1,3 +1,4 @@
+import { SCHEMA_VERSION } from "@routevn/creator-model";
 import { isDebugHost } from "../../internal/debugHost.js";
 
 const ASSET_STORE_RPC_PATH = "/asset-store/rpc";
@@ -5,6 +6,9 @@ const PRODUCTION_RPC_URL = `https://api1.routevn.com${ASSET_STORE_RPC_PATH}`;
 // Development builds call a local API that serves the asset store methods.
 const LOCAL_RPC_URL = `http://127.0.0.1:3100${ASSET_STORE_RPC_PATH}`;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
+// A pack's details carry its package's manifest, up to 2 MiB, and a URL for
+// each of its media files.
+const MAX_PACK_RESPONSE_BYTES = 4 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 15_000;
 const PAGE_LIMIT = 20;
 const MAX_QUERY_LENGTH = 100;
@@ -46,6 +50,12 @@ const packNotFound = () =>
   new AssetStoreError(
     "asset_pack_not_found",
     "The asset pack is no longer available.",
+  );
+
+const templateNotFound = () =>
+  new AssetStoreError(
+    "project_template_not_found",
+    "The project template is no longer available.",
   );
 
 const creatorNotFound = () =>
@@ -142,33 +152,30 @@ const isWebUrl = (value) => {
   }
 };
 
-const readFileUrls = (files) => {
+// An image's entry may carry `variants`. With `small`, for images drawn small
+// such as cards and avatars, an image maps to its `variants.width640`, at most
+// 640 px wide, when it has one, and to its full-size `url` otherwise.
+const readFileUrls = (files, { small = false } = {}) => {
   const urls = new Map();
   for (const file of files) {
     if (isObject(file) && isText(file.fileId) && isWebUrl(file.url)) {
-      urls.set(file.fileId, file.url);
+      const smallUrl = file.variants?.width640;
+      urls.set(file.fileId, small && isWebUrl(smallUrl) ? smallUrl : file.url);
     }
   }
   return urls;
 };
 
-// The published package Import reads in place: its ZIP's URL, its size, and
-// where its central directory is. Undefined when any of them is missing.
-const readPackage = (data, fileUrls) => {
-  if (!isObject(data)) return undefined;
-  const url = fileUrls.get(data.fileId);
-  const { size, directoryOffset, directorySize } = data;
-  if (
-    !url ||
-    !isByteCount(size) ||
-    !isByteCount(directoryOffset) ||
-    !isByteCount(directorySize) ||
-    directorySize === 0 ||
-    directoryOffset + directorySize > size
-  ) {
-    return undefined;
+// The package's media files a pack page shows, each at its own public URL:
+// `{ [fileId]: url }`, by the manifest's file ids.
+const readMediaFileUrls = (mediaFiles) => {
+  const urls = {};
+  for (const file of mediaFiles) {
+    if (isObject(file) && isText(file.id) && isWebUrl(file.url)) {
+      urls[file.id] = file.url;
+    }
   }
-  return { url, size, directoryOffset, directorySize };
+  return urls;
 };
 
 const readCreator = (creator, fileUrls) => {
@@ -206,12 +213,17 @@ const readAssetCounts = (assetCounts) =>
 
 // The app has no purchases, so it shows and opens free packs only. A card
 // carries the title, summary, cover, asset counts, release date and creator.
-// The description comes with the pack's details.
-const readPack = ({ id, data, creator: creatorData }, fileUrls) => {
+// The description comes with the pack's details. The creator's avatar comes
+// from `avatarUrls`, which a pack page reads small beside its large cover.
+const readPack = (
+  { id, data, creator: creatorData },
+  fileUrls,
+  avatarUrls = fileUrls,
+) => {
   if (!isText(id) || !isObject(data)) {
     return undefined;
   }
-  const creator = readCreator(creatorData, fileUrls);
+  const creator = readCreator(creatorData, avatarUrls);
   if (
     !isText(data.title) ||
     !isObject(data.assetCounts) ||
@@ -234,6 +246,75 @@ const readPack = ({ id, data, creator: creatorData }, fileUrls) => {
   };
 };
 
+const isResolution = (value) =>
+  isObject(value) &&
+  isPositiveInteger(value.width) &&
+  isPositiveInteger(value.height);
+
+// A project template card carries what the template gallery shows: the title,
+// summary, cover, resolution, languages, release date and creator. As with
+// packs, only free templates are shown. The creator's avatar comes from
+// `avatarUrls`, which a template page reads small beside its large cover.
+const readTemplateCard = (
+  { id, data, creator: creatorData },
+  fileUrls,
+  avatarUrls = fileUrls,
+) => {
+  if (!isText(id) || !isObject(data)) {
+    return undefined;
+  }
+  const creator = readCreator(creatorData, avatarUrls);
+  if (
+    !isText(data.title) ||
+    !isResolution(data.resolution) ||
+    data.pricing?.type !== "FREE" ||
+    !creator
+  ) {
+    return undefined;
+  }
+  return {
+    id,
+    title: data.title,
+    summary: typeof data.summary === "string" ? data.summary.trim() : "",
+    coverUrl: fileUrls.get(data.coverFileId),
+    resolution: {
+      width: data.resolution.width,
+      height: data.resolution.height,
+    },
+    languages: Array.isArray(data.languages)
+      ? data.languages.filter(isText)
+      : [],
+    releasedAt: isTimestamp(data.listedAt) ? data.listedAt : undefined,
+    creator,
+  };
+};
+
+// An SPDX license identifier, such as `CC-BY-4.0`.
+const SPDX_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
+
+// A pack's or template's license as `{ type }`, by its SPDX identifier, or
+// undefined when it has none (`null`) or the value is not a license.
+const readLicense = (license) =>
+  isObject(license) &&
+  typeof license.type === "string" &&
+  SPDX_ID_PATTERN.test(license.type)
+    ? { type: license.type }
+    : undefined;
+
+// A template's screenshots, in order, as `[{ url, thumbnailUrl }]`: `url`
+// from `fileUrls` for the viewer, and `thumbnailUrl` from `thumbnailUrls` for
+// the row of thumbnails. One whose file is not mapped to a usable URL is left
+// out.
+const readScreenshots = (screenshotFileIds, fileUrls, thumbnailUrls) =>
+  Array.isArray(screenshotFileIds)
+    ? screenshotFileIds
+        .filter((fileId) => fileUrls.has(fileId))
+        .map((fileId) => ({
+          url: fileUrls.get(fileId),
+          thumbnailUrl: thumbnailUrls.get(fileId),
+        }))
+    : [];
+
 export const createAssetStoreClient = ({
   url = resolveAssetStoreRpcUrl({
     debug: import.meta.env?.DEV === true,
@@ -243,8 +324,15 @@ export const createAssetStoreClient = ({
   fetchImpl = globalThis.fetch,
   // The device a view or a download is made on: its ID and facts.
   getDevice = async () => undefined,
+  // The Creator model schema this app writes, so the store lists only the
+  // project templates it can open.
+  creatorModelSchema = SCHEMA_VERSION,
 } = {}) => {
-  const call = async (method, params, { notFound = packNotFound } = {}) => {
+  const call = async (
+    method,
+    params,
+    { notFound = packNotFound, maxBytes = MAX_RESPONSE_BYTES } = {},
+  ) => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let text;
@@ -264,7 +352,7 @@ export const createAssetStoreClient = ({
       if (!response.ok) {
         throw new Error(`Asset store request failed with ${response.status}.`);
       }
-      if (Number(response.headers.get("Content-Length")) > MAX_RESPONSE_BYTES) {
+      if (Number(response.headers.get("Content-Length")) > maxBytes) {
         throw new Error("Asset store response is too large.");
       }
       text = await response.text();
@@ -273,7 +361,7 @@ export const createAssetStoreClient = ({
     } finally {
       clearTimeout(timeout);
     }
-    if (text.length > MAX_RESPONSE_BYTES) {
+    if (text.length > maxBytes) {
       throw unavailable(new Error("Asset store response is too large."));
     }
     let body;
@@ -314,7 +402,8 @@ export const createAssetStoreClient = ({
       if (!Array.isArray(result.items) || !Array.isArray(result.files)) {
         throw unavailable(new Error("Invalid asset pack list."));
       }
-      const fileUrls = readFileUrls(result.files);
+      // Cards draw their cover and avatar small.
+      const fileUrls = readFileUrls(result.files, { small: true });
       return {
         packs: result.items
           .filter(isObject)
@@ -324,32 +413,35 @@ export const createAssetStoreClient = ({
       };
     },
 
-    // `view` is set when a person opens the pack's page, and counts one view
-    // of it, made on this device; `download` is set when a person starts
-    // importing it, and counts one download. Every other read leaves both
-    // out. A device that can't be read leaves the read unflagged, so the pack
-    // still loads. The answer is the same either way.
-    async getAssetPackById({
-      assetPackId,
-      view = false,
-      download = false,
-    } = {}) {
+    // A person opening the pack's page: the pack, its package's manifest
+    // and the public URLs of its media files, which the page shows without
+    // reading the package. The read is sent with this device's ID and facts,
+    // so it counts one view of the pack; a device that can't be read leaves
+    // them out, and the pack still loads.
+    async getAssetPackById({ assetPackId } = {}) {
       const params = { assetPackId };
-      if (view || download) {
-        const device = await readDevice();
-        if (device) {
-          if (view) params.view = true;
-          if (download) params.download = true;
-          params.device = device;
-        }
-      }
-      const result = await call("assetStore.getAssetPackById", params);
-      if (!isObject(result.assetPack) || !Array.isArray(result.files)) {
+      const device = await readDevice();
+      if (device) params.device = device;
+      const result = await call("assetStore.getAssetPackById", params, {
+        maxBytes: MAX_PACK_RESPONSE_BYTES,
+      });
+      if (
+        !isObject(result.assetPack) ||
+        !Array.isArray(result.files) ||
+        !isObject(result.manifest) ||
+        !Array.isArray(result.mediaFiles)
+      ) {
         throw unavailable(new Error("Invalid asset pack."));
       }
+      // The page draws its cover and description images large and the
+      // creator's avatar small.
       const fileUrls = readFileUrls(result.files);
       const { id, data } = result.assetPack;
-      const pack = readPack({ id, data, creator: result.creator }, fileUrls);
+      const pack = readPack(
+        { id, data, creator: result.creator },
+        fileUrls,
+        readFileUrls(result.files, { small: true }),
+      );
       if (!pack) throw packNotFound();
       pack.description = readDescription(data.description, fileUrls);
       pack.versionName = isText(data.versionName)
@@ -360,11 +452,44 @@ export const createAssetStoreClient = ({
       pack.updatedAt = isTimestamp(data.lastUpdatedAt)
         ? data.lastUpdatedAt
         : undefined;
-      pack.package = readPackage(data.package, fileUrls);
-      if (!pack.package) {
-        throw unavailable(new Error("The asset pack has no package."));
-      }
+      pack.license = readLicense(data.license);
+      pack.manifest = result.manifest;
+      pack.mediaFileUrls = readMediaFileUrls(result.mediaFiles);
       return pack;
+    },
+
+    // The pack's package ZIP, which an import reads in place with byte
+    // ranges: its signed URL, which stops working at `expiresAt`, its size,
+    // and where its central directory is. With `countDownload`, the read is
+    // sent with this device's ID and facts and counts one download of the
+    // pack; without it, as when only a fresh URL is needed, it counts none.
+    async getAssetPackDownload({ assetPackId, countDownload = false } = {}) {
+      const params = { assetPackId };
+      if (countDownload) {
+        const device = await readDevice();
+        if (device) params.device = device;
+      }
+      const result = await call("assetStore.getAssetPackDownloadUrl", params);
+      const { downloadUrl, expiresAt, size, directoryOffset, directorySize } =
+        result;
+      if (
+        !isWebUrl(downloadUrl) ||
+        !isTimestamp(expiresAt) ||
+        !isByteCount(size) ||
+        !isByteCount(directoryOffset) ||
+        !isByteCount(directorySize) ||
+        directorySize === 0 ||
+        directoryOffset + directorySize > size
+      ) {
+        throw unavailable(new Error("Invalid asset pack download."));
+      }
+      return {
+        url: downloadUrl,
+        expiresAt,
+        size,
+        directoryOffset,
+        directorySize,
+      };
     },
 
     // A creator's profile and packs. The API sends up to 100 of the creator's
@@ -388,7 +513,8 @@ export const createAssetStoreClient = ({
         throw unavailable(new Error("Invalid creator."));
       }
       const { data } = creator;
-      const fileUrls = readFileUrls(result.files);
+      // The page draws the avatar and its pack cards small.
+      const fileUrls = readFileUrls(result.files, { small: true });
       const packCreator = {
         id: creator.id,
         name: data.name,
@@ -412,6 +538,113 @@ export const createAssetStoreClient = ({
             readPack({ id, data: packData, creator: packCreator }, fileUrls),
           )
           .filter(Boolean),
+      };
+    },
+
+    // Project template cards, newest first. `query` matches template titles
+    // and creator names; empty lists every template. Templates written with a
+    // newer Creator model than this app's are left out by the store.
+    async listProjectTemplates({ cursor, query } = {}) {
+      const trimmedQuery = query?.trim().slice(0, MAX_QUERY_LENGTH);
+      const result = await call("assetStore.listProjectTemplates", {
+        query: trimmedQuery ? trimmedQuery : null,
+        creatorModelSchema,
+        page: { cursor: cursor ?? null, limit: PAGE_LIMIT },
+      });
+      if (!Array.isArray(result.items) || !Array.isArray(result.files)) {
+        throw unavailable(new Error("Invalid project template list."));
+      }
+      // Cards draw their cover and avatar small.
+      const fileUrls = readFileUrls(result.files, { small: true });
+      return {
+        templates: result.items
+          .filter(isObject)
+          .map((item) => readTemplateCard(item, fileUrls))
+          .filter(Boolean),
+        nextCursor: isText(result.nextCursor) ? result.nextCursor : undefined,
+      };
+    },
+
+    // A person opening a template's page: the card fields with the rich-text
+    // description, the screenshots, the version and its last update. The read
+    // is sent with this device's ID and facts, so it counts one view of the
+    // template; a device that can't be read leaves them out.
+    async getProjectTemplateById({ projectTemplateId } = {}) {
+      const params = { projectTemplateId };
+      const device = await readDevice();
+      if (device) params.device = device;
+      const result = await call("assetStore.getProjectTemplateById", params, {
+        notFound: templateNotFound,
+      });
+      if (!isObject(result.projectTemplate) || !Array.isArray(result.files)) {
+        throw unavailable(new Error("Invalid project template."));
+      }
+      // The page draws its cover, description images and the screenshot in
+      // its viewer large, and the creator's avatar and the screenshot
+      // thumbnails small.
+      const fileUrls = readFileUrls(result.files);
+      const smallUrls = readFileUrls(result.files, { small: true });
+      const { id, data } = result.projectTemplate;
+      const template = readTemplateCard(
+        { id, data, creator: result.creator },
+        fileUrls,
+        smallUrls,
+      );
+      if (!template) throw templateNotFound();
+      template.description = readDescription(data.description, fileUrls);
+      template.screenshots = readScreenshots(
+        data.screenshotFileIds,
+        fileUrls,
+        smallUrls,
+      );
+      template.versionName = isText(data.versionName)
+        ? data.versionName
+        : undefined;
+      template.releaseNotes =
+        typeof data.releaseNotes === "string" ? data.releaseNotes.trim() : "";
+      template.updatedAt = isTimestamp(data.lastUpdatedAt)
+        ? data.lastUpdatedAt
+        : undefined;
+      template.license = readLicense(data.license);
+      return template;
+    },
+
+    // The signed URL of a template's package ZIP, which a project is created
+    // from, as `getAssetPackDownload` gives a pack's. With `countDownload`,
+    // set when creation starts, it counts one download of the template.
+    async getProjectTemplateDownload({
+      projectTemplateId,
+      countDownload = false,
+    } = {}) {
+      const params = { projectTemplateId };
+      if (countDownload) {
+        const device = await readDevice();
+        if (device) params.device = device;
+      }
+      const result = await call(
+        "assetStore.getProjectTemplateDownloadUrl",
+        params,
+        { notFound: templateNotFound },
+      );
+      const { downloadUrl, expiresAt, size, directoryOffset, directorySize } =
+        result;
+      if (
+        !isWebUrl(downloadUrl) ||
+        !isTimestamp(expiresAt) ||
+        !isByteCount(size) ||
+        !isByteCount(directoryOffset) ||
+        !isByteCount(directorySize) ||
+        directorySize === 0 ||
+        directoryOffset + directorySize > size
+      ) {
+        throw unavailable(new Error("Invalid project template download."));
+      }
+      return {
+        url: downloadUrl,
+        expiresAt,
+        size,
+        directoryOffset,
+        directorySize,
       };
     },
   };

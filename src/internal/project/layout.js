@@ -29,9 +29,14 @@ import {
   withInteractionPayload,
 } from "./interactionPayload.js";
 import { generateId } from "../id.js";
+import { isSectionJumpActionType } from "../navigationActions.js";
 import { DEFAULT_PROJECT_RESOLUTION } from "../projectResolution.js";
 import { areEditHistoryValuesEqual } from "../editHistory.js";
 import { toRouteGraphicsLayoutTextContent } from "../layoutTextContent.js";
+import {
+  isRightToLeftTextDirection,
+  isVerticalTextWritingMode,
+} from "../layoutTextWritingMode.js";
 import { normalizeSaveLoadDateFormat } from "../saveLoadDateFormats.js";
 import { toFontIds } from "../fontIds.js";
 import { getFontFaceWeightDescriptor } from "../fontCapabilities.js";
@@ -84,9 +89,9 @@ export const normalizeLayoutRotation = (value) => {
 };
 
 import {
-  buildVisibilityConditionExpression,
-  mergeWhenExpressions,
-  splitVisibilityConditionFromWhen,
+  combineLayoutConditions,
+  compileSavedLayoutWhen,
+  compileVisibilityCondition,
 } from "../layoutConditions.js";
 import { withResolvedResourceFileMetadata } from "../resourceFileMetadata.js";
 
@@ -1223,23 +1228,21 @@ const buildConditionalOverrideTextStyleId = ({
 };
 
 const applyConditionalVisibilityOverride = (
-  currentWhenExpression,
-  expression,
+  currentWhen,
+  condition,
   visible,
 ) => {
   if (typeof visible !== "boolean") {
-    return currentWhenExpression;
+    return currentWhen;
   }
 
-  if (visible === true) {
-    return currentWhenExpression
-      ? `(${expression}) || (${currentWhenExpression})`
-      : currentWhenExpression;
+  if (visible) {
+    return currentWhen === undefined
+      ? undefined
+      : combineLayoutConditions("any", condition, currentWhen);
   }
 
-  return currentWhenExpression
-    ? `!(${expression}) && (${currentWhenExpression})`
-    : `!(${expression})`;
+  return combineLayoutConditions("all", { not: condition }, currentWhen);
 };
 
 const applyConditionalOverrides = ({ element, node, context }) => {
@@ -1261,8 +1264,8 @@ const applyConditionalOverrides = ({ element, node, context }) => {
       return;
     }
 
-    const expression = buildVisibilityConditionExpression(rule.when);
-    if (!expression) {
+    const condition = compileVisibilityCondition(rule.when);
+    if (!condition) {
       return;
     }
 
@@ -1352,7 +1355,7 @@ const applyConditionalOverrides = ({ element, node, context }) => {
 
     conditionalWhenExpression = applyConditionalVisibilityOverride(
       conditionalWhenExpression,
-      expression,
+      condition,
       rule.set.visible,
     );
 
@@ -1360,7 +1363,10 @@ const applyConditionalOverrides = ({ element, node, context }) => {
       return;
     }
 
-    nextElement[`$if ${expression}`] = nextConditionalOverride;
+    // $if merges the guarded attributes into the element. Each positive
+    // index gives an ordered override its own always-true directive key.
+    nextConditionalOverride.$when = condition;
+    nextElement[`$if ${index + 1}`] = nextConditionalOverride;
   });
 
   if (conditionalWhenExpression) {
@@ -1806,15 +1812,10 @@ const buildBaseElement = (node, context = {}) => {
     }
   });
 
-  const parsedWhen = splitVisibilityConditionFromWhen(node["$when"]);
-  const normalizedBaseWhen = parsedWhen.baseWhen;
-  const normalizedVisibilityWhen = buildVisibilityConditionExpression(
-    parsedWhen.visibilityCondition,
-  );
-  const whenExpression = mergeWhenExpressions(
-    normalizedBaseWhen,
-    normalizedVisibilityWhen,
-    buildVisibilityConditionExpression(node.visibilityCondition),
+  const whenExpression = combineLayoutConditions(
+    "all",
+    compileSavedLayoutWhen(node.$when),
+    compileVisibilityCondition(node.visibilityCondition),
   );
   if (whenExpression) {
     element["$when"] = whenExpression;
@@ -1894,6 +1895,14 @@ const applyTextNode = ({ element, node, context }) => {
     nextElement.content = toTextRevealingSegments(content);
   } else {
     nextElement.content = content;
+  }
+
+  if (isVerticalTextWritingMode(node.writingMode)) {
+    nextElement.writingMode = node.writingMode;
+  }
+
+  if (isRightToLeftTextDirection(node.direction)) {
+    nextElement.direction = node.direction;
   }
 
   const textStyleId = ensureNodeTextStyleId({
@@ -2280,6 +2289,12 @@ const applyContainerNode = ({ element, node }) => {
     nextElement.scroll = node.scroll;
   }
 
+  // Left to right is the Route Graphics default, so only right to left is
+  // passed on. Route Graphics ignores it for absolute containers.
+  if (node.readingDirection === "rtl") {
+    nextElement.readingDirection = node.readingDirection;
+  }
+
   if (node.anchorToBottom || isNvlLinesContainer(node)) {
     nextElement.anchorToBottom = true;
   }
@@ -2294,10 +2309,6 @@ const applyContainerNode = ({ element, node }) => {
       return {
         ...nextElement,
         type: "container",
-        $when: mergeWhenExpressions(
-          nextElement["$when"],
-          `choice.items[${choiceItemIndex}]`,
-        ),
         click: mergeInteractionPayloadActions(
           nextElement.click,
           createChoiceSingleItemClickInteraction(choiceItemIndex),
@@ -2412,6 +2423,13 @@ const mapLayoutNode = ({ node, imageItems, context, ancestry = [] }) => {
     node: effectiveNode,
     context: nodeContext,
   });
+
+  // A Show override can reveal a hidden choice, but the choice must exist.
+  if (node.type === CHOICE_SINGLE_ITEM_CONTAINER_TYPE) {
+    element.$when = combineLayoutConditions("all", element.$when, {
+      var: `choice.items[${nodeContext.choiceItemIndex}]`,
+    });
+  }
 
   if (
     element.type === "text-revealing" &&
@@ -3134,7 +3152,7 @@ export const extractTransitionTargetSceneIds = (projectData, sceneId) => {
   const sceneIds = new Set();
 
   traverseScene(scene, (key, entry) => {
-    if (key !== "sectionTransition" && key !== "resetStoryAtSection") {
+    if (!isSectionJumpActionType(key)) {
       return;
     }
 
@@ -3160,7 +3178,7 @@ export const extractTransitionTargetSceneIdsFromActions = (
 
   const sceneIds = new Set();
   traverseScene(actions, (key, entry) => {
-    if (key !== "sectionTransition" && key !== "resetStoryAtSection") {
+    if (!isSectionJumpActionType(key)) {
       return;
     }
 
@@ -3275,6 +3293,27 @@ export const extractLayoutIdsFromValue = (value, projectData) => {
   return Array.from(layoutIds);
 };
 
+// A visual's own layout is built in its line, not in the resources. There its
+// elements name some files directly, as a built project layout does: a
+// video's, a particle's texture and a hover or click sound.
+const collectBuiltVisualLayoutElements = (value) => {
+  const layoutElements = [];
+
+  traverseScene(value, (key, entry) => {
+    if (key !== "visual" || !Array.isArray(entry?.items)) {
+      return;
+    }
+
+    for (const item of entry.items) {
+      if (Array.isArray(item?.layout?.elements)) {
+        layoutElements.push(item.layout.elements);
+      }
+    }
+  });
+
+  return layoutElements;
+};
+
 export const extractFileIdsForScene = (projectData, sceneId) => {
   const scene = projectData?.story?.scenes?.[sceneId];
   const resources = projectData?.resources;
@@ -3287,6 +3326,7 @@ export const extractFileIdsForScene = (projectData, sceneId) => {
   const scopedLayouts = pickByIds(resources.layouts, selection.layouts);
 
   const scopedResources = {
+    visualLayouts: collectBuiltVisualLayoutElements(scene),
     images: pickByIds(resources.images, selection.images),
     spritesheets: pickByIds(resources.spritesheets, selection.spritesheets),
     videos: pickByIds(resources.videos, selection.videos),
@@ -3313,6 +3353,7 @@ export const extractFileIdsForValue = (projectData, value) => {
 
   const selection = collectResourceSelectionFromValue(projectData, value);
   const scopedResources = {
+    visualLayouts: collectBuiltVisualLayoutElements(value),
     images: pickByIds(resources.images, selection.images),
     spritesheets: pickByIds(resources.spritesheets, selection.spritesheets),
     videos: pickByIds(resources.videos, selection.videos),

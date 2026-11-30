@@ -12,6 +12,11 @@ import {
   openAppearanceDialog,
   openLanguageDialog,
   openAppVersionMenu,
+  openCreateDialog,
+  openTemplateDialog,
+  closeTemplateDialog,
+  selectIsTemplateDialogOpen,
+  setCreateDialogTemplate,
   openUrlImportDialog,
   openZipImportDialog,
   removeProject,
@@ -268,70 +273,87 @@ describe("projects.store addProject", () => {
             {
               value: "en",
               label: "English",
-            },
-            {
-              value: "ja",
-              label: "日本語 (Beta)",
-            },
-            {
-              value: "zh-hans",
-              label: "简体中文 (Beta)",
-            },
-            {
-              value: "zh-hant",
-              label: "繁體中文 (Beta)",
-            },
-            {
-              value: "ko",
-              label: "한국어 (Beta)",
+              suffixText: "en",
             },
             {
               value: "es",
               label: "Español (Beta)",
-            },
-            {
-              value: "th",
-              label: "ไทย (Beta)",
-            },
-            {
-              value: "ru",
-              label: "Русский (Beta)",
+              suffixText: "es",
             },
             {
               value: "pt",
               label: "Português (Beta)",
+              suffixText: "pt",
+            },
+            {
+              value: "ru",
+              label: "Русский (Beta)",
+              suffixText: "ru",
+            },
+            {
+              value: "ja",
+              label: "日本語 (Beta)",
+              suffixText: "ja",
+            },
+            {
+              value: "zh-hans",
+              label: "简体中文 (Beta)",
+              suffixText: "zh-Hans",
+            },
+            {
+              value: "zh-hant",
+              label: "繁體中文 (Beta)",
+              suffixText: "zh-Hant",
+            },
+            {
+              value: "ko",
+              label: "한국어 (Beta)",
+              suffixText: "ko",
+            },
+            {
+              value: "th",
+              label: "ไทย (Beta)",
+              suffixText: "th",
             },
             {
               value: "fr",
               label: "Français (Beta)",
+              suffixText: "fr",
             },
             {
               value: "vi",
               label: "Tiếng Việt (Beta)",
+              suffixText: "vi",
             },
             {
               value: "id",
               label: "Bahasa Indonesia (Beta)",
+              suffixText: "id",
             },
             {
               value: "uk",
               label: "Українська (Beta)",
+              suffixText: "uk",
             },
             {
               value: "it",
               label: "Italiano (Beta)",
+              suffixText: "it",
             },
             {
               value: "pl",
               label: "Polski (Beta)",
+              suffixText: "pl",
             },
             {
               value: "ar",
-              label: "العربية (Preview)",
+              label: "العربية (Beta)",
+              suffixText: "ar",
             },
             {
               value: "ur",
-              label: "اردو (Preview)",
+              label: "اردو (Beta)",
+              suffixText: "ur",
             },
           ],
         },
@@ -559,6 +581,51 @@ describe("projects store zip import dialog", () => {
       formKey: 2,
       archive: undefined,
       destinationFolder: undefined,
+    });
+  });
+});
+
+describe("projects store project templates", () => {
+  it("opens and closes the templates", () => {
+    const state = createInitialState();
+    expect(selectIsTemplateDialogOpen({ state })).toBe(false);
+
+    openTemplateDialog({ state });
+    expect(selectIsTemplateDialogOpen({ state })).toBe(true);
+    expect(selectViewData({ state, i18n: EN_I18N }).templateDialog).toEqual({
+      isOpen: true,
+    });
+
+    closeTemplateDialog({ state });
+    expect(selectIsTemplateDialogOpen({ state })).toBe(false);
+  });
+
+  it("opens the create dialog on the bundled template, and changes it in place", () => {
+    const state = createInitialState();
+    const template = {
+      id: "template-one",
+      source: "store",
+      title: "Template One",
+      coverUrl: "https://files.example/template-one.png",
+    };
+
+    openCreateDialog({ state });
+    expect(state.createDialog).toMatchObject({
+      isOpen: true,
+      template: { id: "default", source: "bundled" },
+    });
+    const formKey = state.createDialog.formKey;
+
+    // Another template keeps the open form and its values.
+    setCreateDialogTemplate({ state }, { template });
+    expect(state.createDialog.formKey).toBe(formKey);
+    expect(state.createDialog.template).toBe(template);
+
+    // A new form starts from the bundled template again.
+    openCreateDialog({ state });
+    expect(state.createDialog.template).toEqual({
+      id: "default",
+      source: "bundled",
     });
   });
 });

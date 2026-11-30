@@ -176,7 +176,10 @@ from `src/internal/ui/i18nCopy.js`, which applies `Intl.PluralRules` for
 `bun run check:i18n` requires every category a locale's rules select for
 numbers below 200 and rejects categories they never select. A category used
 only for larger numbers, such as French `many` for exact millions, is
-optional. French uses the singular for 0, so `fr` shows `0 ligne`. `pt` sets
+optional. A category that only one count selects, such as Arabic `zero`,
+`one`, and `two`, may spell out its number instead of showing the count
+placeholder, as in `سطران` (two lines); every other form keeps the English
+placeholders. French uses the singular for 0, so `fr` shows `0 ligne`. `pt` sets
 `pt-PT` so that 0 keeps the plural as its guide asks, because CLDR's `pt` rule
 makes 0 singular.
 
@@ -219,13 +222,11 @@ from the catalog, such as `usedByMore`.
 
 ### Right-to-left languages
 
-Arabic (`ar`) and Urdu (`ur`) are right-to-left previews. Only their Projects
-page, form validation, and common Rettangoli UI text are translated, and every
-other key repeats the English text, so the app does not suggest them from the
-device language (`PREVIEW_APP_LOCALES` in `src/internal/ui/appLocale.js`). The
-`ar` catalog repeats the English `_other` text for the `_zero`, `_two`, `_few`,
-and `_many` plural keys, and sets `intlLocale` to `ar-u-nu-latn` so numbers
-keep the digits 0–9 used in inputs.
+Arabic (`ar`) and Urdu (`ur`) are right-to-left languages, shown as
+`العربية (Beta)` and `اردو (Beta)`. The `ar` catalog writes all six plural
+categories, with `_one` and `_two` spelling out the number, as in `إجراء واحد`
+and `إجراءان`, and sets `intlLocale` to `ar-u-nu-latn` so numbers keep the
+digits 0–9 used in inputs.
 
 `appService.setDocumentLanguage` sets `<html dir>` from the locale with
 `getTextDirection` in `src/internal/textDirection.js`, and Rettangoli UI lays
@@ -709,10 +710,10 @@ workflows.
 
 ### Animation Camera Presentation
 
-`src/internal/animationCamera.js` shares Camera grouping and timeline presentation
-between the animation editor and animation catalog. Only sides explicitly listed
-in `cameraTracks` are grouped; stored/runtime animation tracks remain numeric.
-Editor-only preview artwork stays in `src/pages/animationEditor/support/`.
+`src/pages/animationEditor/support/animationCamera.js` holds the animation
+editor's Camera grouping, timeline presentation, and preview artwork. Only
+sides explicitly listed in `cameraTracks` are grouped; stored/runtime animation
+tracks remain numeric.
 
 ## Code Placement
 
@@ -939,6 +940,74 @@ Normal `206` responses retain range loading. Regression coverage lives in
 
 If the bundle contract changes, update the smoke test in
 `scripts/test-smoke.js` in the same PR.
+
+### Player Asset Lookahead
+
+The exported player on every platform runs `scripts/main.js`. It loads a
+picture or sound from the package the first time a screen needs it, and holds
+that screen back until the load ends. To keep the line that shows a new picture
+from appearing late, the player loads ahead of the story:
+
+- After screens are drawn, `createLookaheadPlan` in
+  `scripts/playerAssetLookahead.js` lists the pictures and sounds of the next
+  30 lines the story leads to. A jump among a line's own actions
+  (`sectionTransition`, `resetStoryAtSection`, `jumpToLine`) is always taken,
+  so the plan follows it to its target and leaves out the lines behind it. The
+  plan ends at such a jump when its target is unknown. A jump inside a choice
+  item, an event, a conditional branch, or a random outcome may not be taken,
+  so the plan adds the first 5 lines of every such target, because the
+  player's pick or the draw is unknown. The same goes for the buttons of a layout or control the line
+  shows, such as the Start button of a title screen. `jumpToLine` targets
+  start at the line it names, and a jump that names only a scene starts at the
+  scene's initial section.
+- The plan starts at the line the engine last entered. The engine announces
+  each line in a `handleLineActions` effect that carries the position;
+  `watchLineEntries` reads it from there, because `selectSystemState()` copies
+  the whole engine state. That selector is read once at most, when no line
+  has been announced yet.
+- Reading the assets of a line is slow, so one pass reads lines for 4 ms
+  (`LINE_SCAN_BUDGET_MS` in `scripts/main.js`) and the plan grows over the
+  next passes. Nothing is freed while the plan is short. A pass that fails is
+  run again twice and its screens are kept for the next pass.
+- `scripts/playerAssetPreloader.js` loads that list in the background, one
+  asset at a time, and starts nothing while a screen waits for its own assets.
+  A screen that needs an asset right away loads it directly, as before. A
+  background load that fails is tried again by a later plan and dropped after
+  3 failures in a row. A screen that needs an asset while its background load
+  is under way waits for that load, and loads the asset once more itself if
+  the background load fails.
+- Loaded pictures may hold 160 MB of decoded pixels
+  (`MAX_LOADED_IMAGE_BYTES`), and the plan may claim half of that. A picture
+  that does not fit in what is left of the plan is left out and the plan goes
+  on with the lines after it. `createAssetSizeLookup` counts four bytes per
+  pixel, takes a spritesheet as the whole sheet, and assumes 16 to 1
+  compression for a picture of unknown pixel size. Sounds count for nothing:
+  they are loaded ahead but not freed.
+- Whether a file is a picture or a sound comes from the type the package
+  lists. A file listed under another type is looked up in the project's
+  pictures and sounds (`createAssetKindLookup`), and once loaded, the type
+  found in its bytes decides.
+- Past the limit, the pictures used longest ago are freed with
+  `routeGraphics.unloadAssets`. Pictures on the current screen, the screen
+  before it, every screen drawn since the last pass, screens waiting to be
+  drawn, and the plan are never freed. A screen is the same screen as the one
+  before when the story did not enter a line for it, such as a hovered or
+  toggled button, or when it only adds or removes pictures. A freed picture
+  loads again when the story returns to it.
+- `scripts/playerBundleAssetLoader.js` tracks which assets are loaded. An
+  asset counts as missing from the moment it is freed, and a reload waits for
+  the graphics engine to finish freeing it.
+
+`tests/services/playerAssetLookahead.test.js` covers the plan, the sizes, the
+position tracking and the freeing rules, including random stories;
+`tests/services/playerAssetPreloader.test.js` and
+`tests/services/playerBundleAssetLoader.test.js` cover the background queue
+and the loader. `bun run test:player-lookahead` plays a generated story of two
+sections with music in the built player in Chromium and WebKit: it stops
+answering package reads and checks that the next pictures, across the jump to
+the second section, still appear, then plays past the memory limit and checks
+that freed pictures are read again and shown, and runs skip mode through the
+story and checks that it continues in order.
 
 Service boundary test:
 
@@ -1447,7 +1516,7 @@ cancel them: macOS WebKit hides the cursor until the mouse moves after every
 key press a page handles, which hides the hand and makes it flicker through a
 drag. Instead focus moves to the pan layer, so Space's default action (scrolling
 from the focused or last clicked element, or pressing a focused button) has
-nothing to do. The middle mouse button pans anywhere. The wheel never pans: over the empty workspace it zooms 10% per
+nothing to do. The middle mouse button pans anywhere, as on the scene map. The wheel never pans: over the empty workspace it zooms 10% per
 step around the pointer, as on the scene map, and over the canvas it reaches the
 canvas unchanged. ctrl + wheel (a trackpad pinch) zooms anywhere. One finger
 on the canvas still edits; a first finger that already touched it gets a
@@ -1639,6 +1708,25 @@ Preview images, a mask still being added, and view state such as zoom and the
 playhead are not part of the history, and undo and redo are off while a video
 export runs. The shortcuts step aside only for text fields, so they still work
 after a slider, checkbox, or select change.
+
+The animations page is a grid of thumbnail cards; selecting one plays its
+preview in the detail panel. Animation thumbnails are drawn in the background
+as transforms' are (`projectService.requestAnimationThumbnails`,
+`createAnimationThumbnailSource` and `ANIMATION_THUMBNAIL_VERSION` in
+`src/internal/animationPreview.js`). A thumbnail is one frame of the preview
+the detail panel plays, from the saved animation and its saved preview images,
+halfway through its duration. The source carries an `animationFrame`: the
+off-screen renderer draws the start state, then the animation, holds it at
+that time in manual playback, and captures (a transition is prepared twice, as
+the detail panel does). The frame is part of the `thumbnailSourceHash` saved
+with the thumbnail, so a change to the animation, to its preview images, or to
+the time the frame is held at draws it again. The animations page requests
+every animation's when it opens, and leaving the animation editor requests
+that animation's. A hash on an animation needs `@routevn/creator-model` 1.21.0
+(schema 21). Opening the animations page saves thumbnails, so it writes to the
+project like an edit does: an older app version then asks to update before
+opening that project. An asset package leaves the hash out of its animations,
+so those app versions still import it (see `docs/import-packages.md`).
 
 The audio effects editor has undo and redo the same way. It keeps edits on the
 page and saves the whole audio effect when the page is left, so a step holds

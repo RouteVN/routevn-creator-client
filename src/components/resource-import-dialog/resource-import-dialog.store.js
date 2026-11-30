@@ -5,6 +5,7 @@ import {
   formatList,
   formatPercent,
 } from "../../internal/dates.js";
+import { describeContentLicense } from "../../internal/contentLicenses.js";
 import { generateId } from "../../internal/id.js";
 
 const STORE_STEP = "store";
@@ -182,16 +183,15 @@ const listReplacementTargets = ({ dependency, projectTargets }) =>
       resource.layoutType === dependency.data?.layoutType,
   );
 
-// Where a dependency starts: the project's resource of the same name, else
-// unchosen.
+// Where a dependency starts: the project's resource of the same name, so a
+// pack imported again reuses what it brought before, else the pack's own.
 const getDefaultReplacement = ({ dependency, projectTargets }) =>
   listReplacementTargets({ dependency, projectTargets }).find((resource) =>
     sameName(resource.name, dependency.name),
-  )?.value ?? "";
+  )?.value ?? USE_PACK_DEPENDENCY;
 
-// A select for each dependency the selection brings, which must be chosen:
-// the pack's own, added to a folder named after the pack, or one of the
-// project's of the same type.
+// A select for each dependency the selection brings: the pack's own, added
+// to a folder named after the pack, or one of the project's of the same type.
 const createDependencyFields = ({ plan, values, copy, projectTargets }) => {
   if (!plan || (plan.dependencies ?? []).length === 0) return [];
   const importedSourceIds = new Set(
@@ -366,8 +366,9 @@ const selectionForm = ({ copy, dependencyFields = [], linkFields = [] }) => {
 };
 
 // Nothing starts selected: the creator picks what to import. Each dependency
-// and link starts at the project's resource, section, scene or layout of the
-// same name, if any, and must otherwise be chosen.
+// starts at the project's resource of the same name, else the pack's own.
+// Each link starts at the project's section, scene or layout of the same
+// name, if any, and must otherwise be chosen.
 const createReviewValues = (plan, projectTargets) => {
   const values = {};
   plan.resources.forEach((resource, index) => {
@@ -393,6 +394,14 @@ const createProjectTargets = () => ({
   resourcesByType: {},
 });
 
+// On phones the store's search opens in a popover under the header's search
+// button; its input takes focus once the popover is placed.
+const createSearchPopoverState = () => ({
+  isOpen: false,
+  focusPending: false,
+  position: { x: 0, y: 0 },
+});
+
 export const createInitialState = () => ({
   // Tells this dialog's search events apart from another mounted dialog's.
   instanceId: generateId(),
@@ -405,6 +414,7 @@ export const createInitialState = () => ({
   // The URL typed on the URL step, kept when the step shows again.
   urlValue: "",
   searchText: "",
+  searchPopover: createSearchPopoverState(),
   catalog: createCatalogState(),
   planPackId: undefined,
   pack: undefined,
@@ -441,6 +451,7 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.sourceName = undefined;
     state.urlValue = "";
     state.searchText = "";
+    state.searchPopover = createSearchPopoverState();
     state.catalog = createCatalogState();
     state.planPackId = undefined;
     state.pack = undefined;
@@ -461,6 +472,21 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
 
 export const setSearchText = ({ state }, { value } = {}) => {
   state.searchText = value;
+};
+
+export const openSearchPopover = ({ state }, { position } = {}) => {
+  state.searchPopover.isOpen = true;
+  state.searchPopover.focusPending = true;
+  state.searchPopover.position = position;
+};
+
+export const closeSearchPopover = ({ state }) => {
+  state.searchPopover.isOpen = false;
+  state.searchPopover.focusPending = false;
+};
+
+export const clearSearchPopoverFocusPending = ({ state }) => {
+  state.searchPopover.focusPending = false;
 };
 
 // A new query reloads the store from its first page.
@@ -794,7 +820,29 @@ export const selectPlanPackId = ({ state }) => state.planPackId;
 export const selectStep = ({ state }) => state.step;
 export const selectOperationId = ({ state }) => state.operationId;
 export const selectReviewValues = ({ state }) => state.reviewValues;
+
+// The dependency and link selects the selection shows, each with the value it
+// starts at.
+export const selectChoiceFieldValues = ({ state }) => {
+  if (!state.plan) return {};
+  const fieldOptions = {
+    plan: state.plan,
+    values: state.reviewValues,
+    copy: {},
+    projectTargets: state.projectTargets,
+  };
+  return Object.fromEntries(
+    [
+      ...createDependencyFields(fieldOptions),
+      ...createLinkFields(fieldOptions),
+    ].map(({ name }) => [name, state.reviewValues[name]]),
+  );
+};
+
 export const selectInstanceId = ({ state }) => state.instanceId;
+export const selectSearchText = ({ state }) => state.searchText;
+export const selectSearchPopoverFocusPending = ({ state }) =>
+  state.searchPopover.isOpen && state.searchPopover.focusPending;
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
@@ -851,6 +899,12 @@ const getCatalogViewData = ({ state, copy }) => {
     searchTitle: copy.searchTitle ?? "Search",
     searchLabel: copy.searchPlaceholder ?? "Search asset packs",
     searchText: state.searchText,
+    // The phone search button and popover work like the resource pages'
+    // filter: the button is filled while a search narrows the list, and
+    // Clear is off when there is nothing to clear.
+    searchButtonVariant: isFiltered ? "pr" : "ol",
+    clearSearchLabel: copy.clearButton ?? "Clear",
+    clearSearchDisabled: state.searchText === "" && !isFiltered,
     isCatalogEmpty:
       catalog.status === "ready" && catalog.packs.length === 0 && !isFiltered,
     isNoResults:
@@ -935,6 +989,7 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     versionName: pack.versionName,
     released: formatDay(pack.releasedAt),
     updated: formatDay(pack.updatedAt),
+    license: describeContentLicense(pack.license),
     releaseNotes: pack.releaseNotes,
     releaseNotesTitle: copy.releaseNotesTitle ?? "What's new",
     backLabel: copy.backButton ?? "Back",
@@ -946,6 +1001,7 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     versionLabel: copy.versionLabel ?? "Version",
     releasedLabel: copy.releasedLabel ?? "Released",
     updatedLabel: copy.lastUpdatedLabel ?? "Last updated",
+    licenseLabel: copy.licenseLabel ?? "License",
     assetsTitle: copy.assetsInPackTitle ?? "Assets in this pack",
     isLoadingAssets:
       state.packStatus === "details" || state.packStatus === "assets",
@@ -1105,6 +1161,7 @@ export const selectViewData = ({ state, i18n = {} }) => {
     formContext: state.reviewValues,
     errorMessage: state.error?.message,
     catalog: getCatalogViewData({ state, copy }),
+    searchPopover: state.searchPopover,
     pack: getPackViewData({ state, copy, dateTime: i18n.dateTime }),
     isAssetPreviewOpen: previewResource !== undefined,
     assetPreview: previewResource && {

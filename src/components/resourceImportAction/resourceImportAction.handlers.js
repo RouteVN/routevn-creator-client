@@ -1,18 +1,30 @@
 import { formatPluralCopy } from "../../internal/ui/i18nCopy.js";
+import { getInlineEndX } from "../../internal/textDirection.js";
 
-const resolveMenuPosition = (element) => {
+const resolveMenuPosition = (element, direction) => {
   const rect = element.getBoundingClientRect();
   return {
-    x: Math.round(rect.right),
+    x: Math.round(getInlineEndX(rect, direction)),
     y: Math.round(rect.bottom),
   };
 };
 
-export const handleMenuButtonClick = (deps, payload) => {
+export const handleStoreButtonClick = (deps) => {
   const { render, store } = deps;
+  store.openImportDialog();
+  render();
+};
+
+export const handleMenuButtonClick = (deps, payload) => {
+  const { appService, render, store } = deps;
   const { _event } = payload;
   _event.stopPropagation();
-  store.openMenu(resolveMenuPosition(_event.currentTarget));
+  store.openMenu(
+    resolveMenuPosition(
+      _event.currentTarget,
+      appService.getDocumentDirection(),
+    ),
+  );
   render();
 };
 
@@ -27,17 +39,13 @@ export const handleMenuItemClick = (deps, payload) => {
   const { item } = payload._event.detail;
   const position = store.selectMenuPosition();
   store.closeMenu();
-  if (item.value === "import") {
-    store.openImportDialog();
-  } else {
-    dispatchEvent(
-      new CustomEvent("menu-action", {
-        detail: { item, position },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
+  dispatchEvent(
+    new CustomEvent("menu-action", {
+      detail: { item, position },
+      bubbles: true,
+      composed: true,
+    }),
+  );
   render();
 };
 

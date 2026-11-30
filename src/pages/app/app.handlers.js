@@ -39,6 +39,7 @@ import {
   isHelpButtonVisible,
 } from "../../internal/ui/helpPreferences.js";
 import { createSkippedDraftsReportStream } from "./support/skippedDraftsReport.js";
+import { getInlineEndX } from "../../internal/textDirection.js";
 
 const GLOBAL_NAV_TIMEOUT_MS = 1500;
 const ROUTE_HISTORY_MODES = new Set(["push", "replace", "none"]);
@@ -374,12 +375,15 @@ export const createRouteTransitionRunner = (
       });
     }
 
-    // iOS Config must remain reachable after selecting a library that does not
-    // contain the previous project. Its settings do not require project data.
+    // iOS Config keeps its project open, as its pack imports write to it, but
+    // stays reachable when the project cannot open: Change Folder may pick a
+    // folder that does not hold it, and Config's own settings still work.
     const isIOSConfig =
       canonicalPath === "/project/config" && appService.getPlatform() === "ios";
-    const needsRepository =
-      !isIOSConfig && routeNeedsRepository(canonicalPath, currentProjectId);
+    const needsRepository = routeNeedsRepository(
+      canonicalPath,
+      currentProjectId,
+    );
     const currentProjectPath = getLocalProjectPathFromPayload(nextPayload);
     const closingProject = projectRelease;
     const ensuredProjectId = closingProject
@@ -547,6 +551,21 @@ export const createRouteTransitionRunner = (
         message: error?.message,
       });
       store.setRepositoryLoading({ isLoading: false });
+      if (isIOSConfig) {
+        // Config stays open without the project. The project's other pages
+        // still say, and report, why it cannot open.
+        onOpenProjectChange(undefined);
+        renderWithNavigationTiming({
+          render,
+          timing: routeTiming,
+          event: "route.ios-config-without-project",
+        });
+        finishNavigationTiming(routeTiming, "route.transition.complete", {
+          needsRepository,
+          error: true,
+        });
+        return;
+      }
       if (isIncompatibleProjectOpenError(error)) {
         await appService.showAlert({
           title: copy.incompatibleProjectTitle ?? "Incompatible Project",
@@ -664,7 +683,9 @@ export const handleBeforeMount = (deps) => {
   store.setPlatform({ platform: appService.getPlatform() });
   store.setUiConfig({ uiConfig });
   const cleanupBackup = appService.startBackupChecks?.(() => ({
+    ...deps.i18n.androidBackup,
     errors: deps.i18n.androidBackupErrors,
+    errorDetailsLabel: deps.i18n.appPage.errorDetailsLabel,
   }));
   const cleanupWindowMetrics = windowMetricsClient?.subscribe((metrics) => {
     store.setAppWindowMetrics(metrics);
@@ -813,7 +834,7 @@ export const handleHelpFloatingButtonClick = async (deps, payload) => {
   const rect = payload._event.currentTarget.getBoundingClientRect();
   const result = await appService.showDropdownMenu({
     items: createHelpMenuItems({ i18n, hasVideo: Boolean(video) }),
-    x: rect.right,
+    x: getInlineEndX(rect, appService.getDocumentDirection()),
     y: rect.top - 8,
     place: "te",
   });

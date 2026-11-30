@@ -1,0 +1,201 @@
+---
+title: Scene First Line Control
+description: Covers deleting a section's first line from the line menu while it has a Control action, the warning that explains it, and deleting the line once the Control action is removed.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: First line control coverage.
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] #option1"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] #option1"
+    steps:
+      - action: click
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#sidebar [data-item-id='scenes']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-scenes
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#whiteboard #itemRef0"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#mapAddHintClose"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mapAddHintClose"
+    steps:
+      - action: click
+  # The Prologue scene, whose first line has the Control action.
+  - action: select
+    selector: "#whiteboard [id^='itemRef']:has-text('Prologue')"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: rvn-scene-editor-lexical
+    state: attached
+    timeoutMs: 20000
+  - action: waitFor
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph[data-selected="true"][data-mode="block"]'
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-system-actions#systemActions #actionItemControl"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepAll = (root, selector, found = []) => { found.push(...(root.querySelectorAll?.(selector) ?? [])); for (const node of root.querySelectorAll?.('*') ?? []) { if (node.shadowRoot) deepAll(node.shadowRoot, selector, found); } return found; }; return deepAll(document, 'rvn-lexical-scene-document-editor .editor-paragraph').length; })()"
+    value: 5
+  # The line menu on the first line, which has the scene's Control action.
+  - action: select
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph[data-selected="true"][data-mode="block"]'
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  # The line stays, and a warning says to remove the Control action first.
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: text
+    selector: "rtgl-global-ui .dialog-message"
+    value: "The first line can't be deleted while it has a Control action. To delete this line, remove its Control action first."
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "rtgl-global-ui #confirmButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepAll = (root, selector, found = []) => { found.push(...(root.querySelectorAll?.(selector) ?? [])); for (const node of root.querySelectorAll?.('*') ?? []) { if (node.shadowRoot) deepAll(node.shadowRoot, selector, found); } return found; }; return deepAll(document, 'rvn-lexical-scene-document-editor .editor-paragraph').length; })()"
+    value: 5
+  # Remove the Control action from the first line.
+  - action: select
+    selector: "rvn-system-actions#systemActions #actionItemControl"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-system-actions#systemActions rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-system-actions#systemActions rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-system-actions#systemActions #actionItemControl"
+    state: detached
+    timeoutMs: 10000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  # Without its Control action, the first line is deleted like any other.
+  - action: select
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph[data-selected="true"][data-mode="block"]'
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(5)"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepAll = (root, selector, found = []) => { found.push(...(root.querySelectorAll?.(selector) ?? [])); for (const node of root.querySelectorAll?.('*') ?? []) { if (node.shadowRoot) deepAll(node.shadowRoot, selector, found); } return found; }; return deepAll(document, 'rvn-lexical-scene-document-editor .editor-paragraph').length; })()"
+    value: 4
+  - action: assert
+    type: hidden
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+  - action: waitFor
+    selector: "#sceneTextStats:has-text('4 lines')"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 250
+  - action: screenshot
+---

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   createInitialState,
+  selectTemplate,
   selectViewData,
+  setTemplate,
   syncFromProps,
   setLocationPreview,
 } from "../../src/components/projectCreateDialog/projectCreateDialog.store.js";
@@ -68,38 +70,50 @@ describe("projectCreateDialog.store", () => {
       searchPlaceholder: "Search languages...",
       emptySearchLabel: "No languages found",
       options: [
-        { value: "en", label: "English" },
-        { value: "ja", label: "Japanese" },
-        { value: "zh-Hans", label: "Chinese - Simplified" },
-        { value: "zh-Hant", label: "Chinese - Traditional" },
-        { value: "ko", label: "Korean" },
-        { value: "es", label: "Spanish" },
-        { value: "fr", label: "French" },
-        { value: "it", label: "Italian" },
-        { value: "pt", label: "Portuguese" },
-        { value: "ar", label: "Arabic" },
-        { value: "ru", label: "Russian" },
-        { value: "uk", label: "Ukrainian" },
-        { value: "bn", label: "Bangla/Bengali" },
-        { value: "hi", label: "Hindi" },
-        { value: "ur", label: "Urdu" },
-        { value: "id", label: "Indonesian" },
-        { value: "ms", label: "Malaysian" },
-        { value: "th", label: "Thai" },
-        { value: "vi", label: "Vietnamese" },
-        { value: "fil", label: "Filipino" },
-        { value: "de", label: "German" },
-        { value: "mr", label: "Marathi" },
-        { value: "te", label: "Telugu" },
-        { value: "tr", label: "Turkish" },
-        { value: "ta", label: "Tamil" },
-        { value: "fa", label: "Persian/Farsi" },
-        { value: "sw", label: "Swahili" },
-        { value: "ha", label: "Hausa" },
-        { value: "pa-Guru", label: "Punjabi - Gurmukhi" },
-        { value: "gu", label: "Gujarati" },
-        { value: "pl", label: "Polish" },
-        { value: "nl", label: "Dutch" },
+        { value: "en", label: "English", suffixText: "en" },
+        { value: "es", label: "Spanish", suffixText: "es" },
+        { value: "pt", label: "Portuguese", suffixText: "pt" },
+        { value: "ru", label: "Russian", suffixText: "ru" },
+        { value: "ja", label: "Japanese", suffixText: "ja" },
+        {
+          value: "zh-Hans",
+          label: "Chinese - Simplified",
+          suffixText: "zh-Hans",
+        },
+        {
+          value: "zh-Hant",
+          label: "Chinese - Traditional",
+          suffixText: "zh-Hant",
+        },
+        { value: "ko", label: "Korean", suffixText: "ko" },
+        { value: "fr", label: "French", suffixText: "fr" },
+        { value: "it", label: "Italian", suffixText: "it" },
+        { value: "ar", label: "Arabic", suffixText: "ar" },
+        { value: "uk", label: "Ukrainian", suffixText: "uk" },
+        { value: "bn", label: "Bangla/Bengali", suffixText: "bn" },
+        { value: "hi", label: "Hindi", suffixText: "hi" },
+        { value: "ur", label: "Urdu", suffixText: "ur" },
+        { value: "id", label: "Indonesian", suffixText: "id" },
+        { value: "ms", label: "Malaysian", suffixText: "ms" },
+        { value: "th", label: "Thai", suffixText: "th" },
+        { value: "vi", label: "Vietnamese", suffixText: "vi" },
+        { value: "fil", label: "Filipino", suffixText: "fil" },
+        { value: "de", label: "German", suffixText: "de" },
+        { value: "mr", label: "Marathi", suffixText: "mr" },
+        { value: "te", label: "Telugu", suffixText: "te" },
+        { value: "tr", label: "Turkish", suffixText: "tr" },
+        { value: "ta", label: "Tamil", suffixText: "ta" },
+        { value: "fa", label: "Persian/Farsi", suffixText: "fa" },
+        { value: "sw", label: "Swahili", suffixText: "sw" },
+        { value: "ha", label: "Hausa", suffixText: "ha" },
+        {
+          value: "pa-Guru",
+          label: "Punjabi - Gurmukhi",
+          suffixText: "pa-Guru",
+        },
+        { value: "gu", label: "Gujarati", suffixText: "gu" },
+        { value: "pl", label: "Polish", suffixText: "pl" },
+        { value: "nl", label: "Dutch", suffixText: "nl" },
       ],
     });
     expect(viewData.defaultValues.language).toBe("en");
@@ -120,5 +134,66 @@ describe("projectCreateDialog.store", () => {
         },
       ],
     });
+  });
+
+  it("shows the template first, with the bundled one named in the app's language", () => {
+    const state = createInitialState();
+    let viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(viewData.form.fields[0]).toEqual({
+      name: "projectTemplate",
+      type: "slot",
+      slot: "project-template-selector",
+      label: "Template",
+    });
+    // The bundled template shows its title screen.
+    expect(viewData.projectTemplate).toEqual({
+      title: "Default",
+      coverUrl: "/templates/default/cover.webp",
+    });
+    expect(viewData.changeTemplateLabel).toBe("Change");
+
+    expect(viewData.context.chooseResolution).toBe(true);
+
+    // A store template shows the one resolution it is made for, which the
+    // form then has no field to choose.
+    const template = {
+      id: "template-one",
+      source: "store",
+      title: "Template One",
+      coverUrl: "https://files.example/template-one.png",
+      resolution: { width: 1280, height: 720 },
+    };
+    syncFromProps({ state }, { props: { projectTemplate: template } });
+    viewData = selectViewData({ state, i18n: EN_I18N });
+    expect(viewData.projectTemplate).toEqual({
+      title: "Template One",
+      coverUrl: "https://files.example/template-one.png",
+      resolution: "1280 × 720",
+    });
+    expect(viewData.context.chooseResolution).toBe(false);
+    expect(
+      viewData.form.fields
+        .filter(({ name }) => name.startsWith("resolution"))
+        .map(({ $when }) => $when),
+    ).toEqual([
+      "chooseResolution",
+      "chooseResolution && values.resolution == 'custom'",
+      "chooseResolution && values.resolution == 'custom'",
+    ]);
+    expect(selectTemplate({ state })).toBe(template);
+  });
+
+  it("changes the template without resetting the typed values", () => {
+    const state = createInitialState();
+    state.defaultValues.name = "Project One";
+
+    setTemplate({ state }, { template: { id: "default", source: "bundled" } });
+
+    expect(selectTemplate({ state })).toEqual({
+      id: "default",
+      source: "bundled",
+    });
+    expect(state.defaultValues.name).toBe("Project One");
   });
 });

@@ -157,7 +157,7 @@ it would make it happen again or move the story away from the new section.
 | Copied                                                       | Not copied                                                                                                                                                                 |
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Background, characters, and visuals                          | Choice and input, which block advancing until they are answered                                                                                                            |
-| Background music and sound effect channels set to persistent | Section transition, reset story at section, next line, conditional, and rollback, which move the story                                                                     |
+| Background music and sound effect channels set to persistent | Section transition, reset story at section, next line, conditional, random, and rollback, which move the story                                                             |
 | Dialogue box and speaker settings, with the text cleared     | Voice, one-shot sound effect channels, one-time animations on the background, characters, and visuals, and the speaker portrait's animation, which play only on their line |
 | Controls and screen effects                                  |                                                                                                                                                                            |
 
@@ -165,6 +165,17 @@ Other actions, such as save and load, skip and auto mode, variables, confirm
 dialogs, and overlays, are not part of the scene and are never copied. With
 **Don't Inherit**, the first line starts with the default dialogue box and
 controls.
+
+#### First Line
+
+A section's first line usually holds the Control action that the lines after
+it rely on. While it has one, the line can't be deleted: Delete in the line
+menu and the delete-line shortcut show a warning instead. To delete the line,
+remove its Control action first. A section's only line is never deleted.
+
+Deleting text never removes the first line. Backspace at its start does
+nothing, and Delete in a first line with no text brings the next line's text
+into it.
 
 ### Release Page
 

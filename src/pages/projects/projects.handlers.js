@@ -22,6 +22,16 @@ import { ROUTEVN_CONTACT_URL } from "../../internal/routevnUrls.js";
 import { resolveUpdatesEnabled } from "../../internal/updates.js";
 import { readTestCrashKind } from "../../internal/testCrashes.js";
 import {
+  createFileProjectTemplate,
+  isBundledProjectTemplate,
+  isFileProjectTemplate,
+} from "../../internal/projectTemplates.js";
+import {
+  getProjectTemplateDownloadErrorMessage,
+  getProjectTemplateFileErrorMessage,
+} from "../../internal/projectTemplateErrors.js";
+import { createProjectImportProgressView } from "../../internal/projectImportProgress.js";
+import {
   activateAppLocale,
   DEFAULT_APP_LOCALE,
   resolveAppLocale,
@@ -40,6 +50,10 @@ import {
   pickImportDestinationFolder,
   pickProjectArchive,
 } from "./support/projectImportFlows.js";
+import {
+  getInlineStartX,
+  getInlineEndX,
+} from "../../internal/textDirection.js";
 
 const mapCloudProject = (project, copy) => {
   const projectId = project?.id;
@@ -232,7 +246,9 @@ const createProjectFromValues = async (deps, values = {}) => {
     const description = values.description ?? "";
     const language = values.language;
     const iconFile = values.iconFile;
-    const template = values.template ?? "default";
+    const template = values.template;
+    const isBundledTemplate = isBundledProjectTemplate(template);
+    const isFileTemplate = isFileProjectTemplate(template);
     const resolution = values.resolution;
     const resolutionWidth = values.resolutionWidth;
     const resolutionHeight = values.resolutionHeight;
@@ -260,13 +276,16 @@ const createProjectFromValues = async (deps, values = {}) => {
       return;
     }
 
-    const projectResolution = resolveProjectResolution({
-      preset: resolution,
-      width: resolutionWidth,
-      height: resolutionHeight,
-    });
+    // A store template is made for its own resolution, so none is chosen.
+    const projectResolution = isBundledTemplate
+      ? resolveProjectResolution({
+          preset: resolution,
+          width: resolutionWidth,
+          height: resolutionHeight,
+        })
+      : undefined;
 
-    if (!projectResolution) {
+    if (isBundledTemplate && !projectResolution) {
       if (resolution === CUSTOM_PROJECT_RESOLUTION_PRESET) {
         if (!resolutionWidth) {
           appService.showAlert({ message: copy.resolutionWidthRequired });
@@ -299,21 +318,75 @@ const createProjectFromValues = async (deps, values = {}) => {
 
     let newProject;
     let creationError;
+    let templateError;
     try {
       await progressDialog.waitForPaint();
-      newProject = await appService.createNewProject({
-        name,
-        description,
-        language,
-        iconFile,
-        projectPath,
-        template,
-        projectResolution,
-      });
+      // A store template is downloaded, and a template file read, and
+      // checked whole before the project is created, so a template that
+      // fails creates nothing.
+      let projectTemplate = template.id;
+      if (!isBundledTemplate) {
+        const onProgress = (event) =>
+          progressDialog.update(
+            createProjectImportProgressView({
+              copy,
+              dateTime: i18n.dateTime,
+              event,
+            }),
+          );
+        progressDialog.update({
+          status: isFileTemplate
+            ? copy.importPreparingStatus
+            : copy.importConnectingStatus,
+          progress: {},
+        });
+        try {
+          projectTemplate = isFileTemplate
+            ? await appService.readProjectTemplateFile({
+                file: template.file,
+                onProgress,
+              })
+            : await appService.downloadProjectTemplate({
+                templateId: template.id,
+                onProgress,
+              });
+          progressDialog.update({
+            status: copy.importFinishingStatus,
+            progress: {},
+          });
+        } catch (error) {
+          templateError = error;
+        }
+      }
+      if (!templateError) {
+        newProject = await appService.createNewProject({
+          name,
+          description,
+          language,
+          iconFile,
+          projectPath,
+          template: projectTemplate,
+          projectResolution,
+        });
+      }
     } catch (error) {
       creationError = error;
     } finally {
       progressDialog.close();
+    }
+
+    if (templateError) {
+      store.reopenCreateDialog({
+        values: { name, description, language, projectPath },
+        template,
+      });
+      render();
+      appService.showAlert({
+        message: isFileTemplate
+          ? getProjectTemplateFileErrorMessage(templateError, copy)
+          : getProjectTemplateDownloadErrorMessage(templateError, copy),
+      });
+      return;
     }
 
     if (creationError) {
@@ -339,6 +412,73 @@ export const handleCreateButtonClick = async (deps) => {
   const { store, render } = deps;
   if (!(await ensureProjectFolder(deps))) return;
   store.openCreateDialog();
+  render();
+};
+
+export const handleTemplateDialogClose = (deps) => {
+  const { store, render } = deps;
+  if (!store.selectIsTemplateDialogOpen()) {
+    return;
+  }
+  store.closeTemplateDialog();
+  render();
+};
+
+// The chosen template becomes the template of the form behind the templates.
+export const handleTemplateSelect = (deps, payload) => {
+  const { store, render } = deps;
+  const { template } = payload._event.detail;
+  store.closeTemplateDialog();
+  store.setCreateDialogTemplate({ template });
+  render();
+};
+
+const TEMPLATE_FILE_ACCEPT = ".zip,application/zip";
+
+// Open File in the templates: a template file on this device becomes the
+// form's template once its manifest is checked. Its files are read when the
+// project is created.
+export const handleTemplateFileOpen = async (deps) => {
+  const { appService, store, render, i18n } = deps;
+  const copy = selectProjectsPageCopy(i18n);
+  let file;
+  try {
+    file = await appService.pickFiles({
+      accept: TEMPLATE_FILE_ACCEPT,
+      multiple: false,
+    });
+  } catch {
+    appService.showToast({
+      message: copy.failedSelectTemplateFile,
+      status: "error",
+    });
+    return;
+  }
+  if (!file) return;
+
+  let info;
+  try {
+    info = await appService.readProjectTemplateFileInfo({ file });
+  } catch (error) {
+    appService.showAlert({
+      message: getProjectTemplateFileErrorMessage(error, copy),
+    });
+    return;
+  }
+  // The templates may have been closed while the file was read.
+  if (!store.selectIsTemplateDialogOpen()) return;
+  store.closeTemplateDialog();
+  store.setCreateDialogTemplate({
+    template: createFileProjectTemplate({ file, ...info }),
+  });
+  render();
+};
+
+// Create opens the form with the bundled template; Change in the form opens
+// the templates over it.
+export const handleCreateDialogTemplateChange = (deps) => {
+  const { store, render } = deps;
+  store.openTemplateDialog();
   render();
 };
 
@@ -506,7 +646,7 @@ export const handleOpenButtonClick = (deps, payload) => {
 
   const rect = payload._event.currentTarget.getBoundingClientRect();
   store.openImportSourceMenu({
-    x: rect.left,
+    x: getInlineStartX(rect, appService.getDocumentDirection()),
     y: rect.bottom,
     items: createImportMenuItems(copy, appService.getPlatform()),
   });
@@ -666,7 +806,7 @@ export const handleMobileCreateMenuButtonClick = (deps, payload) => {
   const canImportProjects =
     platform === "tauri" || platform === "android" || platform === "ios";
   const menuPayload = {
-    x: rect.right,
+    x: getInlineEndX(rect, appService.getDocumentDirection()),
     y: rect.bottom,
     items: [
       {

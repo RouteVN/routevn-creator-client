@@ -1495,7 +1495,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       ),
       this.editor.registerCommand(
         DELETE_CHARACTER_COMMAND,
-        (isBackward) => isBackward && this.deleteBackwardFromFirstLineStart(),
+        (isBackward) =>
+          isBackward
+            ? this.deleteBackwardFromFirstLineStart()
+            : this.deleteForwardFromEmptyFirstLine(),
         COMMAND_PRIORITY_HIGH,
       ),
       this.editor.registerCommand(
@@ -6742,6 +6745,52 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     return true;
   }
 
+  // Delete in a first line that has no text. Lexical removes a line left
+  // without a text node, which is how deleting all of a line's text leaves
+  // it, and the next line takes its place, so the first line's actions are
+  // lost. Keep the line and bring the next line's text into it, as Delete does
+  // at the end of any other line. Runs inside an editor update.
+  deleteForwardFromEmptyFirstLine() {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+      return false;
+    }
+
+    const lineNode = this.getLineNodeFromSelection(selection);
+    const lineMeta = lineNode
+      ? this.lineMetaByKey.get(lineNode.getKey())
+      : undefined;
+    const nextLineNode = lineNode?.getNextSibling();
+    if (
+      !lineMeta ||
+      !nextLineNode ||
+      lineNode.getPreviousSibling() ||
+      getContentLength(this.serializeLineContent(lineNode)) > 0
+    ) {
+      return false;
+    }
+
+    const nextLineKey = nextLineNode.getKey();
+    const nextLineMeta = this.lineMetaByKey.get(nextLineKey);
+    this.pendingChangeReason = "structure";
+    lineNode.clear();
+    this.appendParagraphContent(
+      lineNode,
+      this.serializeLineContent(nextLineNode),
+    );
+    nextLineNode.remove();
+    this.lineMetaByKey.delete(nextLineKey);
+    if (nextLineMeta) {
+      this.lineKeyById.delete(nextLineMeta.id);
+    }
+    applySelectionToLineNode(lineNode, {
+      lineId: lineMeta.id,
+      start: 0,
+      end: 0,
+    });
+    return true;
+  }
+
   mergeCurrentLineBackward({ context, nativeSelection } = {}) {
     context = context ?? this.getLineSelectionContext();
     if (
@@ -7780,6 +7829,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
         }
 
         if (selection.isCollapsed()) {
+          if (this.deleteForwardFromEmptyFirstLine()) {
+            return;
+          }
+
           // Extend from the resolved target, not a stale DOM selection. Read
           // the resulting composed range because WebKit's getRangeAt() can
           // hide a selection inside our nested shadow roots from Lexical.
@@ -8763,6 +8816,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       sfxChangeType: lineDecoration.sfxChangeType,
       hasChoices: Boolean(lineDecoration.hasChoices),
       hasConditional: Boolean(lineDecoration.hasConditional),
+      hasRandom: Boolean(lineDecoration.hasRandom),
       hasUpdateVariable: Boolean(lineDecoration.hasUpdateVariable),
       hasInput: Boolean(lineDecoration.hasInput),
       hasSetNextLineConfig: Boolean(lineDecoration.hasSetNextLineConfig),
@@ -9654,6 +9708,14 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       container.append(
         this.createIconPreview({
           icon: "settings",
+        }),
+      );
+    }
+
+    if (lineDecoration.hasRandom) {
+      container.append(
+        this.createIconPreview({
+          icon: "random",
         }),
       );
     }

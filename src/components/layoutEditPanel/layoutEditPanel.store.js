@@ -20,8 +20,22 @@ import { toFlatItems } from "../../internal/project/tree.js";
 import { getRuntimeNumberFieldOptions } from "../../internal/runtimeFields.js";
 import { getRuntimeFieldLabel } from "./support/layoutEditPanelRuntimeLabels.js";
 import { getFragmentLayoutOptions } from "../../internal/ui/layoutEditor/layoutFragments.js";
-import { getLayoutEditorElementDefinition } from "../../internal/layoutEditorElementRegistry.js";
-import { splitLayoutConditionFromWhen } from "../../internal/layoutConditions.js";
+import {
+  applyLayoutTextDirectionChoice,
+  getLayoutEditorElementDefinition,
+} from "../../internal/layoutEditorElementRegistry.js";
+import {
+  buildVariableEnumOptions,
+  isVariableEnumEnabled,
+} from "../../internal/variableEnums.js";
+import {
+  getLayoutTextDirectionChoice,
+  isVerticalTextWritingMode,
+} from "../../internal/layoutTextWritingMode.js";
+import {
+  parseVariableConditionTarget,
+  splitLayoutConditionFromWhen,
+} from "../../internal/layoutConditions.js";
 import { formatPercent } from "../../internal/dates.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 import { createCommandLineResourceSelectorLayout } from "../../internal/ui/sceneEditor/commandLineResourceSelectorLayout.js";
@@ -90,7 +104,7 @@ import {
 } from "./support/layoutEditPanelTextRevealIndicator.js";
 import { selectLayoutEditPanelCopy } from "./support/layoutEditPanelCopy.js";
 
-const HIDDEN_LAYOUT_ACTION_MODES = new Set(["conditional"]);
+const HIDDEN_LAYOUT_ACTION_MODES = new Set(["conditional", "random"]);
 const DEFAULT_INTERACTION_SOUND_VOLUME = 100;
 // Touch image and sound pickers show up to four a row, each at least 120px
 // wide: four on a tablet, two on a phone.
@@ -119,6 +133,7 @@ const STATIC_LABEL_COPY_KEYS = {
   Appearance: "appearanceSection",
   Auto: "autoOption",
   Blur: "blurTitle",
+  Bottom: "bottomOption",
   "Bottom Center": "anchorBottomCenter",
   "Bottom Left": "anchorBottomLeft",
   "Bottom Right": "anchorBottomRight",
@@ -155,6 +170,7 @@ const STATIC_LABEL_COPY_KEYS = {
   Input: "inputSection",
   Layout: "layoutSection",
   Left: "leftOption",
+  "Left to Right": "leftToRightOption",
   Manual: "manualOption",
   Max: "maxLabel",
   Min: "minLabel",
@@ -169,11 +185,13 @@ const STATIC_LABEL_COPY_KEYS = {
   "Position X": "positionXLabel",
   "Position Y": "positionYLabel",
   Ratio: "ratioLabel",
+  "Reading Direction": "readingDirectionLabel",
   Rotation: "rotationLabel",
   "Scale X": "scaleXLabel",
   "Scale Y": "scaleYLabel",
   Revealing: "revealingLabel",
   Right: "rightOption",
+  "Right to Left": "rightToLeftOption",
   Scroll: "scrollSection",
   "Select a text style": "textStylePlaceholder",
   "Select an option": "selectOptionPlaceholder",
@@ -188,7 +206,9 @@ const STATIC_LABEL_COPY_KEYS = {
   Submit: "submitButton",
   Text: "textTitle",
   "Text Alignment": "textAlignmentLabel",
+  "Text Direction": "textDirectionSection",
   "Text Styles": "textStylesSection",
+  Top: "topOption",
   "Top Center": "anchorTopCenter",
   "Top Left": "anchorTopLeft",
   "Top Right": "anchorTopRight",
@@ -752,8 +772,7 @@ const resetSelectionUiState = (state) => {
   state.visibilityConditionDialog = {
     open: false,
     key: 0,
-    selectedVariableType: undefined,
-    selectedValueKind: undefined,
+    target: undefined,
   };
   state.dropdownMenu = {
     isOpen: false,
@@ -840,6 +859,12 @@ export const createInitialState = () => {
 
 export const setUiConfig = ({ state }, { uiConfig } = {}) => {
   state.isTouchMode = isTouchUiConfig(uiConfig);
+};
+
+// The text direction choice is not stored. It changes the values as saving it
+// changes the item, so the panel shows the result before the item comes back.
+export const setTextDirection = ({ state }, { textDirection } = {}) => {
+  applyLayoutTextDirectionChoice(state.values, textDirection);
 };
 
 export const updateValueProperty = ({ state }, { value, name } = {}) => {
@@ -1153,17 +1178,39 @@ export const closeConditionalOverrideConditionDialog = (
 
 export const closeVisibilityConditionDialog = ({ state }, _payload = {}) => {
   state.visibilityConditionDialog.open = false;
-  state.visibilityConditionDialog.selectedValueKind = undefined;
+  state.visibilityConditionDialog.target = undefined;
 };
 
-export const setVisibilityConditionDialogSelectedVariableType = (
+export const setVisibilityConditionDialogTarget = (
   { state },
-  { selectedVariableType, selectedValueKind } = {},
+  { target } = {},
 ) => {
-  state.visibilityConditionDialog.selectedVariableType =
-    selectedVariableType ?? "string";
-  state.visibilityConditionDialog.selectedValueKind =
-    selectedValueKind ?? selectedVariableType ?? "string";
+  state.visibilityConditionDialog.target = target ?? "";
+};
+
+export const selectVisibilityConditionEnumOptions = (
+  { state },
+  { target } = {},
+) => {
+  const variable =
+    state.variablesData?.items?.[parseVariableConditionTarget(target)];
+  if (!isVariableEnumEnabled(variable)) return undefined;
+
+  const options = buildVariableEnumOptions(variable.enumValues);
+  const { visibilityCondition } = splitLayoutConditionFromWhen(
+    state.values?.$when,
+  );
+  if (
+    visibilityCondition?.target === target &&
+    typeof visibilityCondition.value === "string" &&
+    !options.some(({ value }) => value === visibilityCondition.value)
+  ) {
+    options.push({
+      label: visibilityCondition.value,
+      value: visibilityCondition.value,
+    });
+  }
+  return options;
 };
 
 export const setConditionalOverrideConditionDialogSelectedVariableType = (
@@ -1705,7 +1752,7 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
     systemSectionLabel: copy.systemSection ?? "System",
     variablesSectionLabel: copy.variablesSection ?? "Variables",
     targetLabelCopy: copy,
-    presetValueCopy: commandLineCopy,
+    commandLineCopy,
     targetTypeLabels: createConditionTargetTypeLabels(i18n, copy),
   };
   // Visibility and conditional overrides list the same targets, by section.
@@ -1750,6 +1797,13 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
   const currentVisibilityCondition = splitLayoutConditionFromWhen(
     values["$when"],
   ).visibilityCondition;
+  const capabilities =
+    getLayoutEditorElementDefinition(props.itemType)?.capabilities ?? {};
+  // Vertical text sets its column length, measures its width and aligns
+  // along its columns.
+  const isVerticalText =
+    capabilities.supportsTextWritingMode === true &&
+    isVerticalTextWritingMode(values.writingMode);
   const conditionalOverrideRules = normalizeConditionalOverrideRules(
     values.conditionalOverrides,
   );
@@ -1774,34 +1828,39 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
         state.textStylesData,
         state.imagesData,
         copy,
+        { isVerticalText },
       ),
     }),
   );
-  const capabilities =
-    getLayoutEditorElementDefinition(props.itemType)?.capabilities ?? {};
   const showsDirectedContainerSizeMode = isDirectedContainer(
     capabilities,
     values,
   );
+  const isText = props.itemType?.startsWith("text") === true;
   const supportsWidthMode =
-    props.itemType?.startsWith("text") === true ||
-    showsDirectedContainerSizeMode;
-  const stackWidthMode = props.itemType?.startsWith("text") === true;
-  const supportsHeightMode = showsDirectedContainerSizeMode;
+    (isText && !isVerticalText) || showsDirectedContainerSizeMode;
+  const stackWidthMode = isText;
+  const supportsHeightMode = isVerticalText || showsDirectedContainerSizeMode;
+  const stackHeightMode = isVerticalText;
   const groupSizeModes = showsDirectedContainerSizeMode;
-  const widthMode =
-    props.itemType?.startsWith("text") === true
-      ? values.width === undefined
-        ? "auto"
-        : "fixed"
-      : supportsWidthMode && isAutoContainerSize(values.width)
-        ? "auto"
-        : "fixed";
-  const heightMode =
-    supportsHeightMode && isAutoContainerSize(values.height) ? "auto" : "fixed";
-  const showWidthField = !supportsWidthMode || widthMode === "fixed";
+  const widthMode = isText
+    ? values.width === undefined
+      ? "auto"
+      : "fixed"
+    : supportsWidthMode && isAutoContainerSize(values.width)
+      ? "auto"
+      : "fixed";
+  const heightMode = isVerticalText
+    ? values.height === undefined
+      ? "auto"
+      : "fixed"
+    : supportsHeightMode && isAutoContainerSize(values.height)
+      ? "auto"
+      : "fixed";
+  const showWidthField =
+    !isVerticalText && (!supportsWidthMode || widthMode === "fixed");
   const showHeightField =
-    capabilities.supportsHeight === true &&
+    (capabilities.supportsHeight === true || isVerticalText) &&
     (!supportsHeightMode || heightMode === "fixed");
   const showLayoutSizeSection =
     capabilities.supportsSize === true || showsDirectedContainerSizeMode;
@@ -1846,11 +1905,14 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
       stackWidthMode,
       widthMode,
       supportsHeightMode,
+      stackHeightMode,
       groupSizeModes,
       heightMode,
       showWidthField,
       showHeightField,
       showAspectRatioMode,
+      isVerticalText,
+      textDirection: getLayoutTextDirectionChoice(values),
       paginationSummary: getSaveLoadPaginationSummary({
         values,
         variablesData: state.variablesData,
@@ -1949,12 +2011,15 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
       state.imagesData,
       state.conditionalOverrideAttributeDialog.selectedImageId,
     );
-  const selectedVisibilityConditionVariableType =
-    state.visibilityConditionDialog.selectedVariableType ??
-    visibilityConditionDialogDefaults.selectedVariableType;
+  const visibilityTarget =
+    state.visibilityConditionDialog.target ??
+    visibilityConditionDialogDefaults.target;
+  const selectedVisibilityConditionVariableType = visibilityTarget
+    ? (visibilityConditionTargetTypeByTarget[visibilityTarget] ?? "string")
+    : undefined;
   const selectedVisibilityConditionValueKind =
-    state.visibilityConditionDialog.selectedValueKind ??
-    visibilityConditionDialogDefaults.selectedValueKind;
+    visibilityConditionTargetValueKindByTarget[visibilityTarget] ??
+    selectedVisibilityConditionVariableType;
   const selectedConditionalOverrideVariableType =
     state.conditionalOverrideConditionDialog.selectedVariableType ??
     conditionalOverrideConditionDefaults.selectedVariableType;
@@ -2039,6 +2104,12 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
     sectionTooltip: state.sectionTooltip,
     visibilityConditionDialogDefaults,
     visibilityConditionDialogForm: createVisibilityConditionForm({
+      targetType: selectedVisibilityConditionVariableType,
+      enumOptions: selectVisibilityConditionEnumOptions(
+        { state },
+        { target: visibilityTarget },
+      ),
+      commandLineCopy,
       targetOptions: conditionTargetOptions,
       copy,
     }),
@@ -2107,6 +2178,7 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
       state.textStylesData,
       state.imagesData,
       copy,
+      { isVerticalText },
     ),
     conditionalOverrideConditionDialogContext: {
       selectedVariableType: selectedConditionalOverrideVariableType,
@@ -2132,6 +2204,7 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
         ? (copy.saveButton ?? "Save")
         : (copy.addButton ?? "Add"),
       copy,
+      isVerticalText,
     }),
     conditionalOverrideAttributeDialogContext: {
       hasAttributeOptions: conditionalOverrideAttributeOptions.length > 0,

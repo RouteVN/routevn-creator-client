@@ -2,6 +2,7 @@ import { processWithConcurrency } from "../../../internal/processWithConcurrency
 import {
   AssetImportPlanError,
   createAssetImportPlan,
+  nameDependencyFolders,
   rewriteAssetImportPlanReferences,
   USE_PACK_DEPENDENCY,
 } from "../../../internal/assetImportPlan.js";
@@ -369,7 +370,6 @@ export const createResourcePackageImportService = ({
   idGenerator,
   getCurrentProjectId,
   getRepositoryState,
-  getRepositoryRevision,
   assetService,
   commandApi,
   importClient = createImportPackageClient(),
@@ -426,7 +426,8 @@ export const createResourcePackageImportService = ({
     // `url` is a manifest whose files resolve against it; `zip` is a package
     // ZIP, published (`{url, size, directoryOffset, directorySize}`), on any
     // server (`{url}`) or a file on this device (`{file}`); `link` is a URL
-    // to either a ZIP or a manifest.
+    // to either a ZIP or a manifest; `assetPack` is an asset store pack,
+    // whose import reads its signed package ZIP.
     // A v2 package's dependencies go into folders named
     // `dependencyFolderName`, which the asset store sets to the pack's title.
     // Without it they are named after the package, by its manifest, or else
@@ -435,6 +436,7 @@ export const createResourcePackageImportService = ({
       url,
       zip,
       link,
+      assetPack,
       operationId,
       dependencyFolderName,
       fallbackDependencyFolderName,
@@ -443,7 +445,7 @@ export const createResourcePackageImportService = ({
       try {
         recordEvent("plan.started");
         operation = beginOperation(operationId);
-        const source = importClient.openPackage({ url, zip, link });
+        const source = importClient.openPackage({ url, zip, link, assetPack });
         const { manifest, manifestUrl } = await source.readManifest({
           signal: operation.controller.signal,
         });
@@ -452,7 +454,6 @@ export const createResourcePackageImportService = ({
           manifestUrl,
           projectId: getCurrentProjectId?.(),
           repositoryState: getRepositoryState(),
-          repositoryRevision: getRepositoryRevision(),
           createId: idGenerator,
           dependencyFolderName,
           fallbackDependencyFolderName,
@@ -534,6 +535,7 @@ export const createResourcePackageImportService = ({
         operation = beginOperation(operationId);
         const download = await sources.get(planId).readFile({
           descriptor: previewFile.descriptor,
+          fileId: sourceFileId,
           signal: operation.controller.signal,
         });
         // A plan's previews together stay within the total download limit,
@@ -698,6 +700,13 @@ export const createResourcePackageImportService = ({
           completed: 0,
           total: neededFiles.length,
         });
+        // An asset store pack's files come from its package ZIP, opened
+        // when its import starts; any other package's from where its review
+        // read them.
+        const fileSource =
+          (await source.openImport?.({
+            signal: operation.controller.signal,
+          })) ?? source;
         // The limit counts the files this import brings in, once each, and
         // not the previews of what it leaves out.
         let downloadedBytes = 0;
@@ -707,8 +716,9 @@ export const createResourcePackageImportService = ({
           async (filePlan) => {
             const result =
               previewFiles?.get(filePlan.sourceId)?.download ??
-              (await source.readFile({
+              (await fileSource.readFile({
                 descriptor: filePlan.descriptor,
+                fileId: filePlan.sourceId,
                 signal: operation.controller.signal,
               }));
             downloadedBytes += result.byteLength;
@@ -825,13 +835,16 @@ export const createResourcePackageImportService = ({
           commitResult = await commandApi.commitAssetImportPackage({
             planId: plan.planId,
             projectId: plan.projectId,
-            repositoryRevision: plan.repositoryRevision,
             fileRecords,
             fileCommandIds,
-            entries: selectPackageEntries({
-              plan,
-              selectedResources,
-              rewrittenResources,
+            entries: nameDependencyFolders({
+              entries: selectPackageEntries({
+                plan,
+                selectedResources,
+                rewrittenResources,
+              }),
+              baseName: plan.dependencyFolderBaseName,
+              repositoryState: getRepositoryState(),
             }),
           });
         } catch (error) {

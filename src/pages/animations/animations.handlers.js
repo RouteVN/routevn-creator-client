@@ -205,12 +205,15 @@ export const handleBeforeMount = (deps) => {
       requestId: undefined,
     });
     deps.store.clearPreviewRuntime();
-    void deps.graphicsService?.destroy?.();
+    void deps.graphicsService?.destroy?.({ onlyIfDetached: true });
   };
 };
 
+// Missing and out-of-date thumbnails are drawn in the background.
 export const handleAfterMount = (deps) => {
+  const { projectService } = deps;
   handleAfterMountBase(deps);
+  void projectService.requestAnimationThumbnails();
   void renderSelectedAnimationPreview(deps, {
     forceInit: true,
   });

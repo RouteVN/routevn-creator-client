@@ -1,3 +1,7 @@
+import {
+  applyAudioEffectMixToBgm,
+  getAudioEffectFinalMix,
+} from "../../audioEffectDefinition.js";
 import { createAssetLoadSessionGuard } from "../assetLoadSessionGuard.js";
 import {
   setSceneEditorPageLoading,
@@ -63,7 +67,12 @@ import {
 import { selectSceneEditorCopy } from "./sceneEditorCopy.js";
 import { withErrorDetails } from "../../errorDetails.js";
 import { getComputedVariableErrorName } from "../../computedVariableError.js";
-import { isRoutingCycleError } from "../../routingCycleError.js";
+import {
+  formatRoutingCycleMessage,
+  getRoutingCycleLines,
+  isRoutingCycleError,
+  ROUTING_CYCLE_FALLBACK_COPY,
+} from "../../routingCycleError.js";
 import {
   emitSceneEditorTiming,
   shouldMeasureSceneEditorTiming,
@@ -1162,14 +1171,15 @@ const createCanvasPlaybackErrorHandler = (deps) => {
 
 // Route Engine leaves a line as soon as it enters it through these actions: a
 // section transition or a story reset moves to another section, and a
-// conditional does that or continues to the next line. The canvas shows one
-// line, so the line it enters keeps none of them. Following them would show
-// another line, and a transition loop in the story would stop the canvas. The
-// full-screen preview still plays them.
+// conditional or a random action does that or continues to the next line. The
+// canvas shows one line, so the line it enters keeps none of them. Following
+// them would show another line, and a transition loop in the story would stop
+// the canvas. The full-screen preview still plays them.
 const CANVAS_ENTRY_LINE_ROUTING_ACTION_TYPES = [
   "sectionTransition",
   "resetStoryAtSection",
   "conditional",
+  "random",
 ];
 
 // The entered line is the selected line, or the section's first line when the
@@ -1213,30 +1223,14 @@ const stripSelectedLinePreviewAudioEffect = (
     return projectData;
   }
 
-  const sound = bgm.sounds?.length === 1 ? bgm.sounds[0] : undefined;
-  if (sound) {
-    for (const property of ["volume", "pan", "playbackRate"]) {
-      const finalKeyframe = resource.tween?.[property]?.keyframes?.at(-1);
-      if (
-        typeof finalKeyframe?.value !== "number" ||
-        !Number.isFinite(finalKeyframe.value) ||
-        finalKeyframe.relative === true
-      ) {
-        continue;
-      }
-
-      if (property === "volume") {
-        bgm.volume = finalKeyframe.value;
-        sound.volume = 100;
-      } else if (property === "pan") {
-        bgm.pan = finalKeyframe.value;
-        sound.pan = 0;
-      } else {
-        sound.playbackRate = finalKeyframe.value;
-      }
-    }
-  }
-  delete bgm.audioEffects;
+  // Settle the line where its effect leaves it, without replaying the effect.
+  const settledBgm = applyAudioEffectMixToBgm(
+    bgm,
+    getAudioEffectFinalMix(resource),
+    { sounds: projectData.resources.sounds },
+  );
+  delete settledBgm.audioEffects;
+  selectedLine.actions.bgm = settledBgm;
   return projectData;
 };
 
@@ -1885,16 +1879,23 @@ const getSceneSectionIds = (scene) => {
   return sectionIds;
 };
 
-export const resolveSceneEditorEntrySelection = (scene, { sectionId } = {}) => {
+// `entryLineId` is the line a link into the scene asks for, such as a line
+// that uses a resource. The `lineId` the editor keeps in the payload is the
+// line it last had selected, and an entry does not go back to it.
+export const resolveSceneEditorEntrySelection = (
+  scene,
+  { sectionId, entryLineId } = {},
+) => {
   const sections = Array.isArray(scene?.sections) ? scene.sections : [];
   const selectedSection =
     sections.find((section) => section.id === sectionId) ||
     sections.find((section) => section.id === scene?.initialSectionId) ||
     sections[0];
+  const lines = selectedSection?.lines ?? [];
   const selectedLine =
-    selectedSection?.lines?.find(
-      (line) => line.id === selectedSection.initialLineId,
-    ) ?? selectedSection?.lines?.[0];
+    lines.find((line) => line.id === entryLineId) ??
+    lines.find((line) => line.id === selectedSection.initialLineId) ??
+    lines[0];
 
   return {
     sectionId: selectedSection?.id,
@@ -1972,7 +1973,11 @@ export const initializeSceneEditorPage = async (deps) => {
   setSceneLoadingProgress(deps, { stage: "repository" });
   await projectService.ensureRepository();
 
-  const { s, sectionId: payloadSectionId } = appService.getPayload();
+  const {
+    s,
+    sectionId: payloadSectionId,
+    entryLineId,
+  } = appService.getPayload();
   const sceneId = s;
 
   setSceneLoadingProgress(deps, { stage: "scenes" });
@@ -1986,6 +1991,7 @@ export const initializeSceneEditorPage = async (deps) => {
   if (scene?.sections?.length > 0) {
     const entrySelection = resolveSceneEditorEntrySelection(scene, {
       sectionId: payloadSectionId,
+      entryLineId,
     });
     store.setSelectedSectionId({
       selectedSectionId: entrySelection.sectionId,
@@ -1996,6 +2002,7 @@ export const initializeSceneEditorPage = async (deps) => {
       s: sceneId,
     };
     delete nextPayload.sceneId;
+    delete nextPayload.entryLineId;
     if (entrySelection.sectionId) {
       nextPayload.sectionId = entrySelection.sectionId;
     } else {
@@ -2014,6 +2021,7 @@ export const initializeSceneEditorPage = async (deps) => {
     delete nextPayload.sceneId;
     delete nextPayload.sectionId;
     delete nextPayload.lineId;
+    delete nextPayload.entryLineId;
     appService.setPayload?.(nextPayload);
   }
 
@@ -2643,13 +2651,16 @@ const reportCanvasRenderFailure = (
 // A transition loop and a computed variable that cannot be calculated are
 // explained as the full-screen preview explains them.
 const getCanvasRenderFailureMessage = (deps, error) => {
-  const { i18n, projectService } = deps;
+  const { i18n, projectService, store } = deps;
   const copy = selectSceneEditorCopy(i18n);
   if (isRoutingCycleError(error)) {
-    return (
-      copy.transitionLoop ??
-      "Transitions kept repeating without waiting for the player. Make sure your transitions don't cause an infinite loop."
-    );
+    const loopCopy = { ...ROUTING_CYCLE_FALLBACK_COPY, ...copy };
+    return formatRoutingCycleMessage({
+      message: loopCopy.transitionLoop,
+      copy: loopCopy,
+      // The canvas plays the project data the store builds.
+      cycleLines: getRoutingCycleLines(error, store.selectProjectData()),
+    });
   }
   const variableName = getComputedVariableErrorName(error, () =>
     projectService.getRepositoryState(),
@@ -2966,5 +2977,6 @@ export const resetSceneEditorRuntime = async (deps) => {
   setSceneAssetLoading(deps, false);
   disposeSceneLoadingDetails(store);
   resetAssetLoadCache("scene editor unmount");
-  await graphicsService.destroy();
+  // The next page may already have started its graphics.
+  await graphicsService.destroy({ onlyIfDetached: true });
 };

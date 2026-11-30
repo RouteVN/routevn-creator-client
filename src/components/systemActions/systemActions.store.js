@@ -8,8 +8,10 @@ import {
   buildCharacterSpritePreviewLayers,
   buildDialogueSpritePreviewLayers,
 } from "../../internal/characterSpritePreview.js";
+import { applyAudioEffectMixToBgm } from "../../internal/audioEffectDefinition.js";
 import { normalizeLineActions } from "../../internal/project/engineActions.js";
 import { formatList } from "../../internal/dates.js";
+import { isEditableRandomDistribution } from "../../internal/randomActions.js";
 import {
   NEUTRAL_PRESENTATION_ACTION_CSS_ORDER,
   PRESENTATION_ACTION_CSS_ORDER,
@@ -31,6 +33,7 @@ import {
   localizeCommandLineText,
   selectCommandLineCopy,
 } from "../../internal/ui/sceneEditor/commandLineCopy.js";
+import { formatRandomDistributionSummary } from "../../internal/ui/sceneEditor/randomCopy.js";
 
 export const createInitialState = () => ({
   mode: "actions",
@@ -752,6 +755,16 @@ export const selectActionsData = ({ props, state, copy, dateTime }) => {
   let bgmAction = authoredBgmStops
     ? authoredBgm
     : (effectiveBgm ?? authoredBgm);
+  if (!authoredBgm && effectiveBgm?.audioEffectMix) {
+    // Music from an earlier line keeps what its audio effect left. Show and
+    // save that level, so saving the BGM here does not change what plays.
+    bgmAction = applyAudioEffectMixToBgm(
+      effectiveBgm,
+      effectiveBgm.audioEffectMix,
+      { sounds },
+    );
+    delete bgmAction.audioEffectMix;
+  }
   if (!authoredBgmStops && effectiveBgm && authoredBgm) {
     bgmAction = {
       ...effectiveBgm,
@@ -1001,26 +1014,39 @@ export const selectActionsData = ({ props, state, copy, dateTime }) => {
     );
   }
 
+  if (actions.random) {
+    actionsObject.random = actions.random;
+    // A form other than weighted counts no outcomes, but the row still shows
+    // so that the action can be opened and deleted.
+    const distribution = actions.random.distribution;
+    const outcomes =
+      distribution?.type === "weighted" && Array.isArray(distribution.outcomes)
+        ? distribution.outcomes
+        : [];
+    preview.random = {
+      outcomeCount: outcomes.length,
+      summary: formatCommandLinePluralCopy(
+        "outcomeCount",
+        outcomes.length,
+        copy,
+        dateTime,
+      ),
+    };
+    preview.random.title = formatCommandLineCopy(
+      "Random: {summary}",
+      { summary: preview.random.summary },
+      copy,
+    );
+  }
+
   if (actions.conditional) {
     actionsObject.conditional = actions.conditional;
     const branches = Array.isArray(actions.conditional.branches)
       ? actions.conditional.branches
       : [];
-    const actionCount = branches.reduce(
-      (total, branch) => total + countActions(branch?.actions),
-      0,
-    );
-
     preview.conditional = {
       branchCount: branches.length,
-      actionCount,
       summary: formatConditionalSummary(branches, copy, dateTime),
-      actionsSummary: formatCommandLinePluralCopy(
-        "nestedActionCount",
-        actionCount,
-        copy,
-        dateTime,
-      ),
     };
     preview.conditional.title = formatCommandLineCopy(
       "Conditional: {summary}",
@@ -1394,6 +1420,25 @@ export const selectActionsData = ({ props, state, copy, dateTime }) => {
             return `${varName} *${op.value}`;
           } else if (op.op === "divide") {
             return `${varName} /${op.value}`;
+          } else if (op.op === "random") {
+            return isEditableRandomDistribution(op.distribution, variable)
+              ? formatCommandLineCopy(
+                  "{variable} = random ({values})",
+                  {
+                    variable: varName,
+                    values: formatRandomDistributionSummary(
+                      op.distribution,
+                      copy,
+                      dateTime,
+                    ),
+                  },
+                  copy,
+                )
+              : formatCommandLineCopy(
+                  "{variable} = random",
+                  { variable: varName },
+                  copy,
+                );
           }
           return `${varName} ${op.op}`;
         }),

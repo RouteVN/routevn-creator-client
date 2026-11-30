@@ -5,6 +5,7 @@ import {
 } from "../../internal/project/interactionPayload.js";
 import {
   buildVisibilityConditionExpression,
+  getVisibilityConditionOperators,
   mergeWhenExpressions,
   splitVisibilityConditionFromWhen,
 } from "../../internal/layoutConditions.js";
@@ -32,7 +33,10 @@ import {
   getTextRevealIndicatorStateNameFromItemName,
   isTextRevealIndicatorItemName,
 } from "./support/layoutEditPanelTextRevealIndicator.js";
-import { getLayoutEditorElementDefinition } from "../../internal/layoutEditorElementRegistry.js";
+import {
+  getLayoutEditorElementDefinition,
+  isLayoutEditorVerticalTextItem,
+} from "../../internal/layoutEditorElementRegistry.js";
 import {
   parseSpritesheetAnimationSelectionValue,
   toSpritesheetAnimationSelectionValue,
@@ -52,6 +56,7 @@ import {
   toSliderPresetMenuItems,
 } from "../../internal/ui/sliderPopover.js";
 import { normalizeLayoutRotation } from "../../internal/project/layout.js";
+import { getInlineStartX } from "../../internal/textDirection.js";
 
 const ACTION_INTERACTION_TYPES = [
   "click",
@@ -61,6 +66,7 @@ const ACTION_INTERACTION_TYPES = [
   "change",
 ];
 const DEFAULT_TEXT_FIXED_WIDTH = 300;
+const DEFAULT_TEXT_FIXED_COLUMN_LENGTH = 300;
 const EMPTY_TREE = { items: {}, tree: [] };
 const INTEGER_ONLY_FIELDS = new Set([
   "x",
@@ -455,23 +461,44 @@ const isDirectedContainerSizeMode = (deps) => {
   );
 };
 
+const getTextFixedColumnLengthFallback = ({ props } = {}) => {
+  const projectHeight = getPositiveRoundedNumber(
+    props?.projectResolution?.height,
+  );
+  if (projectHeight !== undefined) {
+    return Math.min(projectHeight, DEFAULT_TEXT_FIXED_COLUMN_LENGTH);
+  }
+
+  return DEFAULT_TEXT_FIXED_COLUMN_LENGTH;
+};
+
 const applySizeModeUpdate = (deps, { name, value } = {}) => {
   const { props, store } = deps;
+  const values = store.selectValues();
   const fieldName = name === "heightMode" ? "height" : "width";
-  const isTextWidthMode =
-    fieldName === "width" && props.itemType?.startsWith("text") === true;
+  // Text sets the side it wraps at, its width or, written vertically, its
+  // column length, and measures the other.
+  const textSizeFieldName = isLayoutEditorVerticalTextItem({
+    type: props.itemType,
+    writingMode: values.writingMode,
+  })
+    ? "height"
+    : "width";
+  const isTextSizeMode =
+    props.itemType?.startsWith("text") === true &&
+    fieldName === textSizeFieldName;
   const usesDirectedContainerAutoSize = isDirectedContainerSizeMode(deps);
   const selectedElementMetrics =
     store.selectSelectedElementMetrics?.() ?? props.selectedElementMetrics;
 
-  if (!isTextWidthMode && !usesDirectedContainerAutoSize) {
+  if (!isTextSizeMode && !usesDirectedContainerAutoSize) {
     return;
   }
 
   if (value === "auto") {
     applyPanelValueUpdate(deps, {
       name: fieldName,
-      value: isTextWidthMode ? undefined : 0,
+      value: isTextSizeMode ? undefined : 0,
     });
     return;
   }
@@ -480,14 +507,17 @@ const applySizeModeUpdate = (deps, { name, value } = {}) => {
     return;
   }
 
-  const values = store.selectValues();
   const currentSize = Number(values[fieldName]);
-  const nextSize = isTextWidthMode
-    ? (getMeasuredTextWidth(selectedElementMetrics) ??
+  const nextSize = isTextSizeMode
+    ? ((fieldName === "width"
+        ? getMeasuredTextWidth(selectedElementMetrics)
+        : getMeasuredDimension(selectedElementMetrics, fieldName)) ??
       (Number.isFinite(currentSize) && currentSize > 0
         ? currentSize
         : undefined) ??
-      getTextFixedWidthFallback({ props, values }))
+      (fieldName === "width"
+        ? getTextFixedWidthFallback({ props, values })
+        : getTextFixedColumnLengthFallback({ props })))
     : (getMeasuredDimension(selectedElementMetrics, fieldName) ??
       (Number.isFinite(currentSize) && currentSize > 0
         ? currentSize
@@ -1008,25 +1038,6 @@ export const handleGroupItemWheel = (deps, payload) => {
 
 export const handleVisibilityConditionItemClick = (deps) => {
   const { render, store } = deps;
-  const targetTypeByTarget =
-    store.selectVisibilityConditionTargetTypeByTarget();
-  const targetValueKindByTarget =
-    store.selectVisibilityConditionTargetValueKindByTarget();
-  const currentVisibilityCondition = splitVisibilityConditionFromWhen(
-    store.selectValues()["$when"],
-  ).visibilityCondition;
-  const target = currentVisibilityCondition?.target;
-
-  store.setVisibilityConditionDialogSelectedVariableType({
-    selectedVariableType: target
-      ? (targetTypeByTarget?.[target] ?? "string")
-      : undefined,
-    selectedValueKind: target
-      ? (targetValueKindByTarget?.[target] ??
-        targetTypeByTarget?.[target] ??
-        "string")
-      : undefined,
-  });
   store.openVisibilityConditionDialog();
   render();
 };
@@ -1189,11 +1200,13 @@ const selectConditionTargetKinds = (store, target) => {
   return { selectedVariableType, selectedValueKind };
 };
 
-// A picked target starts at Equals, and a Boolean target at True, whichever
-// target came before. Undefined when the form already has them.
+// Keep a compatible operation when switching targets. Default to Equals
+// and, for a new Boolean value, True.
 const getConditionTargetDefaults = (
   values,
   { selectedVariableType, selectedValueKind },
+  allowedOperators = ["eq"],
+  enumOptions,
 ) => {
   if (!values.target) {
     return undefined;
@@ -1209,7 +1222,14 @@ const getConditionTargetDefaults = (
     Object.assign(nextValues, presetDefaults);
     hasDefaults = true;
   }
-  if (values.op === undefined) {
+  if (
+    enumOptions?.length &&
+    !enumOptions.some(({ value }) => value === values.stringValue)
+  ) {
+    nextValues.stringValue = enumOptions[0].value;
+    hasDefaults = true;
+  }
+  if (!allowedOperators.includes(values.op)) {
     nextValues.op = "eq";
     hasDefaults = true;
   }
@@ -1227,10 +1247,15 @@ export const handleVisibilityConditionFormChange = (deps, payload) => {
   const values = payload._event.detail?.values ?? {};
   const kinds = selectConditionTargetKinds(store, values.target);
 
-  store.setVisibilityConditionDialogSelectedVariableType(kinds);
+  store.setVisibilityConditionDialogTarget({ target: values.target });
   render();
 
-  const defaults = getConditionTargetDefaults(values, kinds);
+  const defaults = getConditionTargetDefaults(
+    values,
+    kinds,
+    getVisibilityConditionOperators(kinds.selectedVariableType),
+    store.selectVisibilityConditionEnumOptions({ target: values.target }),
+  );
   if (defaults) {
     refs.visibilityConditionForm.setValues({ values: defaults });
   }
@@ -1308,6 +1333,13 @@ export const handleOptionSelected = (deps, payload) => {
 
   if (name === "widthMode" || name === "heightMode") {
     applySizeModeUpdate(deps, { name, value });
+    return;
+  }
+
+  if (name === "textDirection") {
+    store.setTextDirection({ textDirection: value });
+    render();
+    emitPanelUpdate(deps, { name, value });
     return;
   }
 
@@ -1849,7 +1881,7 @@ export const handleSpriteBlurFormAction = (deps, payload) => {
 };
 
 export const handleTextRevealIndicatorImageFieldClick = (deps, payload) => {
-  const { render, store } = deps;
+  const { appService, render, store } = deps;
   const dialog = store.selectTextRevealIndicatorDialog();
 
   if (!dialog.open) {
@@ -1859,7 +1891,7 @@ export const handleTextRevealIndicatorImageFieldClick = (deps, payload) => {
   const rect = payload._event.currentTarget.getBoundingClientRect();
   store.showContextMenu({
     targetName: TEXT_REVEAL_INDICATOR_VISUAL_SOURCE_TARGET,
-    x: rect.left,
+    x: getInlineStartX(rect, appService.getDocumentDirection()),
     y: rect.bottom,
     items: createTextRevealIndicatorVisualSourceItems(selectCopy(deps)),
   });
@@ -2425,7 +2457,7 @@ export const handlePopoverPresetsButtonClick = async (deps, payload) => {
 
   const result = await appService.showDropdownMenu({
     items: toSliderPresetMenuItems(presetItems),
-    x: rect.left,
+    x: getInlineStartX(rect, appService.getDocumentDirection()),
     y: rect.bottom,
     place: "bs",
   });

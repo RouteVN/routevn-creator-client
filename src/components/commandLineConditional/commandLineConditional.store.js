@@ -24,6 +24,9 @@ import {
 const DEFAULT_BRANCH_LABEL = "Default branch";
 
 const BRANCH_ACTION_ALLOWED_MODES = ["sectionTransition", "updateVariable"];
+// A branch with no actions does nothing, and the line moves on to the next
+// line, as after any branch.
+const NO_BRANCH_ACTIONS_LABEL = "No actions (move to next line)";
 
 const toPlainObject = (value) => {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -484,7 +487,6 @@ export const selectViewData = ({ state, props, i18n }) => {
     return {
       ...branch,
       index,
-      menuKeyShortcuts: "Delete",
       summary: getBranchSummary(
         branch,
         state.variablesData,
@@ -494,27 +496,15 @@ export const selectViewData = ({ state, props, i18n }) => {
       actionsSummary:
         branchActionCount > 0
           ? formatCommandLineActionCount(branchActionCount, copy, i18n.dateTime)
-          : localizeCommandLineText("No actions", copy),
+          : localizeCommandLineText(NO_BRANCH_ACTIONS_LABEL, copy),
     };
   };
   const conditionBranchItems = state.branches.filter((branch) =>
     hasBranchCondition(branch),
   );
-  const conditionBranches = conditionBranchItems.map((branch, index) => {
-    const menuKeyShortcuts = [];
-    if (index > 0) {
-      menuKeyShortcuts.push("ArrowUp");
-    }
-    if (index < conditionBranchItems.length - 1) {
-      menuKeyShortcuts.push("ArrowDown");
-    }
-    menuKeyShortcuts.push("Delete");
-
-    return {
-      ...createBranchViewData(branch, index),
-      menuKeyShortcuts: menuKeyShortcuts.join(" "),
-    };
-  });
+  const conditionBranches = conditionBranchItems.map((branch, index) =>
+    createBranchViewData(branch, index),
+  );
   const defaultBranch = state.branches
     .filter((branch) => !hasBranchCondition(branch))
     .map(createBranchViewData)[0];
@@ -572,7 +562,7 @@ export const selectViewData = ({ state, props, i18n }) => {
     branchActionsSummary:
       actionCount > 0
         ? formatCommandLineActionCount(actionCount, copy, i18n.dateTime)
-        : localizeCommandLineText("No actions", copy),
+        : localizeCommandLineText(NO_BRANCH_ACTIONS_LABEL, copy),
     branchActionAllowedModes: BRANCH_ACTION_ALLOWED_MODES,
     hasBranches: state.branches.length > 0,
     canSaveBranch,
@@ -588,7 +578,6 @@ export const selectViewData = ({ state, props, i18n }) => {
       copy,
     ),
     branchesLabel: localizeCommandLineText("Branches", copy),
-    branchMenuButtonLabel: localizeCommandLineText("Branch Menu", copy),
     conditionLabel: localizeCommandLineText("Condition", copy),
     defaultBranchLabel: localizeCommandLineText(DEFAULT_BRANCH_LABEL, copy),
     operatorLabel: localizeCommandLineText("Operator", copy),

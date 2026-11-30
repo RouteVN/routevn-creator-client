@@ -10,6 +10,10 @@ import {
   handleAppearanceFormAction,
   handleCreateButtonClick,
   handleCreateDialogSubmit,
+  handleCreateDialogTemplateChange,
+  handleTemplateDialogClose,
+  handleTemplateFileOpen,
+  handleTemplateSelect,
   handleDeleteConfirmationInput,
   handleDeleteDialogConfirm,
   handleImportSourceMenuClickItem,
@@ -31,10 +35,23 @@ import {
   handleProjectsClick,
 } from "../../src/pages/projects/projects.handlers.js";
 import { createProjectFolderNotEmptyError } from "../../src/internal/projectInitialization.js";
+import { createBundledProjectTemplate } from "../../src/internal/projectTemplates.js";
+import { ProjectTemplateDownloadError } from "../../src/deps/services/shared/projectTemplateDownloadService.js";
 import { PT_I18N } from "../support/i18n.js";
 
 const EN_I18N_URL = new URL("../../src/i18n/en.yaml", import.meta.url);
 const EN_I18N = yaml.load(readFileSync(EN_I18N_URL, "utf8"));
+
+// The template the Create Project form gives when the bundled one is chosen.
+const BUNDLED_TEMPLATE = createBundledProjectTemplate();
+
+const STORE_TEMPLATE = {
+  id: "template-one",
+  source: "store",
+  title: "Template One",
+  coverUrl: "https://files.example/template-one.png",
+  resolution: { width: 1280, height: 720 },
+};
 
 const createDeps = ({
   ensureProjectCompatibleById = vi.fn(async () => {}),
@@ -47,6 +64,7 @@ const createDeps = ({
     waitForPaint: vi.fn(async () => {}),
   };
   const appService = {
+    getDocumentDirection: () => "ltr",
     getPlatform: vi.fn(() => platform),
     getProjectFolderSetup: vi.fn(() => ({ configured: true })),
     getAppVersion: vi.fn(() => "1.0.0"),
@@ -62,6 +80,11 @@ const createDeps = ({
       id: "project-2",
       name: "New Project",
       projectPath: "/projects/new-project",
+    })),
+    downloadProjectTemplate: vi.fn(async ({ templateId }) => ({
+      id: templateId,
+      repository: { project: { resolution: { width: 1280, height: 720 } } },
+      files: [],
     })),
     showAlert: vi.fn(),
     triggerTestCrash: vi.fn(async () => true),
@@ -142,7 +165,12 @@ const createDeps = ({
       closeAppearanceDialog: vi.fn(),
       selectIsAppearanceDialogOpen: vi.fn(() => true),
       setCurrentTheme: vi.fn(),
+      openTemplateDialog: vi.fn(),
+      closeTemplateDialog: vi.fn(),
+      selectIsTemplateDialogOpen: vi.fn(() => true),
       openCreateDialog: vi.fn(),
+      reopenCreateDialog: vi.fn(),
+      setCreateDialogTemplate: vi.fn(),
       closeCreateDialog: vi.fn(),
       selectIsCreateDialogOpen: vi.fn(() => true),
       addProject: vi.fn(),
@@ -479,13 +507,362 @@ describe("projects.handleProjectsClick", () => {
 });
 
 describe("projects create dialog", () => {
-  it("opens the page-owned create dialog", async () => {
+  it("opens the page-owned create dialog, not the templates", async () => {
     const deps = createDeps();
 
     await handleCreateButtonClick(deps);
 
-    expect(deps.store.openCreateDialog).toHaveBeenCalled();
+    expect(deps.store.openCreateDialog).toHaveBeenCalledOnce();
+    expect(deps.store.openTemplateDialog).not.toHaveBeenCalled();
     expect(deps.render).toHaveBeenCalled();
+  });
+
+  it("changes the template of the open create dialog from the templates", () => {
+    const deps = createDeps();
+    const template = {
+      id: "template-one",
+      source: "store",
+      title: "Template One",
+      coverUrl: "https://files.example/template-one.png",
+    };
+
+    handleCreateDialogTemplateChange(deps);
+    expect(deps.store.openTemplateDialog).toHaveBeenCalledOnce();
+
+    handleTemplateSelect(deps, { _event: { detail: { template } } });
+
+    expect(deps.store.closeTemplateDialog).toHaveBeenCalledOnce();
+    expect(deps.store.setCreateDialogTemplate).toHaveBeenCalledWith({
+      template,
+    });
+    expect(deps.store.openCreateDialog).not.toHaveBeenCalled();
+    expect(deps.render).toHaveBeenCalled();
+  });
+
+  it("closes the templates", () => {
+    const deps = createDeps();
+
+    handleTemplateDialogClose(deps);
+
+    expect(deps.store.closeTemplateDialog).toHaveBeenCalledOnce();
+    expect(deps.render).toHaveBeenCalledOnce();
+  });
+
+  it("downloads a store template with progress, then creates the project from it at its own resolution", async () => {
+    const deps = createDeps();
+
+    await handleCreateDialogSubmit(deps, {
+      _event: {
+        detail: {
+          values: {
+            name: "New Project",
+            description: "",
+            language: "en",
+            iconFile: undefined,
+            template: STORE_TEMPLATE,
+            // Kept from the bundled template the form started with; a store
+            // template's own resolution is used instead.
+            resolution: "custom",
+            resolutionWidth: 640,
+            resolutionHeight: 480,
+            projectPath: "/projects/new-project",
+          },
+        },
+      },
+    });
+
+    const progressDialog =
+      deps.appService.showProgressDialog.mock.results[0].value;
+    expect(deps.appService.downloadProjectTemplate).toHaveBeenCalledWith({
+      templateId: "template-one",
+      onProgress: expect.any(Function),
+    });
+    const { onProgress } =
+      deps.appService.downloadProjectTemplate.mock.calls[0][0];
+    onProgress({ stage: "downloading", current: 512, total: 1024 });
+    expect(progressDialog.update).toHaveBeenLastCalledWith({
+      status: expect.stringContaining("50%"),
+      progress: { current: 512, total: 1024 },
+    });
+    expect(deps.appService.createNewProject).toHaveBeenCalledWith({
+      name: "New Project",
+      description: "",
+      language: "en",
+      iconFile: undefined,
+      projectPath: "/projects/new-project",
+      template:
+        await deps.appService.downloadProjectTemplate.mock.results[0].value,
+      projectResolution: undefined,
+    });
+    expect(
+      deps.appService.downloadProjectTemplate.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      deps.appService.createNewProject.mock.invocationCallOrder[0],
+    );
+    expect(deps.store.addProject).toHaveBeenCalledOnce();
+    expect(progressDialog.close).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      "is no longer listed",
+      new ProjectTemplateDownloadError(
+        "project_template_not_found",
+        "The project template is no longer available.",
+      ),
+      EN_I18N.projectsPage.templateNotFoundMessage,
+    ],
+    [
+      "needs a newer Creator",
+      new ProjectTemplateDownloadError(
+        "project_template_unsupported",
+        "The template needs Creator model schema 99; this app has 21.",
+      ),
+      EN_I18N.projectsPage.templateNeedsNewerAppMessage,
+    ],
+    [
+      "is damaged",
+      new ProjectTemplateDownloadError(
+        "project_template_invalid",
+        "The package is not a project template.",
+      ),
+      `${EN_I18N.projectsPage.templateInvalidMessage}\n\n${EN_I18N.projectsPage.errorDetailsLabel}\nProjectTemplateDownloadError: The package is not a project template.`,
+    ],
+    [
+      "has a file that fails its checksum",
+      Object.assign(new Error("A package file failed integrity validation."), {
+        code: "integrity_mismatch",
+      }),
+      `${EN_I18N.projectsPage.templateInvalidMessage}\n\n${EN_I18N.projectsPage.errorDetailsLabel}\nA package file failed integrity validation.`,
+    ],
+    [
+      "cannot be downloaded",
+      new Error("network down"),
+      `${EN_I18N.projectsPage.templateDownloadFailedMessage}\n\n${EN_I18N.projectsPage.errorDetailsLabel}\nnetwork down`,
+    ],
+  ])(
+    "creates nothing and opens the form again when the template %s",
+    async (_case, error, message) => {
+      const deps = createDeps();
+      deps.appService.downloadProjectTemplate.mockRejectedValue(error);
+
+      await handleCreateDialogSubmit(deps, {
+        _event: {
+          detail: {
+            values: {
+              name: "New Project",
+              description: "A story",
+              language: "ja",
+              template: STORE_TEMPLATE,
+              projectPath: "/projects/new-project",
+            },
+          },
+        },
+      });
+
+      const progressDialog =
+        deps.appService.showProgressDialog.mock.results[0].value;
+      expect(progressDialog.close).toHaveBeenCalledOnce();
+      expect(deps.appService.createNewProject).not.toHaveBeenCalled();
+      expect(deps.store.reopenCreateDialog).toHaveBeenCalledWith({
+        values: {
+          name: "New Project",
+          description: "A story",
+          language: "ja",
+          projectPath: "/projects/new-project",
+        },
+        template: STORE_TEMPLATE,
+      });
+      expect(deps.appService.showAlert).toHaveBeenCalledWith({ message });
+    },
+  );
+
+  const TEMPLATE_FILE = new File(["zip"], "night-train.zip", {
+    type: "application/zip",
+  });
+
+  const createTemplateFileDeps = () => {
+    const deps = createDeps();
+    deps.appService.pickFiles = vi.fn(async () => TEMPLATE_FILE);
+    deps.appService.readProjectTemplateFileInfo = vi.fn(async () => ({
+      title: "Night Train",
+      resolution: { width: 1280, height: 720 },
+    }));
+    deps.appService.readProjectTemplateFile = vi.fn(async () => ({
+      repository: { project: { resolution: { width: 1280, height: 720 } } },
+      files: [],
+    }));
+    return deps;
+  };
+
+  it("makes a checked template file the form's template from Open File", async () => {
+    const deps = createTemplateFileDeps();
+
+    await handleTemplateFileOpen(deps);
+
+    expect(deps.appService.pickFiles).toHaveBeenCalledWith({
+      accept: ".zip,application/zip",
+      multiple: false,
+    });
+    expect(deps.appService.readProjectTemplateFileInfo).toHaveBeenCalledWith({
+      file: TEMPLATE_FILE,
+    });
+    expect(deps.store.closeTemplateDialog).toHaveBeenCalledOnce();
+    expect(deps.store.setCreateDialogTemplate).toHaveBeenCalledWith({
+      template: {
+        id: "file",
+        source: "file",
+        title: "Night Train",
+        resolution: { width: 1280, height: 720 },
+        file: TEMPLATE_FILE,
+      },
+    });
+  });
+
+  it("keeps the templates open when no template file is chosen", async () => {
+    const deps = createTemplateFileDeps();
+    deps.appService.pickFiles.mockResolvedValue(undefined);
+
+    await handleTemplateFileOpen(deps);
+
+    expect(deps.appService.readProjectTemplateFileInfo).not.toHaveBeenCalled();
+    expect(deps.store.closeTemplateDialog).not.toHaveBeenCalled();
+  });
+
+  it("says when the file picker fails", async () => {
+    const deps = createTemplateFileDeps();
+    deps.appService.pickFiles.mockRejectedValue(new Error("picker"));
+
+    await handleTemplateFileOpen(deps);
+
+    expect(deps.appService.showToast).toHaveBeenCalledWith({
+      message: EN_I18N.projectsPage.failedSelectTemplateFile,
+      status: "error",
+    });
+    expect(deps.store.closeTemplateDialog).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "is for a newer Creator",
+      new ProjectTemplateDownloadError(
+        "project_template_unsupported",
+        "The template needs Creator model schema 99; this app has 22.",
+      ),
+      EN_I18N.projectsPage.templateNeedsNewerAppMessage,
+    ],
+    [
+      "is not a template",
+      Object.assign(new Error("The asset package could not be read."), {
+        code: "package_invalid",
+      }),
+      `${EN_I18N.projectsPage.templateFileInvalidMessage}\n\n${EN_I18N.projectsPage.errorDetailsLabel}\nThe asset package could not be read.`,
+    ],
+    [
+      "cannot be read",
+      new Error("disk gone"),
+      `${EN_I18N.projectsPage.templateFileReadFailedMessage}\n\n${EN_I18N.projectsPage.errorDetailsLabel}\ndisk gone`,
+    ],
+  ])(
+    "keeps the templates open when the template file %s",
+    async (_case, error, message) => {
+      const deps = createTemplateFileDeps();
+      deps.appService.readProjectTemplateFileInfo.mockRejectedValue(error);
+
+      await handleTemplateFileOpen(deps);
+
+      expect(deps.appService.showAlert).toHaveBeenCalledWith({ message });
+      expect(deps.store.closeTemplateDialog).not.toHaveBeenCalled();
+      expect(deps.store.setCreateDialogTemplate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("drops a template file read after the templates closed", async () => {
+    const deps = createTemplateFileDeps();
+    deps.store.selectIsTemplateDialogOpen.mockReturnValue(false);
+
+    await handleTemplateFileOpen(deps);
+
+    expect(deps.store.setCreateDialogTemplate).not.toHaveBeenCalled();
+  });
+
+  const FILE_TEMPLATE = {
+    id: "file",
+    source: "file",
+    title: "Night Train",
+    resolution: { width: 1280, height: 720 },
+    file: TEMPLATE_FILE,
+  };
+
+  it("reads a template file with progress, then creates the project from it", async () => {
+    const deps = createTemplateFileDeps();
+
+    await handleCreateDialogSubmit(deps, {
+      _event: {
+        detail: {
+          values: {
+            name: "New Project",
+            description: "",
+            language: "en",
+            template: FILE_TEMPLATE,
+            projectPath: "/projects/new-project",
+          },
+        },
+      },
+    });
+
+    const progressDialog =
+      deps.appService.showProgressDialog.mock.results[0].value;
+    expect(deps.appService.downloadProjectTemplate).not.toHaveBeenCalled();
+    expect(deps.appService.readProjectTemplateFile).toHaveBeenCalledWith({
+      file: TEMPLATE_FILE,
+      onProgress: expect.any(Function),
+    });
+    const { onProgress } =
+      deps.appService.readProjectTemplateFile.mock.calls[0][0];
+    onProgress({ stage: "extracting", current: 256, total: 1024 });
+    expect(progressDialog.update).toHaveBeenLastCalledWith({
+      status: expect.stringContaining("25%"),
+      progress: { current: 256, total: 1024 },
+    });
+    expect(deps.appService.createNewProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template:
+          await deps.appService.readProjectTemplateFile.mock.results[0].value,
+        projectResolution: undefined,
+      }),
+    );
+  });
+
+  it("opens the form again when a template file fails as the project is created", async () => {
+    const deps = createTemplateFileDeps();
+    deps.appService.readProjectTemplateFile.mockRejectedValue(
+      Object.assign(new Error("A package file failed integrity validation."), {
+        code: "integrity_mismatch",
+      }),
+    );
+
+    await handleCreateDialogSubmit(deps, {
+      _event: {
+        detail: {
+          values: {
+            name: "New Project",
+            description: "",
+            language: "en",
+            template: FILE_TEMPLATE,
+            projectPath: "/projects/new-project",
+          },
+        },
+      },
+    });
+
+    expect(deps.appService.createNewProject).not.toHaveBeenCalled();
+    expect(deps.store.reopenCreateDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ template: FILE_TEMPLATE }),
+    );
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message: `${EN_I18N.projectsPage.templateFileInvalidMessage}\n\n${EN_I18N.projectsPage.errorDetailsLabel}\nA package file failed integrity validation.`,
+    });
   });
 
   it("creates a project from the sticky form submit event", async () => {
@@ -499,7 +876,7 @@ describe("projects create dialog", () => {
             description: "",
             language: "ja",
             iconFile: undefined,
-            template: "default",
+            template: BUNDLED_TEMPLATE,
             resolution: "1920x1080",
             resolutionWidth: 1920,
             resolutionHeight: 1080,
@@ -556,7 +933,11 @@ describe("projects create dialog", () => {
     await handleCreateDialogSubmit(deps, {
       _event: {
         detail: {
-          values: { name: "ROUTEVN_TEST_PANIC_CRASH", resolution: "1920x1080" },
+          values: {
+            name: "ROUTEVN_TEST_PANIC_CRASH",
+            template: BUNDLED_TEMPLATE,
+            resolution: "1920x1080",
+          },
         },
       },
     });
@@ -575,7 +956,7 @@ describe("projects create dialog", () => {
         detail: {
           values: {
             name: "ROUTEVN_TEST_WEBVIEW_CRASH",
-            template: "default",
+            template: BUNDLED_TEMPLATE,
             resolution: "1920x1080",
           },
         },
@@ -602,7 +983,7 @@ describe("projects create dialog", () => {
             description: "",
             language: "ja",
             iconFile: undefined,
-            template: "default",
+            template: BUNDLED_TEMPLATE,
             resolution: "1920x1080",
             resolutionWidth: 1920,
             resolutionHeight: 1080,
@@ -638,7 +1019,7 @@ describe("projects create dialog", () => {
         detail: {
           values: {
             name: "Project One",
-            template: "default",
+            template: BUNDLED_TEMPLATE,
             resolution: "1920x1080",
             projectPath: "/projects/project-one",
           },

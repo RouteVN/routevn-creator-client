@@ -35,6 +35,10 @@ import {
 } from "./support/animationEditorAutosave.js";
 import { animationCanvasDataUrlToBlob } from "./support/animationEditorCanvasExport.js";
 import { selectAnimationEditorPageCopy } from "./support/animationEditorPageCopy.js";
+import {
+  getInlineStartX,
+  getInlineEndX,
+} from "../../internal/textDirection.js";
 
 const normalizeTween = (properties = {}) => {
   return Object.fromEntries(
@@ -1262,7 +1266,15 @@ export const handlePreviewPlaybackShortcutKeyDown = (deps, payload) => {
 };
 
 export const handleBeforeMount = (deps) => {
-  const { appService, render, store, uiConfig, windowMetricsClient } = deps;
+  const {
+    appService,
+    graphicsService,
+    projectService,
+    render,
+    store,
+    uiConfig,
+    windowMetricsClient,
+  } = deps;
   store.setUiConfig({ uiConfig });
   const cleanupTimelinePanSubscriptions = mountTimelinePanSubscriptions(deps);
   // Phones and tablets place the tabs and the navbar's buttons differently.
@@ -1271,14 +1283,23 @@ export const handleBeforeMount = (deps) => {
     store,
     render,
   });
+  // Leaving saves waiting changes, then has the thumbnail brought up to date
+  // in the background, so leaving waits only for the save. The app going to
+  // the background or quitting only saves.
   const unregisterBeforeNavigation = appService.registerBeforeNavigation(
-    async () => {
+    async ({ reason } = {}) => {
       const autosaveAttempt = await flushQueuedAutosave({
         deps,
         force: true,
       });
       if (!autosaveAttempt.ok) {
         throw new Error("Failed to save animation changes before navigation.");
+      }
+      const animationId = store.selectEditItemId();
+      if (animationId && !reason) {
+        void projectService.requestAnimationThumbnails({
+          animationIds: [animationId],
+        });
       }
     },
   );
@@ -1292,6 +1313,10 @@ export const handleBeforeMount = (deps) => {
     clearScheduledAnimationEditorAutosave(store);
     store.setPreviewPlaybackRequestId({ requestId: undefined });
     stopPreviewPlaybackIndicator({ store });
+    // The graphics service is shared, and the next page can start its
+    // renderer while the save below runs, so this page's goes first. It may
+    // also have started it already, and that one stays.
+    void graphicsService.destroy({ onlyIfDetached: true });
     const autosaveAttempt = await flushQueuedAutosave({
       deps,
       force: true,
@@ -1956,7 +1981,7 @@ export const handleSelectedKeyframeRemoveStartValueClick = (deps) => {
 };
 
 export const handleSelectedKeyframeAddClick = (deps, payload) => {
-  const { render, store } = deps;
+  const { appService, render, store } = deps;
   const selectedKeyframe = store.selectSelectedKeyframe();
   if (!selectedKeyframe) {
     return;
@@ -1965,7 +1990,7 @@ export const handleSelectedKeyframeAddClick = (deps, payload) => {
   const rect = payload._event.currentTarget.getBoundingClientRect();
   store.setPopover({
     mode: "selectedKeyframeAddMenu",
-    x: rect.left,
+    x: getInlineStartX(rect, appService.getDocumentDirection()),
     y: rect.bottom,
     payload: selectedKeyframe,
   });
@@ -3399,11 +3424,15 @@ export const handleTogglePreviewLoop = (deps) => {
 };
 
 export const handleTimelineZoomButtonClick = (deps, payload) => {
-  const { refs, store, render } = deps;
+  const { appService, refs, store, render } = deps;
   payload._event.stopPropagation();
   const rect = refs.timelineZoomButton.getBoundingClientRect();
   store.closePopover();
-  store.setPopover({ mode: "timelineZoom", x: rect.right, y: rect.bottom });
+  store.setPopover({
+    mode: "timelineZoom",
+    x: getInlineEndX(rect, appService.getDocumentDirection()),
+    y: rect.bottom,
+  });
   render();
 };
 

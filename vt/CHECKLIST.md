@@ -9,9 +9,16 @@ Current target: one broader spec per page, with responsive coverage folded into 
 - Project overview page with edit submit coverage.
 - About page route coverage.
 - Appearance page route, theme cards, and theme switching coverage.
-- Versions page empty, create, and edit coverage.
+- Versions page empty, create, macOS export signing choice, and edit coverage.
 - Web server release route and web-platform empty state coverage.
 - Scenes page map creation, preview, scene editor, and sections overview coverage.
+- Scene editor Random action: empty Submit warning, outcome weights and chances, submit, and reopen.
+- Scene editor Set to random operation: a number range from 1 to 6, the List rows, saving, and the action summary.
+- Scene editor first line: the line menu's Delete on a first line that has a Control action, the warning on wide and phone layouts, and deleting the line once the Control action is removed.
+
+## Asset Pack Import
+
+- Import from a zip on Config: a text style's two colors and its font start at the pack's own, Import goes through without a choice, and the font arrives in a folder named after the pack.
 
 ## Images
 
@@ -39,3 +46,4 @@ Current target: one broader spec per page, with responsive coverage folded into 
 ## Variables
 
 - One merged variables workflow covering empty state, string variable create/detail/edit/search, number variable create/detail/edit, and boolean variable create/detail/edit.
+- Computed variable values: an If whose Equal conditions compare a String and a Boolean variable with values. Each value popover opens with the input for its own type, editing a value shows that value, and the variable saves.

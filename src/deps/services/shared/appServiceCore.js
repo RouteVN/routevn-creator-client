@@ -8,6 +8,7 @@ import { getLocalProjectPathFromPayload } from "../../../internal/localProjectRo
 import { normalizeTheme } from "../../../internal/theme.js";
 import { noopErrorTracker } from "../../clients/errorReporting.js";
 import { createAssetStoreClient } from "../../clients/assetStoreClient.js";
+import { createProjectTemplateDownloadService } from "./projectTemplateDownloadService.js";
 import { createDeviceFactsClient } from "../../clients/deviceFacts.js";
 
 export const createAppServiceCore = ({
@@ -111,6 +112,10 @@ export const createAppServiceCore = ({
       }).get,
     });
 
+  const projectTemplateDownloads = createProjectTemplateDownloadService({
+    assetStore,
+  });
+
   const touchLayoutService = createTouchLayoutService({
     windowMetricsClient,
     uiConfig,
@@ -177,21 +182,58 @@ export const createAppServiceCore = ({
       return assetStore.getCreatorById({ creatorId });
     },
 
-    // One free pack, with the import link the resource importer reads.
-    // `view` is set when a person opens the pack's page.
-    getAssetStorePack({ assetPackId, view } = {}) {
-      return assetStore.getAssetPackById({ assetPackId, view });
+    // One free pack, with its package's manifest and the URLs of its media
+    // files. Each read counts one view of the pack.
+    getAssetStorePack({ assetPackId } = {}) {
+      return assetStore.getAssetPackById({ assetPackId });
     },
 
-    // Starting an import of a pack counts one download of it, however many
-    // of its files the import reads. The import doesn't wait for the answer,
-    // and a failed read never stops it, so this never rejects.
-    async sendAssetStorePackDownload({ assetPackId } = {}) {
-      try {
-        await assetStore.getAssetPackById({ assetPackId, download: true });
-      } catch {
-        // The import goes on without it.
-      }
+    // The signed URL of a pack's package ZIP, which an import reads. With
+    // `countDownload`, set when an import starts, it counts one download of
+    // the pack.
+    getAssetStorePackDownload({ assetPackId, countDownload } = {}) {
+      return assetStore.getAssetPackDownload({ assetPackId, countDownload });
+    },
+
+    // Project templates from the asset store that a new project can start
+    // from, newest first, as cards: title, summary, cover, resolution,
+    // languages and creator.
+    listProjectTemplates({ cursor } = {}) {
+      return assetStore.listProjectTemplates({ cursor });
+    },
+
+    // One project template, with its description and screenshots. Each read
+    // counts one view of the template.
+    getProjectTemplate({ templateId } = {}) {
+      return assetStore.getProjectTemplateById({
+        projectTemplateId: templateId,
+      });
+    },
+
+    // A store template, downloaded and checked, that `createNewProject`
+    // creates a project from: `{id, repository, files}`. It counts one
+    // download of the template; `onProgress` follows the download.
+    downloadProjectTemplate({ templateId, onProgress } = {}) {
+      return projectTemplateDownloads.downloadProjectTemplate({
+        templateId,
+        onProgress,
+      });
+    },
+
+    // What the Create Project form shows of a template file, a template's
+    // package ZIP on this device, once its manifest is checked: `{title,
+    // resolution}`.
+    readProjectTemplateFileInfo({ file } = {}) {
+      return projectTemplateDownloads.readProjectTemplateFileInfo({ file });
+    },
+
+    // A template file, read and checked, that `createNewProject` creates a
+    // project from: `{repository, files}`. `onProgress` follows the reading.
+    readProjectTemplateFile({ file, onProgress } = {}) {
+      return projectTemplateDownloads.readProjectTemplateFile({
+        file,
+        onProgress,
+      });
     },
 
     getFileDisplayPath(path) {

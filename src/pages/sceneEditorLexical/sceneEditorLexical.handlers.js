@@ -1237,9 +1237,8 @@ const getSceneEditorRoutePayload = (eventPayload = {}) => {
   return eventPayload.payload || {};
 };
 
-// The page is saved, not left: for a backup, the app going to the background,
-// or quitting.
-const SAVE_ONLY_NAVIGATION_REASONS = new Set(["backup", "background", "quit"]);
+// The page is saved, not left: for the app going to the background or quitting.
+const SAVE_ONLY_NAVIGATION_REASONS = new Set(["background", "quit"]);
 
 // Before the app is suspended or quits there may be no later autosave, and
 // the process may end: save the drafts, wait for every save already queued,
@@ -1263,12 +1262,6 @@ export const prepareSceneEditorNavigation = async (
   { path, payload, reason } = {},
 ) => {
   if (SAVE_ONLY_NAVIGATION_REASONS.has(reason)) {
-    // A real draft flush updates its stats cache through onDidFlush. Rewriting
-    // that cache without edits would itself make the next backup dirty.
-    if (reason === "backup") {
-      await flushSceneEditorDrafts(deps, { force: true });
-      return;
-    }
     await saveSceneEditorBeforeSuspend(deps);
     return;
   }
@@ -1349,6 +1342,7 @@ export const syncSceneEditorRoutePayload = async (
 
     const entrySelection = resolveSceneEditorEntrySelection(scene, {
       sectionId: routePayload.sectionId,
+      entryLineId: routePayload.entryLineId,
     });
     store.setSelectedSectionId({
       selectedSectionId: entrySelection.sectionId,
@@ -1361,6 +1355,7 @@ export const syncSceneEditorRoutePayload = async (
       s: nextSceneId,
     };
     delete nextPayload.sceneId;
+    delete nextPayload.entryLineId;
     if (entrySelection.sectionId) {
       nextPayload.sectionId = entrySelection.sectionId;
     } else {
@@ -4196,11 +4191,10 @@ export const handlePreviewShortcut = (deps) => {
 };
 
 const deleteSceneEditorLine = async (deps, lineId) => {
-  const { store, render, subject } = deps;
+  const { store, render, subject, appService } = deps;
   if (isSectionsOverviewOpen(store)) {
     return false;
   }
-  cancelSceneEditorDraftFlush(deps);
 
   const sectionId =
     findSectionIdForLine(store, lineId) || store.selectSelectedSectionId?.();
@@ -4224,6 +4218,25 @@ const deleteSceneEditorLine = async (deps, lineId) => {
     return false;
   }
 
+  // The lines after a section's first line rely on the control it sets, so
+  // that line is deleted only once the user has removed its control.
+  if (currentIndex === 0 && lines[0].actions?.control?.resourceId) {
+    const copy = selectCopy(deps);
+    // Close the line menu before the alert opens over it.
+    render();
+    await appService.showAlert({
+      message:
+        copy.cannotDeleteFirstLineWithControl ??
+        "The first line can't be deleted while it has a Control action. To delete this line, remove its Control action first.",
+      title: copy.warningTitle ?? "Warning",
+    });
+    // The alert took the keyboard. Give it back to the lines, so that the
+    // line shortcuts keep working.
+    focusLinesEditorContainer(deps.refs, sectionId);
+    return false;
+  }
+
+  cancelSceneEditorDraftFlush(deps);
   const draftSection =
     store.selectDraftSectionBySectionId?.({ sectionId }) ||
     reconcileDraftSectionForSection(deps, sectionId);

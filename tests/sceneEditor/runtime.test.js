@@ -414,6 +414,37 @@ describe("renderSceneEditorState", () => {
     });
   });
 
+  it("enters at the line a link asks for, or at the section's entry line when the section has no such line", () => {
+    const scene = {
+      sections: [
+        {
+          id: "section-1",
+          initialLineId: "line-entry",
+          lines: [{ id: "line-1" }, { id: "line-entry" }, { id: "line-3" }],
+        },
+      ],
+    };
+
+    expect(
+      resolveSceneEditorEntrySelection(scene, {
+        sectionId: "section-1",
+        entryLineId: "line-3",
+      }),
+    ).toEqual({
+      sectionId: "section-1",
+      lineId: "line-3",
+    });
+    expect(
+      resolveSceneEditorEntrySelection(scene, {
+        sectionId: "section-1",
+        entryLineId: "line-deleted",
+      }),
+    ).toEqual({
+      sectionId: "section-1",
+      lineId: "line-entry",
+    });
+  });
+
   it("resolves scene entry from initial section or falls back to first section", () => {
     expect(
       resolveSceneEditorEntrySelection({
@@ -1401,8 +1432,9 @@ describe("renderSceneEditorState", () => {
         },
       }),
     ).resolves.toBeUndefined();
-    expect(store.presentationState.bgm.volume).toBe(18);
-    expect(store.presentationState.bgm.sounds[0].volume).toBe(100);
+    // The effect ends at 18% of the channel's 75, as it does in the game.
+    expect(store.presentationState.bgm.volume).toBe(13.5);
+    expect(store.presentationState.bgm.sounds[0].volume).toBe(50);
     expect(
       projectData.story.scenes["scene-1"].sections["section-1"].lines[1].actions
         .bgm.audioEffects,
@@ -1464,7 +1496,10 @@ describe("renderSceneEditorState", () => {
         },
       }),
     ).resolves.toBeUndefined();
-    expect(graphicsService.engineSelectPresentationState().bgm.volume).toBe(35);
+    // The effect ends at 35% of the channel's 35, as it does in the game.
+    expect(graphicsService.engineSelectPresentationState().bgm.volume).toBe(
+      12.25,
+    );
   });
 
   it("applies temporary presentation state to the engine without replacing base store state", async () => {
@@ -2817,6 +2852,22 @@ describe("scene editor canvas entry line", () => {
         },
       },
     ],
+    [
+      "a random transition",
+      {
+        random: {
+          distribution: {
+            type: "weighted",
+            outcomes: [
+              {
+                weight: 1,
+                actions: { sectionTransition: { sectionId: "section-1" } },
+              },
+            ],
+          },
+        },
+      },
+    ],
   ])(
     "shows a selected line that loops back to itself through %s",
     async (_label, routing) => {
@@ -2836,6 +2887,20 @@ describe("scene editor canvas entry line", () => {
     const projectData = createProjectData();
     getFirstLine(projectData).actions.conditional = {
       branches: [{ actions: {} }],
+    };
+
+    await expect(
+      renderCanvasLine(projectData, { lineId: "line-1" }),
+    ).resolves.toBe("first");
+  });
+
+  it("does not continue past a selected line whose random stays", async () => {
+    const projectData = createProjectData();
+    getFirstLine(projectData).actions.random = {
+      distribution: {
+        type: "weighted",
+        outcomes: [{ weight: 1, actions: {} }],
+      },
     };
 
     await expect(
@@ -2877,9 +2942,34 @@ describe("scene editor canvas transition loop", () => {
       errorDetailsLabel: "Details label:",
       failedRenderCanvas: "Canvas message",
       transitionLoop: "Loop message",
+      transitionLoopLines: "Loop lines:",
+      transitionLoopStoppedAt: "Stopped at:",
+      transitionLoopLine: "{scene} / {section} / {line}",
     },
   };
-  const LOOP_ALERT = { title: "Error title", message: "Loop message" };
+  const LOOP_ALERT = {
+    title: "Error title",
+    message: "Loop message\n\nStopped at:\n• Scene One / Section One / 2",
+  };
+  // The project data the canvas was playing when the loop error was raised.
+  const selectProjectData = () => ({
+    story: {
+      scenes: {
+        "scene-1": {
+          name: "Scene One",
+          sections: {
+            "section-1": {
+              name: "Section One",
+              lines: [
+                { id: "line-1", actions: {} },
+                { id: "line-2", actions: {} },
+              ],
+            },
+          },
+        },
+      },
+    },
+  });
   const ORDINARY_ALERT = {
     title: "Error title",
     message: "Canvas message\n\nDetails label:\nCanvas render failed",
@@ -2916,7 +3006,10 @@ describe("scene editor canvas transition loop", () => {
         subject,
         appService,
         i18n,
-        store: { selectIsScenePageLoading: () => pageLoading() },
+        store: {
+          selectIsScenePageLoading: () => pageLoading(),
+          selectProjectData,
+        },
       });
       const consoleError = silenceConsoleError();
 
@@ -2951,6 +3044,7 @@ describe("scene editor canvas transition loop", () => {
         appService,
         i18n,
         store: {
+          selectProjectData,
           selectSceneId: () => {
             throw createLoopError();
           },
@@ -2982,6 +3076,7 @@ describe("scene editor canvas transition loop", () => {
         i18n,
         store: {
           selectIsScenePageLoading,
+          selectProjectData,
           // A press, click or scroll on the canvas reads the selected line
           // before it moves the story on.
           selectSelectedLineId: () => "line-1",

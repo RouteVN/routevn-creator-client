@@ -10,12 +10,12 @@ import * as store from "../../src/components/resource-import-dialog/resource-imp
 import Subject from "../../src/deps/subject.js";
 
 // A pack's published package, as the store client reads it.
-const packagePlace = (url) => ({
-  url,
-  size: 1000,
-  directoryOffset: 900,
-  directorySize: 100,
-});
+// A pack's package manifest and the URLs of its media, as the store client
+// reads them with the pack.
+const packContents = {
+  manifest: { schema: "routevn.import-pack.v3" },
+  mediaFileUrls: {},
+};
 
 const readYaml = (path) =>
   yaml.load(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -254,7 +254,7 @@ describe("resource-import-dialog rendering", () => {
       ],
       versionName: "1.0.0",
       releaseNotes: "Adds masks.\nFixes fades.",
-      package: packagePlace("https://files.example/pack.zip"),
+      ...packContents,
     });
     await settle();
 
@@ -285,6 +285,93 @@ describe("resource-import-dialog rendering", () => {
     expect(releaseNotes.textContent).toContain("Adds masks.\nFixes fades.");
 
     dialog.remove();
+  });
+
+  it("shows a pack's license under its dates and opens its page", async () => {
+    appService.openUrl = vi.fn();
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+    const openPack = async (license) => {
+      appService.getAssetStorePack = vi.fn(async () => ({
+        ...card("pack-1", "Pack One"),
+        versionName: "1.0.0",
+        updatedAt: 1786579200000,
+        license,
+        ...packContents,
+      }));
+      const dialog = document.createElement(
+        "rvn-resource-import-dialog-render-test",
+      );
+      document.body.append(dialog);
+      dialog.store.setCatalogPage({ packs: [card("pack-1", "Pack One")] });
+      dialog.render();
+      dialog.shadowRoot
+        .querySelector('[data-pack-id="pack-1"]')
+        .dispatchEvent(
+          new MouseEvent("click", { bubbles: true, composed: true }),
+        );
+      await settle();
+      return dialog;
+    };
+
+    const dialog = await openPack({ type: "CC-BY-4.0" });
+    const packInfo = dialog.shadowRoot.querySelector("#packInfo");
+    const license = packInfo.querySelector("#packLicense");
+    expect(license.textContent).toContain("License");
+    // It follows the last update and comes before Import.
+    expect(packInfo.textContent.indexOf("Last updated")).toBeLessThan(
+      packInfo.textContent.indexOf("License"),
+    );
+    expect(
+      license.compareDocumentPosition(
+        packInfo.querySelector("#packImportButton"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const link = license.querySelector("#packLicenseLink");
+    expect(link.getAttribute("role")).toBe("link");
+    expect(link.textContent.trim()).toBe("CC BY 4.0");
+
+    link.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://creativecommons.org/licenses/by/4.0/",
+    );
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledTimes(1);
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledTimes(2);
+    // Holding Enter down opens it only once.
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledTimes(2);
+    dialog.remove();
+
+    // A license the app does not know shows its identifier, with no link.
+    const unknown = await openPack({ type: "CC-BY-SA-4.0" });
+    const unknownLicense = unknown.shadowRoot.querySelector("#packLicense");
+    expect(unknownLicense.textContent).toContain("CC-BY-SA-4.0");
+    expect(unknownLicense.querySelector("#packLicenseLink")).toBeNull();
+    unknown.remove();
+
+    // A pack without one shows no License row.
+    const none = await openPack(undefined);
+    expect(none.shadowRoot.querySelector("#packInfo")).not.toBeNull();
+    expect(none.shadowRoot.querySelector("#packLicense")).toBeNull();
+    expect(
+      none.shadowRoot.querySelector("#packInfo").textContent,
+    ).not.toContain("License");
+    none.remove();
   });
 
   it("previews a color as a swatch of its value, on its card and full screen", () => {
@@ -389,6 +476,58 @@ describe("resource-import-dialog rendering", () => {
     expect(cards[1].textContent).toContain("Pack Two");
     expect(cards[1].textContent).toContain("Creator One");
     expect(dialog.shadowRoot.querySelector("#creatorLinks")).not.toBeNull();
+
+    dialog.remove();
+  });
+
+  it("draws a muted frame, and no image, for a missing cover or avatar", () => {
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    const noAvatar = { id: "creator-1", name: "Creator One" };
+    const pack = {
+      ...card("pack-1", "Pack One"),
+      coverUrl: undefined,
+      creator: noAvatar,
+      description: [],
+    };
+    const coverFrame = (root) =>
+      root.querySelector('rtgl-view[bgc=mu][style*="aspect-ratio: 16 / 9"]');
+
+    dialog.store.startCatalogLoad({ requestId: "request-1" });
+    dialog.store.setCatalogPage({ packs: [pack] });
+    dialog.render();
+    const storeCard = dialog.shadowRoot.querySelector(
+      "#packGrid [data-pack-id]",
+    );
+    expect(coverFrame(storeCard)).not.toBeNull();
+    expect(storeCard.querySelector("rtgl-image")).toBeNull();
+
+    dialog.store.startOpeningPack({ operationId: "operation-1", pack });
+    dialog.store.setPackDetails({ pack });
+    dialog.render();
+    const packInfo = dialog.shadowRoot.querySelector("#packInfo");
+    expect(coverFrame(packInfo)).not.toBeNull();
+    expect(packInfo.querySelector("rtgl-image")).toBeNull();
+
+    dialog.store.startCreatorLoad({
+      requestId: "request-2",
+      creatorId: "creator-1",
+    });
+    dialog.store.setCreatorPage({
+      profile: { ...noAvatar, description: [], links: [] },
+      packs: [pack],
+    });
+    dialog.render();
+    expect(
+      dialog.shadowRoot.querySelector("rtgl-view[w='96'][h='96'][bgc=mu]"),
+    ).not.toBeNull();
+    const creatorCard = dialog.shadowRoot.querySelector(
+      "#creatorPackGrid [data-pack-id]",
+    );
+    expect(coverFrame(creatorCard)).not.toBeNull();
+    expect(dialog.shadowRoot.querySelector("rtgl-image")).toBeNull();
 
     dialog.remove();
   });

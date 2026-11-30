@@ -10,6 +10,7 @@ import {
   handleCreatorRetry,
   handleDialogClose,
   handleFormAction,
+  handleFormChange,
   handleSelectionBack,
   handleLoadMorePacks,
   handleLoadingCancel,
@@ -26,18 +27,20 @@ import {
   handleResourceSelectionKeyDown,
   handleResourceSelectionToggle,
   handleSelectionToggleAll,
+  handleStoreSearchButtonClick,
+  handleStoreSearchClear,
   handleStoreSearchInput,
+  handleStoreSearchPopoverKeyDown,
+  handleStoreSearchPopoverPositioned,
+  handleStoreSearchSubmit,
   handleUrlFormAction,
 } from "../../src/components/resource-import-dialog/resource-import-dialog.handlers.js";
 import * as dialogStore from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
 
-// A pack's published package, as the store client reads it.
-const packagePlace = (url) => ({
-  url,
-  size: 1000,
-  directoryOffset: 900,
-  directorySize: 100,
-});
+// A pack's package manifest and the URLs of its media, as the store client
+// reads them with the pack.
+const packManifest = { schema: "routevn.import-pack.v3" };
+const packMediaFileUrls = { image: "https://files.example/pack-1/image" };
 
 const createDeps = () => {
   const plan = {
@@ -50,14 +53,16 @@ const createDeps = () => {
       i18n: {},
       render: vi.fn(),
       dispatchEvent: vi.fn(),
-      appService: {
-        sendAssetStorePackDownload: vi.fn(async () => {}),
+      appService: {},
+      refs: {
+        workflowForm: { setValues: vi.fn() },
       },
       store: {
         selectStep: vi.fn(() => "selection"),
         selectPlan: vi.fn(() => plan),
         selectPlanPackId: vi.fn(() => "pack-1"),
         selectReviewValues: vi.fn(() => ({})),
+        selectChoiceFieldValues: vi.fn(() => ({})),
         openPackStep: vi.fn(),
         saveReviewValues: vi.fn(),
         setResourceSelected: vi.fn(),
@@ -279,6 +284,66 @@ describe("resource-import-dialog.handlers", () => {
     expect(deps.render).toHaveBeenCalledTimes(1);
   });
 
+  it("starts the dependency and link selects a selection adds at their values, keeping the ones shown", () => {
+    const { deps } = createDeps();
+    // The user changed the shown select; the store still has its start.
+    deps.store.selectChoiceFieldValues
+      .mockReturnValueOnce({ dependency_0: "font-2" })
+      .mockReturnValueOnce({
+        dependency_0: "font-2",
+        dependency_1: "",
+        link_0: "section-2",
+      });
+    const card = {
+      dataset: { resourceSourceId: "transform.source" },
+      getAttribute: vi.fn(() => "false"),
+    };
+
+    handleResourceSelectionToggle(deps, {
+      _event: { composedPath: vi.fn(() => [card]) },
+    });
+
+    expect(deps.refs.workflowForm.setValues).toHaveBeenCalledTimes(1);
+    expect(deps.refs.workflowForm.setValues).toHaveBeenCalledWith({
+      values: { dependency_1: "", link_0: "section-2" },
+    });
+    expect(deps.render.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.refs.workflowForm.setValues.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("starts the selects Select All adds at their values", () => {
+    const { deps } = createDeps();
+    deps.store.selectChoiceFieldValues
+      .mockReturnValueOnce({})
+      .mockReturnValueOnce({ dependency_0: "font-2" });
+
+    handleSelectionToggleAll(deps, {
+      _event: { currentTarget: { dataset: { allSelected: "false" } } },
+    });
+
+    expect(deps.refs.workflowForm.setValues).toHaveBeenCalledWith({
+      values: { dependency_0: "font-2" },
+    });
+  });
+
+  it("leaves the form as it is when a selection adds no select", () => {
+    const { deps } = createDeps();
+    deps.store.selectChoiceFieldValues
+      .mockReturnValueOnce({ dependency_0: "font-2" })
+      .mockReturnValueOnce({});
+    const card = {
+      dataset: { resourceSourceId: "transform.source" },
+      getAttribute: vi.fn(() => "true"),
+    };
+
+    handleResourceSelectionToggle(deps, {
+      _event: { composedPath: vi.fn(() => [card]) },
+    });
+
+    expect(deps.refs.workflowForm.setValues).not.toHaveBeenCalled();
+  });
+
   it("keeps the selection page open when nothing is checked", async () => {
     const { deps, plan } = createDeps();
     plan.resources.push({
@@ -304,7 +369,6 @@ describe("resource-import-dialog.handlers", () => {
     expect(
       deps.projectService.executeResourceImportPlan,
     ).not.toHaveBeenCalled();
-    expect(deps.appService.sendAssetStorePackDownload).not.toHaveBeenCalled();
     expect(deps.store.saveReviewValues).toHaveBeenCalledWith({
       values: {},
     });
@@ -314,7 +378,7 @@ describe("resource-import-dialog.handlers", () => {
     });
   });
 
-  it("sends one download of the pack when an import starts, however many files it reads", async () => {
+  it("reports the import's progress as its files are read", async () => {
     const { deps } = createDeps();
     deps.projectService.executeResourceImportPlan.mockImplementation(
       async ({ onProgress }) => {
@@ -327,44 +391,13 @@ describe("resource-import-dialog.handlers", () => {
 
     await importChecked(deps);
 
-    const { sendAssetStorePackDownload } = deps.appService;
-    expect(sendAssetStorePackDownload).toHaveBeenCalledExactlyOnceWith({
-      assetPackId: "pack-1",
-    });
-    // It goes out as the import starts, before the pack's files are read.
-    expect(sendAssetStorePackDownload.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.projectService.executeResourceImportPlan.mock.invocationCallOrder[0],
-    );
     expect(deps.store.setProgress).toHaveBeenCalledTimes(3);
-  });
-
-  it("sends a download for each import started", async () => {
-    const { deps } = createDeps();
-    deps.projectService.executeResourceImportPlan
-      .mockResolvedValueOnce({ valid: false, error: { code: "failed" } })
-      .mockResolvedValueOnce({ valid: true });
-
-    await importChecked(deps);
-    await importChecked(deps);
-
-    expect(deps.appService.sendAssetStorePackDownload).toHaveBeenCalledTimes(2);
-    expect(deps.dispatchEvent).toHaveBeenCalledTimes(1);
-  });
-
-  it("imports without waiting for the download to be answered", async () => {
-    const { deps } = createDeps();
-    deps.appService.sendAssetStorePackDownload.mockReturnValue(
-      new Promise(() => {}),
-    );
-
-    await importChecked(deps);
-
     expect(deps.dispatchEvent).toHaveBeenCalledWith(
       expect.objectContaining({ type: "import-complete" }),
     );
   });
 
-  it("sends no download when the choices are refused", async () => {
+  it("starts no import when the choices are refused", async () => {
     const { deps } = createDeps();
     deps.projectService.validateResourceImportPlan.mockReturnValue({
       valid: false,
@@ -373,7 +406,6 @@ describe("resource-import-dialog.handlers", () => {
 
     await importChecked(deps);
 
-    expect(deps.appService.sendAssetStorePackDownload).not.toHaveBeenCalled();
     expect(
       deps.projectService.executeResourceImportPlan,
     ).not.toHaveBeenCalled();
@@ -409,8 +441,10 @@ const createStoreDeps = () => {
     subject: new Subject(),
     props: { open: false },
     appService: {
+      getDocumentDirection: () => "ltr",
       listAssetStorePacks: vi.fn(),
       getAssetStorePack: vi.fn(),
+      getAssetStorePackDownload: vi.fn(),
       getAssetStoreCreator: vi.fn(),
       openUrl: vi.fn(),
       getPath: vi.fn(() => "/project/scenes"),
@@ -491,6 +525,110 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.render).toHaveBeenCalledTimes(2);
   });
 
+  it("opens the phone search popover under its button and focuses it once", () => {
+    const { state, deps } = createStoreDeps();
+    deps.refs = {
+      storeSearchButton: {
+        getBoundingClientRect: () => ({ right: 339.6, bottom: 56.2 }),
+      },
+      storeSearchPopoverInput: { focus: vi.fn() },
+    };
+    const stopPropagation = vi.fn();
+
+    handleStoreSearchButtonClick(deps, { _event: { stopPropagation } });
+    expect(stopPropagation).toHaveBeenCalled();
+    expect(state.searchPopover).toEqual({
+      isOpen: true,
+      focusPending: true,
+      position: { x: 340, y: 56 },
+    });
+    expect(deps.render).toHaveBeenCalledTimes(1);
+
+    handleStoreSearchPopoverPositioned(deps);
+    handleStoreSearchPopoverPositioned(deps);
+    expect(deps.refs.storeSearchPopoverInput.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("searches at once from the popover's Search button or Enter, and closes it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { state, deps } = createStoreDeps();
+      deps.appService.listAssetStorePacks.mockResolvedValue({ packs: [] });
+      const cleanup = handleBeforeMount(deps);
+      openDialog(deps);
+      await vi.runAllTimersAsync();
+      deps.appService.listAssetStorePacks.mockClear();
+      const open = () =>
+        dialogStore.openSearchPopover(
+          { state },
+          { position: { x: 340, y: 56 } },
+        );
+      const type = (value) =>
+        handleStoreSearchInput(deps, { _event: { detail: { value } } });
+
+      open();
+      type("forest ");
+      handleStoreSearchSubmit(deps);
+      expect(state.searchPopover.isOpen).toBe(false);
+      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
+      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledWith({
+        cursor: undefined,
+        query: "forest",
+      });
+      // The search waiting for typing to settle never runs.
+      await vi.advanceTimersByTimeAsync(300);
+      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
+
+      open();
+      type("dragon");
+      const press = (event) => {
+        const preventDefault = vi.fn();
+        handleStoreSearchPopoverKeyDown(deps, {
+          _event: { preventDefault, ...event },
+        });
+        return preventDefault;
+      };
+      expect(press({ key: "a" })).not.toHaveBeenCalled();
+      expect(state.searchPopover.isOpen).toBe(true);
+      // An Enter that ends an input method composition only picks the text.
+      expect(press({ key: "Enter", isComposing: true })).not.toHaveBeenCalled();
+      expect(press({ key: "Enter", keyCode: 229 })).not.toHaveBeenCalled();
+      expect(state.searchPopover.isOpen).toBe(true);
+      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
+      // Enter is kept from the search button that takes focus once the
+      // popover closes, so it can't open the popover again.
+      expect(press({ key: "Enter" })).toHaveBeenCalled();
+      expect(state.searchPopover.isOpen).toBe(false);
+      expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+        cursor: undefined,
+        query: "dragon",
+      });
+
+      // Submitting the search already shown only closes the popover.
+      open();
+      handleStoreSearchSubmit(deps);
+      expect(state.searchPopover.isOpen).toBe(false);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(2);
+
+      // Clear shows every pack at once and keeps the popover open.
+      open();
+      type("dragons");
+      handleStoreSearchClear(deps);
+      expect(state.searchText).toBe("");
+      expect(state.searchPopover.isOpen).toBe(true);
+      expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+        cursor: undefined,
+        query: "",
+      });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(3);
+      cleanup();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("appends the next page and retries a failed page with its cursor", async () => {
     const { state, deps } = createStoreDeps();
     deps.appService.listAssetStorePacks
@@ -538,14 +676,15 @@ describe("resource-import-dialog asset store", () => {
     expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["fresh"]);
   });
 
-  it("opens a pack's page at once, then loads its details and its assets through its import link", async () => {
+  it("opens a pack's page at once, then loads its details and plans its assets from its manifest", async () => {
     const { state, deps } = createStoreDeps();
     const plan = { planId: "plan-1", package: {}, resources: [] };
     const detail = {
       ...storePack("pack-1"),
       description: [{ text: "About the pack." }],
       versionName: "1.0.0",
-      package: packagePlace("https://files.example/pack.zip"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     };
     const details = deferred();
     const planned = deferred();
@@ -580,7 +719,6 @@ describe("resource-import-dialog asset store", () => {
     });
     expect(deps.appService.getAssetStorePack).toHaveBeenCalledWith({
       assetPackId: "pack-1",
-      view: true,
     });
 
     details.resolve(detail);
@@ -591,12 +729,29 @@ describe("resource-import-dialog asset store", () => {
       description: [{ text: "About the pack." }],
       versionName: "1.0.0",
     });
+    // The plan comes from the pack's manifest; the page's media from their
+    // own URLs.
     expect(deps.projectService.createResourceImportPlan).toHaveBeenCalledWith({
-      zip: packagePlace("https://files.example/pack.zip"),
+      assetPack: {
+        id: "pack-1",
+        manifest: packManifest,
+        fileUrls: packMediaFileUrls,
+        getZip: expect.any(Function),
+      },
       operationId: state.operationId,
       // The pack's dependencies go into a folder named after it.
       dependencyFolderName: expect.any(String),
     });
+    // Only an import reads the pack's package: asking for it as an import
+    // starts counts one download, and a fresh URL counts none.
+    const [{ assetPack }] =
+      deps.projectService.createResourceImportPlan.mock.calls[0];
+    assetPack.getZip({ importing: true });
+    assetPack.getZip();
+    expect(deps.appService.getAssetStorePackDownload.mock.calls).toEqual([
+      [{ assetPackId: "pack-1", countDownload: true }],
+      [{ assetPackId: "pack-1", countDownload: false }],
+    ]);
 
     planned.resolve({ valid: true, plan });
     await opening;
@@ -633,7 +788,8 @@ describe("resource-import-dialog asset store", () => {
 
     details.resolve({
       ...storePack("pack-1"),
-      package: packagePlace("https://x.test/pack.zip"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     });
     await opening;
     expect(state.step).toBe("store");
@@ -648,7 +804,8 @@ describe("resource-import-dialog asset store", () => {
     });
     deps.appService.getAssetStorePack.mockResolvedValue({
       ...storePack("pack-1"),
-      package: packagePlace("https://files.example/pack.zip"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     });
     deps.projectService.createResourceImportPlan.mockReturnValue(
       planned.promise,
@@ -682,7 +839,8 @@ describe("resource-import-dialog asset store", () => {
     });
     deps.appService.getAssetStorePack.mockResolvedValue({
       ...storePack("pack-1"),
-      package: packagePlace("https://files.example/pack.zip"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     });
     deps.projectService.createResourceImportPlan.mockResolvedValue({
       valid: true,
@@ -731,7 +889,8 @@ describe("resource-import-dialog asset store", () => {
     deps.appService.getAssetStorePack.mockResolvedValue({
       ...storePack("pack-1"),
       description: [],
-      package: packagePlace("https://files.example/pack.zip"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     });
     deps.appService.getAssetStoreCreator.mockResolvedValue({
       creator: {
@@ -768,7 +927,8 @@ describe("resource-import-dialog asset store", () => {
     });
     deps.appService.getAssetStorePack.mockResolvedValue({
       ...storePack("pack-1"),
-      package: packagePlace("https://files.example/pack.zip"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     });
     deps.projectService.createResourceImportPlan.mockResolvedValue({
       valid: true,
@@ -798,14 +958,15 @@ describe("resource-import-dialog asset store", () => {
     );
   });
 
-  it("sends one view each time a pack's page opens, and none when it shows again without a read", async () => {
+  it("reads the pack, counting one view, each time its page opens, and not when it shows again", async () => {
     const { deps } = createStoreDeps();
     deps.appService.listAssetStorePacks.mockResolvedValue({
       packs: [storePack("pack-1")],
     });
     deps.appService.getAssetStorePack.mockResolvedValue({
       ...storePack("pack-1"),
-      package: packagePlace("https://files.example/pack.zip"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     });
     deps.appService.getAssetStoreCreator.mockResolvedValue({
       creator: {
@@ -831,7 +992,7 @@ describe("resource-import-dialog asset store", () => {
     handlePackImport(deps);
     handleSelectionBack(deps);
     expect(deps.appService.getAssetStorePack.mock.calls).toEqual([
-      [{ assetPackId: "pack-1", view: true }],
+      [{ assetPackId: "pack-1" }],
     ]);
 
     // Back to the list, then the pack again: a second opening.
@@ -839,9 +1000,146 @@ describe("resource-import-dialog asset store", () => {
     handleCreatorBack(deps);
     await clickPack(deps, "pack-1");
     expect(deps.appService.getAssetStorePack.mock.calls).toEqual([
-      [{ assetPackId: "pack-1", view: true }],
-      [{ assetPackId: "pack-1", view: true }],
+      [{ assetPackId: "pack-1" }],
+      [{ assetPackId: "pack-1" }],
     ]);
+  });
+
+  it("keeps each dependency and link choice through Back, and reopens the selection with it", async () => {
+    const { state, deps } = createStoreDeps();
+    deps.appService.listAssetStorePacks.mockResolvedValue({
+      packs: [storePack("pack-1")],
+    });
+    deps.appService.getAssetStorePack.mockResolvedValue({
+      ...storePack("pack-1"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
+    });
+    deps.projectService.createResourceImportPlan.mockResolvedValue({
+      valid: true,
+      plan: {
+        planId: "plan-1",
+        package: {},
+        resources: [
+          {
+            sourceId: "text-style.source",
+            name: "Text Style One",
+            packageDependencySourceIds: ["font.source"],
+          },
+        ],
+        dependencies: [
+          { sourceId: "font.source", resourceType: "fonts", name: "Font One" },
+        ],
+      },
+    });
+    openDialog(deps);
+    await settle();
+    await clickPack(deps, "pack-1");
+    handlePackImport(deps);
+    expect(state.reviewValues.dependency_0).toBe("pack");
+
+    handleFormChange(deps, {
+      _event: {
+        detail: { name: "dependency_0", value: "font-1", values: {} },
+      },
+    });
+    handleSelectionBack(deps);
+    deps.appService.getAssetStoreCreator.mockResolvedValue({
+      creator: {
+        id: "creator-1",
+        name: "Creator One",
+        description: [],
+        links: [],
+      },
+      packs: [storePack("pack-1")],
+    });
+    await handlePackCreatorClick(deps);
+    handleCreatorBack(deps);
+    const formKey = state.formKey;
+    handlePackImport(deps);
+
+    // The form opens again with the choice as its starting value.
+    expect(state.step).toBe("selection");
+    expect(state.formKey).toBeGreaterThan(formKey);
+    expect(state.reviewValues.dependency_0).toBe("font-1");
+  });
+
+  it("starts a dependency the project has no match for at the pack's own, so Import needs no choice", async () => {
+    const { state, deps } = createStoreDeps();
+    deps.refs = { workflowForm: { setValues: vi.fn() } };
+    deps.projectService.validateResourceImportPlan = vi.fn(() => ({
+      valid: true,
+    }));
+    deps.projectService.executeResourceImportPlan = vi.fn(async () => ({
+      valid: true,
+    }));
+    deps.appService.listAssetStorePacks.mockResolvedValue({
+      packs: [storePack("pack-1")],
+    });
+    deps.appService.getAssetStorePack.mockResolvedValue({
+      ...storePack("pack-1"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
+    });
+    deps.projectService.createResourceImportPlan.mockResolvedValue({
+      valid: true,
+      plan: {
+        planId: "plan-1",
+        package: {},
+        resources: [
+          {
+            sourceId: "text-style.source",
+            name: "Text Style One",
+            packageDependencySourceIds: ["font.source"],
+          },
+        ],
+        dependencies: [
+          { sourceId: "font.source", resourceType: "fonts", name: "Font One" },
+        ],
+      },
+    });
+    openDialog(deps);
+    await settle();
+    await clickPack(deps, "pack-1");
+    handlePackImport(deps);
+
+    // Ticking the text style shows its font's select, set to the pack's own.
+    handleResourceSelectionToggle(deps, {
+      _event: {
+        composedPath: () => [
+          {
+            dataset: { resourceSourceId: "text-style.source" },
+            getAttribute: () => "false",
+          },
+        ],
+      },
+    });
+    expect(deps.refs.workflowForm.setValues).toHaveBeenCalledWith({
+      values: { dependency_0: "pack" },
+    });
+
+    // Import goes ahead with the form's values, nothing chosen by hand.
+    await handleFormAction(deps, {
+      _event: {
+        detail: {
+          actionId: "import",
+          valid: true,
+          values: {
+            resource_0_include: true,
+            resource_0_name: "Text Style One",
+            resource_0_description: "",
+            dependency_0: "pack",
+          },
+        },
+      },
+    });
+    expect(deps.projectService.executeResourceImportPlan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selectedResourceIds: ["text-style.source"],
+        dependencyReplacements: { "font.source": "pack" },
+      }),
+    );
+    expect(state.error).toBeUndefined();
   });
 
   it("shows a localized message when a pack is no longer available", async () => {
@@ -880,7 +1178,8 @@ describe("resource-import-dialog asset store", () => {
       packs: [storePack("pack-1")],
     });
     deps.appService.getAssetStorePack.mockResolvedValue({
-      package: packagePlace("https://files.example/pack.zip"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     });
     deps.projectService.createResourceImportPlan.mockResolvedValue({
       valid: false,
@@ -920,7 +1219,6 @@ describe("resource-import-dialog asset store", () => {
     expect(enter.preventDefault).toHaveBeenCalledTimes(1);
     expect(deps.appService.getAssetStorePack).toHaveBeenCalledWith({
       assetPackId: "pack-1",
-      view: true,
     });
   });
 
@@ -1108,7 +1406,8 @@ describe("resource-import-dialog asset store", () => {
     deps.appService.getAssetStorePack.mockResolvedValue({
       ...storePack(packId),
       description: [],
-      package: packagePlace(`https://files.example/${packId}.zip`),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
     });
     deps.projectService.createResourceImportPlan.mockResolvedValue({
       valid: true,
