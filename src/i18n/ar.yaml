@@ -2719,6 +2719,7 @@ sceneEditorPage:
   dontInheritOption: "عدم التوريث"
   editSectionTitle: "تعديل القسم"
   cannotDeleteReferencedSection: "لا يمكن حذف هذا القسم لأن قسمًا آخر يرتبط به. يُرجى إزالة هذه الروابط أولًا."
+  cannotDeleteFirstLineWithControl: "لا يمكن حذف السطر الأول ما دام يحتوي على إجراء \"مخطط التحكم\". لحذف هذا السطر، يُرجى إزالة هذا الإجراء أولًا."
   failedDeleteSection: "تعذّر حذف القسم"
   failedDuplicateSection: "تعذّر تكرار القسم"
   failedDownloadCanvas: "تعذّر حفظ صورة لوحة الرسم."

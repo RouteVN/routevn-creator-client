@@ -4191,11 +4191,10 @@ export const handlePreviewShortcut = (deps) => {
 };
 
 const deleteSceneEditorLine = async (deps, lineId) => {
-  const { store, render, subject } = deps;
+  const { store, render, subject, appService } = deps;
   if (isSectionsOverviewOpen(store)) {
     return false;
   }
-  cancelSceneEditorDraftFlush(deps);
 
   const sectionId =
     findSectionIdForLine(store, lineId) || store.selectSelectedSectionId?.();
@@ -4219,6 +4218,25 @@ const deleteSceneEditorLine = async (deps, lineId) => {
     return false;
   }
 
+  // The lines after a section's first line rely on the control it sets, so
+  // that line is deleted only once the user has removed its control.
+  if (currentIndex === 0 && lines[0].actions?.control?.resourceId) {
+    const copy = selectCopy(deps);
+    // Close the line menu before the alert opens over it.
+    render();
+    await appService.showAlert({
+      message:
+        copy.cannotDeleteFirstLineWithControl ??
+        "The first line can't be deleted while it has a Control action. To delete this line, remove its Control action first.",
+      title: copy.warningTitle ?? "Warning",
+    });
+    // The alert took the keyboard. Give it back to the lines, so that the
+    // line shortcuts keep working.
+    focusLinesEditorContainer(deps.refs, sectionId);
+    return false;
+  }
+
+  cancelSceneEditorDraftFlush(deps);
   const draftSection =
     store.selectDraftSectionBySectionId?.({ sectionId }) ||
     reconcileDraftSectionForSection(deps, sectionId);

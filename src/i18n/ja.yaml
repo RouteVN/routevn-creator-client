@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "引き継がない"
   editSectionTitle: "セクションを編集"
   cannotDeleteReferencedSection: "このセクションは別のセクションの遷移先に指定されているため、削除できません。先にその遷移を削除してください。"
+  cannotDeleteFirstLineWithControl: "最初の行は「操作設定」アクションがある間は削除できません。この行を削除するには、先に「操作設定」アクションを削除してください。"
   failedDeleteSection: "セクションを削除できませんでした。"
   failedDuplicateSection: "セクションを複製できませんでした。"
   failedDownloadCanvas: "キャンバスをダウンロードできませんでした。"

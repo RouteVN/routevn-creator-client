@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "상속 안 함"
   editSectionTitle: "섹션 편집"
   cannotDeleteReferencedSection: "다른 섹션에서 이 섹션으로 연결되어 있어서 삭제할 수 없어요. 먼저 그 연결을 제거하세요."
+  cannotDeleteFirstLineWithControl: "첫 번째 줄에 ‘조작 설정’ 액션이 있는 동안에는 이 줄을 삭제할 수 없어요. 삭제하려면 먼저 ‘조작 설정’ 액션을 제거하세요."
   failedDeleteSection: "섹션을 삭제하지 못했어요"
   failedDuplicateSection: "섹션을 복제하지 못했어요"
   failedDownloadCanvas: "캔버스 이미지를 저장하지 못했어요."

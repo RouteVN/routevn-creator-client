@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "Não herdar"
   editSectionTitle: "Editar parte"
   cannotDeleteReferencedSection: "Não é possível apagar esta parte porque outra parte tem um link para ela. Remova primeiro esses links."
+  cannotDeleteFirstLineWithControl: "Não é possível apagar a primeira linha enquanto tiver uma ação “Esquema de comandos”. Para apagar esta linha, remova primeiro essa ação."
   failedDeleteSection: "Não foi possível apagar a parte"
   failedDuplicateSection: "Não foi possível duplicar a parte"
   failedDownloadCanvas: "Não foi possível guardar a imagem da área do jogo."

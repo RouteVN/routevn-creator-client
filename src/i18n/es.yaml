@@ -2687,6 +2687,7 @@ sceneEditorPage:
   dontInheritOption: "No heredar"
   editSectionTitle: "Editar sección"
   cannotDeleteReferencedSection: "No se puede eliminar esta sección porque otra sección enlaza con ella. Primero quita esos enlaces."
+  cannotDeleteFirstLineWithControl: "No se puede eliminar la primera línea mientras tenga una acción “Control”. Para eliminar esta línea, quita primero esa acción."
   failedDeleteSection: "No se pudo eliminar la sección"
   failedDuplicateSection: "No se pudo duplicar la sección"
   failedDownloadCanvas: "No se pudo descargar el lienzo."

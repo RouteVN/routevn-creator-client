@@ -2705,6 +2705,7 @@ sceneEditorPage:
   dontInheritOption: "Не успадковувати"
   editSectionTitle: "Редагувати розділ"
   cannotDeleteReferencedSection: "Цей розділ не можна видалити, бо на нього посилається інший розділ. Спершу приберіть ці посилання."
+  cannotDeleteFirstLineWithControl: "Перший рядок не можна видалити, доки він містить дію «Схема керування». Щоб видалити цей рядок, спершу приберіть цю дію."
   failedDeleteSection: "Не вдалося видалити розділ"
   failedDuplicateSection: "Не вдалося дублювати розділ"
   failedDownloadCanvas: "Не вдалося зберегти зображення полотна."

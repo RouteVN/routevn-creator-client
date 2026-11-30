@@ -2705,6 +2705,7 @@ sceneEditorPage:
   dontInheritOption: "Не наследовать"
   editSectionTitle: "Изменить раздел"
   cannotDeleteReferencedSection: "Не удаётся удалить этот раздел: на него ссылается другой раздел. Сначала удалите эти ссылки."
+  cannotDeleteFirstLineWithControl: "Первую строку нельзя удалить, пока в ней есть действие «Управление». Чтобы удалить эту строку, сначала удалите это действие."
   failedDeleteSection: "Не удалось удалить раздел"
   failedDuplicateSection: "Не удалось дублировать раздел"
   failedDownloadCanvas: "Не удалось сохранить изображение холста."

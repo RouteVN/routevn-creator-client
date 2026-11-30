@@ -2683,6 +2683,7 @@ sceneEditorPage:
   dontInheritOption: "پچھلی سطر سے نہ لیں"
   editSectionTitle: "حصے میں ترمیم کریں"
   cannotDeleteReferencedSection: "یہ حصہ حذف نہیں کیا جا سکتا کیونکہ کوئی دوسرا حصہ اس سے جڑا ہوا ہے۔ پہلے وہ لنکس ہٹائیں۔"
+  cannotDeleteFirstLineWithControl: "پہلی سطر اس وقت تک حذف نہیں کی جا سکتی جب تک اس میں ”کنٹرول میپ“ ایکشن موجود ہے۔ اس سطر کو حذف کرنے کے لیے پہلے یہ ایکشن ہٹائیں۔"
   failedDeleteSection: "حصہ حذف نہیں ہو سکا"
   failedDuplicateSection: "حصے کی نقل نہیں بن سکی"
   failedDownloadCanvas: "کینوس کی تصویر محفوظ نہیں ہو سکی۔"
