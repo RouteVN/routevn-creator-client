@@ -1,0 +1,133 @@
+---
+title: Import Pack Dependencies
+description: Imports a pack zip from Config's Import Asset Pack. Ticking a text style that uses a font and two colors from the pack shows each dependency already set to the pack's own, so Import goes through without a choice, and the font arrives in a folder named after the pack. The fixture is the dependencies reference package from tests/compat/asset-package/v2 with a small Noto Sans subset (SIL OFL 1.1, as in tests/support/woff2FontFixture.js) in place of its placeholder fonts.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#sidebar [data-item-id='settings']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-types [data-item-id='config']"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-resource-types [data-item-id='config']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-config
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#importPackageZipButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#rtglVtFilePickerInput"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "#rtglVtFilePickerInput"
+    steps:
+      - action: upload
+        files:
+          - vt/fixtures/asset-pack-dependencies.zip
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [aria-label='Import Text Style One']"
+    state: visible
+    timeoutMs: 15000
+  - action: wait
+    ms: 300
+  # Choose Resources with nothing ticked, so no dependency is listed yet.
+  - action: screenshot
+  - action: select
+    selector: "rvn-resource-import-dialog [aria-label='Import Text Style One']"
+    steps:
+      - action: click
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 3000
+  - action: waitFor
+    selector: "rvn-resource-import-dialog rtgl-select[data-field-name='dependency_5'] [data-testid='select-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: text
+    selector: "rvn-resource-import-dialog rtgl-select[data-field-name='dependency_3'] [data-testid='select-button']"
+    value: Use the pack's
+  - action: assert
+    type: text
+    selector: "rvn-resource-import-dialog rtgl-select[data-field-name='dependency_5'] [data-testid='select-button']"
+    value: Use the pack's
+  - action: wait
+    ms: 300
+  # The text style's two colors and its font each start at the pack's own.
+  - action: screenshot
+  - action: select
+    selector: "rvn-resource-import-dialog rtgl-form#workflowForm rtgl-button[data-action-id='import']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog rtgl-dialog#dialog[open]"
+    state: detached
+    timeoutMs: 20000
+  - action: keypress
+    key: g
+  - action: wait
+    ms: 120
+  - action: keypress
+    key: f
+  - action: waitFor
+    selector: rvn-fonts
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-fonts :text('Font One')"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 450
+  # The pack's font, imported into a folder named after the pack.
+  - action: screenshot
+---
