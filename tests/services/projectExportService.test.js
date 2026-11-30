@@ -279,6 +279,90 @@ describe("projectExportService", () => {
     });
   });
 
+  it("delegates notarized macOS export to the file adapter", async () => {
+    const result = { status: "completed", outputPath: "/tmp/Game.app.zip" };
+    const requirements = { xcode: { status: "ready" }, teams: [] };
+    const fileAdapter = {
+      getMacosNotarizationRequirements: vi.fn(async () => requirements),
+      exportNotarizedMacosApplication: vi.fn(async () => result),
+      cancelMacosNotarization: vi.fn(async () => {}),
+      finishMacosNotarization: vi.fn(async () => result),
+      listMacosNotarizations: vi.fn(async () => [
+        { id: "2-1", projectId: "project-1", versionId: "version-2" },
+        { id: "1-1", projectId: "project-2", versionId: "version-1" },
+      ]),
+    };
+    const getCurrentReference = vi.fn();
+    const onProgress = vi.fn();
+    const service = createProjectExportService({
+      fileAdapter,
+      filePicker: { saveFilePicker: vi.fn() },
+      getCurrentReference,
+      getFileContent: vi.fn(),
+    });
+    const metadata = {
+      projectId: "project-1",
+      versionId: "version-1",
+      title: "Game",
+      shortVersion: "1.0.3",
+      bundleVersion: "4",
+      applicationIdentifier: "com.example.game",
+      iconFileId: "icon-1",
+      teamId: "ABCDE12345",
+    };
+
+    expect(await service.getMacosNotarizationRequirements()).toBe(requirements);
+    expect(
+      await service.exportNotarizedMacosApplication(
+        { projectData: {} },
+        [{ fileId: "image-1", mimeType: "image/png" }],
+        "/tmp/Game.app.zip",
+        metadata,
+        { onProgress },
+      ),
+    ).toBe(result);
+    expect(fileAdapter.exportNotarizedMacosApplication).toHaveBeenCalledWith({
+      projectData: { projectData: {} },
+      fileEntries: [{ id: "image-1", mimeType: "image/png" }],
+      outputPath: "/tmp/Game.app.zip",
+      ...metadata,
+      options: { onProgress },
+      getCurrentReference,
+    });
+    await service.cancelMacosNotarization();
+    expect(fileAdapter.cancelMacosNotarization).toHaveBeenCalledTimes(1);
+
+    // Other projects' games are not this project's to finish.
+    expect(await service.listMacosNotarizations("project-1")).toEqual([
+      { id: "2-1", projectId: "project-1", versionId: "version-2" },
+    ]);
+    expect(
+      await service.finishMacosNotarization(
+        { id: "2-1", outputPath: "/tmp/Game.app.zip" },
+        { onProgress },
+      ),
+    ).toBe(result);
+    expect(fileAdapter.finishMacosNotarization).toHaveBeenCalledWith({
+      id: "2-1",
+      outputPath: "/tmp/Game.app.zip",
+      options: { onProgress },
+    });
+  });
+
+  it("reports that hosts without the exporter cannot notarize", async () => {
+    const service = createProjectExportService({
+      fileAdapter: {},
+      filePicker: { saveFilePicker: vi.fn() },
+      getCurrentReference: vi.fn(),
+      getFileContent: vi.fn(),
+    });
+    expect(await service.getMacosNotarizationRequirements()).toEqual({
+      xcode: { status: "unsupportedHost" },
+      teams: [],
+    });
+    expect(await service.listMacosNotarizations("project-1")).toEqual([]);
+  });
+
   it("delegates all Windows release metadata through the stable file-adapter contract", async () => {
     const createWindowsPortableExecutableToPath = vi.fn(async () => ({
       outputPath: "/tmp/Game.exe",

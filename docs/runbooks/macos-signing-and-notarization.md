@@ -90,6 +90,9 @@ before changing any content, ad-hoc signs the completed player, and rejects the
 export if any architecture retains a Developer ID authority, team identifier,
 or certificate payload. The maintainer's Developer ID signature is only an
 input required to notarize Creator; it is not passed through to user exports.
+For a notarized export, Xcode then signs the player with the user's own
+Developer ID. See
+[macOS Player Export](../platform/13-macos-player-export.md#notarized-export).
 
 ## Final Artifact
 
