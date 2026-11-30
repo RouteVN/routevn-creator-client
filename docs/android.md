@@ -452,8 +452,10 @@ every 3 minutes while editing continues. Native code schedules and runs every
 backup on its own thread, starting no earlier than five seconds after the splash
 screen hides, so backups never hold up startup, setup or navigation. When the app
 leaves the screen, a background job (expedited on Android 12 and later) keeps the
-process running until due backups finish, including the editor's last save. It
-shows no notification, and the app declares no foreground service.
+process running for due backups, including the editor's last save, within the
+time Android allows jobs; a long media copy that outlasts it continues when
+Android runs the job again or on the next launch. It shows no notification, and
+the app declares no foreground service.
 Setup is skippable with an uninstall/data-loss warning. Projects and Settings
 show backup status; Projects provides folder changes, and Settings shows the
 selected project's backup folder, last backup time and **Back up now**.

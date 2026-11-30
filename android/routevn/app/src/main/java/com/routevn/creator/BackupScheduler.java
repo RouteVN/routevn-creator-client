@@ -202,16 +202,17 @@ final class BackupScheduler {
     }
 
     /**
-     * Called from onPause/onResume. Leaving starts the job here when a backup
-     * runs or is due, because the backup thread may be busy with a long copy.
-     * The page saves what it holds in memory only after it hears that the app
-     * left, so the last edits usually arrive just after this call; that write
-     * makes a backup due, which starts the job then.
+     * Called from onPause/onResume. The backup thread decides whether leaving
+     * needs the job, once it has checked what is due; while a pass holds that
+     * thread, leaving starts the job here instead. The page saves what it holds
+     * in memory only after it hears that the app left, so the last edits
+     * usually arrive just after this call; that write makes a backup due,
+     * which starts the job then.
      */
     void setVisible(boolean value) {
         synchronized (jobLock) {
             visible = value;
-            if (!value && engine.configured() && (running || workPending || hasChanges())) startJob();
+            if (!value && running) startJob();
         }
         timer.execute(() -> {
             // The app came back or left again since: the call queued after this

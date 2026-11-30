@@ -301,9 +301,12 @@ Android that the process is still working. Leaving with nothing due runs no job.
 
 Android 12 and later run it as an expedited job, which starts within seconds,
 shows no notification and needs no foreground service or Play Console
-declaration. Android limits how long expedited jobs run. If Android refuses an
-expedited job, for example when the app has used up its quota, the job is
-scheduled as an ordinary job instead. Earlier versions run
+declaration. Android limits how long jobs run, and expedited jobs draw on a
+daily quota. That is ample for the usual backup after an edit, which takes a few
+seconds, but a copy of large media can outlast the job, unlike under the
+foreground service that earlier versions used. If Android refuses an expedited
+job, for example when the app has used up its quota, the job is scheduled as an
+ordinary job instead. Earlier versions run
 an ordinary job with a zero deadline, since Android 9 and earlier refuse a job
 without any constraint. When Android stops the job early, the backup continues
 while the process lives; the job asks to run again while it is still wanted, and
@@ -312,10 +315,11 @@ run a job left from an earlier process ends it at once, and a new scheduler
 cancels any such job.
 
 The page saves what editors hold in memory only after it hears that the app
-left, so the last edits usually reach the database just after `onPause`. Leaving
-starts the job at once when a pass runs or is due, because a long copy may be
-holding the scheduler's thread; otherwise the page's save makes a backup due 2
-seconds later, and that starts the job.
+left, so the last edits usually reach the database just after `onPause`.
+Leaving asks for the job once the scheduler's thread has checked what is due,
+so a hold or an app that is not ready yet asks for none. While a pass holds
+that thread, `onPause` asks for it directly. The page's save makes a backup
+due 2 seconds later, and that starts the job too.
 
 Returning to the app and leaving again can happen while a long copy runs. A
 return that waited behind the copy is dropped once a newer leave has happened,

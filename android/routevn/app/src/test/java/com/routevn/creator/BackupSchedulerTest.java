@@ -248,10 +248,9 @@ public class BackupSchedulerTest extends BackupFixture {
         scheduler.noteChange("one");
         timer.advance(5_000);
         assertEquals(0, job.starts);
-        scheduler.setVisible(false);
-        assertTrue(job.scheduled);
         List<Boolean> jobDuringBackup = new ArrayList<>();
         host.duringSnapshot = () -> jobDuringBackup.add(job.scheduled);
+        scheduler.setVisible(false);
         timer.advance(BackupScheduler.LEAVE_DELAY_MS);
         assertEquals(2, host.snapshots);
         assertEquals(List.of(true), jobDuringBackup);
@@ -333,6 +332,7 @@ public class BackupSchedulerTest extends BackupFixture {
         revision = "2:0";
         scheduler.noteChange("one");
         scheduler.setVisible(false);
+        timer.advance(0);
         assertTrue(job.scheduled);
         scheduler.setVisible(true);
         timer.advance(0);
@@ -347,6 +347,7 @@ public class BackupSchedulerTest extends BackupFixture {
         revision = "2:0";
         scheduler.noteChange("one");
         scheduler.setVisible(false);
+        timer.advance(0);
         assertTrue(job.scheduled);
         scheduler.disable((result, error) -> {});
         timer.advance(0);
@@ -367,7 +368,7 @@ public class BackupSchedulerTest extends BackupFixture {
         timer.advance(10 * 60_000);
         assertEquals(0, passes());
         assertEquals(0, host.snapshots);
-        assertFalse(job.scheduled);
+        assertEquals(0, job.starts);
     }
 
     // A folder that cannot be reached holds every project back. Leaving the
@@ -390,8 +391,8 @@ public class BackupSchedulerTest extends BackupFixture {
         scheduler.noteChange("one");
         timer.advance(BackupScheduler.HIDDEN_QUIET_MS);
         assertEquals(passes, passes());
-        // No job waits through the hold.
-        assertFalse(job.scheduled);
+        // Neither the leave nor the save asks for a job during the hold.
+        assertEquals(0, job.starts);
         timer.advance(BackupScheduler.RETRY_MS[0]);
         assertEquals(passes + 1, passes());
         assertFalse(job.scheduled);
