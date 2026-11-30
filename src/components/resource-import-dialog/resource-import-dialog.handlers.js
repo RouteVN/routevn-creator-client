@@ -791,8 +791,8 @@ const findResourceSelectionCard = (_event) =>
 
 // The form takes its starting values only when it opens, so a dependency or
 // link select that a change of selection adds starts at its value here: the
-// project's resource of the same name, if any. Selects already shown keep
-// what the user chose.
+// project's resource of the same name, else for a dependency the pack's own.
+// Selects already shown keep what the user chose.
 const startNewChoiceFields = (deps, shownValues) => {
   const { store, refs } = deps;
   const { workflowForm } = refs;

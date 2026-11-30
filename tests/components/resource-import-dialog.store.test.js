@@ -678,10 +678,10 @@ describe("resource-import-dialog.store", () => {
         field.name?.startsWith("dependency_"),
       );
 
-    // A resource of the same name starts selected; else nothing, to choose.
+    // A resource of the same name starts selected; else the pack's own.
     expect(state.reviewValues).toMatchObject({
       dependency_0: "font-2",
-      dependency_1: "",
+      dependency_1: "pack",
     });
     expect(dependencyFields()).toEqual([]);
     expect(selectChoiceFieldValues({ state })).toEqual({});
@@ -695,7 +695,7 @@ describe("resource-import-dialog.store", () => {
     setResourceSelected({ state }, { sourceId: "source.two", selected: true });
     expect(selectChoiceFieldValues({ state })).toEqual({
       dependency_0: "font-2",
-      dependency_1: "",
+      dependency_1: "pack",
     });
     expect(dependencyFields()).toEqual([
       expect.objectContaining({

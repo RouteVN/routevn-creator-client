@@ -183,16 +183,15 @@ const listReplacementTargets = ({ dependency, projectTargets }) =>
       resource.layoutType === dependency.data?.layoutType,
   );
 
-// Where a dependency starts: the project's resource of the same name, else
-// unchosen.
+// Where a dependency starts: the project's resource of the same name, so a
+// pack imported again reuses what it brought before, else the pack's own.
 const getDefaultReplacement = ({ dependency, projectTargets }) =>
   listReplacementTargets({ dependency, projectTargets }).find((resource) =>
     sameName(resource.name, dependency.name),
-  )?.value ?? "";
+  )?.value ?? USE_PACK_DEPENDENCY;
 
-// A select for each dependency the selection brings, which must be chosen:
-// the pack's own, added to a folder named after the pack, or one of the
-// project's of the same type.
+// A select for each dependency the selection brings: the pack's own, added
+// to a folder named after the pack, or one of the project's of the same type.
 const createDependencyFields = ({ plan, values, copy, projectTargets }) => {
   if (!plan || (plan.dependencies ?? []).length === 0) return [];
   const importedSourceIds = new Set(
@@ -367,8 +366,9 @@ const selectionForm = ({ copy, dependencyFields = [], linkFields = [] }) => {
 };
 
 // Nothing starts selected: the creator picks what to import. Each dependency
-// and link starts at the project's resource, section, scene or layout of the
-// same name, if any, and must otherwise be chosen.
+// starts at the project's resource of the same name, else the pack's own.
+// Each link starts at the project's section, scene or layout of the same
+// name, if any, and must otherwise be chosen.
 const createReviewValues = (plan, projectTargets) => {
   const values = {};
   plan.resources.forEach((resource, index) => {

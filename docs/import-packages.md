@@ -303,9 +303,10 @@ the project model's validation like any other change.
 
 Choose Resources lists, under Dependencies, each dependency the selected
 resources bring, with a choice of the project's resources of its type, and for
-a layout, of its layout type. Each must be chosen, the pack's own or one of the project's: it starts at
-the project's resource of the same name, or else unchosen, and Import is
-refused until every one is chosen. A dependency replaced with the project's
+a layout, of its layout type. Each is the pack's own or one of the project's:
+it starts at the project's resource of the same name, so a pack imported again
+reuses what it brought before, or else at the pack's own, "Use the pack's", the
+first choice. A dependency replaced with the project's
 resource is not imported: every reference to it points at that resource
 instead, and what only it used is left out too. Import checks that each
 replacement still exists and is of the dependency's type.

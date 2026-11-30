@@ -1036,11 +1036,11 @@ describe("resource-import-dialog asset store", () => {
     await settle();
     await clickPack(deps, "pack-1");
     handlePackImport(deps);
-    expect(state.reviewValues.dependency_0).toBe("");
+    expect(state.reviewValues.dependency_0).toBe("pack");
 
     handleFormChange(deps, {
       _event: {
-        detail: { name: "dependency_0", value: "pack", values: {} },
+        detail: { name: "dependency_0", value: "font-1", values: {} },
       },
     });
     handleSelectionBack(deps);
@@ -1061,7 +1061,85 @@ describe("resource-import-dialog asset store", () => {
     // The form opens again with the choice as its starting value.
     expect(state.step).toBe("selection");
     expect(state.formKey).toBeGreaterThan(formKey);
-    expect(state.reviewValues.dependency_0).toBe("pack");
+    expect(state.reviewValues.dependency_0).toBe("font-1");
+  });
+
+  it("starts a dependency the project has no match for at the pack's own, so Import needs no choice", async () => {
+    const { state, deps } = createStoreDeps();
+    deps.refs = { workflowForm: { setValues: vi.fn() } };
+    deps.projectService.validateResourceImportPlan = vi.fn(() => ({
+      valid: true,
+    }));
+    deps.projectService.executeResourceImportPlan = vi.fn(async () => ({
+      valid: true,
+    }));
+    deps.appService.listAssetStorePacks.mockResolvedValue({
+      packs: [storePack("pack-1")],
+    });
+    deps.appService.getAssetStorePack.mockResolvedValue({
+      ...storePack("pack-1"),
+      manifest: packManifest,
+      mediaFileUrls: packMediaFileUrls,
+    });
+    deps.projectService.createResourceImportPlan.mockResolvedValue({
+      valid: true,
+      plan: {
+        planId: "plan-1",
+        package: {},
+        resources: [
+          {
+            sourceId: "text-style.source",
+            name: "Text Style One",
+            packageDependencySourceIds: ["font.source"],
+          },
+        ],
+        dependencies: [
+          { sourceId: "font.source", resourceType: "fonts", name: "Font One" },
+        ],
+      },
+    });
+    openDialog(deps);
+    await settle();
+    await clickPack(deps, "pack-1");
+    handlePackImport(deps);
+
+    // Ticking the text style shows its font's select, set to the pack's own.
+    handleResourceSelectionToggle(deps, {
+      _event: {
+        composedPath: () => [
+          {
+            dataset: { resourceSourceId: "text-style.source" },
+            getAttribute: () => "false",
+          },
+        ],
+      },
+    });
+    expect(deps.refs.workflowForm.setValues).toHaveBeenCalledWith({
+      values: { dependency_0: "pack" },
+    });
+
+    // Import goes ahead with the form's values, nothing chosen by hand.
+    await handleFormAction(deps, {
+      _event: {
+        detail: {
+          actionId: "import",
+          valid: true,
+          values: {
+            resource_0_include: true,
+            resource_0_name: "Text Style One",
+            resource_0_description: "",
+            dependency_0: "pack",
+          },
+        },
+      },
+    });
+    expect(deps.projectService.executeResourceImportPlan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selectedResourceIds: ["text-style.source"],
+        dependencyReplacements: { "font.source": "pack" },
+      }),
+    );
+    expect(state.error).toBeUndefined();
   });
 
   it("shows a localized message when a pack is no longer available", async () => {
