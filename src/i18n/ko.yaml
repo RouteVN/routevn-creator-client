@@ -3542,8 +3542,6 @@ androidBackup:
   someNotBackedUp: "아직 백업되지 않은 프로젝트가 있어요."
   never: "없음"
   lastBackupAt: "마지막 백업: {time}"
-  notificationChannel: "프로젝트 백업"
-  notificationTitle: "프로젝트 백업하는 중"
 androidBackupErrors:
   failed: "백업을 완료하지 못했어요. 이전 백업은 그대로 남아 있어요. 다시 시도하거나 다른 로컬 폴더를 선택해 주세요."
   lowSpace: "백업이 일시 중지됐어요. 기기나 백업 저장 장치의 여유 공간을 확보하세요. 백업 후에도 1GB 이상의 여유 공간이 남아 있어야 해요."

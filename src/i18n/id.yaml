@@ -3542,8 +3542,6 @@ androidBackup:
   someNotBackedUp: "Beberapa proyek belum dicadangkan."
   never: "belum pernah"
   lastBackupAt: "Pencadangan terakhir: {time}"
-  notificationChannel: "Cadangan proyek"
-  notificationTitle: "Mencadangkan proyek"
 androidBackupErrors:
   failed: "Gagal menyelesaikan pencadangan. Cadangan sebelumnya tetap disimpan. Coba lagi atau pilih folder lokal lain."
   lowSpace: "Pencadangan dijeda. Kosongkan ruang penyimpanan di perangkat atau di media penyimpanan cadangan. Minimal 1 GB ruang kosong harus tetap tersedia setelah pencadangan."

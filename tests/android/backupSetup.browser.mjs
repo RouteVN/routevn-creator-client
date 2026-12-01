@@ -93,9 +93,6 @@ try {
           case "requestBackup":
             value = state();
             break;
-          case "setBackupNotificationCopy":
-            value = {};
-            break;
           case "appDbInit":
           case "updateBackState":
           case "markSplashReady":

@@ -9,8 +9,6 @@ export const createAndroidBackupClient = ({
   configure: (payload) => callAndroidBridge("configureBackup", payload),
   disable: () => callAndroidBridge("disableBackup"),
   request: (payload) => callAndroidBridge("requestBackup", payload),
-  setNotificationCopy: (payload) =>
-    callAndroidBridge("setBackupNotificationCopy", payload),
   subscribeStatus(listener) {
     const handleStatus = (status) => listener(status);
     windowTarget.routeVNBackupStatusChanged = handleStatus;

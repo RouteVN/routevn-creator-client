@@ -451,10 +451,11 @@ to a user-selected local folder about 30 seconds after edits stop, and at least
 every 3 minutes while editing continues. Native code schedules and runs every
 backup on its own thread, starting no earlier than five seconds after the splash
 screen hides, so backups never hold up startup, setup or navigation. When the app
-leaves the screen, a `dataSync` foreground service keeps the process alive for
-the editor's last save and until due backups finish (on Android 8 to 11 it starts
-only when a backup is due); its declaration must be kept up to date in the Play
-Console's foreground service section.
+leaves the screen, a background job (expedited on Android 12 and later) keeps the
+process running for due backups, including the editor's last save, within the
+time Android allows jobs; a long media copy that outlasts it continues when
+Android runs the job again or on the next launch. It shows no notification, and
+the app declares no foreground service.
 Setup is skippable with an uninstall/data-loss warning. Projects and Settings
 show backup status; Projects provides folder changes, and Settings shows the
 selected project's backup folder, last backup time and **Back up now**.
