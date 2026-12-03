@@ -23,6 +23,7 @@ import {
   buildProjectAnalytics,
   selectProjectAnalyticsResourceRoute,
 } from "./support/projectAnalytics.js";
+import { toProjectExportFileName } from "./support/projectExportFileName.js";
 
 const ICON_VALIDATIONS = [
   {
@@ -233,15 +234,8 @@ const getActionMenuPosition = (event) => {
   };
 };
 
-const resolveFolderUri = (folder) => {
-  if (typeof folder === "string") {
-    return folder;
-  }
-
-  return folder?.uri ?? "";
-};
-
-// A local project on Android and iOS can be exported as its source folder.
+// A local project on Android and iOS can be exported as a zip of its source
+// folder, which project import accepts.
 const canExportNativeProject = (appService) => {
   const platform = appService.getPlatform();
   return (
@@ -268,11 +262,16 @@ const exportCurrentNativeProject = async (deps) => {
     return;
   }
 
-  let folder;
+  let uri;
   try {
-    folder = await appService.openFolderPicker({
+    uri = await appService.saveFilePicker({
       title: copy.selectExportFolderTitle,
-      writable: true,
+      defaultPath: toProjectExportFileName(
+        store.selectCurrentProject().name,
+        new Date(),
+      ),
+      filters: [{ name: copy.zipFileTypeName, extensions: ["zip"] }],
+      mimeType: "application/zip",
     });
   } catch {
     appService.showAlert({
@@ -282,8 +281,7 @@ const exportCurrentNativeProject = async (deps) => {
     return;
   }
 
-  const destinationUri = resolveFolderUri(folder);
-  if (!destinationUri) {
+  if (!uri) {
     return;
   }
 
@@ -291,10 +289,7 @@ const exportCurrentNativeProject = async (deps) => {
   render();
 
   try {
-    const result = await projectService.exportProjectFolder({
-      projectId,
-      destinationUri,
-    });
+    const result = await projectService.exportProjectZip({ projectId, uri });
     store.setProjectExportLoading({ isLoading: false });
     render();
     await appService.showAlert({

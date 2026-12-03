@@ -633,10 +633,10 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             return try handleImportBridgeMethod(method, payload: payload)
         case "renameLegacyProjectFolder":
             return try renameLegacyProjectFolder(projectId: requiredString(payload, "projectId"))
-        case "exportProjectFolder":
-            return try exportProjectFolder(
+        case "exportProjectZip":
+            return try exportProjectZip(
                 projectId: requiredString(payload, "projectId"),
-                destinationUriString: stringValue(payload["destinationUri"])
+                uri: requiredString(payload, "uri")
             )
         case "deletePickerRequest":
             try storage.deletePickerRequestFiles(requestId: requiredString(payload, "requestId"))
@@ -648,7 +648,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
 
     private func shouldHandleBridgeMethodInBackground(_ method: String) -> Bool {
         switch method {
-        case "createDistributionZipStreamedToUri", "importProjectFolder", "exportProjectFolder",
+        case "createDistributionZipStreamedToUri", "importProjectFolder", "exportProjectZip",
              "getAndroidExportAvailability", "exportAndroidApkToUri", "exportAndroidBundleToUri",
              "createAndroidSigningKey", "readAndroidKeystore", "encodeAndroidKeystore",
              "renameLegacyProjectFolder", "getProjectFolderSetup", "previewProjectFolderSetup",
@@ -2058,7 +2058,6 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
 
     private func accessFolderURL(
         uriString: String,
-        fallbackURL: URL? = nil,
         missingMessage: String
     ) throws -> SecurityScopedFolderAccess {
         if let requestId = securityScopedFolderRequestId(uriString: uriString) {
@@ -2073,10 +2072,6 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         if let selectedURL = URL(string: uriString), selectedURL.isFileURL {
             let didAccess = selectedURL.startAccessingSecurityScopedResource()
             return SecurityScopedFolderAccess(url: selectedURL, didAccess: didAccess)
-        }
-
-        if let fallbackURL {
-            return SecurityScopedFolderAccess(url: fallbackURL, didAccess: false)
         }
 
         throw RouteVNError.message(missingMessage)
@@ -2554,7 +2549,13 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         return CodedError("importFailed", detail)
     }
 
-    private func exportProjectFolder(projectId: String, destinationUriString: String) throws -> [String: Any] {
+    /// Saves the project as a zip (see `ProjectExportZip`) to a location from
+    /// the save file picker. The zip is built in a staging folder and only
+    /// appears at the location once it is complete.
+    private func exportProjectZip(projectId: String, uri: String) throws -> [String: Any] {
+        guard SaveFileDestinations.isSaveURI(uri) else {
+            throw RouteVNError.message("Select where to save the project again.")
+        }
         let safeProjectId = try storage.safePathSegment(projectId)
         try checkpointProjectDatabase(projectId: safeProjectId)
 
@@ -2564,45 +2565,20 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
               FileManager.default.fileExists(atPath: projectFilesURL.path) else {
             throw RouteVNError.message("Project storage was not found.")
         }
-
-        let projectInfo = try readProjectInfo(databaseURL: projectDbURL)
-        let exportFolderName = resolveProjectExportFolderName(projectInfo: projectInfo)
-        let destinationAccess = try accessFolderURL(
-            uriString: destinationUriString,
-            fallbackURL: storage.exportsRoot,
-            missingMessage: "Project export folder is required."
-        )
-        let destinationRootURL = destinationAccess.url
-        defer {
-            destinationAccess.stop()
-        }
-
-        let exportRootURL = destinationRootURL.appendingPathComponent(exportFolderName)
-        if FileManager.default.fileExists(atPath: exportRootURL.path) {
-            throw RouteVNError.message("A project export folder with this name already exists.")
-        }
-
-        try FileManager.default.createDirectory(at: exportRootURL, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(
-            at: projectDbURL,
-            to: exportRootURL.appendingPathComponent("project.db")
-        )
-        try FileManager.default.copyItem(
-            at: projectFilesURL,
-            to: exportRootURL.appendingPathComponent("files")
-        )
-
+        _ = try readProjectInfo(databaseURL: projectDbURL)
         let metadataURL = try storage.projectMetadataRoot(projectId: safeProjectId)
-        if FileManager.default.fileExists(atPath: metadataURL.path) {
-            try FileManager.default.copyItem(
-                at: metadataURL,
-                to: exportRootURL.appendingPathComponent("file-metadata")
+
+        let saved = try saveFileDestinations.write(to: uri) { stagedURL in
+            try ProjectExportZip.write(
+                to: stagedURL,
+                database: projectDbURL,
+                files: projectFilesURL,
+                metadata: metadataURL
             )
         }
-
         return [
-            "uri": exportRootURL.absoluteString,
-            "name": exportFolderName
+            "uri": saved.url.absoluteString,
+            "name": saved.url.lastPathComponent
         ]
     }
 
@@ -3127,7 +3103,6 @@ final class RouteVNNativeStorage {
     let databasesRoot: URL
     let pickerRoot: URL
     let downloadsRoot: URL
-    let exportsRoot: URL
     let webRoot: URL
     let projectFolderSetup: ProjectFolderSetup
     private let projectStoragePaths: ProjectStoragePaths
@@ -3140,7 +3115,6 @@ final class RouteVNNativeStorage {
         databasesRoot = root.appendingPathComponent("databases", isDirectory: true)
         pickerRoot = root.appendingPathComponent("picker", isDirectory: true)
         downloadsRoot = documents.appendingPathComponent("RouteVN Creator", isDirectory: true)
-        exportsRoot = downloadsRoot.appendingPathComponent("Exports", isDirectory: true)
         webRoot = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true) ?? Bundle.main.bundleURL
         let setup = ProjectFolderSetup(
             configurationURL: root.appendingPathComponent("project-folder-setup.json"),
@@ -3583,27 +3557,4 @@ private func sanitizeFilename(_ filename: String, fallback: String) -> String {
         resolvedFilename = String(resolvedFilename.prefix(160))
     }
     return resolvedFilename
-}
-
-private func resolveProjectExportFolderName(projectInfo: [String: Any]) -> String {
-    var title = sanitizeFilename(stringValue(projectInfo["name"]), fallback: "RouteVN Project")
-    title = title.replacingOccurrences(of: ":", with: " ")
-    title = title.replacingOccurrences(of: "*", with: " ")
-    title = title.replacingOccurrences(of: "?", with: " ")
-    title = title.replacingOccurrences(of: "\"", with: " ")
-    title = title.replacingOccurrences(of: "<", with: " ")
-    title = title.replacingOccurrences(of: ">", with: " ")
-    title = title.replacingOccurrences(of: "|", with: " ")
-    title = title.split(separator: " ").joined(separator: " ")
-    if title.count > 80 {
-        title = String(title.prefix(80)).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    if title.isEmpty {
-        title = "RouteVN Project"
-    }
-
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = "yyyyMMdd-HHmmss"
-    return "\(title)-\(formatter.string(from: Date()))"
 }

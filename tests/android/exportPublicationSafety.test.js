@@ -22,19 +22,19 @@ describe("Android export publication safety", () => {
     expect(activity).toContain("deletePublishedUri(uri)");
   });
 
-  it("marks folder exports incomplete until every copied file is verified", async () => {
+  it("verifies a project zip export and deletes it when the export fails", async () => {
     const activity = await readRepoFile(
       "android/routevn/app/src/main/java/com/routevn/creator/MainActivity.java",
     );
 
-    expect(activity).toContain('"ROUTEVN_EXPORT_INCOMPLETE.txt"');
     expect(activity).toContain(
       "validateProjectDatabaseForExport(projectDbFile)",
     );
     expect(activity).toContain(
-      "copyFileToUriAndVerify(sourceFile, outputFileUri)",
+      "boolean cleanupOnFailure = claimPendingSaveDocument(destinationUri)",
     );
-    expect(activity).toContain("deletePublishedUri(incompleteMarkerUri)");
+    expect(activity).toContain("assertUriSize(destinationUri, writtenSize)");
+    expect(activity).toContain('"Failed to save the project ZIP."');
     expect(activity).toContain(
       '" An incomplete output may remain at the selected location. "',
     );
