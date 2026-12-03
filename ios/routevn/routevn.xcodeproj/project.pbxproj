@@ -25,6 +25,7 @@
 		2A000001000000000000002F /* ByteRangeResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A000001000000000000002E /* ByteRangeResponse.swift */; };
 		2A0000010000000000000024 /* TempFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000021 /* TempFolders.swift */; };
 		2A0000010000000000000025 /* ImportArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000022 /* ImportArchive.swift */; };
+		2A00000100000000000000D5 /* ProjectExportZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A00000100000000000000D6 /* ProjectExportZip.swift */; };
 		2A0000010000000000000026 /* FileDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000023 /* FileDownloader.swift */; };
 		2A0000010000000000000028 /* CodedError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000027 /* CodedError.swift */; };
 		2A000001000000000000002A /* TransferProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000029 /* TransferProgress.swift */; };
@@ -52,6 +53,7 @@
 		2A000001000000000000002E /* ByteRangeResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteRangeResponse.swift; sourceTree = "<group>"; };
 		2A0000010000000000000021 /* TempFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempFolders.swift; sourceTree = "<group>"; };
 		2A0000010000000000000022 /* ImportArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportArchive.swift; sourceTree = "<group>"; };
+		2A00000100000000000000D6 /* ProjectExportZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectExportZip.swift; sourceTree = "<group>"; };
 		2A0000010000000000000023 /* FileDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDownloader.swift; sourceTree = "<group>"; };
 		2A0000010000000000000027 /* CodedError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodedError.swift; sourceTree = "<group>"; };
 		2A0000010000000000000029 /* TransferProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferProgress.swift; sourceTree = "<group>"; };
@@ -99,6 +101,7 @@
 				2A000001000000000000002E /* ByteRangeResponse.swift */,
 				2A0000010000000000000021 /* TempFolders.swift */,
 				2A0000010000000000000022 /* ImportArchive.swift */,
+				2A00000100000000000000D6 /* ProjectExportZip.swift */,
 				2A0000010000000000000023 /* FileDownloader.swift */,
 				2A0000010000000000000027 /* CodedError.swift */,
 				2A0000010000000000000029 /* TransferProgress.swift */,
@@ -244,6 +247,7 @@
 				2A000001000000000000002F /* ByteRangeResponse.swift in Sources */,
 				2A0000010000000000000024 /* TempFolders.swift in Sources */,
 				2A0000010000000000000025 /* ImportArchive.swift in Sources */,
+				2A00000100000000000000D5 /* ProjectExportZip.swift in Sources */,
 				2A0000010000000000000026 /* FileDownloader.swift in Sources */,
 				2A0000010000000000000028 /* CodedError.swift in Sources */,
 				2A000001000000000000002A /* TransferProgress.swift in Sources */,

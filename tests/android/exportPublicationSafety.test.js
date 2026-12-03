@@ -22,22 +22,44 @@ describe("Android export publication safety", () => {
     expect(activity).toContain("deletePublishedUri(uri)");
   });
 
-  it("marks folder exports incomplete until every copied file is verified", async () => {
+  it("verifies a project zip export and deletes it when the export fails", async () => {
     const activity = await readRepoFile(
       "android/routevn/app/src/main/java/com/routevn/creator/MainActivity.java",
     );
 
-    expect(activity).toContain('"ROUTEVN_EXPORT_INCOMPLETE.txt"');
     expect(activity).toContain(
       "validateProjectDatabaseForExport(projectDbFile)",
     );
     expect(activity).toContain(
-      "copyFileToUriAndVerify(sourceFile, outputFileUri)",
+      "boolean cleanupOnFailure = claimPendingSaveDocument(destinationUri)",
     );
-    expect(activity).toContain("deletePublishedUri(incompleteMarkerUri)");
+    expect(activity).toContain("assertUriSize(destinationUri, writtenSize)");
+    expect(activity).toContain('"Failed to save the project ZIP."');
     expect(activity).toContain(
       '" An incomplete output may remain at the selected location. "',
     );
+  });
+
+  it("stops a project zip export when the database checkpoint is busy", async () => {
+    // The zip holds project.db alone, so changes left in project.db-wal by a
+    // busy checkpoint would be missing from it.
+    const activity = await readRepoFile(
+      "android/routevn/app/src/main/java/com/routevn/creator/MainActivity.java",
+    );
+    const iosApp = await readRepoFile("ios/routevn/routevn/RouteVNApp.swift");
+
+    // An Android cursor runs its statement only once it is read.
+    expect(activity).toContain(
+      "if (checkpoint.moveToFirst() && checkpoint.getInt(0) != 0) {",
+    );
+    expect(iosApp).toContain(
+      'if ((checkpoint.first?["busy"] as? NSNumber)?.intValue ?? 0) != 0 {',
+    );
+    for (const source of [activity, iosApp]) {
+      expect(source).toContain(
+        '"The project database is busy. Try exporting again."',
+      );
+    }
   });
 
   it("validates ZIP structure and tracks picker-created files for cleanup", async () => {

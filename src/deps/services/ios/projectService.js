@@ -5,10 +5,10 @@ import { generateId } from "../../../internal/id.js";
 
 const ENABLE_VERBOSE_COLLAB_LOGS = false;
 
-const requestNativeIOSProjectExport = ({ projectId, destinationUri }) => {
-  return callIOSBridge("exportProjectFolder", {
+const requestNativeIOSProjectExport = ({ projectId, uri }) => {
+  return callIOSBridge("exportProjectZip", {
     projectId,
-    destinationUri,
+    uri,
   });
 };
 
@@ -53,17 +53,19 @@ export const createProjectService = ({
   return {
     ...projectService,
 
-    async exportProjectFolder({ projectId, destinationUri } = {}) {
+    // Saves the project as a zip to `uri`, a location from the save file
+    // picker.
+    async exportProjectZip({ projectId, uri } = {}) {
       const targetProjectId = projectId || projectService.getEnsuredProjectId();
       if (!targetProjectId) {
         throw new Error("No project selected.");
       }
 
-      await projectService.releaseProjectRuntime(targetProjectId);
       try {
+        await projectService.releaseProjectRuntime(targetProjectId);
         return await requestNativeIOSProjectExport({
           projectId: targetProjectId,
-          destinationUri,
+          uri,
         });
       } finally {
         try {

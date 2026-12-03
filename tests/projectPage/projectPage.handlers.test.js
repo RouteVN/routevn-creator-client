@@ -779,82 +779,113 @@ describe("project page handlers", () => {
     });
   });
 
-  it("exports local iOS projects from the action menu", async () => {
-    const deps = {
-      appService: {
-        getPlatform: vi.fn(() => "ios"),
-        getCurrentProjectEntry: vi.fn(() => ({
-          id: "project-1",
-          source: "local",
-        })),
-        openFolderPicker: vi.fn(() =>
-          Promise.resolve({ uri: "file:///exports" }),
-        ),
-        showAlert: vi.fn(),
-      },
-      projectService: {
-        exportProjectFolder: vi.fn(() =>
-          Promise.resolve({ name: "Project Export" }),
-        ),
-      },
-      store: {
-        closeProjectActionMenu: vi.fn(),
-        setProjectExportLoading: vi.fn(),
-      },
-      render: vi.fn(),
-      i18n: EN_I18N,
-    };
-
-    await handleProjectActionMenuClickItem(deps, {
-      _event: {
-        detail: {
-          item: { value: "export" },
-        },
-      },
-    });
-
-    expect(deps.projectService.exportProjectFolder).toHaveBeenCalledWith({
-      projectId: "project-1",
-      destinationUri: "file:///exports",
-    });
-    expect(deps.appService.showAlert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: EN_I18N.projectPage.exportCompleteTitle,
-      }),
-    );
+  // Deps for "Export source" on a local mobile project named Project One.
+  const createZipExportDeps = ({
+    platform = "android",
+    saveFilePicker = vi.fn(async () => "content://saved/project.zip"),
+    exportProjectZip = vi.fn(async () => ({
+      name: "Project One-20261203-101500.zip",
+    })),
+  } = {}) => ({
+    appService: {
+      getPlatform: vi.fn(() => platform),
+      getCurrentProjectEntry: vi.fn(() => ({
+        id: "project-1",
+        source: "local",
+      })),
+      saveFilePicker,
+      showAlert: vi.fn(),
+    },
+    projectService: { exportProjectZip },
+    store: {
+      closeProjectActionMenu: vi.fn(),
+      selectCurrentProject: vi.fn(() => ({ name: "Project One" })),
+      setProjectExportLoading: vi.fn(),
+    },
+    render: vi.fn(),
+    i18n: EN_I18N,
   });
 
-  it("leads a failed project export alert with the localized message", async () => {
-    const deps = {
-      appService: {
-        getPlatform: vi.fn(() => "android"),
-        getCurrentProjectEntry: vi.fn(() => ({
-          id: "project-1",
-          source: "local",
-        })),
-        openFolderPicker: vi.fn(async () => ({ uri: "content://exports" })),
-        showAlert: vi.fn(),
-      },
-      projectService: {
-        exportProjectFolder: vi.fn(async () => {
-          throw new Error("Failed to finalize project export.");
-        }),
-      },
-      store: {
-        closeProjectActionMenu: vi.fn(),
-        setProjectExportLoading: vi.fn(),
-      },
-      render: vi.fn(),
-      i18n: EN_I18N,
-    };
-
-    await handleProjectActionMenuClickItem(deps, {
+  const clickExportSource = (deps) =>
+    handleProjectActionMenuClickItem(deps, {
       _event: { detail: { item: { value: "export" } } },
     });
 
+  it.each(["android", "ios"])(
+    "saves a local %s project as a zip chosen in the save dialog",
+    async (platform) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 11, 3, 10, 15, 0));
+      const deps = createZipExportDeps({ platform });
+      try {
+        await clickExportSource(deps);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      const copy = EN_I18N.projectPage;
+      expect(deps.appService.saveFilePicker).toHaveBeenCalledWith({
+        title: copy.selectExportFolderTitle,
+        defaultPath: "Project One-20261203-101500.zip",
+        filters: [{ name: copy.zipFileTypeName, extensions: ["zip"] }],
+        mimeType: "application/zip",
+      });
+      expect(deps.projectService.exportProjectZip).toHaveBeenCalledWith({
+        projectId: "project-1",
+        uri: "content://saved/project.zip",
+      });
+      expect(
+        deps.store.setProjectExportLoading.mock.calls.map(([call]) => call),
+      ).toEqual([{ isLoading: true }, { isLoading: false }]);
+      expect(deps.appService.showAlert).toHaveBeenCalledWith({
+        message: 'Project exported to "Project One-20261203-101500.zip".',
+        title: copy.exportCompleteTitle,
+      });
+    },
+  );
+
+  it("does nothing more when the save dialog is cancelled", async () => {
+    const deps = createZipExportDeps({
+      saveFilePicker: vi.fn(async () => undefined),
+    });
+
+    await clickExportSource(deps);
+
+    expect(deps.projectService.exportProjectZip).not.toHaveBeenCalled();
+    expect(deps.store.setProjectExportLoading).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("alerts and exports nothing when the save dialog fails", async () => {
+    const deps = createZipExportDeps({
+      saveFilePicker: vi.fn(async () => {
+        throw new Error("Another document picker is already open.");
+      }),
+    });
+
+    await clickExportSource(deps);
+
+    const copy = EN_I18N.projectPage;
+    expect(deps.appService.saveFilePicker).toHaveBeenCalledTimes(1);
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message: copy.failedSelectExportFolder,
+      title: copy.errorTitle,
+    });
+    expect(deps.projectService.exportProjectZip).not.toHaveBeenCalled();
+  });
+
+  it("leads a failed project export alert with the localized message", async () => {
+    const deps = createZipExportDeps({
+      exportProjectZip: vi.fn(async () => {
+        throw new Error("Failed to save the project ZIP.");
+      }),
+    });
+
+    await clickExportSource(deps);
+
     const copy = EN_I18N.projectPage;
     expect(deps.appService.showAlert).toHaveBeenCalledWith({
-      message: `${copy.failedExportProject}\n\n${copy.errorDetailsLabel}\nFailed to finalize project export.`,
+      message: `${copy.failedExportProject}\n\n${copy.errorDetailsLabel}\nFailed to save the project ZIP.`,
       title: copy.errorTitle,
     });
     expect(deps.store.setProjectExportLoading).toHaveBeenLastCalledWith({

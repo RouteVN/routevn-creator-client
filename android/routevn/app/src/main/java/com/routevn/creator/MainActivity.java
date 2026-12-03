@@ -70,9 +70,7 @@ import java.io.OutputStream;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -140,8 +138,6 @@ public class MainActivity extends Activity {
     private static final String PROJECTS_DIRECTORY_NAME = "projects";
     private static final String EXPORT_INCOMPLETE_MARKER_NAME =
         "ROUTEVN_EXPORT_INCOMPLETE.txt";
-    private static final String EXPORT_INCOMPLETE_MARKER_CONTENT =
-        "This RouteVN project export is incomplete. Do not import or edit it.";
     // Android's phone/tablet boundary, matching the sw600dp resource qualifier.
     static final int TABLET_MIN_SMALLEST_WIDTH_DP = 600;
     // The first Chromium that reads the theme's oklch() colours. Older WebViews
@@ -1491,8 +1487,8 @@ public class MainActivity extends Activity {
                 return bridge.openArchivePicker(payloadJson);
             case "importProjectFolder":
                 return bridge.importProjectFolder(payloadJson);
-            case "exportProjectFolder":
-                return bridge.exportProjectFolder(payloadJson);
+            case "exportProjectZip":
+                return bridge.exportProjectZip(payloadJson);
             case "deletePickerRequest":
                 return bridge.deletePickerRequest(payloadJson);
             default:
@@ -1963,19 +1959,19 @@ public class MainActivity extends Activity {
             }
         }
 
-        public String exportProjectFolder(String payloadJson) {
+        public String exportProjectZip(String payloadJson) {
             try {
                 JSONObject payload = new JSONObject(payloadJson);
                 String requestId = safePathSegment(payload.getString("requestId"));
                 String projectId = payload.getString("projectId");
-                String destinationUri = payload.getString("destinationUri");
+                String uri = payload.getString("uri");
 
                 projectExports.add(projectId);
                 Thread exportThread = new Thread(() -> {
                     try {
-                        JSONObject exportResult = exportProjectFolderToTreeUri(
+                        JSONObject exportResult = exportProjectZipToUri(
                             projectId,
-                            destinationUri
+                            uri
                         );
                         JSONObject result = new JSONObject();
                         result.put("requestId", requestId);
@@ -4292,84 +4288,66 @@ public class MainActivity extends Activity {
         Os.rename(stagedRoot.getAbsolutePath(), projectRoot.getAbsolutePath());
     }
 
-    private JSONObject exportProjectFolderToTreeUri(
-        String projectId,
-        String destinationUriString
-    ) throws Exception {
-        String safeProjectId = safePathSegment(projectId);
-        String normalizedUri = destinationUriString == null
-            ? ""
-            : destinationUriString.trim();
+    /**
+     * Saves the project as a zip (see {@link ProjectExportZip}) to a document
+     * from the save file picker, streaming it there directly. A failed export
+     * deletes the document.
+     */
+    private JSONObject exportProjectZipToUri(String projectId, String uriString)
+        throws Exception {
+        String normalizedUri = uriString == null ? "" : uriString.trim();
         if (normalizedUri.isEmpty()) {
-            throw new IllegalArgumentException("Export destination is required.");
+            throw new IllegalArgumentException("Save location is required.");
         }
-
-        File projectDbFile = getProjectDatabaseFile(safeProjectId);
-        File projectRoot = getProjectRoot(safeProjectId);
-        File projectFilesRoot = new File(projectRoot, "files");
-        if (!projectDbFile.isFile() || !projectFilesRoot.isDirectory()) {
-            throw new IllegalArgumentException("Project storage was not found.");
-        }
-
-        checkpointProjectDatabaseForExport(safeProjectId);
-        JSONObject projectInfo = readProjectInfoFromDatabaseFile(projectDbFile);
-        String projectInfoId = safePathSegment(projectInfo.optString("id", ""));
-        if (!safeProjectId.equals(projectInfoId)) {
-            throw new IllegalArgumentException("Project storage id does not match.");
-        }
-        validateProjectDatabaseForExport(projectDbFile);
-        String exportFolderName = resolveProjectExportFolderName(projectInfo);
-
-        Uri treeUri = Uri.parse(normalizedUri);
-        Uri destinationRootUri = getTreeRootDocumentUri(treeUri);
-        Uri exportRootUri = null;
+        Uri destinationUri = Uri.parse(normalizedUri);
+        boolean cleanupOnFailure = claimPendingSaveDocument(destinationUri);
 
         try {
-            exportRootUri = createChildDirectory(
-                destinationRootUri,
-                exportFolderName
-            );
-            Uri incompleteMarkerUri = createChildFile(
-                exportRootUri,
-                EXPORT_INCOMPLETE_MARKER_NAME,
-                "text/plain"
-            );
-            writeBytesToUriAndVerify(
-                incompleteMarkerUri,
-                EXPORT_INCOMPLETE_MARKER_CONTENT.getBytes(StandardCharsets.UTF_8)
-            );
-            copyFileToDocumentDirectory(
-                projectDbFile,
-                exportRootUri,
-                "project.db",
-                "application/octet-stream"
-            );
+            String safeProjectId = safePathSegment(projectId);
+            File projectDbFile = getProjectDatabaseFile(safeProjectId);
+            File projectRoot = getProjectRoot(safeProjectId);
+            File projectFilesRoot = new File(projectRoot, "files");
+            if (!projectDbFile.isFile() || !projectFilesRoot.isDirectory()) {
+                throw new IllegalArgumentException("Project storage was not found.");
+            }
 
-            Uri filesUri = createChildDirectory(exportRootUri, "files");
-            copyFileDirectoryContentsToDocumentDirectory(
-                projectFilesRoot,
-                filesUri
-            );
-            if (!deletePublishedUri(incompleteMarkerUri)) {
-                throw new IllegalStateException(
-                    "Failed to finalize project export."
+            checkpointProjectDatabaseForExport(safeProjectId);
+            JSONObject projectInfo = readProjectInfoFromDatabaseFile(projectDbFile);
+            String projectInfoId = safePathSegment(projectInfo.optString("id", ""));
+            if (!safeProjectId.equals(projectInfoId)) {
+                throw new IllegalArgumentException("Project storage id does not match.");
+            }
+            validateProjectDatabaseForExport(projectDbFile);
+
+            long writtenSize;
+            try (
+                OutputStream output = getContentResolver()
+                    .openOutputStream(destinationUri, "wt")
+            ) {
+                if (output == null) {
+                    throw new IllegalStateException("Failed to open save location.");
+                }
+                writtenSize = ProjectExportZip.write(
+                    projectDbFile,
+                    projectFilesRoot,
+                    new File(projectRoot, "file-metadata"),
+                    output
                 );
             }
+            assertUriSize(destinationUri, writtenSize);
 
             JSONObject result = new JSONObject();
-            result.put("uri", exportRootUri.toString());
-            result.put("name", exportFolderName);
+            result.put("uri", destinationUri.toString());
+            result.put(
+                "name",
+                resolveContentDisplayName(destinationUri, destinationUri.toString())
+            );
             return result;
         } catch (Throwable error) {
-            if (exportRootUri == null) {
-                throw asException(error);
-            }
             throw createPublicationFailure(
-                "Failed to export project folder \"" +
-                exportFolderName +
-                "\".",
-                exportRootUri,
-                true,
+                "Failed to save the project ZIP.",
+                destinationUri,
+                cleanupOnFailure,
                 error
             );
         }
@@ -4387,12 +4365,19 @@ public class MainActivity extends Activity {
             SQLiteDatabase.OPEN_READWRITE
         );
         try (
-            Cursor ignored = database.rawQuery(
+            Cursor checkpoint = database.rawQuery(
                 "PRAGMA wal_checkpoint(TRUNCATE)",
                 null
             )
         ) {
-            // Materialize pending WAL frames into project.db before copying it.
+            // A cursor runs its statement only once it is read. The zip holds
+            // project.db alone, so a busy checkpoint, which leaves committed
+            // changes in project.db-wal, stops the export.
+            if (checkpoint.moveToFirst() && checkpoint.getInt(0) != 0) {
+                throw new IllegalStateException(
+                    "The project database is busy. Try exporting again."
+                );
+            }
         } finally {
             database.close();
         }
@@ -4410,15 +4395,6 @@ public class MainActivity extends Activity {
         } finally {
             database.close();
         }
-    }
-
-    private String resolveProjectExportFolderName(JSONObject projectInfo) {
-        String title = ProjectBackup.sanitizeFolderTitle(projectInfo.optString("name", ""), "RouteVN Project");
-        String timestamp = new SimpleDateFormat(
-            "yyyyMMdd-HHmmss",
-            Locale.US
-        ).format(new Date());
-        return title + "-" + timestamp;
     }
 
     private String getProjectDatabasePath(String projectId) {
@@ -5278,55 +5254,6 @@ public class MainActivity extends Activity {
         return childUri;
     }
 
-    private Uri createChildDirectory(Uri parentDocumentUri, String directoryName)
-        throws Exception {
-        if (
-            findChildDocument(parentDocumentUri, directoryName, true) != null ||
-            findChildDocument(parentDocumentUri, directoryName, false) != null
-        ) {
-            throw new IllegalStateException(
-                "A file or folder named " + directoryName + " already exists."
-            );
-        }
-
-        Uri childUri = DocumentsContract.createDocument(
-            getContentResolver(),
-            parentDocumentUri,
-            DocumentsContract.Document.MIME_TYPE_DIR,
-            directoryName
-        );
-        if (childUri == null) {
-            throw new IllegalStateException("Failed to create export folder.");
-        }
-        return childUri;
-    }
-
-    private Uri createChildFile(
-        Uri parentDocumentUri,
-        String filename,
-        String mimeType
-    ) throws Exception {
-        if (
-            findChildDocument(parentDocumentUri, filename, false) != null ||
-            findChildDocument(parentDocumentUri, filename, true) != null
-        ) {
-            throw new IllegalStateException(
-                "A file named " + filename + " already exists."
-            );
-        }
-
-        Uri childUri = DocumentsContract.createDocument(
-            getContentResolver(),
-            parentDocumentUri,
-            normalizeMimeType(mimeType),
-            filename
-        );
-        if (childUri == null) {
-            throw new IllegalStateException("Failed to create export file.");
-        }
-        return childUri;
-    }
-
     private String resolveDocumentDisplayName(Uri documentUri, String fallback) {
         String[] projection = new String[] {
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -5347,65 +5274,6 @@ public class MainActivity extends Activity {
         }
 
         return fallback;
-    }
-
-    private void copyFileDirectoryContentsToDocumentDirectory(
-        File sourceDirectory,
-        Uri outputDirectoryUri
-    ) throws Exception {
-        File[] children = sourceDirectory.listFiles();
-        if (children == null) {
-            throw new IllegalStateException(
-                "Failed to read project files for export."
-            );
-        }
-
-        for (File child : children) {
-            String childName = sanitizeExportFilename(child.getName());
-            if (child.isDirectory()) {
-                Uri childDirectoryUri = createChildDirectory(
-                    outputDirectoryUri,
-                    childName
-                );
-                copyFileDirectoryContentsToDocumentDirectory(
-                    child,
-                    childDirectoryUri
-                );
-                continue;
-            }
-
-            if (child.isFile()) {
-                copyFileToDocumentDirectory(
-                    child,
-                    outputDirectoryUri,
-                    childName,
-                    URLConnection.guessContentTypeFromName(childName)
-                );
-            }
-        }
-    }
-
-    private void copyFileToDocumentDirectory(
-        File sourceFile,
-        Uri outputDirectoryUri,
-        String filename,
-        String mimeType
-    ) throws Exception {
-        Uri outputFileUri = createChildFile(
-            outputDirectoryUri,
-            sanitizeExportFilename(filename),
-            mimeType
-        );
-        try {
-            copyFileToUriAndVerify(sourceFile, outputFileUri);
-        } catch (Throwable error) {
-            throw createPublicationFailure(
-                "Failed to save export file \"" + filename + "\".",
-                outputFileUri,
-                true,
-                error
-            );
-        }
     }
 
     private void copyDocumentDirectoryContents(Uri directoryUri, File outputDirectory)
@@ -5699,14 +5567,6 @@ public class MainActivity extends Activity {
     }
 
     private String sanitizeImportedFilename(String filename) {
-        String resolvedFilename = filename == null ? "" : filename.trim();
-        if (resolvedFilename.isEmpty()) {
-            resolvedFilename = "file";
-        }
-        return resolvedFilename.replaceAll("[\\\\/]+", "-");
-    }
-
-    private String sanitizeExportFilename(String filename) {
         String resolvedFilename = filename == null ? "" : filename.trim();
         if (resolvedFilename.isEmpty()) {
             resolvedFilename = "file";
