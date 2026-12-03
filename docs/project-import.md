@@ -102,16 +102,19 @@ reaches app storage or the chosen folder.
 
 On Android and iOS, the project page's actions menu offers **Export source** for a local project. It asks
 where to save `<project name>-<yyyyMMdd-HHmmss>.zip` with the save file picker (the system save dialog on
-Android; a folder in Files on iOS, where a taken name gets a ` (2)` suffix) and writes the zip that zip import
+Android; a folder in Files on iOS, where a taken name gets a ` (2)` suffix). The name follows the project
+folder rules: characters file systems refuse become spaces, leading dots are dropped, and the project name is
+cut to 80 characters and 200 UTF-8 bytes. The export writes the zip that zip import
 accepts: `project.db` at the root, and the regular files directly inside `files/` and `file-metadata/` under
 the same names. Dot files, such as unfinished writes, and folders are left out. The database and metadata are
 deflated; media are stored as they are.
 
 The project is released and its database checkpointed first, so the zip holds every committed change. Native
-code streams the zip (`ProjectExportZip` on both platforms), so a large project is never held in memory.
-Android writes it straight into the chosen document, checks the saved size, and deletes the document when
-the export fails. iOS builds it in a staging folder and moves it into the chosen folder only when it is
-complete. The zip can be larger than the 4 GiB or 50,000 entries that import accepts; such a zip can still be
+code streams the zip in one pass (`ProjectExportZip` on both platforms), so a large project is never held in
+memory and the central directory is written once, with Zip64 records only when sizes, offsets or the entry
+count need them. Android writes it straight into the chosen document, checks the saved size, and deletes the
+document when the export fails. iOS builds it in a staging folder, after checking that the device has room for
+it plus 100 MiB, and moves it into the chosen folder only when it is complete. The zip can be larger than the 4 GiB or 50,000 entries that import accepts; such a zip can still be
 extracted and imported as a folder.
 
 ## URL download (Rule C)
