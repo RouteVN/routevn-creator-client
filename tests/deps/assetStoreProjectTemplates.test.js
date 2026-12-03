@@ -244,6 +244,27 @@ describe("asset store project templates", () => {
       type: "CC-BY-4.0",
     });
     expect(await readLicense({ type: "CC0-1.0" })).toEqual({ type: "CC0-1.0" });
+    // What the store sends to show: a name, the license's page, and a Custom
+    // license's terms. A page off the Creative Commons site is left out.
+    expect(
+      await readLicense({
+        type: "CC0-1.0",
+        name: "CC0 1.0",
+        url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+      }),
+    ).toEqual({
+      type: "CC0-1.0",
+      name: "CC0 1.0",
+      url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+    });
+    expect(
+      await readLicense({
+        type: "CUSTOM",
+        name: "Custom license",
+        text: "No NFTs.",
+        url: "https://example.com/terms",
+      }),
+    ).toEqual({ type: "CUSTOM", name: "Custom license", text: "No NFTs." });
     expect(await readLicense(null)).toBeUndefined();
     expect(await readLicense(undefined)).toBeUndefined();
     expect(await readLicense({ type: "CC 0" })).toBeUndefined();

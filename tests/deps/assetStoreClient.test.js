@@ -507,30 +507,73 @@ describe("assetStoreClient", () => {
     });
   });
 
-  it("reads a pack's license by its SPDX identifier, and none when it has none or it is malformed", async () => {
-    const readLicense = async (license) => {
-      const { client } = createClient(() =>
-        rpcResponse({
-          jsonrpc: "2.0",
-          id: 1,
-          result: {
-            assetPack: {
-              id: "AsPkPackOne00001",
-              data: { ...packItem("AsPkPackOne00001").data, license },
-            },
-            creator,
-            files,
-            manifest,
-            mediaFiles,
+  // The license the pack page reads from a details answer holding `license`.
+  const readLicense = async (license) => {
+    const { client } = createClient(() =>
+      rpcResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          assetPack: {
+            id: "AsPkPackOne00001",
+            data: { ...packItem("AsPkPackOne00001").data, license },
           },
-        }),
-      );
-      const pack = await client.getAssetPackById({
-        assetPackId: "AsPkPackOne00001",
-      });
-      return pack.license;
-    };
+          creator,
+          files,
+          manifest,
+          mediaFiles,
+        },
+      }),
+    );
+    const pack = await client.getAssetPackById({
+      assetPackId: "AsPkPackOne00001",
+    });
+    return pack.license;
+  };
 
+  it("keeps the name, page and terms the store sends with a pack's license", async () => {
+    expect(
+      await readLicense({
+        type: "CC-BY-4.0",
+        name: "CC BY 4.0",
+        url: "https://creativecommons.org/licenses/by/4.0/legalcode",
+      }),
+    ).toEqual({
+      type: "CC-BY-4.0",
+      name: "CC BY 4.0",
+      url: "https://creativecommons.org/licenses/by/4.0/legalcode",
+    });
+    expect(
+      await readLicense({
+        type: "CUSTOM",
+        name: "Custom license",
+        text: "You may use these assets in visual novels.\n\nNo NFTs.",
+      }),
+    ).toEqual({
+      type: "CUSTOM",
+      name: "Custom license",
+      text: "You may use these assets in visual novels.\n\nNo NFTs.",
+    });
+    // A page off the Creative Commons site, which the desktop app may not
+    // open, is left out, and so are fields that are not text.
+    expect(
+      await readLicense({
+        type: "CC-BY-4.0",
+        name: "CC BY 4.0",
+        url: "https://example.com/license",
+      }),
+    ).toEqual({ type: "CC-BY-4.0", name: "CC BY 4.0" });
+    expect(
+      await readLicense({
+        type: "CC-BY-4.0",
+        name: 1,
+        url: "javascript:alert(1)",
+        text: "",
+      }),
+    ).toEqual({ type: "CC-BY-4.0" });
+  });
+
+  it("reads a pack's license by its SPDX identifier, and none when it has none or it is malformed", async () => {
     expect(await readLicense({ type: "CC0-1.0" })).toEqual({ type: "CC0-1.0" });
     expect(await readLicense({ type: "CC-BY-4.0" })).toEqual({
       type: "CC-BY-4.0",

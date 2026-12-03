@@ -182,27 +182,30 @@ describe("project template dialog rendering", () => {
     dialog.remove();
   });
 
+  // A template's page, its details carrying `license` as the store client
+  // reads it.
+  const openDetail = (license) => {
+    const dialog = document.createElement(
+      "rvn-project-template-dialog-render-test",
+    );
+    document.body.append(dialog);
+    dialog.store.openDetail({ requestId: "detail-1", card: card("one") });
+    dialog.store.setDetail({
+      template: {
+        ...card("one"),
+        description: [],
+        screenshots: [],
+        versionName: "1.0.0",
+        updatedAt: 1795100000000,
+        license,
+      },
+    });
+    dialog.render();
+    return dialog;
+  };
+
   it("shows a template's license under its dates and opens its page", () => {
     templateAppService.openUrl = vi.fn();
-    const openDetail = (license) => {
-      const dialog = document.createElement(
-        "rvn-project-template-dialog-render-test",
-      );
-      document.body.append(dialog);
-      dialog.store.openDetail({ requestId: "detail-1", card: card("one") });
-      dialog.store.setDetail({
-        template: {
-          ...card("one"),
-          description: [],
-          screenshots: [],
-          versionName: "1.0.0",
-          updatedAt: 1795100000000,
-          license,
-        },
-      });
-      dialog.render();
-      return dialog;
-    };
 
     const dialog = openDetail({ type: "CC0-1.0" });
     const info = dialog.shadowRoot.querySelector("#templateInfo");
@@ -243,6 +246,59 @@ describe("project template dialog rendering", () => {
     expect(none.shadowRoot.querySelector("#templateInfo")).not.toBeNull();
     expect(none.shadowRoot.querySelector("#templateLicense")).toBeNull();
     none.remove();
+  });
+
+  it("shows the license name and page the store sends, and opens a Custom license's terms", () => {
+    templateAppService.openUrl = vi.fn();
+    templateAppService.showAlert = vi.fn();
+
+    const standard = openDetail({
+      type: "CC-BY-4.0",
+      name: "CC BY 4.0",
+      url: "https://creativecommons.org/licenses/by/4.0/legalcode",
+    });
+    const link = standard.shadowRoot.querySelector("#templateLicenseLink");
+    expect(link.textContent.trim()).toBe("CC BY 4.0");
+    link.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(templateAppService.openUrl).toHaveBeenCalledWith(
+      "https://creativecommons.org/licenses/by/4.0/legalcode",
+    );
+    standard.remove();
+
+    const terms = "Use these characters in your visual novels.\nNo NFTs.";
+    const custom = openDetail({
+      type: "CUSTOM",
+      name: "Custom license",
+      text: terms,
+    });
+    const license = custom.shadowRoot.querySelector("#templateLicense");
+    expect(texts(license)).toEqual(["License", "Custom license"]);
+    expect(license.querySelector("#templateLicenseLink")).toBeNull();
+    const button = license.querySelector("#templateLicenseTerms");
+    expect(button.getAttribute("role")).toBe("button");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.getAttribute("tabindex")).toBe("0");
+
+    button.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    button.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+    );
+    button.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    expect(templateAppService.showAlert.mock.calls).toEqual([
+      [{ title: "Custom license", message: terms }],
+      [{ title: "Custom license", message: terms }],
+    ]);
+    custom.remove();
   });
 
   // Reusing the list's scrolling view would open the page as far down as the
