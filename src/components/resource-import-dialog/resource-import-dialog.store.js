@@ -852,6 +852,9 @@ export const selectCatalogPackById = ({ state }, { packId } = {}) =>
   state.catalog.packs.find((pack) => pack.id === packId) ??
   state.creator.packs.find((pack) => pack.id === packId);
 export const selectPack = ({ state }) => state.pack;
+// The pack's license as its License row shows it.
+export const selectPackLicense = ({ state }) =>
+  describeContentLicense(state.pack.license);
 export const selectCreatorId = ({ state }) => state.creator.id;
 export const selectCreatorStatus = ({ state }) => state.creator.status;
 export const selectCreatorRequestId = ({ state }) => state.creator.requestId;

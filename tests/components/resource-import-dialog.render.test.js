@@ -287,33 +287,36 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
+  // Opens Pack One from its card, its details carrying `license` as the
+  // store client reads it.
+  const openPack = async (license) => {
+    appService.getAssetStorePack = vi.fn(async () => ({
+      ...card("pack-1", "Pack One"),
+      versionName: "1.0.0",
+      updatedAt: 1786579200000,
+      license,
+      ...packContents,
+    }));
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    dialog.store.setCatalogPage({ packs: [card("pack-1", "Pack One")] });
+    dialog.render();
+    dialog.shadowRoot
+      .querySelector('[data-pack-id="pack-1"]')
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    await settle();
+    return dialog;
+  };
+
   it("shows a pack's license under its dates and opens its page", async () => {
     appService.openUrl = vi.fn();
     projectService.createResourceImportPlan = vi.fn(
       () => new Promise(() => {}),
     );
-    const openPack = async (license) => {
-      appService.getAssetStorePack = vi.fn(async () => ({
-        ...card("pack-1", "Pack One"),
-        versionName: "1.0.0",
-        updatedAt: 1786579200000,
-        license,
-        ...packContents,
-      }));
-      const dialog = document.createElement(
-        "rvn-resource-import-dialog-render-test",
-      );
-      document.body.append(dialog);
-      dialog.store.setCatalogPage({ packs: [card("pack-1", "Pack One")] });
-      dialog.render();
-      dialog.shadowRoot
-        .querySelector('[data-pack-id="pack-1"]')
-        .dispatchEvent(
-          new MouseEvent("click", { bubbles: true, composed: true }),
-        );
-      await settle();
-      return dialog;
-    };
 
     const dialog = await openPack({ type: "CC-BY-4.0" });
     const packInfo = dialog.shadowRoot.querySelector("#packInfo");
@@ -372,6 +375,76 @@ describe("resource-import-dialog rendering", () => {
       none.shadowRoot.querySelector("#packInfo").textContent,
     ).not.toContain("License");
     none.remove();
+  });
+
+  it("shows the license name and page the store sends, and opens a Custom license's terms", async () => {
+    appService.openUrl = vi.fn();
+    appService.showAlert = vi.fn();
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    // A license added after this release links the page the store sends.
+    const later = await openPack({
+      type: "CC-BY-NC-4.0",
+      name: "CC BY-NC 4.0",
+      url: "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
+    });
+    const laterLink = later.shadowRoot.querySelector("#packLicenseLink");
+    expect(laterLink.textContent.trim()).toBe("CC BY-NC 4.0");
+    laterLink.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
+    );
+    later.remove();
+
+    const terms =
+      "You may use these assets in free and paid visual novels.\n\nNo NFTs.";
+    const custom = await openPack({
+      type: "CUSTOM",
+      name: "Custom license",
+      text: terms,
+    });
+    const license = custom.shadowRoot.querySelector("#packLicense");
+    expect(license.querySelector("#packLicenseLink")).toBeNull();
+    const button = license.querySelector("#packLicenseTerms");
+    expect(button.getAttribute("role")).toBe("button");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.getAttribute("tabindex")).toBe("0");
+    expect(button.textContent.trim()).toBe("Custom license");
+    // The terms show only in the dialog.
+    expect(custom.shadowRoot.textContent).not.toContain("No NFTs.");
+
+    button.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(appService.showAlert).toHaveBeenCalledWith({
+      title: "Custom license",
+      message: terms,
+    });
+    button.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+    );
+    button.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(appService.showAlert).toHaveBeenCalledTimes(3);
+    // Holding a key down opens them only once.
+    button.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    button.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+    );
+    expect(appService.showAlert).toHaveBeenCalledTimes(3);
+    expect(appService.openUrl).toHaveBeenCalledTimes(1);
+    custom.remove();
   });
 
   it("previews a color as a swatch of its value, on its card and full screen", () => {

@@ -103,6 +103,12 @@ refs:
         handler: handleLicenseLinkClick
       keydown:
         handler: handleLicenseLinkKeyDown
+  packLicenseTerms:
+    eventListeners:
+      click:
+        handler: handleLicenseTermsClick
+      keydown:
+        handler: handleLicenseTermsKeyDown
   creatorBackButton:
     eventListeners:
       click:
@@ -344,12 +350,16 @@ template:
                                       - rtgl-view d=v g=xs:
                                           - rtgl-text s=sm c=mu-fg: ${pack.updatedLabel}
                                           - rtgl-text: ${pack.updated}
-                                  # A license the app knows opens its page in the browser.
+                                  # A license opens its page in the browser, or a Custom
+                                  # license its terms in a dialog.
                                   - $if pack.license:
                                       - rtgl-view#packLicense d=v g=xs:
                                           - rtgl-text s=sm c=mu-fg: ${pack.licenseLabel}
                                           - $if pack.license.url:
                                               - 'rtgl-view#packLicenseLink role=link tabindex=0 data-url="${pack.license.url}" cur=pointer':
+                                                  - rtgl-text c=pr: ${pack.license.name}
+                                            $elif pack.license.text:
+                                              - rtgl-view#packLicenseTerms role=button aria-haspopup=dialog tabindex=0 cur=pointer:
                                                   - rtgl-text c=pr: ${pack.license.name}
                                             $else:
                                               - rtgl-text: ${pack.license.name}

@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION } from "@routevn/creator-model";
+import { CONTENT_LICENSE_URL_PREFIX } from "../../internal/contentLicenses.js";
 import { isDebugHost } from "../../internal/debugHost.js";
 
 const ASSET_STORE_RPC_PATH = "/asset-store/rpc";
@@ -289,17 +290,33 @@ const readTemplateCard = (
   };
 };
 
-// An SPDX license identifier, such as `CC-BY-4.0`.
-const SPDX_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
+// A license's type: its SPDX identifier, such as `CC-BY-4.0`, or `CUSTOM`.
+const LICENSE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
 
-// A pack's or template's license as `{ type }`, by its SPDX identifier, or
-// undefined when it has none (`null`) or the value is not a license.
-const readLicense = (license) =>
-  isObject(license) &&
-  typeof license.type === "string" &&
-  SPDX_ID_PATTERN.test(license.type)
-    ? { type: license.type }
-    : undefined;
+// A pack's or template's license, `{ type, name, url, text }`, or undefined
+// when it has none (`null`) or the value is not a license. `name` and `url`
+// are what the page shows, and `text` is a Custom license's terms. A `url`
+// off the Creative Commons site is left out, since the desktop app may not
+// open it. An older asset store sends only `type`.
+const readLicense = (license) => {
+  if (
+    !isObject(license) ||
+    typeof license.type !== "string" ||
+    !LICENSE_TYPE_PATTERN.test(license.type)
+  ) {
+    return undefined;
+  }
+  const { type, name, url, text } = license;
+  return {
+    type,
+    name: isText(name) ? name : undefined,
+    url:
+      isText(url) && url.startsWith(CONTENT_LICENSE_URL_PREFIX)
+        ? url
+        : undefined,
+    text: isText(text) ? text : undefined,
+  };
+};
 
 // A template's screenshots, in order, as `[{ url, thumbnailUrl }]`: `url`
 // from `fileUrls` for the viewer, and `thumbnailUrl` from `thumbnailUrls` for
