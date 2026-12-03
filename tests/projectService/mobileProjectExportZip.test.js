@@ -114,6 +114,20 @@ describe("Android exportProjectZip", () => {
       ["discardPendingSaveDocument", { uri: URI }],
     ]);
   });
+
+  it("removes the chosen document when no project is selected", async () => {
+    mocked.callAndroidBridge.mockResolvedValue(true);
+    mocked.core.getEnsuredProjectId = vi.fn(() => undefined);
+    const service = await createService("android");
+
+    await expect(service.exportProjectZip({ uri: URI })).rejects.toThrow(
+      "No project selected.",
+    );
+    expect(mocked.callAndroidBridge.mock.calls).toEqual([
+      ["discardPendingSaveDocument", { uri: URI }],
+    ]);
+    expect(mocked.core.releaseProjectRuntime).not.toHaveBeenCalled();
+  });
 });
 
 describe("iOS exportProjectZip", () => {
@@ -129,6 +143,19 @@ describe("iOS exportProjectZip", () => {
       uri: URI,
     });
     expect(mocked.core.releaseProjectRuntime).toHaveBeenCalledWith("project-1");
+    expect(mocked.core.ensureRepository).toHaveBeenCalled();
+  });
+
+  it("reopens the project when it cannot be released", async () => {
+    mocked.core.releaseProjectRuntime = vi.fn(async () => {
+      throw new Error("busy");
+    });
+    const service = await createService("ios");
+
+    await expect(
+      service.exportProjectZip({ projectId: "project-1", uri: URI }),
+    ).rejects.toThrow("busy");
+    expect(mocked.callIOSBridge).not.toHaveBeenCalled();
     expect(mocked.core.ensureRepository).toHaveBeenCalled();
   });
 });

@@ -2604,7 +2604,12 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             sqlite3_close(openedDatabase)
         }
 
-        _ = try executeRawSQL(openedDatabase, sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+        // The zip holds project.db alone, so a busy checkpoint, which leaves
+        // committed changes in project.db-wal, stops the export.
+        let checkpoint = try queryDatabase(openedDatabase, sql: "PRAGMA wal_checkpoint(TRUNCATE)", args: [])
+        if ((checkpoint.first?["busy"] as? NSNumber)?.intValue ?? 0) != 0 {
+            throw RouteVNError.message("The project database is busy. Try exporting again.")
+        }
     }
 
     private func readProjectInfo(databaseURL: URL) throws -> [String: Any] {

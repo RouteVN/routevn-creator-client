@@ -61,8 +61,8 @@ export const createProjectService = ({
         throw new Error("No project selected.");
       }
 
-      await projectService.releaseProjectRuntime(targetProjectId);
       try {
+        await projectService.releaseProjectRuntime(targetProjectId);
         return await requestNativeIOSProjectExport({
           projectId: targetProjectId,
           uri,

@@ -101,11 +101,10 @@ export const createProjectService = ({
     // takes the document over, a failure here removes it instead.
     async exportProjectZip({ projectId, uri } = {}) {
       const targetProjectId = projectId || projectService.getEnsuredProjectId();
-      if (!targetProjectId) {
-        throw new Error("No project selected.");
-      }
-
       try {
+        if (!targetProjectId) {
+          throw new Error("No project selected.");
+        }
         await projectService.releaseProjectRuntime(targetProjectId);
         return await requestNativeAndroidProjectExport({
           projectId: targetProjectId,

@@ -4365,12 +4365,19 @@ public class MainActivity extends Activity {
             SQLiteDatabase.OPEN_READWRITE
         );
         try (
-            Cursor ignored = database.rawQuery(
+            Cursor checkpoint = database.rawQuery(
                 "PRAGMA wal_checkpoint(TRUNCATE)",
                 null
             )
         ) {
-            // Materialize pending WAL frames into project.db before copying it.
+            // A cursor runs its statement only once it is read. The zip holds
+            // project.db alone, so a busy checkpoint, which leaves committed
+            // changes in project.db-wal, stops the export.
+            if (checkpoint.moveToFirst() && checkpoint.getInt(0) != 0) {
+                throw new IllegalStateException(
+                    "The project database is busy. Try exporting again."
+                );
+            }
         } finally {
             database.close();
         }
