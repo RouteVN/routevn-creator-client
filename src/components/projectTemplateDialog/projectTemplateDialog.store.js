@@ -64,10 +64,6 @@ export const selectDetailCard = ({ state }) => state.detail.card;
 export const selectDetailTemplate = ({ state }) =>
   state.detail.template ?? state.detail.card;
 
-// The template's license as its License row shows it.
-export const selectDetailLicense = ({ state }) =>
-  describeContentLicense(state.detail.template?.license);
-
 export const selectScreenshotCount = ({ state }) =>
   state.detail.template?.screenshots.length ?? 0;
 

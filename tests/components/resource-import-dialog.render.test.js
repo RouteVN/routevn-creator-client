@@ -377,7 +377,7 @@ describe("resource-import-dialog rendering", () => {
     none.remove();
   });
 
-  it("shows the license name and page the store sends, and opens a Custom license's terms", async () => {
+  it("shows the license name and page the store sends, and a license with terms text by its name alone", async () => {
     appService.openUrl = vi.fn();
     appService.showAlert = vi.fn();
     projectService.createResourceImportPlan = vi.fn(
@@ -400,50 +400,25 @@ describe("resource-import-dialog rendering", () => {
     );
     later.remove();
 
-    const terms =
-      "You may use these assets in free and paid visual novels.\n\nNo NFTs.";
+    // Terms sent as text are neither shown nor offered to open.
     const custom = await openPack({
       type: "CUSTOM",
       name: "Custom license",
-      text: terms,
+      text: "You may use these assets in free and paid visual novels.\n\nNo NFTs.",
     });
     const license = custom.shadowRoot.querySelector("#packLicense");
     expect(license.querySelector("#packLicenseLink")).toBeNull();
-    const button = license.querySelector("#packLicenseTerms");
-    expect(button.getAttribute("role")).toBe("button");
-    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(button.getAttribute("tabindex")).toBe("0");
-    expect(button.textContent.trim()).toBe("Custom license");
-    // The terms show only in the dialog.
+    expect(license.querySelector("[role=button]")).toBeNull();
+    expect(license.textContent).toContain("Custom license");
     expect(custom.shadowRoot.textContent).not.toContain("No NFTs.");
-
-    button.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, composed: true }),
-    );
-    expect(appService.showAlert).toHaveBeenCalledWith({
-      title: "Custom license",
-      message: terms,
-    });
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
-    );
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-    );
-    expect(appService.showAlert).toHaveBeenCalledTimes(3);
-    // Holding a key down opens them only once.
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Enter",
-        repeat: true,
-        bubbles: true,
-      }),
-    );
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
-    );
-    expect(appService.showAlert).toHaveBeenCalledTimes(3);
-    expect(appService.openUrl).toHaveBeenCalledTimes(1);
+    appService.openUrl.mockClear();
+    license
+      .querySelector("rtgl-text:last-child")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    expect(appService.showAlert).not.toHaveBeenCalled();
+    expect(appService.openUrl).not.toHaveBeenCalled();
     custom.remove();
   });
 

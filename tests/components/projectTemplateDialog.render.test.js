@@ -248,7 +248,7 @@ describe("project template dialog rendering", () => {
     none.remove();
   });
 
-  it("shows the license name and page the store sends, and opens a Custom license's terms", () => {
+  it("shows the license name and page the store sends, and a license with terms text by its name alone", () => {
     templateAppService.openUrl = vi.fn();
     templateAppService.showAlert = vi.fn();
 
@@ -267,37 +267,25 @@ describe("project template dialog rendering", () => {
     );
     standard.remove();
 
-    const terms = "Use these characters in your visual novels.\nNo NFTs.";
+    // Terms sent as text are neither shown nor offered to open.
     const custom = openDetail({
       type: "CUSTOM",
       name: "Custom license",
-      text: terms,
+      text: "Use these characters in your visual novels.\nNo NFTs.",
     });
     const license = custom.shadowRoot.querySelector("#templateLicense");
     expect(texts(license)).toEqual(["License", "Custom license"]);
     expect(license.querySelector("#templateLicenseLink")).toBeNull();
-    const button = license.querySelector("#templateLicenseTerms");
-    expect(button.getAttribute("role")).toBe("button");
-    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(button.getAttribute("tabindex")).toBe("0");
-
-    button.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, composed: true }),
-    );
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
-    );
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Enter",
-        repeat: true,
-        bubbles: true,
-      }),
-    );
-    expect(templateAppService.showAlert.mock.calls).toEqual([
-      [{ title: "Custom license", message: terms }],
-      [{ title: "Custom license", message: terms }],
-    ]);
+    expect(license.querySelector("[role=button]")).toBeNull();
+    expect(custom.shadowRoot.textContent).not.toContain("No NFTs.");
+    templateAppService.openUrl.mockClear();
+    license
+      .querySelector("rtgl-text:last-child")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    expect(templateAppService.showAlert).not.toHaveBeenCalled();
+    expect(templateAppService.openUrl).not.toHaveBeenCalled();
     custom.remove();
   });
 

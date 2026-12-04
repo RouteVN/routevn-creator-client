@@ -290,14 +290,13 @@ const readTemplateCard = (
   };
 };
 
-// A license's type: its SPDX identifier, such as `CC-BY-4.0`, or `CUSTOM`.
+// A license's type: its SPDX identifier, such as `CC-BY-4.0`.
 const LICENSE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
 
-// A pack's or template's license, `{ type, name, url, text }`, or undefined
-// when it has none (`null`) or the value is not a license. `name` and `url`
-// are what the page shows, and `text` is a Custom license's terms. A `url`
-// off the Creative Commons site is left out, since the desktop app may not
-// open it. An older asset store sends only `type`.
+// A pack's or template's license, `{ type, name, url }`, or undefined when it
+// has none (`null`) or the value is not a license. `name` and `url` are what
+// the page shows. A `url` off the Creative Commons site is left out, since
+// the desktop app may not open it. An older asset store sends only `type`.
 const readLicense = (license) => {
   if (
     !isObject(license) ||
@@ -306,7 +305,7 @@ const readLicense = (license) => {
   ) {
     return undefined;
   }
-  const { type, name, url, text } = license;
+  const { type, name, url } = license;
   return {
     type,
     name: isText(name) ? name : undefined,
@@ -314,7 +313,6 @@ const readLicense = (license) => {
       isText(url) && url.startsWith(CONTENT_LICENSE_URL_PREFIX)
         ? url
         : undefined,
-    text: isText(text) ? text : undefined,
   };
 };
 

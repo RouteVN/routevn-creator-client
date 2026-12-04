@@ -1,8 +1,7 @@
 // The license an asset pack or project template is published under, as its
 // store page shows it. The asset store sends what to show with the license:
-// its `name`, the `url` of its legal text, and a Custom license's `text`, its
-// terms. The app shows those as given, so it shows a license added after it
-// was released.
+// its `name` and the `url` of its legal text. The app shows those as given, so
+// it shows a license added after it was released.
 
 // Every license page is on this site, the only one the desktop app lets a
 // license link open (src-tauri/capabilities/default.json).
@@ -25,18 +24,18 @@ export const FALLBACK_LICENSE_URLS = Object.freeze(
   Object.values(FALLBACK_LICENSES).map(({ url }) => url),
 );
 
-// A license as a store page shows it, `{ name, url, text }`, or undefined
-// when there is none. The page links `name` to `url`, opens `text` from it,
-// or shows `name` alone. Without a `name` from the store, a license the app
-// knows shows as it did before, and another by its `type`.
+// A license as a store page shows it, `{ name, url }`, or undefined when
+// there is none. The page links `name` to `url`, or shows `name` alone
+// without one. Without a `name` from the store, a license the app knows shows
+// as it did before, and another by its `type`.
 export const describeContentLicense = (license) => {
   if (!license) return undefined;
-  const { type, name, url, text } = license;
-  if (name !== undefined) return { name, url, text };
+  const { type, name, url } = license;
+  if (name !== undefined) return { name, url };
   // Own entries only, so an identifier such as `constructor` is not
   // mistaken for one.
   const fallback = Object.hasOwn(FALLBACK_LICENSES, type)
     ? FALLBACK_LICENSES[type]
     : { name: type, url: undefined };
-  return { name: fallback.name, url: fallback.url, text };
+  return { name: fallback.name, url: fallback.url };
 };

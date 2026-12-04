@@ -531,7 +531,7 @@ describe("assetStoreClient", () => {
     return pack.license;
   };
 
-  it("keeps the name, page and terms the store sends with a pack's license", async () => {
+  it("keeps the name and page the store sends with a pack's license", async () => {
     expect(
       await readLicense({
         type: "CC-BY-4.0",
@@ -543,16 +543,17 @@ describe("assetStoreClient", () => {
       name: "CC BY 4.0",
       url: "https://creativecommons.org/licenses/by/4.0/legalcode",
     });
+    // Terms sent as text are not read: the license shows by its name.
     expect(
       await readLicense({
         type: "CUSTOM",
         name: "Custom license",
         text: "You may use these assets in visual novels.\n\nNo NFTs.",
       }),
-    ).toEqual({
+    ).toStrictEqual({
       type: "CUSTOM",
       name: "Custom license",
-      text: "You may use these assets in visual novels.\n\nNo NFTs.",
+      url: undefined,
     });
     // A page off the Creative Commons site, which the desktop app may not
     // open, is left out, and so are fields that are not text.
