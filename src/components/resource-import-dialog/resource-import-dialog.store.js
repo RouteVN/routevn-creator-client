@@ -5,7 +5,6 @@ import {
   formatList,
   formatPercent,
 } from "../../internal/dates.js";
-import { describeContentLicense } from "../../internal/contentLicenses.js";
 import { generateId } from "../../internal/id.js";
 
 const STORE_STEP = "store";
@@ -852,9 +851,6 @@ export const selectCatalogPackById = ({ state }, { packId } = {}) =>
   state.catalog.packs.find((pack) => pack.id === packId) ??
   state.creator.packs.find((pack) => pack.id === packId);
 export const selectPack = ({ state }) => state.pack;
-// The pack's license as its License row shows it.
-export const selectPackLicense = ({ state }) =>
-  describeContentLicense(state.pack.license);
 export const selectCreatorId = ({ state }) => state.creator.id;
 export const selectCreatorStatus = ({ state }) => state.creator.status;
 export const selectCreatorRequestId = ({ state }) => state.creator.requestId;
@@ -992,7 +988,8 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     versionName: pack.versionName,
     released: formatDay(pack.releasedAt),
     updated: formatDay(pack.updatedAt),
-    license: describeContentLicense(pack.license),
+    // `{ name, url, summary }`, as the store client reads it.
+    license: pack.license,
     releaseNotes: pack.releaseNotes,
     releaseNotesTitle: copy.releaseNotesTitle ?? "What's new",
     backLabel: copy.backButton ?? "Back",

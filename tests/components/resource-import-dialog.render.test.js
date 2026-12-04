@@ -7,6 +7,7 @@ import { parse } from "jempl";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as handlers from "../../src/components/resource-import-dialog/resource-import-dialog.handlers.js";
 import * as store from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
+import { createAssetStoreClient } from "../../src/deps/clients/assetStoreClient.js";
 import Subject from "../../src/deps/subject.js";
 
 // A pack's published package, as the store client reads it.
@@ -287,16 +288,44 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
-  // Opens Pack One from its card, its details carrying `license` as the
-  // store client reads it.
-  const openPack = async (license) => {
-    appService.getAssetStorePack = vi.fn(async () => ({
-      ...card("pack-1", "Pack One"),
-      versionName: "1.0.0",
-      updatedAt: 1786579200000,
-      license,
-      ...packContents,
-    }));
+  // Opens Pack One from its card. The asset store answers its details with
+  // `licenseLabels` beside the pack and `license` in its data, each left out
+  // when undefined, and the store client reads them as the app does.
+  const openPack = async ({ licenseLabels, license } = {}) => {
+    const assetStore = createAssetStoreClient({
+      url: "http://127.0.0.1:3100/asset-store/rpc",
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            result: {
+              assetPack: {
+                id: "pack-1",
+                data: {
+                  title: "Pack One",
+                  pricing: { type: "FREE" },
+                  assetCounts: { IMAGES: 2 },
+                  listedAt: 1786492800000,
+                  versionName: "1.0.0",
+                  lastUpdatedAt: 1786579200000,
+                  license,
+                },
+              },
+              creator: { id: creator.id, name: creator.name },
+              files: [],
+              manifest: packContents.manifest,
+              mediaFiles: [],
+              licenseLabels,
+            },
+          }),
+        ),
+    });
+    let details;
+    appService.getAssetStorePack = ({ assetPackId }) => {
+      details = assetStore.getAssetPackById({ assetPackId });
+      return details;
+    };
     const dialog = document.createElement(
       "rvn-resource-import-dialog-render-test",
     );
@@ -308,20 +337,35 @@ describe("resource-import-dialog rendering", () => {
       .dispatchEvent(
         new MouseEvent("click", { bubbles: true, composed: true }),
       );
+    await details;
     await settle();
     return dialog;
   };
 
-  it("shows a pack's license under its dates and opens its page", async () => {
+  // The License row's texts, in order.
+  const licenseTexts = (dialog) =>
+    [...dialog.shadowRoot.querySelectorAll("#packLicense rtgl-text")].map(
+      (text) => text.textContent.trim(),
+    );
+
+  it("shows a pack's license by the labels the store sends, under its dates, and opens its page", async () => {
     appService.openUrl = vi.fn();
     projectService.createResourceImportPlan = vi.fn(
       () => new Promise(() => {}),
     );
 
-    const dialog = await openPack({ type: "CC-BY-4.0" });
+    const dialog = await openPack({
+      licenseLabels: {
+        name: "CC BY 4.0",
+        url: "https://creativecommons.org/licenses/by/4.0/legalcode",
+      },
+      license: { type: "CC-BY-4.0" },
+    });
     const packInfo = dialog.shadowRoot.querySelector("#packInfo");
     const license = packInfo.querySelector("#packLicense");
-    expect(license.textContent).toContain("License");
+    expect(licenseTexts(dialog)).toEqual(["License", "CC BY 4.0"]);
+    // Without a summary, nothing follows the name.
+    expect(license.querySelector("#packLicenseSummary")).toBeNull();
     // It follows the last update and comes before Import.
     expect(packInfo.textContent.indexOf("Last updated")).toBeLessThan(
       packInfo.textContent.indexOf("License"),
@@ -339,7 +383,7 @@ describe("resource-import-dialog rendering", () => {
       new MouseEvent("click", { bubbles: true, composed: true }),
     );
     expect(appService.openUrl).toHaveBeenCalledWith(
-      "https://creativecommons.org/licenses/by/4.0/",
+      "https://creativecommons.org/licenses/by/4.0/legalcode",
     );
     link.dispatchEvent(
       new KeyboardEvent("keydown", { key: " ", bubbles: true }),
@@ -359,91 +403,134 @@ describe("resource-import-dialog rendering", () => {
     );
     expect(appService.openUrl).toHaveBeenCalledTimes(2);
     dialog.remove();
-
-    // A license the app does not know shows its identifier, with no link.
-    const unknown = await openPack({ type: "CC-BY-SA-4.0" });
-    const unknownLicense = unknown.shadowRoot.querySelector("#packLicense");
-    expect(unknownLicense.textContent).toContain("CC-BY-SA-4.0");
-    expect(unknownLicense.querySelector("#packLicenseLink")).toBeNull();
-    unknown.remove();
-
-    // A pack without one shows no License row.
-    const none = await openPack(undefined);
-    expect(none.shadowRoot.querySelector("#packInfo")).not.toBeNull();
-    expect(none.shadowRoot.querySelector("#packLicense")).toBeNull();
-    expect(
-      none.shadowRoot.querySelector("#packInfo").textContent,
-    ).not.toContain("License");
-    none.remove();
   });
 
-  it("shows the license name and page the store sends, and opens a Custom license's terms", async () => {
+  it("lists a license's summary under its name, each line as the store wrote it", async () => {
     appService.openUrl = vi.fn();
-    appService.showAlert = vi.fn();
     projectService.createResourceImportPlan = vi.fn(
       () => new Promise(() => {}),
     );
 
-    // A license added after this release links the page the store sends.
-    const later = await openPack({
-      type: "CC-BY-NC-4.0",
-      name: "CC BY-NC 4.0",
-      url: "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
+    const dialog = await openPack({
+      licenseLabels: {
+        name: "License Two",
+        url: "https://routevn.com/licenses/license-two",
+        summary: [
+          { label: "Commercial use", value: "Allowed" },
+          { label: "Credit", value: 1 },
+          { label: "Credit", value: "Not required" },
+        ],
+      },
     });
-    const laterLink = later.shadowRoot.querySelector("#packLicenseLink");
-    expect(laterLink.textContent.trim()).toBe("CC BY-NC 4.0");
-    laterLink.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, composed: true }),
-    );
+    const license = dialog.shadowRoot.querySelector("#packLicense");
+    // A line that is not two texts is left out.
+    expect(licenseTexts(dialog)).toEqual([
+      "License",
+      "License Two",
+      "Commercial use",
+      "Allowed",
+      "Credit",
+      "Not required",
+    ]);
+    // One line each, its label muted as the panel's labels are.
+    const lines = license.querySelectorAll("#packLicenseSummary > rtgl-view");
+    expect(
+      [...lines].map((line) =>
+        [...line.querySelectorAll("rtgl-text")].map((text) => [
+          text.textContent.trim(),
+          text.getAttribute("c"),
+        ]),
+      ),
+    ).toEqual([
+      [
+        ["Commercial use", "mu-fg"],
+        ["Allowed", null],
+      ],
+      [
+        ["Credit", "mu-fg"],
+        ["Not required", null],
+      ],
+    ]);
+    // A RouteVN page opens as a Creative Commons one does.
+    license
+      .querySelector("#packLicenseLink")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
     expect(appService.openUrl).toHaveBeenCalledWith(
-      "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
+      "https://routevn.com/licenses/license-two",
     );
-    later.remove();
+    dialog.remove();
 
-    const terms =
-      "You may use these assets in free and paid visual novels.\n\nNo NFTs.";
+    // A page on another site is left out, and the name shows alone.
+    const elsewhere = await openPack({
+      licenseLabels: {
+        name: "License One",
+        url: "https://example.com/license",
+      },
+    });
+    expect(licenseTexts(elsewhere)).toEqual(["License", "License One"]);
+    expect(elsewhere.shadowRoot.querySelector("#packLicenseLink")).toBeNull();
+    elsewhere.remove();
+  });
+
+  it("shows no License row when the store's labels say there is none", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    // Not even for a license type the app knows.
+    for (const answer of [
+      { licenseLabels: null, license: { type: "CC-BY-4.0" } },
+      { licenseLabels: null },
+      {},
+    ]) {
+      const dialog = await openPack(answer);
+      const packInfo = dialog.shadowRoot.querySelector("#packInfo");
+      expect(packInfo.textContent).toContain("1.0.0");
+      expect(packInfo.querySelector("#packLicense")).toBeNull();
+      expect(packInfo.textContent).not.toContain("License");
+      dialog.remove();
+    }
+  });
+
+  it("shows a license from an older store, which sends no labels, by its data", async () => {
+    appService.openUrl = vi.fn();
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    // A license the app knows, by type alone, links its page.
+    const known = await openPack({ license: { type: "CC-BY-4.0" } });
+    expect(licenseTexts(known)).toEqual(["License", "CC BY 4.0"]);
+    known.shadowRoot
+      .querySelector("#packLicenseLink")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://creativecommons.org/licenses/by/4.0/",
+    );
+    known.remove();
+
+    // Another shows its identifier, with no link.
+    const unknown = await openPack({ license: { type: "CC-BY-SA-4.0" } });
+    expect(licenseTexts(unknown)).toEqual(["License", "CC-BY-SA-4.0"]);
+    expect(unknown.shadowRoot.querySelector("#packLicenseLink")).toBeNull();
+    unknown.remove();
+
+    // The name and page the license carries, and never a Custom license's
+    // terms.
     const custom = await openPack({
-      type: "CUSTOM",
-      name: "Custom license",
-      text: terms,
+      license: {
+        type: "CUSTOM",
+        name: "Custom license",
+        text: "You may use these assets in visual novels.\n\nNo NFTs.",
+      },
     });
-    const license = custom.shadowRoot.querySelector("#packLicense");
-    expect(license.querySelector("#packLicenseLink")).toBeNull();
-    const button = license.querySelector("#packLicenseTerms");
-    expect(button.getAttribute("role")).toBe("button");
-    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(button.getAttribute("tabindex")).toBe("0");
-    expect(button.textContent.trim()).toBe("Custom license");
-    // The terms show only in the dialog.
+    expect(licenseTexts(custom)).toEqual(["License", "Custom license"]);
+    expect(custom.shadowRoot.querySelector("#packLicenseLink")).toBeNull();
     expect(custom.shadowRoot.textContent).not.toContain("No NFTs.");
-
-    button.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, composed: true }),
-    );
-    expect(appService.showAlert).toHaveBeenCalledWith({
-      title: "Custom license",
-      message: terms,
-    });
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
-    );
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-    );
-    expect(appService.showAlert).toHaveBeenCalledTimes(3);
-    // Holding a key down opens them only once.
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Enter",
-        repeat: true,
-        bubbles: true,
-      }),
-    );
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
-    );
-    expect(appService.showAlert).toHaveBeenCalledTimes(3);
-    expect(appService.openUrl).toHaveBeenCalledTimes(1);
     custom.remove();
   });
 

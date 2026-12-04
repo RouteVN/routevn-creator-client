@@ -1,5 +1,8 @@
 import { SCHEMA_VERSION } from "@routevn/creator-model";
-import { CONTENT_LICENSE_URL_PREFIX } from "../../internal/contentLicenses.js";
+import {
+  describeOlderContentLicense,
+  isContentLicenseUrl,
+} from "../../internal/contentLicenses.js";
 import { isDebugHost } from "../../internal/debugHost.js";
 
 const ASSET_STORE_RPC_PATH = "/asset-store/rpc";
@@ -290,15 +293,49 @@ const readTemplateCard = (
   };
 };
 
-// A license's type: its SPDX identifier, such as `CC-BY-4.0`, or `CUSTOM`.
+// A license's type: its SPDX identifier, such as `CC-BY-4.0`.
 const LICENSE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
 
-// A pack's or template's license, `{ type, name, url, text }`, or undefined
-// when it has none (`null`) or the value is not a license. `name` and `url`
-// are what the page shows, and `text` is a Custom license's terms. A `url`
-// off the Creative Commons site is left out, since the desktop app may not
-// open it. An older asset store sends only `type`.
-const readLicense = (license) => {
+// A license's summary has at most this many lines, and each line's label
+// and value at most this many characters.
+const MAX_LICENSE_SUMMARY_LINES = 10;
+const MAX_LICENSE_SUMMARY_TEXT_LENGTH = 80;
+
+const isLicenseSummaryText = (value) =>
+  isText(value) && [...value].length <= MAX_LICENSE_SUMMARY_TEXT_LENGTH;
+
+// A license's summary lines, `[{ label, value }]`, in the store's order. A
+// line that is not two such texts is left out.
+const readLicenseSummary = (summary) =>
+  Array.isArray(summary)
+    ? summary
+        .filter(
+          (line) =>
+            isObject(line) &&
+            isLicenseSummaryText(line.label) &&
+            isLicenseSummaryText(line.value),
+        )
+        .slice(0, MAX_LICENSE_SUMMARY_LINES)
+        .map(({ label, value }) => ({ label, value }))
+    : [];
+
+// The license from `licenseLabels`, what the store sends to show beside a
+// pack or template: `{ name, url, summary }`, or undefined when it has none
+// (`null`) or the value has no name. The app never decides by the license's
+// type here, and a `url` on another site is left out.
+const readLicenseLabels = (labels) => {
+  if (!isObject(labels) || !isText(labels.name)) return undefined;
+  return {
+    name: labels.name,
+    url: isContentLicenseUrl(labels.url) ? labels.url : undefined,
+    summary: readLicenseSummary(labels.summary),
+  };
+};
+
+// The license from an older asset store, which sends no `licenseLabels`:
+// from `data.license`, or undefined when it has none or the value is not a
+// license.
+const readOlderLicense = (license) => {
   if (
     !isObject(license) ||
     typeof license.type !== "string" ||
@@ -306,16 +343,36 @@ const readLicense = (license) => {
   ) {
     return undefined;
   }
-  const { type, name, url, text } = license;
-  return {
+  const { type, name, url } = license;
+  return describeOlderContentLicense({
     type,
     name: isText(name) ? name : undefined,
-    url:
-      isText(url) && url.startsWith(CONTENT_LICENSE_URL_PREFIX)
-        ? url
-        : undefined,
-    text: isText(text) ? text : undefined,
-  };
+    url: isContentLicenseUrl(url) ? url : undefined,
+  });
+};
+
+// A pack's or template's license as its page shows it, `{ name, url,
+// summary }`, or undefined when there is none.
+const readLicense = (result, data) =>
+  result.licenseLabels === undefined
+    ? readOlderLicense(data.license)
+    : readLicenseLabels(result.licenseLabels);
+
+// The asset store accepts an optional language, such as `ja`, `zh-Hans` or
+// `pt-BR`, for what it sends to show. The app's locale is put in its
+// standard casing (`zh-hans` is `zh-Hans`); one that still isn't such a tag
+// is left out.
+const LANGUAGE_TAG_PATTERN =
+  /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$/;
+
+const toLanguageTag = (locale) => {
+  if (typeof locale !== "string") return undefined;
+  try {
+    const [tag] = Intl.getCanonicalLocales(locale);
+    return LANGUAGE_TAG_PATTERN.test(tag) ? tag : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 // A template's screenshots, in order, as `[{ url, thumbnailUrl }]`: `url`
@@ -341,6 +398,8 @@ export const createAssetStoreClient = ({
   fetchImpl = globalThis.fetch,
   // The device a view or a download is made on: its ID and facts.
   getDevice = async () => undefined,
+  // The app's active locale, such as `ja` or `zh-hans`.
+  getLanguage = () => undefined,
   // The Creator model schema this app writes, so the store lists only the
   // project templates it can open.
   creatorModelSchema = SCHEMA_VERSION,
@@ -405,6 +464,16 @@ export const createAssetStoreClient = ({
     }
   };
 
+  // The app's language as the store takes it, or undefined when it can't be
+  // read or isn't a tag the store takes.
+  const readLanguage = () => {
+    try {
+      return toLanguageTag(getLanguage());
+    } catch {
+      return undefined;
+    }
+  };
+
   return {
     // `query` matches pack titles and creator names; empty lists every pack.
     // `assetTypes` lists packs with assets of any of the types.
@@ -434,9 +503,12 @@ export const createAssetStoreClient = ({
     // and the public URLs of its media files, which the page shows without
     // reading the package. The read is sent with this device's ID and facts,
     // so it counts one view of the pack; a device that can't be read leaves
-    // them out, and the pack still loads.
+    // them out, and the pack still loads. It also names the app's language,
+    // which the store may show the license in.
     async getAssetPackById({ assetPackId } = {}) {
       const params = { assetPackId };
+      const language = readLanguage();
+      if (language) params.language = language;
       const device = await readDevice();
       if (device) params.device = device;
       const result = await call("assetStore.getAssetPackById", params, {
@@ -469,7 +541,7 @@ export const createAssetStoreClient = ({
       pack.updatedAt = isTimestamp(data.lastUpdatedAt)
         ? data.lastUpdatedAt
         : undefined;
-      pack.license = readLicense(data.license);
+      pack.license = readLicense(result, data);
       pack.manifest = result.manifest;
       pack.mediaFileUrls = readMediaFileUrls(result.mediaFiles);
       return pack;
@@ -585,9 +657,12 @@ export const createAssetStoreClient = ({
     // A person opening a template's page: the card fields with the rich-text
     // description, the screenshots, the version and its last update. The read
     // is sent with this device's ID and facts, so it counts one view of the
-    // template; a device that can't be read leaves them out.
+    // template; a device that can't be read leaves them out. It also names
+    // the app's language, as a pack's page does.
     async getProjectTemplateById({ projectTemplateId } = {}) {
       const params = { projectTemplateId };
+      const language = readLanguage();
+      if (language) params.language = language;
       const device = await readDevice();
       if (device) params.device = device;
       const result = await call("assetStore.getProjectTemplateById", params, {
@@ -622,7 +697,7 @@ export const createAssetStoreClient = ({
       template.updatedAt = isTimestamp(data.lastUpdatedAt)
         ? data.lastUpdatedAt
         : undefined;
-      template.license = readLicense(data.license);
+      template.license = readLicense(result, data);
       return template;
     },
 

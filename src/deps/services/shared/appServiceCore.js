@@ -99,7 +99,9 @@ export const createAppServiceCore = ({
   });
 
   // A view or a download of an asset store pack names this device and the
-  // app's active language.
+  // app's active language. A pack's or template's page also asks for what it
+  // shows in that language.
+  const getUiLanguage = () => appShellService.getAppLocaleUsage().uiLanguage;
   const assetStore =
     assetStoreClient ??
     createAssetStoreClient({
@@ -108,8 +110,9 @@ export const createAppServiceCore = ({
         platform,
         distribution,
         appVersion,
-        getUiLanguage: () => appShellService.getAppLocaleUsage().uiLanguage,
+        getUiLanguage,
       }).get,
+      getLanguage: getUiLanguage,
     });
 
   const projectTemplateDownloads = createProjectTemplateDownloadService({

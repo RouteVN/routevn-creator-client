@@ -10,6 +10,7 @@ import * as templateStore from "../../src/components/projectTemplateDialog/proje
 import * as createHandlers from "../../src/components/projectCreateDialog/projectCreateDialog.handlers.js";
 import * as createStore from "../../src/components/projectCreateDialog/projectCreateDialog.store.js";
 import * as createMethods from "../../src/components/projectCreateDialog/projectCreateDialog.methods.js";
+import { createAssetStoreClient } from "../../src/deps/clients/assetStoreClient.js";
 // Components read their text from the i18n runtime the app sets up.
 const EN_I18N = yaml.load(readFileSync("src/i18n/en.yaml", "utf8"));
 const i18nRuntime = createI18nRuntime({
@@ -182,35 +183,74 @@ describe("project template dialog rendering", () => {
     dialog.remove();
   });
 
-  // A template's page, its details carrying `license` as the store client
-  // reads it.
-  const openDetail = (license) => {
+  // Opens Template one from its card. The asset store answers its details
+  // with `licenseLabels` beside the template and `license` in its data, each
+  // left out when undefined, and the store client reads them as the app does.
+  const openDetail = async ({ licenseLabels, license } = {}) => {
+    const assetStore = createAssetStoreClient({
+      url: "http://127.0.0.1:3100/asset-store/rpc",
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            result: {
+              projectTemplate: {
+                id: "one",
+                data: {
+                  title: "Template one",
+                  resolution: { width: 1920, height: 1080 },
+                  languages: ["en"],
+                  pricing: { type: "FREE" },
+                  versionName: "1.0.0",
+                  lastUpdatedAt: 1795100000000,
+                  license,
+                },
+              },
+              creator: { id: creator.id, name: creator.name },
+              files: [],
+              licenseLabels,
+            },
+          }),
+        ),
+    });
+    let details;
+    templateAppService.getProjectTemplate = ({ templateId }) => {
+      details = assetStore.getProjectTemplateById({
+        projectTemplateId: templateId,
+      });
+      return details;
+    };
     const dialog = document.createElement(
       "rvn-project-template-dialog-render-test",
     );
     document.body.append(dialog);
-    dialog.store.openDetail({ requestId: "detail-1", card: card("one") });
-    dialog.store.setDetail({
-      template: {
-        ...card("one"),
-        description: [],
-        screenshots: [],
-        versionName: "1.0.0",
-        updatedAt: 1795100000000,
-        license,
-      },
-    });
+    dialog.store.setCatalogPage({ templates: [card("one")], nextCursor: "" });
     dialog.render();
+    dialog.shadowRoot
+      .querySelector('[data-template-id="one"]')
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    await details;
+    await new Promise((resolve) => setTimeout(resolve, 0));
     return dialog;
   };
 
-  it("shows a template's license under its dates and opens its page", () => {
+  it("shows a template's license by the labels the store sends, under its dates, and opens its page", async () => {
     templateAppService.openUrl = vi.fn();
 
-    const dialog = openDetail({ type: "CC0-1.0" });
+    const dialog = await openDetail({
+      licenseLabels: {
+        name: "CC0 1.0",
+        url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+      },
+      license: { type: "CC0-1.0" },
+    });
     const info = dialog.shadowRoot.querySelector("#templateInfo");
     const license = info.querySelector("#templateLicense");
     expect(texts(license)).toEqual(["License", "CC0 1.0"]);
+    expect(license.querySelector("#templateLicenseSummary")).toBeNull();
     expect(info.textContent.indexOf("Last updated")).toBeLessThan(
       info.textContent.indexOf("License"),
     );
@@ -231,74 +271,94 @@ describe("project template dialog rendering", () => {
       }),
     );
     expect(templateAppService.openUrl.mock.calls).toEqual([
-      ["https://creativecommons.org/publicdomain/zero/1.0/"],
-      ["https://creativecommons.org/publicdomain/zero/1.0/"],
+      ["https://creativecommons.org/publicdomain/zero/1.0/legalcode"],
+      ["https://creativecommons.org/publicdomain/zero/1.0/legalcode"],
     ]);
     dialog.remove();
+  });
 
-    const unknown = openDetail({ type: "CC-BY-SA-4.0" });
+  it("lists a template license's summary under its name, each line as the store wrote it", async () => {
+    templateAppService.openUrl = vi.fn();
+
+    const dialog = await openDetail({
+      licenseLabels: {
+        name: "License Three",
+        url: "https://routevn.com/licenses/license-three",
+        summary: [
+          { label: "Commercial use", value: "Allowed" },
+          { label: "Credit", value: "x".repeat(81) },
+          { label: "Credit", value: "Required" },
+        ],
+      },
+    });
+    const license = dialog.shadowRoot.querySelector("#templateLicense");
+    expect(texts(license)).toEqual([
+      "License",
+      "License Three",
+      "Commercial use",
+      "Allowed",
+      "Credit",
+      "Required",
+    ]);
+    const lines = license.querySelectorAll(
+      "#templateLicenseSummary > rtgl-view",
+    );
+    expect([...lines].map((line) => texts(line))).toEqual([
+      ["Commercial use", "Allowed"],
+      ["Credit", "Required"],
+    ]);
+    license
+      .querySelector("#templateLicenseLink")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    expect(templateAppService.openUrl).toHaveBeenCalledWith(
+      "https://routevn.com/licenses/license-three",
+    );
+    dialog.remove();
+
+    // A page on another site is left out, and the name shows alone.
+    const elsewhere = await openDetail({
+      licenseLabels: { name: "License One", url: "https://example.com/" },
+    });
+    const elsewhereLicense =
+      elsewhere.shadowRoot.querySelector("#templateLicense");
+    expect(texts(elsewhereLicense)).toEqual(["License", "License One"]);
+    expect(elsewhereLicense.querySelector("#templateLicenseLink")).toBeNull();
+    elsewhere.remove();
+  });
+
+  it("shows no License row when the store's labels say there is none, and an older store's license by its data", async () => {
+    templateAppService.openUrl = vi.fn();
+
+    for (const answer of [
+      { licenseLabels: null, license: { type: "CC0-1.0" } },
+      {},
+    ]) {
+      const none = await openDetail(answer);
+      expect(none.shadowRoot.querySelector("#templateInfo")).not.toBeNull();
+      expect(none.shadowRoot.querySelector("#templateLicense")).toBeNull();
+      none.remove();
+    }
+
+    const known = await openDetail({ license: { type: "CC0-1.0" } });
+    const knownLicense = known.shadowRoot.querySelector("#templateLicense");
+    expect(texts(knownLicense)).toEqual(["License", "CC0 1.0"]);
+    knownLicense
+      .querySelector("#templateLicenseLink")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    expect(templateAppService.openUrl).toHaveBeenCalledWith(
+      "https://creativecommons.org/publicdomain/zero/1.0/",
+    );
+    known.remove();
+
+    const unknown = await openDetail({ license: { type: "CC-BY-SA-4.0" } });
     const unknownLicense = unknown.shadowRoot.querySelector("#templateLicense");
     expect(texts(unknownLicense)).toEqual(["License", "CC-BY-SA-4.0"]);
     expect(unknownLicense.querySelector("#templateLicenseLink")).toBeNull();
     unknown.remove();
-
-    const none = openDetail(undefined);
-    expect(none.shadowRoot.querySelector("#templateInfo")).not.toBeNull();
-    expect(none.shadowRoot.querySelector("#templateLicense")).toBeNull();
-    none.remove();
-  });
-
-  it("shows the license name and page the store sends, and opens a Custom license's terms", () => {
-    templateAppService.openUrl = vi.fn();
-    templateAppService.showAlert = vi.fn();
-
-    const standard = openDetail({
-      type: "CC-BY-4.0",
-      name: "CC BY 4.0",
-      url: "https://creativecommons.org/licenses/by/4.0/legalcode",
-    });
-    const link = standard.shadowRoot.querySelector("#templateLicenseLink");
-    expect(link.textContent.trim()).toBe("CC BY 4.0");
-    link.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, composed: true }),
-    );
-    expect(templateAppService.openUrl).toHaveBeenCalledWith(
-      "https://creativecommons.org/licenses/by/4.0/legalcode",
-    );
-    standard.remove();
-
-    const terms = "Use these characters in your visual novels.\nNo NFTs.";
-    const custom = openDetail({
-      type: "CUSTOM",
-      name: "Custom license",
-      text: terms,
-    });
-    const license = custom.shadowRoot.querySelector("#templateLicense");
-    expect(texts(license)).toEqual(["License", "Custom license"]);
-    expect(license.querySelector("#templateLicenseLink")).toBeNull();
-    const button = license.querySelector("#templateLicenseTerms");
-    expect(button.getAttribute("role")).toBe("button");
-    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(button.getAttribute("tabindex")).toBe("0");
-
-    button.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, composed: true }),
-    );
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
-    );
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Enter",
-        repeat: true,
-        bubbles: true,
-      }),
-    );
-    expect(templateAppService.showAlert.mock.calls).toEqual([
-      [{ title: "Custom license", message: terms }],
-      [{ title: "Custom license", message: terms }],
-    ]);
-    custom.remove();
   });
 
   // Reusing the list's scrolling view would open the page as far down as the

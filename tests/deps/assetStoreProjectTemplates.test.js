@@ -218,8 +218,10 @@ describe("asset store project templates", () => {
     });
   });
 
-  it("reads a template's license, and none when it has none or it is malformed", async () => {
-    const readLicense = async (license) => {
+  it("reads a template's license from the labels beside it, as a pack's", async () => {
+    // A details answer with `licenseLabels` beside the template and `license`
+    // in its data; either is left out of the answer when undefined.
+    const readLicense = async ({ licenseLabels, license } = {}) => {
       const { client } = createClient(() =>
         rpcResponse({
           jsonrpc: "2.0",
@@ -231,6 +233,7 @@ describe("asset store project templates", () => {
             },
             creator,
             files,
+            licenseLabels,
           },
         }),
       );
@@ -240,34 +243,106 @@ describe("asset store project templates", () => {
       return template.license;
     };
 
-    expect(await readLicense({ type: "CC-BY-4.0" })).toEqual({
-      type: "CC-BY-4.0",
-    });
-    expect(await readLicense({ type: "CC0-1.0" })).toEqual({ type: "CC0-1.0" });
-    // What the store sends to show: a name, the license's page, and a Custom
-    // license's terms. A page off the Creative Commons site is left out.
     expect(
       await readLicense({
-        type: "CC0-1.0",
-        name: "CC0 1.0",
-        url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+        licenseLabels: {
+          name: "CC0 1.0",
+          url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+        },
+        license: { type: "CC0-1.0" },
       }),
     ).toEqual({
-      type: "CC0-1.0",
       name: "CC0 1.0",
       url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+      summary: [],
     });
     expect(
       await readLicense({
-        type: "CUSTOM",
-        name: "Custom license",
-        text: "No NFTs.",
-        url: "https://example.com/terms",
+        licenseLabels: {
+          name: "License Three",
+          url: "https://routevn.com/licenses/license-three",
+          summary: [
+            { label: "Commercial use", value: "Allowed" },
+            { label: "", value: "Left out" },
+            { label: "Credit", value: "Required" },
+          ],
+        },
       }),
-    ).toEqual({ type: "CUSTOM", name: "Custom license", text: "No NFTs." });
-    expect(await readLicense(null)).toBeUndefined();
-    expect(await readLicense(undefined)).toBeUndefined();
-    expect(await readLicense({ type: "CC 0" })).toBeUndefined();
+    ).toEqual({
+      name: "License Three",
+      url: "https://routevn.com/licenses/license-three",
+      summary: [
+        { label: "Commercial use", value: "Allowed" },
+        { label: "Credit", value: "Required" },
+      ],
+    });
+    // A page on another site is left out.
+    expect(
+      await readLicense({
+        licenseLabels: { name: "License One", url: "https://example.com/" },
+      }),
+    ).toEqual({ name: "License One", url: undefined, summary: [] });
+    // `null` labels mean no license, whatever its type.
+    expect(
+      await readLicense({ licenseLabels: null, license: { type: "CC0-1.0" } }),
+    ).toBeUndefined();
+    // An older store sends no labels: the license shows by its data.
+    expect(await readLicense({ license: { type: "CC0-1.0" } })).toEqual({
+      name: "CC0 1.0",
+      url: "https://creativecommons.org/publicdomain/zero/1.0/",
+      summary: [],
+    });
+    expect(
+      await readLicense({
+        license: {
+          type: "CUSTOM",
+          name: "Custom license",
+          text: "No NFTs.",
+          url: "https://example.com/terms",
+        },
+      }),
+    ).toEqual({ name: "Custom license", url: undefined, summary: [] });
+    expect(await readLicense({ license: null })).toBeUndefined();
+    expect(await readLicense()).toBeUndefined();
+    expect(await readLicense({ license: { type: "CC 0" } })).toBeUndefined();
+  });
+
+  it("names the app's language when reading a template's page", async () => {
+    const paramsFor = async (locale) => {
+      const { client, fetchImpl } = createClient(
+        () =>
+          rpcResponse({
+            jsonrpc: "2.0",
+            id: 1,
+            result: {
+              projectTemplate: { id: "Tp1TemplateOne01", data: cardData() },
+              creator,
+              files,
+            },
+          }),
+        { getDevice: async () => device, getLanguage: () => locale },
+      );
+      await client.getProjectTemplateById({
+        projectTemplateId: "Tp1TemplateOne01",
+      });
+      return JSON.parse(fetchImpl.mock.calls[0][1].body).params;
+    };
+
+    expect(await paramsFor("ko")).toEqual({
+      projectTemplateId: "Tp1TemplateOne01",
+      language: "ko",
+      device,
+    });
+    expect((await paramsFor("zh-hans")).language).toBe("zh-Hans");
+    expect((await paramsFor("zh-hant")).language).toBe("zh-Hant");
+    expect(await paramsFor("en-US-u-ca-gregory")).toEqual({
+      projectTemplateId: "Tp1TemplateOne01",
+      device,
+    });
+    expect(await paramsFor(undefined)).toEqual({
+      projectTemplateId: "Tp1TemplateOne01",
+      device,
+    });
   });
 
   it("draws cards, avatars and screenshot thumbnails small, and the page's images large", async () => {
