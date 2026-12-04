@@ -334,6 +334,34 @@ exporter reads the template by path.
   `window.__routeVNApkExportProgress({ exportId, phase, current, total,
 elapsedMs })`, at most every 100 ms except for phase changes.
 
+### Windows Executable Export
+
+The Creator also exports portable Windows executables on device. The Windows
+installer is desktop-only, because building it needs NSIS. `bun run
+build:android` copies `RouteVNPlayerTemplate.exe` from
+`src-tauri/assets/player-templates/windows/` into the app assets under
+`player-templates/windows/`. On first use after an install or update of the
+app, `MainActivity` copies it to `noBackupFilesDir/player-templates/windows/`
+and records the app's update time next to it, because the exporter reads the
+template by path.
+
+- `getWindowsExportAvailability` reports whether this build has a template the
+  exporter accepts. The Versions page offers the Windows export, and Platform
+  Details the Windows tab, from it.
+- `exportWindowsExecutableToUri` runs `NativeExporter.exportWindowsExecutable`
+  (the `routevn-windows-export` crate, linked into `routevn_exporter_jni`) on
+  the APK export executor. It checks for free space first, stamps the icon and
+  version resources, streams the encrypted game data after the template, writes
+  under `cacheDir/distribution-exports/exe-<exportId>/`, copies the file to
+  the Storage Access Framework destination, checks the saved size, and removes
+  the work folder. The executable records the destination's display name as
+  its original filename. A failed export deletes the destination document it
+  created.
+- The save picker asks for `application/octet-stream`, so the document keeps
+  its `.exe` name.
+- Progress uses the same `window.__routeVNApkExportProgress` callback as APK
+  export.
+
 ## Private Storage Layout
 
 The global app database uses Android's standard database directory, while every

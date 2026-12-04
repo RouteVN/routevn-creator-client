@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "Failed to save macOS application: {message}"
   failedSaveWindowsExecutable: "Failed to save Windows executable: {message}"
   failedSaveWindowsInstaller: "Failed to save Windows installer: {message}"
+  windowsExportNotEnoughSpace: "There is not enough free storage space to export the Windows executable. Free up some space, then try again."
   failedSaveZipFile: "Failed to save ZIP file: {message}"
   failedUpdateVersion: "Failed to update version."
   historyReplayFailed: "History replay failed. Check the app console for details."

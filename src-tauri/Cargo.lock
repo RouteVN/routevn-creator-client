@@ -4523,6 +4523,7 @@ dependencies = [
  "routevn-android-export",
  "routevn-exporter",
  "routevn-packager",
+ "routevn-windows-export",
  "rustls",
  "sentry",
  "sentry-types",
@@ -4577,6 +4578,19 @@ dependencies = [
  "toml 0.8.23",
  "walkdir",
  "zip 4.6.1",
+]
+
+[[package]]
+name = "routevn-windows-export"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "routevn-android-export",
+ "routevn-exporter",
+ "routevn-packager",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

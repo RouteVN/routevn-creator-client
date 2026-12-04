@@ -44,7 +44,7 @@ final class AndroidApkExportProgress {
     }
 }
 
-private let androidApkExportProgressCallback: routevn_progress_callback = { context, phase, current, total in
+let androidApkExportProgressCallback: routevn_progress_callback = { context, phase, current, total in
     guard let context, let phase else { return }
     let progress = Unmanaged<AndroidApkExportProgress>.fromOpaque(context).takeUnretainedValue()
     // The phase pointer is valid only for the duration of this callback.
@@ -123,7 +123,7 @@ enum AndroidApkExport {
     }
 
     /// The `result` of an exporter response, or its error with the exporter's code.
-    private static func unwrap(_ decoded: [String: Any], failure: String) throws -> [String: Any] {
+    static func unwrap(_ decoded: [String: Any], failure: String) throws -> [String: Any] {
         guard decoded["ok"] as? Bool == true else {
             let error = decoded["error"] as? [String: Any] ?? [:]
             throw AndroidApkExportError(
@@ -132,7 +132,7 @@ enum AndroidApkExport {
             )
         }
         guard let result = decoded["result"] as? [String: Any] else {
-            throw AndroidApkExportError(code: "write-failed", message: "The Android exporter returned an invalid result.")
+            throw AndroidApkExportError(code: "write-failed", message: "The exporter returned an invalid result.")
         }
         return result
     }
@@ -189,26 +189,28 @@ enum AndroidApkExport {
         return result
     }
 
-    private static func decodeResponse(_ response: UnsafeMutablePointer<CChar>?) throws -> [String: Any] {
+    /// Decodes and frees a JSON response from the exporter library.
+    static func decodeResponse(_ response: UnsafeMutablePointer<CChar>?) throws -> [String: Any] {
         guard let response else {
-            throw AndroidApkExportError(code: "write-failed", message: "The Android exporter returned no result.")
+            throw AndroidApkExportError(code: "write-failed", message: "The exporter returned no result.")
         }
         defer { routevn_string_free(response) }
         let data = Data(String(cString: response).utf8)
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AndroidApkExportError(code: "write-failed", message: "The Android exporter returned an invalid result.")
+            throw AndroidApkExportError(code: "write-failed", message: "The exporter returned an invalid result.")
         }
         return object
     }
 
-    private static func verifySize(_ url: URL, expected: UInt64) throws {
+    static func verifySize(_ url: URL, expected: UInt64) throws {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard let size = attributes[.size] as? NSNumber, size.uint64Value == expected else {
-            throw AndroidApkExportError(code: "write-failed", message: "The exported Android file size could not be verified.")
+            throw AndroidApkExportError(code: "write-failed", message: "The exported file size could not be verified.")
         }
     }
 
-    private static func copyOutput(_ source: URL, to destination: URL, expected: UInt64) throws {
+    /// Copies an exported file to the chosen location through a partial file.
+    static func copyOutput(_ source: URL, to destination: URL, expected: UInt64) throws {
         let fileManager = FileManager.default
         let accessed = destination.startAccessingSecurityScopedResource()
         defer { if accessed { destination.stopAccessingSecurityScopedResource() } }

@@ -166,6 +166,38 @@ pub unsafe extern "C" fn routevn_android_export_bundle(
 }
 
 /// # Safety
+/// `template_path` must be NULL or a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn routevn_windows_export_capabilities(
+    template_path: *const c_char,
+) -> *mut c_char {
+    let json = match unsafe { read_str(template_path, "templatePath") } {
+        Ok(template_path) => routevn_windows_export::host::capabilities(template_path),
+        Err(error) => to_json(&serde_json::json!({ "available": false, "reason": error.message })),
+    };
+    into_c_string(json)
+}
+
+/// # Safety
+/// `request_json` must be NULL or a NUL-terminated string. `on_progress`, when
+/// set, must be safe to call from any thread with `context`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn routevn_windows_export_executable(
+    request_json: *const c_char,
+    on_progress: ProgressCallback,
+    context: *mut c_void,
+) -> *mut c_char {
+    unsafe {
+        export(
+            request_json,
+            on_progress,
+            context,
+            routevn_windows_export::host::export_portable_executable,
+        )
+    }
+}
+
+/// # Safety
 /// `request_json` must be NULL or a NUL-terminated string.
 unsafe fn signing_key_call(request_json: *const c_char, call: fn(&str) -> String) -> *mut c_char {
     let json = match unsafe { read_str(request_json, "request") } {
@@ -330,6 +362,46 @@ mod tests {
 
         let value = unsafe { take(routevn_android_read_keystore(std::ptr::null())) };
         assert_eq!(value["error"]["code"], "invalid-request");
+    }
+
+    #[test]
+    fn the_windows_export_reports_coded_errors() {
+        let value = unsafe {
+            take(routevn_windows_export_executable(
+                std::ptr::null(),
+                None,
+                std::ptr::null_mut(),
+            ))
+        };
+        assert_eq!(value["ok"], false);
+        assert_eq!(value["error"]["code"], "invalid-request");
+
+        let work = tempfile::tempdir().unwrap();
+        let request = serde_json::json!({
+            "templatePath": work.path().join("RouteVNPlayerTemplate.exe"),
+            "outputPath": work.path().join("out.exe"),
+            "assets": [],
+            "instructionsJson": "{}",
+            "title": "Game One",
+            "version": "1.0.0.1",
+            "applicationIdentifier": "com.example.game-one",
+            "iconPath": work.path().join("icon.png")
+        });
+        let request = CString::new(request.to_string()).unwrap();
+        let value = unsafe {
+            take(routevn_windows_export_executable(
+                request.as_ptr(),
+                None,
+                std::ptr::null_mut(),
+            ))
+        };
+        assert_eq!(value["error"]["code"], "template-missing");
+
+        let template = CString::new("/missing/RouteVNPlayerTemplate.exe").unwrap();
+        let value = unsafe { take(routevn_windows_export_capabilities(template.as_ptr())) };
+        assert_eq!(value["available"], false);
+        let value = unsafe { take(routevn_windows_export_capabilities(std::ptr::null())) };
+        assert_eq!(value["available"], false);
     }
 
     #[test]

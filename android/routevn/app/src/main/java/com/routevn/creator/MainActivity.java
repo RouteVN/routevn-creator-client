@@ -213,6 +213,7 @@ public class MainActivity extends Activity {
     private final ExecutorService apkExportExecutor =
         Executors.newSingleThreadExecutor();
     private final Object androidPlayerTemplateLock = new Object();
+    private final Object windowsPlayerTemplateLock = new Object();
     private final Runnable finishSplashRunnable = this::finishSplash;
     private final Map<String, SQLiteDatabase> sqliteDatabases = new HashMap<>();
     // The page sets each database's synchronous mode once, when it opens it.
@@ -1329,14 +1330,23 @@ public class MainActivity extends Activity {
 
             if (
                 "exportAndroidApkToUri".equals(method) ||
-                "exportAndroidBundleToUri".equals(method)
+                "exportAndroidBundleToUri".equals(method) ||
+                "exportWindowsExecutableToUri".equals(method)
             ) {
                 String exportRequestId = requestId;
                 JSONObject exportPayload = payload;
-                boolean bundle = "exportAndroidBundleToUri".equals(method);
                 apkExportExecutor.execute(() -> {
                     String result;
-                    try { result = bridgeSuccess(exportAndroidToUri(exportPayload, bundle)); }
+                    try {
+                        result = bridgeSuccess(
+                            "exportWindowsExecutableToUri".equals(method)
+                                ? exportWindowsExecutableToUri(exportPayload)
+                                : exportAndroidToUri(
+                                    exportPayload,
+                                    "exportAndroidBundleToUri".equals(method)
+                                )
+                        );
+                    }
                     catch (Throwable error) { result = bridgeFailure(error); }
                     reply.accept(attachBridgeResponseMetadata(exportRequestId, result));
                 });
@@ -1465,6 +1475,8 @@ public class MainActivity extends Activity {
                 return bridge.createDistributionZipStreamedToUri(payloadJson);
             case "getAndroidExportAvailability":
                 return bridgeSuccess(getAndroidExportAvailability());
+            case "getWindowsExportAvailability":
+                return bridgeSuccess(getWindowsExportAvailability());
             case "createAndroidSigningKey":
                 return bridgeSuccess(
                     NativeExporter.createAndroidSigningKey(new JSONObject(payloadJson))
@@ -3533,6 +3545,215 @@ public class MainActivity extends Activity {
                     deleteRecursively(workDir);
                 } catch (Exception error) {
                     Log.w(TAG, "Failed to remove APK export files", error);
+                }
+            }
+        }
+    }
+
+    private static final String WINDOWS_PLAYER_TEMPLATE_ASSET_DIR =
+        "player-templates/windows";
+    private static final String WINDOWS_PLAYER_TEMPLATE_NAME =
+        "RouteVNPlayerTemplate.exe";
+
+    /**
+     * The exporter reads the Windows player template by path, so the template
+     * bundled in this app's assets is copied out once per install or update of
+     * the app. Returns null when this build has no Windows template.
+     */
+    private File ensureWindowsPlayerTemplate() throws Exception {
+        synchronized (windowsPlayerTemplateLock) {
+            String installedAt = String.valueOf(
+                getPackageManager()
+                    .getPackageInfo(getPackageName(), 0)
+                    .lastUpdateTime
+            );
+            File directory = new File(
+                getNoBackupFilesDir(),
+                WINDOWS_PLAYER_TEMPLATE_ASSET_DIR
+            );
+            File templateFile = new File(directory, WINDOWS_PLAYER_TEMPLATE_NAME);
+            File markerFile = new File(
+                directory,
+                WINDOWS_PLAYER_TEMPLATE_NAME + ".installed"
+            );
+            if (
+                templateFile.isFile() &&
+                markerFile.isFile() &&
+                installedAt.equals(
+                    new String(readBytes(markerFile), StandardCharsets.UTF_8)
+                )
+            ) {
+                return templateFile;
+            }
+
+            InputStream input;
+            try {
+                input = getAssets().open(
+                    WINDOWS_PLAYER_TEMPLATE_ASSET_DIR + "/" +
+                    WINDOWS_PLAYER_TEMPLATE_NAME
+                );
+            } catch (java.io.FileNotFoundException error) {
+                return null;
+            }
+            if (!directory.isDirectory() && !directory.mkdirs()) {
+                input.close();
+                throw new IllegalStateException(
+                    "Failed to create the Windows player template folder."
+                );
+            }
+            // The marker is written last, so an interrupted copy is repeated
+            // on the next call.
+            deleteTemporaryFile(markerFile);
+            File partFile = new File(directory, WINDOWS_PLAYER_TEMPLATE_NAME + ".part");
+            try (
+                InputStream assetInput = input;
+                FileOutputStream output = new FileOutputStream(partFile)
+            ) {
+                writeOutputStream(output, assetInput);
+                output.getFD().sync();
+            }
+            deleteTemporaryFile(templateFile);
+            if (!partFile.renameTo(templateFile)) {
+                deleteTemporaryFile(partFile);
+                throw new IllegalStateException(
+                    "Failed to install the Windows player template."
+                );
+            }
+            try (FileOutputStream output = new FileOutputStream(markerFile)) {
+                output.write(installedAt.getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            return templateFile;
+        }
+    }
+
+    private JSONObject getWindowsExportAvailability() throws Exception {
+        File template;
+        try {
+            template = ensureWindowsPlayerTemplate();
+        } catch (Exception error) {
+            Log.w(TAG, "Windows player template is unavailable", error);
+            JSONObject result = new JSONObject();
+            result.put("available", false);
+            result.put(
+                "reason",
+                "The Windows player template could not be prepared."
+            );
+            return result;
+        }
+        if (template == null) {
+            JSONObject result = new JSONObject();
+            result.put("available", false);
+            return result;
+        }
+        return NativeExporter.windowsExportCapabilities(template.getAbsolutePath());
+    }
+
+    /** Exports a portable Windows executable to the chosen location. */
+    private JSONObject exportWindowsExecutableToUri(JSONObject payload)
+        throws Exception {
+        String safeProjectId = safePathSegment(payload.getString("projectId"));
+        String safeExportId = safePathSegment(payload.getString("exportId"));
+        String destinationUriString = payload.getString("uri").trim();
+        if (destinationUriString.isEmpty()) {
+            throw new IllegalArgumentException("Save location is required.");
+        }
+        Uri destinationUri = Uri.parse(destinationUriString);
+        boolean cleanupOnFailure = claimPendingSaveDocument(destinationUri);
+        File workDir = null;
+
+        try {
+            File template = ensureWindowsPlayerTemplate();
+            if (template == null) {
+                throw new IllegalStateException(
+                    "This build does not include the Windows player template."
+                );
+            }
+
+            File exportsRoot = new File(getCacheDir(), "distribution-exports");
+            workDir = new File(exportsRoot, "exe-" + safeExportId);
+            deleteRecursively(workDir);
+            if (!workDir.mkdirs()) {
+                throw new IllegalStateException(
+                    "Failed to create export cache directory."
+                );
+            }
+            File outputFile = new File(workDir, "export.exe");
+
+            String safeIconFileId = safePathSegment(payload.getString("iconFileId"));
+            File iconFile = resolveSafeRelativeFile(
+                new File(getProjectRoot(safeProjectId), "files"),
+                safeIconFileId
+            );
+            if (!iconFile.isFile()) {
+                throw new IllegalStateException(
+                    "Required project file is missing: " + safeIconFileId
+                );
+            }
+
+            JSONObject request = new JSONObject();
+            request.put("templatePath", template.getAbsolutePath());
+            request.put("outputPath", outputFile.getAbsolutePath());
+            // The executable records the name it is saved as.
+            String fileName = resolveContentDisplayName(destinationUri, null);
+            if (fileName != null) {
+                request.put("originalFilename", fileName);
+            }
+            request.put(
+                "assets",
+                buildDistributionZipAssets(
+                    safeProjectId,
+                    payload.optJSONArray("fileEntries")
+                )
+            );
+            request.put("instructionsJson", payload.getString("instructionsJson"));
+            request.put("title", payload.getString("title"));
+            request.put("version", payload.getString("version"));
+            request.put(
+                "applicationIdentifier",
+                payload.getString("applicationIdentifier")
+            );
+            for (String key : new String[] { "publisher", "description", "copyright" }) {
+                String value = optionalJsonString(payload, key);
+                if (value != null) {
+                    request.put(key, value);
+                }
+            }
+            request.put("iconPath", iconFile.getAbsolutePath());
+            request.put("workDir", workDir.getAbsolutePath());
+            // The file is copied to the chosen location after the export, so
+            // the exporter's free-space check leaves room for that copy.
+            request.put("copyAfterExport", true);
+
+            JSONObject result = NativeExporter.exportWindowsExecutable(
+                request,
+                apkExportProgressListener(safeExportId, System.nanoTime())
+            );
+            copyFileToUriAndVerify(outputFile, destinationUri);
+
+            JSONObject response = new JSONObject();
+            response.put("uri", destinationUri.toString());
+            response.put("executableBytes", result.optLong("executableBytes"));
+            response.put("packageBinBytes", result.optLong("packageBinBytes"));
+            response.put(
+                "encryptedPayloadBytes",
+                result.optLong("encryptedPayloadBytes")
+            );
+            response.put("stats", result.optJSONObject("stats"));
+            return response;
+        } catch (Throwable error) {
+            throw createPublicationFailure(
+                "Failed to save Windows executable.",
+                destinationUri,
+                cleanupOnFailure,
+                error
+            );
+        } finally {
+            if (workDir != null) {
+                try {
+                    deleteRecursively(workDir);
+                } catch (Exception error) {
+                    Log.w(TAG, "Failed to remove Windows export files", error);
                 }
             }
         }

@@ -468,6 +468,23 @@ progress, cancellation, filename collisions, failure cleanup, and a large
 project export. Check that the saved APK has the reported size and can be
 opened by Android APK tooling.
 
+### Windows Executable Export
+
+Windows export makes the portable executable only; the installer needs NSIS
+and stays on desktop. It uses the same Rust static library: the
+`routevn-windows-export` crate is linked into `routevn-exporter-ffi`, so run
+`bun run ios:rust` after changing it. `build-ios-assets.js` copies
+`RouteVNPlayerTemplate.exe` from `src-tauri/assets/player-templates/windows/`
+into the bundled `web/player-templates/windows/` folder. Like the APK template,
+it is inert data that Rust reads in place.
+
+`WindowsExecutableExport.swift` serves the `getWindowsExportAvailability` and
+`exportWindowsExecutableToUri` bridge methods on the background bridge queue.
+Swift resolves the project files and the Windows icon, passes local paths to
+Rust with the chosen file name as the executable's original filename, verifies
+the byte count, and publishes the file through `SaveFileDestinations`. The
+export uses the APK export's error codes, progress callback, and cleanup.
+
 ### Audio Playback
 
 The native WebView allows audio and video playback without a user gesture

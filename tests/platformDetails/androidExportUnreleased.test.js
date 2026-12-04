@@ -90,7 +90,7 @@ describe("Android export switched off", () => {
   });
 
   it.each(["android", "ios"])(
-    "offers only Web in the %s app's Platform Details",
+    "offers only Web and Windows in the %s app's Platform Details",
     (platform) => {
       const state = platformStore.createInitialState();
       platformStore.setPlatform({ state }, { platform });
@@ -99,15 +99,20 @@ describe("Android export switched off", () => {
       expect(
         platformStore.selectViewData({ state, i18n: EN_I18N }).addPlatformMenu
           .items,
-      ).toEqual([{ label: "Web", type: "item", value: "web" }]);
+      ).toEqual([
+        { label: "Web", type: "item", value: "web" },
+        { label: "Windows", type: "item", value: "windows" },
+      ]);
 
-      platformStore.setPlatformApplicationInfo(
-        { state },
-        {
-          platform: "web",
-          applicationInfo: { applicationName: "Project One" },
-        },
-      );
+      for (const created of ["web", "windows"]) {
+        platformStore.setPlatformApplicationInfo(
+          { state },
+          {
+            platform: created,
+            applicationInfo: { applicationName: "Project One" },
+          },
+        );
+      }
       expect(
         platformStore.selectViewData({ state, i18n: EN_I18N }).canAddPlatform,
       ).toBe(false);

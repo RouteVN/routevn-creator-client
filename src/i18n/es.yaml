@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "No se pudo guardar la aplicación de macOS: {message}"
   failedSaveWindowsExecutable: "No se pudo guardar el ejecutable de Windows: {message}"
   failedSaveWindowsInstaller: "No se pudo guardar el instalador de Windows: {message}"
+  windowsExportNotEnoughSpace: "No hay suficiente espacio de almacenamiento libre para exportar el ejecutable de Windows. Libera espacio y vuelve a intentarlo."
   failedSaveZipFile: "No se pudo guardar el archivo ZIP: {message}"
   failedUpdateVersion: "No se pudo actualizar la versión."
   historyReplayFailed: "No se pudo reproducir el historial. Consulta la consola de la aplicación para ver los detalles."

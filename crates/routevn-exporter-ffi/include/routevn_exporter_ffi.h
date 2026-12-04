@@ -49,6 +49,22 @@ char *routevn_android_export_bundle(const char *request_json,
                                     void *context);
 
 /*
+ * Returns JSON `{"available":bool,"reason"?:string}` for the Windows player
+ * template. Free the result with routevn_string_free.
+ */
+char *routevn_windows_export_capabilities(const char *template_path);
+
+/*
+ * Runs a Windows portable executable export. `request_json` uses the
+ * WindowsExportRequest fields in camelCase. Returns the same JSON shape as an
+ * Android export; free the result with routevn_string_free. Blocks until the
+ * export ends.
+ */
+char *routevn_windows_export_executable(const char *request_json,
+                                        routevn_progress_callback on_progress,
+                                        void *context);
+
+/*
  * Signing keys. Each takes a JSON request and returns the same JSON shape as
  * an export; free the result with routevn_string_free.
  *

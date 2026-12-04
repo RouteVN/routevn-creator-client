@@ -19,14 +19,14 @@ import {
 import { selectPlatformDetailsPageCopy } from "./support/platformDetailsPageCopy.js";
 
 // A platform stays out of the tabs and the Add menu until its export ships.
-// iOS export needs a Mac with Xcode, so Creator on Android and iOS leaves it
+// macOS and iOS exports need a Mac, so Creator on Android and iOS leaves them
 // out.
 const PLATFORM_IDS = ["web", "windows", "macos"];
 if (ANDROID_EXPORT_RELEASED) PLATFORM_IDS.push("android");
 if (IOS_EXPORT_RELEASED) PLATFORM_IDS.push("ios");
 const MOBILE_PLATFORM_IDS = ANDROID_EXPORT_RELEASED
-  ? ["web", "android"]
-  : ["web"];
+  ? ["web", "windows", "android"]
+  : ["web", "windows"];
 
 const getAvailablePlatformIds = (state) =>
   state.platform === "android" || state.platform === "ios"

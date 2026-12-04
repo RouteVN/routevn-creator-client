@@ -490,13 +490,18 @@ describe("tauri project service adapters preflight reads", () => {
       description: "A visual novel",
       copyright: "Copyright © 2026 Studio One",
     };
-    expect(mocked.invoke).toHaveBeenCalledWith(
-      "export_windows_portable_executable",
+    const portablePayload = mocked.invoke.mock.calls.find(
+      ([command]) => command === "export_windows_portable_executable",
+    )[1];
+    expect(portablePayload).toEqual(
       expect.objectContaining({
         ...expectedMetadata,
+        iconPath: "/projects/demo/files/icon-1",
         onProgress: mocked.channels[0],
       }),
     );
+    // The exporter renders the portable executable's icon itself.
+    expect(portablePayload).not.toHaveProperty("iconPng");
     expect(mocked.invoke).toHaveBeenCalledWith(
       "export_windows_installer_from_project",
       expect.objectContaining(expectedMetadata),
@@ -513,7 +518,7 @@ describe("tauri project service adapters preflight reads", () => {
     expect(installerPayload).not.toHaveProperty("onProgress");
   });
 
-  it("normalizes oversized Windows application icons to a 256px PNG", async () => {
+  it("normalizes oversized Windows installer icons to a 256px PNG", async () => {
     mocked.exists.mockResolvedValue(true);
     mocked.resolveResource.mockResolvedValue(
       "/resources/player-templates/windows/RouteVNPlayerTemplate.exe",
@@ -526,10 +531,10 @@ describe("tauri project service adapters preflight reads", () => {
       creatorVersion: 2,
     });
 
-    await fileAdapter.createWindowsPortableExecutableToPath({
+    await fileAdapter.createWindowsInstallerToPath({
       projectData: { bundleMetadata: { project: { namespace: "demo" } } },
       fileEntries: [],
-      outputPath: "/exports/Game.exe",
+      outputPath: "/exports/Game Setup.exe",
       title: "Game",
       version: "1.0.0.4",
       applicationIdentifier: "vn.routevn.player.game",
@@ -548,7 +553,7 @@ describe("tauri project service adapters preflight reads", () => {
       outputSize: 256,
     });
     expect(mocked.invoke).toHaveBeenCalledWith(
-      "export_windows_portable_executable",
+      "export_windows_installer_from_project",
       expect.objectContaining({ iconPng: [4, 5, 6] }),
     );
   });

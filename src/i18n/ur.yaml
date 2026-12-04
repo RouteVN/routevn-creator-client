@@ -770,6 +770,7 @@ versionsPage:
   failedSaveMacosApplication: "macOS ایپ محفوظ نہیں ہو سکی: {message}"
   failedSaveWindowsExecutable: "Windows ایگزیکیوٹیبل فائل محفوظ نہیں ہو سکی: {message}"
   failedSaveWindowsInstaller: "Windows انسٹالر محفوظ نہیں ہو سکا: {message}"
+  windowsExportNotEnoughSpace: "Windows ایگزیکیوٹیبل فائل برآمد کرنے کے لیے اسٹوریج میں کافی خالی جگہ نہیں ہے۔ کچھ جگہ خالی کریں، پھر دوبارہ کوشش کریں۔"
   failedSaveZipFile: "ZIP فائل محفوظ نہیں ہو سکی: {message}"
   failedUpdateVersion: "ورژن اپ ڈیٹ نہیں ہو سکا۔"
   historyReplayFailed: "تبدیلیوں کا ریکارڈ دوبارہ نہیں چلایا جا سکا۔ تفصیلات کے لیے ایپ کا کنسول دیکھیں۔"

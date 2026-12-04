@@ -41,6 +41,7 @@ routevn-android-export = { path = "../crates/routevn-android-export" }
 zeroize = "1.8"
 routevn-exporter = { path = "../crates/routevn-exporter" }
 routevn-packager = { path = "../crates/routevn-packager" }
+routevn-windows-export = { path = "../crates/routevn-windows-export" }
 tempfile = "3"
 plist = "=1.8.0"
 image = { version = "=0.25.6", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -97,4 +98,7 @@ debug = "line-tables-only"
 debug = "line-tables-only"
 
 [profile.release.package.routevn-android-export]
+debug = "line-tables-only"
+
+[profile.release.package.routevn-windows-export]
 debug = "line-tables-only"

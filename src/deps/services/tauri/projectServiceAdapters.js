@@ -63,10 +63,8 @@ import {
 } from "../../clients/tauri/sqliteConnectionManager.js";
 import { isMacosHost } from "../../clients/tauri/platform.js";
 import { normalizeExportFileEntries } from "../shared/projectExportService.js";
-import {
-  createWindowsPlayerApplicationIdentifier,
-  requireNativeApplicationIdentifier,
-} from "../../../internal/nativeApplicationIdentifier.js";
+import { requireNativeApplicationIdentifier } from "../../../internal/nativeApplicationIdentifier.js";
+import { normalizeWindowsExecutableMetadata } from "../../../internal/windowsExport.js";
 import { normalizeProjectLanguage } from "../../../internal/projectLanguage.js";
 import {
   isValidAndroidVersionCode,
@@ -122,71 +120,6 @@ const normalizeProjectInfo = (projectInfo = {}) => ({
   language: normalizeProjectLanguage(projectInfo.language),
   iconFileId: projectInfo.iconFileId ?? null,
 });
-
-const requireWindowsExecutableMetadataValue = ({ value, label }) => {
-  const normalizedValue = value?.trim?.();
-
-  if (!normalizedValue) {
-    throw new Error(`${label} is required for Windows export.`);
-  }
-
-  return normalizedValue;
-};
-
-const WINDOWS_VERSION_PART_MAX = 65535;
-
-const normalizeWindowsExecutableVersion = (value) => {
-  const normalizedValue = requireWindowsExecutableMetadataValue({
-    value,
-    label: "Windows file version",
-  });
-  const parts = normalizedValue.split(".");
-  const isValidVersion =
-    parts.length <= 4 &&
-    parts.every((part) => {
-      if (!/^\d+$/.test(part)) {
-        return false;
-      }
-
-      return Number(part) <= WINDOWS_VERSION_PART_MAX;
-    });
-
-  if (!isValidVersion) {
-    throw new Error(
-      "Windows file version must be numeric dot-separated text like 1.0.0",
-    );
-  }
-
-  return normalizedValue;
-};
-
-const normalizeWindowsExecutableMetadata = ({
-  title,
-  version,
-  applicationIdentifier,
-  publisher,
-  description,
-  copyright,
-  iconFileId,
-}) => {
-  return {
-    title: requireWindowsExecutableMetadataValue({
-      value: title,
-      label: "Project title",
-    }),
-    version: normalizeWindowsExecutableVersion(version),
-    applicationIdentifier: createWindowsPlayerApplicationIdentifier(
-      applicationIdentifier,
-    ),
-    publisher: publisher?.trim() || null,
-    description: description?.trim() || null,
-    copyright: copyright?.trim() || null,
-    iconFileId: requireWindowsExecutableMetadataValue({
-      value: iconFileId,
-      label: "Project icon",
-    }),
-  };
-};
 
 const normalizeMacosApplicationMetadata = ({
   title,
@@ -880,10 +813,12 @@ export const createTauriProjectServiceAdapters = ({
       copyright,
       iconFileId,
     });
-    const iconPng = await readWindowsExecutableIconPng({
-      iconFileId: metadata.iconFileId,
-      getCurrentReference,
-    });
+    // The exporter renders the icon from the project file.
+    const { filePath: iconPath } = await resolveReferenceFilePath(
+      getCurrentReference(),
+      metadata.iconFileId,
+      { label: "Project icon file id" },
+    );
     const assets = await collectDistributionAssets({
       fileEntries,
       getCurrentReference,
@@ -904,7 +839,7 @@ export const createTauriProjectServiceAdapters = ({
       publisher: metadata.publisher,
       description: metadata.description,
       copyright: metadata.copyright,
-      iconPng,
+      iconPath,
       onProgress: progressChannel,
     });
 

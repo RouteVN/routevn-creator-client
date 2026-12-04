@@ -1,7 +1,6 @@
+use routevn_windows_export::{ErrorCode, ExportError, WindowsExportRequest, WindowsExportResult};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 
 #[derive(Serialize)]
@@ -9,15 +8,6 @@ use tauri::ipc::Channel;
 pub struct StampWindowsExecutableResult {
     output_path: String,
     encrypted_payload_bytes: u64,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExportWindowsPortableExecutableResult {
-    output_path: String,
-    package_bin_bytes: u64,
-    encrypted_payload_bytes: u64,
-    stats: routevn_exporter::PackageBinExportStats,
 }
 
 #[derive(Serialize)]
@@ -94,6 +84,9 @@ pub async fn stamp_windows_executable(
     .map_err(|error| format!("Failed to run Windows executable stamp task: {error}"))?
 }
 
+/// Exports the portable executable with the exporter the Android and iOS
+/// Creator apps use. It streams the game package through a work folder, so
+/// memory use does not grow with the size of the game.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn export_windows_portable_executable(
@@ -107,48 +100,38 @@ pub async fn export_windows_portable_executable(
     publisher: Option<String>,
     description: Option<String>,
     copyright: Option<String>,
-    icon_png: Vec<u8>,
+    icon_path: String,
     on_progress: Channel<routevn_exporter::ZipExportProgress>,
-) -> Result<ExportWindowsPortableExecutableResult, String> {
+) -> Result<WindowsExportResult, ExportError> {
+    let request = WindowsExportRequest {
+        template_path: PathBuf::from(template_path),
+        output_path: PathBuf::from(output_path),
+        original_filename: None,
+        assets,
+        instructions_json,
+        title,
+        version,
+        application_identifier: application_identifier.unwrap_or_default(),
+        publisher,
+        description,
+        copyright,
+        icon_path: PathBuf::from(icon_path),
+        work_dir: None,
+        copy_after_export: false,
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        let export_started = Instant::now();
-        let progress_state = Mutex::new((String::new(), Instant::now()));
-        let progress_callback = |mut progress: routevn_exporter::ZipExportProgress| {
-            let now = Instant::now();
-            progress.elapsed_ms =
-                u64::try_from(export_started.elapsed().as_millis()).unwrap_or(u64::MAX);
-            let Ok(mut state) = progress_state.lock() else {
-                return;
-            };
-            let phase_changed = state.0 != progress.phase;
-            let phase_complete = progress.total > 0 && progress.current == progress.total;
-            let interval_elapsed = now.duration_since(state.1) >= Duration::from_millis(150);
-            if !phase_changed && !phase_complete && !interval_elapsed {
-                return;
-            }
-
-            state.0.clone_from(&progress.phase);
-            state.1 = now;
-            drop(state);
+        let progress_callback = |progress: routevn_exporter::ZipExportProgress| {
             let _ = on_progress.send(progress);
         };
-        export_windows_portable_executable_sync(
-            template_path,
-            output_path,
-            assets,
-            instructions_json,
-            title,
-            version,
-            application_identifier,
-            publisher,
-            description,
-            copyright,
-            icon_png,
-            Some(&progress_callback),
-        )
+        routevn_windows_export::export_portable_executable(&request, Some(&progress_callback))
     })
     .await
-    .map_err(|error| format!("Failed to run Windows portable export task: {error}"))?
+    .map_err(|error| {
+        ExportError::new(
+            ErrorCode::WriteFailed,
+            format!("Failed to run Windows portable export task: {error}"),
+        )
+    })?
 }
 
 #[tauri::command]
@@ -263,78 +246,6 @@ fn stamp_windows_executable_sync(
         output_path: outcome.output_path.display().to_string(),
         encrypted_payload_bytes: outcome.footer.encrypted_len,
     })
-}
-
-fn export_windows_portable_executable_sync(
-    template_path: String,
-    output_path: String,
-    assets: Vec<routevn_exporter::ZipAssetInput>,
-    instructions_json: String,
-    title: String,
-    version: String,
-    application_identifier: Option<String>,
-    publisher: Option<String>,
-    description: Option<String>,
-    copyright: Option<String>,
-    icon_png: Vec<u8>,
-    on_progress: Option<&routevn_exporter::ZipExportProgressCallback<'_>>,
-) -> Result<ExportWindowsPortableExecutableResult, String> {
-    let metadata = WindowsExecutableMetadata {
-        title,
-        version,
-        application_identifier,
-        publisher,
-        description,
-        copyright,
-    };
-    validate_windows_executable_metadata(&metadata)?;
-    emit_progress(on_progress, "prepareExecutable", 0, 0);
-    let temp = tempfile::tempdir().map_err(|error| {
-        format!("Failed to create temporary Windows portable export workspace: {error}")
-    })?;
-    let branded_template_path =
-        stamp_branded_windows_template(&template_path, &output_path, &metadata, &icon_png, &temp)?;
-    let package_bin =
-        routevn_exporter::create_package_bin_with_progress(assets, instructions_json, on_progress)
-            .map_err(|e| format!("Failed to create RouteVN package payload: {e}"))?;
-    let package_bin_bytes = package_bin.package_bin.len() as u64;
-    emit_progress(on_progress, "encryptPayload", 0, 0);
-    let (key, nonce) = routevn_packager::payload::generate_payload_key_material();
-    let outcome = routevn_packager::payload::append_chunked_encrypted_payload(
-        routevn_packager::payload::AppendChunkedPayloadRequest {
-            template_path: &branded_template_path,
-            output_path: std::path::Path::new(&output_path),
-            payload: &package_bin.package_bin,
-            key,
-            nonce,
-            chunk_size: routevn_packager::payload::DEFAULT_PAYLOAD_CHUNK_SIZE,
-        },
-    )
-    .map_err(|e| e.to_string())?;
-    emit_progress(on_progress, "finalizeExecutable", 0, 0);
-
-    Ok(ExportWindowsPortableExecutableResult {
-        output_path: outcome.output_path.display().to_string(),
-        package_bin_bytes,
-        encrypted_payload_bytes: outcome.footer.encrypted_len,
-        stats: package_bin.stats,
-    })
-}
-
-fn emit_progress(
-    on_progress: Option<&routevn_exporter::ZipExportProgressCallback<'_>>,
-    phase: &str,
-    current: u64,
-    total: u64,
-) {
-    if let Some(on_progress) = on_progress {
-        on_progress(routevn_exporter::ZipExportProgress {
-            phase: phase.to_string(),
-            current,
-            total,
-            elapsed_ms: 0,
-        });
-    }
 }
 
 fn export_windows_installer_sync(
@@ -624,20 +535,8 @@ fn validate_windows_executable_metadata(
         return Err("Windows executable version is required.".to_string());
     }
 
-    let identifier = metadata
-        .application_identifier
-        .as_deref()
-        .unwrap_or("")
-        .trim();
-    if identifier.eq_ignore_ascii_case("vn.routevn.shell")
-        || identifier.split('.').count() < 2
-        || !identifier.split('.').all(|segment| {
-            !segment.is_empty()
-                && segment
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
-    {
+    let identifier = metadata.application_identifier.as_deref().unwrap_or("");
+    if !routevn_windows_export::is_valid_application_identifier(identifier) {
         return Err(
             "Windows executable application identifier must be a unique reverse-domain identifier."
                 .to_string(),
