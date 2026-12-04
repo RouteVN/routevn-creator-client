@@ -1,6 +1,9 @@
 import { generateId } from "../id.js";
 import { formatI18nCopy } from "./i18nCopy.js";
-import { getResourcePageErrorMessage } from "./resourcePages/resourcePageErrors.js";
+import {
+  getResourcePageErrorMessage,
+  runResourcePageMutation,
+} from "./resourcePages/resourcePageErrors.js";
 import {
   getFirstTextStyleId,
   getTextStyleCount,
@@ -357,6 +360,43 @@ const showDeletionBlocked = ({
   });
 };
 
+// Whether a delete from the explorer can go ahead. When it cannot, the user
+// is told why: where the item is used, another rule the delete breaks, or
+// that the check itself failed.
+const checkExplorerDeletion = async ({
+  deps,
+  validate,
+  itemId,
+  currentItem,
+  copy,
+  showDeleteBlocked,
+}) => {
+  const attempt = await runResourcePageMutation({
+    appService: deps.appService,
+    fallbackMessage: copy.failedDeleteResource ?? "Failed to delete resource.",
+    title: copy.errorTitle ?? "Error",
+    action: validate,
+  });
+  if (!attempt.ok) {
+    return false;
+  }
+
+  const deletion = attempt.result;
+  if (deletion.canDelete) {
+    return true;
+  }
+
+  showDeletionBlocked({
+    deps,
+    deletion,
+    itemId,
+    currentItem,
+    copy,
+    showDeleteBlocked,
+  });
+  return false;
+};
+
 // The Text Styles page also deletes from its grid and its detail sheet.
 // Those deletes need the explorer's checks, or a text style that a line's
 // visual uses can be deleted.
@@ -481,23 +521,23 @@ export const createResourceFileExplorerHandlers = ({
           return;
         }
 
-        const deleteValidation = await validateDeletion({
-          projectService,
-          resourceType,
-          currentItem,
+        const canDelete = await checkExplorerDeletion({
+          deps,
           itemId,
+          currentItem,
           copy: resolvedCopy,
-          dateTime: deps.i18n.dateTime,
+          showDeleteBlocked,
+          validate: () =>
+            validateDeletion({
+              projectService,
+              resourceType,
+              currentItem,
+              itemId,
+              copy: resolvedCopy,
+              dateTime: deps.i18n.dateTime,
+            }),
         });
-        if (!deleteValidation.canDelete) {
-          showDeletionBlocked({
-            deps,
-            deletion: deleteValidation,
-            itemId,
-            currentItem,
-            copy: resolvedCopy,
-            showDeleteBlocked,
-          });
+        if (!canDelete) {
           return;
         }
 
@@ -663,21 +703,21 @@ export const createLayoutsFileExplorerHandlers = ({
           return;
         }
 
-        const deletion = await validateResourceDeletion({
-          projectService,
-          resourceType: "layouts",
-          currentItem,
+        const canDelete = await checkExplorerDeletion({
+          deps,
           itemId,
+          currentItem,
+          copy: resolvedCopy,
+          showDeleteBlocked,
+          validate: () =>
+            validateResourceDeletion({
+              projectService,
+              resourceType: "layouts",
+              currentItem,
+              itemId,
+            }),
         });
-        if (!deletion.canDelete) {
-          showDeletionBlocked({
-            deps,
-            deletion,
-            itemId,
-            currentItem,
-            copy: resolvedCopy,
-            showDeleteBlocked,
-          });
+        if (!canDelete) {
           return;
         }
 
@@ -817,21 +857,21 @@ export const createControlsFileExplorerHandlers = ({
           return;
         }
 
-        const deletion = await validateResourceDeletion({
-          projectService,
-          resourceType: "controls",
-          currentItem,
+        const canDelete = await checkExplorerDeletion({
+          deps,
           itemId,
+          currentItem,
+          copy: resolvedCopy,
+          showDeleteBlocked,
+          validate: () =>
+            validateResourceDeletion({
+              projectService,
+              resourceType: "controls",
+              currentItem,
+              itemId,
+            }),
         });
-        if (!deletion.canDelete) {
-          showDeletionBlocked({
-            deps,
-            deletion,
-            itemId,
-            currentItem,
-            copy: resolvedCopy,
-            showDeleteBlocked,
-          });
+        if (!canDelete) {
           return;
         }
 
@@ -1318,22 +1358,22 @@ export const createCharacterSpritesFileExplorerHandlers = ({
 
         const currentItem =
           state.characters?.items?.[characterId]?.sprites?.items?.[itemId];
-        const deletion = await validateResourceDeletion({
-          projectService,
-          resourceType: "sprites",
-          currentItem,
+        const canDelete = await checkExplorerDeletion({
+          deps,
           itemId,
-          characterId,
+          currentItem,
+          copy: resolvedCopy,
+          showDeleteBlocked,
+          validate: () =>
+            validateResourceDeletion({
+              projectService,
+              resourceType: "sprites",
+              currentItem,
+              itemId,
+              characterId,
+            }),
         });
-        if (!deletion.canDelete) {
-          showDeletionBlocked({
-            deps,
-            deletion,
-            itemId,
-            currentItem,
-            copy: resolvedCopy,
-            showDeleteBlocked,
-          });
+        if (!canDelete) {
           return;
         }
 

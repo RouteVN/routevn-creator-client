@@ -8,7 +8,12 @@ import {
   prepareResourceUsage,
   selectBlockedDeleteViewData,
 } from "../../src/internal/ui/resourcePages/resourceDeleteUsage.js";
-import { createResourceFileExplorerHandlers } from "../../src/internal/ui/fileExplorer.js";
+import {
+  createCharacterSpritesFileExplorerHandlers,
+  createControlsFileExplorerHandlers,
+  createLayoutsFileExplorerHandlers,
+  createResourceFileExplorerHandlers,
+} from "../../src/internal/ui/fileExplorer.js";
 
 const COPY = {
   errorTitle: "Error",
@@ -322,6 +327,109 @@ describe("the file explorer's delete check", () => {
     expect(showDeleteBlocked).not.toHaveBeenCalled();
     expect(deps.projectService.deleteTextStyles).not.toHaveBeenCalled();
   });
+
+  // Each explorer that looks for uses before it deletes, with an item to
+  // delete and the method that would delete it.
+  const EXPLORERS = [
+    {
+      name: "a resource explorer",
+      createHandlers: () =>
+        createResourceFileExplorerHandlers({
+          resourceType: "sounds",
+          copy: COPY,
+          showDeleteBlocked: vi.fn(),
+        }),
+      itemId: "sound-1",
+      repositoryState: soundsState,
+      deleteMethod: "deleteSounds",
+    },
+    {
+      name: "the layouts explorer",
+      createHandlers: () =>
+        createLayoutsFileExplorerHandlers({
+          copy: COPY,
+          showDeleteBlocked: vi.fn(),
+        }),
+      itemId: "layout-1",
+      repositoryState: {
+        layouts: {
+          items: { "layout-1": { id: "layout-1", type: "layout" } },
+          tree: [{ id: "layout-1" }],
+        },
+      },
+      deleteMethod: "deleteLayoutItem",
+    },
+    {
+      name: "the controls explorer",
+      createHandlers: () =>
+        createControlsFileExplorerHandlers({
+          copy: COPY,
+          showDeleteBlocked: vi.fn(),
+        }),
+      itemId: "control-1",
+      repositoryState: {
+        controls: {
+          items: { "control-1": { id: "control-1", type: "control" } },
+          tree: [{ id: "control-1" }],
+        },
+      },
+      deleteMethod: "deleteControlItem",
+    },
+    {
+      name: "the sprites explorer",
+      createHandlers: () =>
+        createCharacterSpritesFileExplorerHandlers({
+          getCharacterId: () => "character-1",
+          copy: COPY,
+          showDeleteBlocked: vi.fn(),
+        }),
+      itemId: "sprite-1",
+      repositoryState: {
+        characters: {
+          items: {
+            "character-1": {
+              id: "character-1",
+              type: "character",
+              sprites: {
+                items: { "sprite-1": { id: "sprite-1", type: "image" } },
+                tree: [{ id: "sprite-1" }],
+              },
+            },
+          },
+          tree: [{ id: "character-1" }],
+        },
+      },
+      deleteMethod: "deleteCharacterSpriteItem",
+    },
+  ];
+
+  it.each(EXPLORERS)(
+    "reports a failed search for uses in $name and deletes nothing",
+    async ({ createHandlers, itemId, repositoryState, deleteMethod }) => {
+      const deps = createDeps({ repositoryState });
+      const error = new Error("scene could not be read");
+      deps.projectService.getResourceUsage.mockRejectedValue(error);
+      deps.projectService[deleteMethod] = vi.fn(async () => ({ valid: true }));
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+
+      await expect(
+        createHandlers().handleFileExplorerAction(deps, deleteEvent(itemId)),
+      ).resolves.toBeUndefined();
+
+      expect(deps.appService.showAlert).toHaveBeenCalledOnce();
+      expect(deps.appService.showAlert.mock.calls[0][0].title).toBe("Error");
+      expect(deps.appService.showAlert.mock.calls[0][0].message).toMatch(
+        /^Failed to delete resource\./,
+      );
+      expect(deps.appService.reportError).toHaveBeenCalledWith(error, {
+        operation: "resourcePage.mutation",
+      });
+      expect(deps.projectService[deleteMethod]).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    },
+  );
 
   it("deletes an asset pack without looking for uses", async () => {
     const deps = createDeps({

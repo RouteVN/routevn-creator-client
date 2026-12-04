@@ -812,6 +812,74 @@ describe("buildResourceUsageIndex for other resources", () => {
     });
   });
 
+  it("lists the lines, layouts and controls that use a color directly", async () => {
+    const state = structuredClone(initialProjectData);
+    state.colors = createCollection([
+      { id: "color-paper", type: "color", name: "Paper", hex: "#ffffff" },
+    ]);
+    state.layouts = createCollection([
+      {
+        id: "layout-card",
+        type: "layout",
+        name: "Card",
+        layoutType: "general",
+        elements: createCollection([
+          { id: "element-1", type: "rect", colorId: "color-paper" },
+        ]),
+      },
+    ]);
+    state.controls = createCollection([
+      {
+        id: "control-panel",
+        type: "control",
+        name: "Panel",
+        elements: createCollection([
+          { id: "element-2", type: "rect", colorId: "color-paper" },
+        ]),
+      },
+    ]);
+    state.scenes = createCollection([
+      createScene({
+        id: "scene-opening",
+        name: "Opening",
+        sections: [
+          createSection({
+            id: "section-1",
+            name: "Section 1",
+            lines: [
+              dialogueLine("line-1"),
+              {
+                id: "line-2",
+                actions: { background: { colorId: "color-paper" } },
+              },
+            ],
+          }),
+        ],
+      }),
+    ]);
+    const repository = {
+      getState: () => structuredClone(state),
+      getContextState: vi.fn(),
+    };
+    const store = { loadMaterializedViewCheckpoints: vi.fn(async () => []) };
+
+    const index = await buildResourceUsageIndex({ repository, store });
+
+    expect(selectResourceUsage({ index, resourceId: "color-paper" })).toEqual({
+      blocksDelete: true,
+      usages: [
+        {
+          type: "scene",
+          id: "scene-opening",
+          name: "Opening",
+          lines: [lineAt(2, ["background"])],
+        },
+        { type: "layout", id: "layout-card", name: "Card" },
+        { type: "control", id: "control-panel", name: "Panel" },
+      ],
+    });
+  });
+
   it("lists the computed variables and characters that use a variable", async () => {
     const index = await buildIndex();
 
