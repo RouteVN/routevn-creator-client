@@ -38,6 +38,14 @@ import {
   setMobileResourcePageWindowMetricsState,
 } from "../../internal/ui/resourcePages/mobileResourcePage.js";
 import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   SPRITESHEET_CREATE_SOURCES,
   createSpritesheetCreateSourceFields,
   selectSpritesheetCreateFileLabels,
@@ -413,6 +421,7 @@ const buildDetailFields = (item, copy = {}, dateTime) => {
       slot: "spritesheet-animations",
       label: "",
     },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 
@@ -495,6 +504,7 @@ export const createInitialState = () => ({
   selectedFolderId: undefined,
   searchQuery: "",
   ...createMobileResourcePageState(),
+  ...createBlockedDeleteState(),
   detailSelectedClipName: undefined,
   isDialogOpen: false,
   isCreateTagDialogOpen: false,
@@ -874,6 +884,12 @@ export const closeClipFpsDialog = ({ state }) => {
   closeClipFpsDialogState(state);
 };
 
+export {
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
+};
+
 export const selectSelectedItem = ({ state }) =>
   selectDataItem(state, state.selectedItemId);
 
@@ -1033,6 +1049,7 @@ export const selectViewData = ({ state, i18n }) => {
         "spritesheet-animations",
       ],
     }),
+    ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
     searchQuery: state.searchQuery,
     searchPlaceholder: copy.searchPlaceholder ?? "Search...",
     folderContextMenuItems: createFolderContextMenuItems(copy),

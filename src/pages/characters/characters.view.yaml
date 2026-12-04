@@ -1,4 +1,12 @@
 refs:
+  blockedDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
+  blockedFolderDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
   fileExplorer:
     eventListeners:
       file-action:
@@ -189,22 +197,27 @@ template:
                                   - rtgl-view#detailHeader h=48 w=f d=h bgc=bg bwb=xs ph=md av=c g=sm cur=pointer:
                                       - rtgl-text w=1fg ellipsis=true: ${selectedDetailName}
                                       - rtgl-svg svg=edit wh=16: null
-                                  - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
-                                      - $if selectedItemId:
-                                          - $if selectedAvatarFileId:
-                                              - rvn-file-image slot="avatar" w=128 h=128 bw=xs bc=bo br=f fileId="${selectedAvatarFileId}": null
-                                            $else:
-                                              - rtgl-view slot="avatar" w=128 h=128 av=c ah=c bgc=bg bc=bo bw=xs br=f:
-                                                  - rtgl-text c=mu-fg s=sm: ${noAvatarLabel}
-                                          - rtgl-tag-select#detailTagSelect slot="character-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
-                                          - 'rtgl-view slot="character-sprite-groups" d=v w=f g=sm':
-                                              - $if selectedItemSpriteGroups.length > 0:
-                                                  - $for spriteGroup, i in selectedItemSpriteGroups:
-                                                      - rtgl-view d=v w=f g=xs p=md bw=xs bc=bo br=md:
-                                                          - rtgl-text s=sm: ${spriteGroup.name}
-                                                          - rtgl-text s=xs c=mu-fg: ${spriteGroup.tagSummary}
+                                  # The panel scrolls, with room to scroll the last field clear of the
+                                  # help button.
+                                  - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
+                                      - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
+                                          - $if selectedItemId:
+                                              - $if selectedAvatarFileId:
+                                                  - rvn-file-image slot="avatar" w=128 h=128 bw=xs bc=bo br=f fileId="${selectedAvatarFileId}": null
                                                 $else:
-                                                  - rtgl-text s=xs c=mu-fg: ${noSpriteGroups}
+                                                  - rtgl-view slot="avatar" w=128 h=128 av=c ah=c bgc=bg bc=bo bw=xs br=f:
+                                                      - rtgl-text c=mu-fg s=sm: ${noAvatarLabel}
+                                              - rtgl-tag-select#detailTagSelect slot="character-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
+                                              - 'rtgl-view slot="character-sprite-groups" d=v w=f g=sm':
+                                                  - $if selectedItemSpriteGroups.length > 0:
+                                                      - $for spriteGroup, i in selectedItemSpriteGroups:
+                                                          - rtgl-view d=v w=f g=xs p=md bw=xs bc=bo br=md:
+                                                              - rtgl-text s=sm: ${spriteGroup.name}
+                                                              - rtgl-text s=xs c=mu-fg: ${spriteGroup.tagSummary}
+                                                    $else:
+                                                      - rtgl-text s=xs c=mu-fg: ${noSpriteGroups}
+                                              - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=characters :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
+                                      - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null
                             $else:
                               - rtgl-view wh=f av=c ah=c bgc=mu-fg:
                                   - rtgl-text s=md c=mu-fg: ${noSelectionLabel}
@@ -227,6 +240,7 @@ template:
               - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
                   - rvn-detail-view#mobileDetailView key=${selectedItemId} :fields=${mobileDetailFields} :fillHeight=${mobileDetailFillHeight}:
                       - rtgl-tag-select#detailTagSelect slot="character-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
+                      - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=characters :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
   - $if isFolderNameDialogOpen:
       - rtgl-dialog#folderNameDialog ?open=${isFolderNameDialogOpen} s=sm:
           - rtgl-form#folderNameForm key=${folderNameDialogItemId} slot=content :defaultValues=${folderNameDialogDefaultValues} :form=${folderNameForm} w=f: null
@@ -279,3 +293,11 @@ template:
       - rtgl-dropdown-menu#spriteGroupDropdownMenu :items=${spriteGroupDropdownMenu.items} ?open=${spriteGroupDropdownMenu.isOpen} x=${spriteGroupDropdownMenu.x} y=${spriteGroupDropdownMenu.y}: null
   - $if isAvatarCropDialogOpen:
       - rvn-square-image-crop-dialog#avatarCropDialog :open=${isAvatarCropDialogOpen} :file=${avatarCropFile}: null
+  # A character that is used, or whose sprite is used, cannot be deleted: this
+  # lists where it is used.
+  - $if blockedDeleteItemId:
+      - rvn-resource-usage#blockedDeleteDialog key=${blockedDeleteItemId} mode=blocked-delete resource-type=characters :resourceId=${blockedDeleteItemId} :resourceName=${blockedDeleteItemName}: null
+  # A folder that holds a used character cannot be deleted: this lists those
+  # characters and where each is used.
+  - $if blockedDeleteFolderId:
+      - rvn-resource-usage#blockedFolderDeleteDialog key=${blockedDeleteFolderId} mode=blocked-folder-delete resource-type=characters :folderId=${blockedDeleteFolderId} :folderName=${blockedDeleteFolderName}: null

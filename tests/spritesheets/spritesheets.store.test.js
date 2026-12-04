@@ -1,13 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { EN_I18N, RU_I18N } from "../support/i18n.js";
 import {
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   openCreateDialog,
   openEditDialog,
   selectViewData,
   setDialogValues,
   setItems,
+  setSelectedFolderId,
+  setSelectedItemId,
 } from "../../src/pages/spritesheets/spritesheets.store.js";
+
+const spritesheetsData = {
+  tree: [{ id: "folder-1", children: [{ id: "spritesheet-1" }] }],
+  items: {
+    "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+    "spritesheet-1": {
+      id: "spritesheet-1",
+      type: "spritesheet",
+      name: "Spritesheet One",
+      parentId: "folder-1",
+      jsonData: {},
+      animations: {},
+    },
+  },
+};
 
 describe("spritesheets store", () => {
   it("marks media groups that contain child folders", () => {
@@ -106,6 +126,62 @@ describe("spritesheets store", () => {
       jsonFileLabel: "JSON File",
       pngFileName: "walk-0.png, walk-1.png",
       jsonFileName: "walk.json",
+    });
+  });
+
+  it("ends the detail panel with where the spritesheet is used", () => {
+    const state = createInitialState();
+    setItems({ state }, { data: spritesheetsData });
+    setSelectedItemId({ state }, { itemId: "spritesheet-1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(viewData.detailFields.at(-1)).toEqual({
+      type: "slot",
+      slot: "resource-usage",
+      label: "",
+    });
+    expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+      slot: "resource-usage",
+    });
+  });
+
+  it("does not list usage for a folder", () => {
+    const state = createInitialState();
+    setItems({ state }, { data: spritesheetsData });
+    setSelectedFolderId({ state }, { folderId: "folder-1" });
+
+    const { detailFields } = selectViewData({ state, i18n: EN_I18N });
+
+    expect(detailFields.length).toBeGreaterThan(0);
+    expect(detailFields).not.toContainEqual(
+      expect.objectContaining({ slot: "resource-usage" }),
+    );
+  });
+
+  it("names the spritesheet or folder that cannot be deleted", () => {
+    const state = createInitialState();
+    setItems({ state }, { data: spritesheetsData });
+
+    openBlockedDeleteDialog({ state }, { itemId: "spritesheet-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "spritesheet-1",
+      blockedDeleteItemName: "Spritesheet One",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Folder One",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
     });
   });
 

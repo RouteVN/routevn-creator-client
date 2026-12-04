@@ -1,6 +1,5 @@
 import { generateId } from "../../internal/id.js";
 import { createFontInfoExtractor } from "./support/fontInfoExtractor.js";
-import { recursivelyCheckResource } from "../../internal/project/projection.js";
 import { processPendingUploads } from "../../internal/ui/resourcePages/media/processPendingUploads.js";
 import {
   buildFontResourceDataFromUploadResult,
@@ -20,6 +19,11 @@ import {
   runResourcePageMutation,
   showResourcePageError,
 } from "../../internal/ui/resourcePages/resourcePageErrors.js";
+import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { FONT_TAG_SCOPE_KEY } from "./fonts.store.js";
 import { selectFontsPageCopy } from "./support/fontsPageCopy.js";
 import {
@@ -230,7 +234,7 @@ const syncFontPageData = ({ store, repositoryState } = {}) => {
 
 const {
   handleBeforeMount,
-  handleAfterMount,
+  handleAfterMount: handleMediaAfterMount,
   openEditDialogWithValues,
   openFolderNameDialogWithValues,
   refreshData: handleDataChanged,
@@ -270,6 +274,7 @@ const {
   }),
   getEditPreviewFileId: (item) => item?.fileId,
   suppressMobileDetailSheetOnEdit: true,
+  showDeleteBlocked: showResourceDeleteBlocked,
   tagging: {
     scopeKey: FONT_TAG_SCOPE_KEY,
     updateItemTagIds: ({ deps, itemId, tagIds }) =>
@@ -303,9 +308,13 @@ export {
   handleEditDialogClose,
 };
 
+export const handleAfterMount = (deps) => {
+  handleMediaAfterMount(deps);
+  prepareResourceUsage(deps);
+};
+
 export {
   handleBeforeMount,
-  handleAfterMount,
   handleDataChanged,
   handleSearchInput,
   handleFontItemEdit,
@@ -590,24 +599,26 @@ export const handleCloseModal = (deps) => {
   render();
 };
 
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
+};
+
+// A font that something uses is not deleted. The dialog lists where it is
+// used instead.
 export const handleItemDelete = async (deps, payload) => {
-  const { projectService, appService, render } = deps;
+  const { projectService } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
 
-  const usage = recursivelyCheckResource({
-    state: projectService.getState(),
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "fonts",
     itemId,
-    checkTargets: ["textStyles"],
+    copy,
   });
-
-  if (usage.isUsed) {
-    appService.showAlert({
-      message:
-        copy.cannotDeleteResourceInUse ??
-        "Cannot delete resource, it is currently in use.",
-    });
-    render();
+  if (!canDelete) {
     return;
   }
 

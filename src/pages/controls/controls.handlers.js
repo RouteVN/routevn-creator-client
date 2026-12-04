@@ -5,6 +5,11 @@ import { createControlsFileExplorerHandlers } from "../../internal/ui/fileExplor
 import { appendTagIdToForm } from "../../internal/ui/resourcePages/tags.js";
 import { runResourcePageMutation } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   getInteractionActions,
   withInteractionPayload,
 } from "../../internal/project/interactionPayload.js";
@@ -41,7 +46,7 @@ const localizeKeyboardOption = (item, copy = {}) => ({
 
 const {
   handleBeforeMount,
-  handleAfterMount,
+  handleAfterMount: handleAfterMountBase,
   refreshData: handleDataChanged,
   handleFileExplorerSelectionChanged: handleCatalogFileExplorerSelectionChanged,
   handleFileExplorerAction,
@@ -90,6 +95,7 @@ const {
     createControlsFileExplorerHandlers({
       refresh,
       copy,
+      showDeleteBlocked: showResourceDeleteBlocked,
     }),
   tagging: {
     scopeKey: CONTROL_TAG_SCOPE_KEY,
@@ -123,9 +129,15 @@ export const handleControlItemClick = (deps, payload) => {
   handleCatalogControlItemClick(deps, payload);
 };
 
+// Finding where controls are used starts when the page opens, ahead of a
+// delete.
+export const handleAfterMount = (deps) => {
+  handleAfterMountBase(deps);
+  prepareResourceUsage(deps);
+};
+
 export {
   handleBeforeMount,
-  handleAfterMount,
   handleDataChanged,
   handleFileExplorerAction,
   handleFileExplorerTargetChanged,
@@ -459,28 +471,31 @@ export const handleControlFormActionClick = async (deps, payload) => {
   await handleDataChanged(deps);
 };
 
+// A control that something uses is not deleted. The dialog lists where it is
+// used instead.
 export const handleItemDelete = async (deps, payload) => {
-  const { projectService, appService, render } = deps;
+  const { projectService } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
 
-  const usage = await projectService.checkResourceUsage({
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "controls",
     itemId,
-    checkTargets: ["scenes"],
+    copy,
   });
-
-  if (usage.isUsed) {
-    appService.showAlert({
-      message:
-        copy.cannotDeleteResourceInUse ??
-        "Cannot delete resource, it is currently in use.",
-    });
-    render();
+  if (!canDelete) {
     return;
   }
 
   await projectService.deleteControlItem({ controlIds: [itemId] });
   await handleDataChanged(deps);
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };
 
 export const handleKeyboardAddClick = async (deps, payload) => {

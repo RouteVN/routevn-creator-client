@@ -1,11 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/internal/ui/audioUnavailableNotice.js", () => ({
   warnIfAudioUnavailable: vi.fn(() => false),
 }));
 import { EN_I18N } from "../support/i18n.js";
 import {
+  handleAfterMount,
+  handleBlockedDeleteDialogClose,
   handleDataChanged,
+  handleFileExplorerAction,
   handleFileExplorerKeyboardScopeKeyDown,
   handleItemDelete,
   handleMobileDeleteDialogCancel,
@@ -15,6 +18,13 @@ import {
   handleSoundItemClick,
   handleSoundItemPreview,
 } from "../../src/pages/sounds/sounds.handlers.js";
+import * as soundsStore from "../../src/pages/sounds/sounds.store.js";
+
+const UNUSED_SOUND_USAGE = { usages: [], blocksDelete: false };
+const USED_SOUND_USAGE = {
+  usages: [{ type: "scene", id: "scene-1", name: "Scene One", lines: [] }],
+  blocksDelete: true,
+};
 
 describe("sounds handlers", () => {
   it.each([
@@ -385,11 +395,15 @@ describe("sounds handlers", () => {
     expect(stopPropagation).toHaveBeenCalledOnce();
   });
 
-  it("opens a confirmation dialog for selected mobile detail sound deletes", () => {
+  it("opens a confirmation dialog for selected mobile detail sound deletes", async () => {
     const preventDefault = vi.fn();
     const stopPropagation = vi.fn();
     const deps = {
       i18n: EN_I18N,
+      appService: { showAlert: vi.fn() },
+      projectService: {
+        getResourceUsage: vi.fn(async () => UNUSED_SOUND_USAGE),
+      },
       store: {
         selectSelectedItemId: vi.fn(() => "sound-1"),
         openMobileDeleteDialog: vi.fn(),
@@ -397,7 +411,7 @@ describe("sounds handlers", () => {
       render: vi.fn(),
     };
 
-    handleMobileDetailDeleteClick(deps, {
+    await handleMobileDetailDeleteClick(deps, {
       _event: {
         preventDefault,
         stopPropagation,
@@ -447,6 +461,7 @@ describe("sounds handlers", () => {
     const deps = {
       i18n: EN_I18N,
       projectService: {
+        getResourceUsage: vi.fn(async () => UNUSED_SOUND_USAGE),
         deleteSoundIfUnused: vi.fn(async () => ({
           deleted: true,
         })),
@@ -474,7 +489,7 @@ describe("sounds handlers", () => {
     expect(deps.store.closeMobileDeleteDialog).toHaveBeenCalledTimes(1);
     expect(deps.projectService.deleteSoundIfUnused).toHaveBeenCalledWith({
       soundId: "sound-1",
-      checkTargets: ["scenes", "layouts"],
+      checkTargets: [],
     });
     expect(deps.store.setSelectedItemId).toHaveBeenCalledWith({
       itemId: undefined,
@@ -487,6 +502,7 @@ describe("sounds handlers", () => {
     const deps = {
       i18n: EN_I18N,
       projectService: {
+        getResourceUsage: vi.fn(async () => UNUSED_SOUND_USAGE),
         deleteSoundIfUnused: vi.fn(async () => ({
           deleted: false,
           usage: {
@@ -513,11 +529,228 @@ describe("sounds handlers", () => {
 
     expect(deps.projectService.deleteSoundIfUnused).toHaveBeenCalledWith({
       soundId: "sound-1",
-      checkTargets: ["scenes", "layouts"],
+      checkTargets: [],
     });
     expect(deps.appService.showAlert).toHaveBeenCalledWith({
       message: "Failed to delete resource.",
     });
     expect(deps.render).toHaveBeenCalled();
+  });
+
+  describe("deleting a sound that is used", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    // The page's real store over one project, bound to its state the way the
+    // framework binds it for handlers. `selectView` is the page's view data.
+    const createDeleteDeps = ({
+      usage = UNUSED_SOUND_USAGE,
+      folderUsage,
+    } = {}) => {
+      const repositoryState = {
+        sounds: {
+          tree: [{ id: "folder-1", children: [{ id: "sound-1" }] }],
+          items: {
+            "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+            "sound-1": {
+              id: "sound-1",
+              type: "sound",
+              name: "Sound One",
+              parentId: "folder-1",
+            },
+          },
+        },
+        files: { tree: [], items: {} },
+      };
+      const context = {
+        state: soundsStore.createInitialState(),
+        i18n: EN_I18N,
+      };
+      const store = {};
+      for (const [name, storeFunction] of Object.entries(soundsStore)) {
+        if (typeof storeFunction === "function") {
+          store[name] = vi.fn((payload) => storeFunction(context, payload));
+        }
+      }
+      store.setItems({ data: repositoryState.sounds });
+
+      return {
+        deps: {
+          i18n: EN_I18N,
+          appService: { showAlert: vi.fn(), showToast: vi.fn() },
+          projectService: {
+            ensureRepository: vi.fn(async () => {}),
+            getState: vi.fn(() => repositoryState),
+            getRepositoryState: vi.fn(() => repositoryState),
+            getResourceUsage: vi.fn(async () => usage),
+            getResourceFolderUsage: vi.fn(async () => folderUsage),
+            prepareResourceUsage: vi.fn(async () => {}),
+            deleteSoundIfUnused: vi.fn(async () => ({ deleted: true })),
+            deleteSounds: vi.fn(async () => ({ valid: true })),
+          },
+          store,
+          refs: {},
+          render: vi.fn(),
+        },
+        selectView: () => soundsStore.selectViewData(context),
+      };
+    };
+
+    it("lists where it is used instead of deleting it from the grid", async () => {
+      const { deps, selectView } = createDeleteDeps({
+        usage: USED_SOUND_USAGE,
+      });
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "sound-1" } },
+      });
+
+      expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+        resourceType: "sounds",
+        resourceId: "sound-1",
+      });
+      expect(selectView()).toMatchObject({
+        blockedDeleteItemId: "sound-1",
+        blockedDeleteItemName: "Sound One",
+      });
+      expect(deps.render).toHaveBeenCalled();
+      expect(deps.projectService.deleteSoundIfUnused).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists where it is used from the mobile detail sheet without asking to confirm", async () => {
+      const { deps, selectView } = createDeleteDeps({
+        usage: USED_SOUND_USAGE,
+      });
+      deps.store.setSelectedItemId({ itemId: "sound-1" });
+
+      await handleMobileDetailDeleteClick(deps, {
+        _event: { preventDefault: vi.fn(), stopPropagation: vi.fn() },
+      });
+
+      expect(selectView()).toMatchObject({
+        blockedDeleteItemId: "sound-1",
+        mobileDeleteDialogOpen: false,
+      });
+      expect(deps.projectService.deleteSoundIfUnused).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("stops a confirmed delete when the sound came into use meanwhile", async () => {
+      const { deps, selectView } = createDeleteDeps();
+      deps.projectService.getResourceUsage
+        .mockResolvedValueOnce(UNUSED_SOUND_USAGE)
+        .mockResolvedValueOnce(USED_SOUND_USAGE);
+      deps.store.setSelectedItemId({ itemId: "sound-1" });
+
+      await handleMobileDetailDeleteClick(deps, {
+        _event: { preventDefault: vi.fn(), stopPropagation: vi.fn() },
+      });
+      expect(selectView().mobileDeleteDialogOpen).toBe(true);
+
+      await handleMobileDeleteDialogConfirm(deps);
+
+      expect(selectView()).toMatchObject({
+        blockedDeleteItemId: "sound-1",
+        mobileDeleteDialogOpen: false,
+      });
+      expect(deps.projectService.deleteSoundIfUnused).not.toHaveBeenCalled();
+    });
+
+    it("deletes a sound nothing uses from the grid", async () => {
+      const { deps, selectView } = createDeleteDeps();
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "sound-1" } },
+      });
+
+      expect(deps.projectService.deleteSoundIfUnused).toHaveBeenCalledWith({
+        soundId: "sound-1",
+        checkTargets: [],
+      });
+      expect(selectView().blockedDeleteItemId).toBeUndefined();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists where it is used when the file explorer deletes it", async () => {
+      const { deps, selectView } = createDeleteDeps({
+        usage: USED_SOUND_USAGE,
+      });
+
+      await handleFileExplorerAction(deps, {
+        _event: {
+          detail: { itemId: "sound-1", item: { value: "delete-item" } },
+        },
+      });
+
+      expect(selectView()).toMatchObject({
+        blockedDeleteItemId: "sound-1",
+        blockedDeleteItemName: "Sound One",
+      });
+      expect(deps.projectService.deleteSounds).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists the used sounds of a folder instead of deleting it", async () => {
+      const { deps, selectView } = createDeleteDeps({
+        folderUsage: {
+          items: [
+            {
+              id: "sound-1",
+              name: "Sound One",
+              usages: USED_SOUND_USAGE.usages,
+            },
+          ],
+          blocksDelete: true,
+        },
+      });
+
+      await handleFileExplorerAction(deps, {
+        _event: {
+          detail: { itemId: "folder-1", item: { value: "delete-item" } },
+        },
+      });
+
+      expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+        resourceType: "sounds",
+        folderId: "folder-1",
+        characterId: undefined,
+      });
+      expect(selectView()).toMatchObject({
+        blockedDeleteItemId: undefined,
+        blockedDeleteFolderId: "folder-1",
+        blockedDeleteFolderName: "Folder One",
+      });
+      expect(deps.projectService.deleteSounds).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("closes the list", async () => {
+      const { deps, selectView } = createDeleteDeps({
+        usage: USED_SOUND_USAGE,
+      });
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "sound-1" } },
+      });
+      deps.render.mockClear();
+
+      handleBlockedDeleteDialogClose(deps);
+
+      expect(selectView()).toMatchObject({
+        blockedDeleteItemId: undefined,
+        blockedDeleteFolderId: undefined,
+      });
+      expect(deps.render).toHaveBeenCalledOnce();
+    });
+
+    it("starts finding where sounds are used when the page mounts", () => {
+      vi.stubGlobal("requestAnimationFrame", (callback) => callback());
+      const { deps } = createDeleteDeps();
+
+      handleAfterMount(deps);
+
+      expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
+    });
   });
 });

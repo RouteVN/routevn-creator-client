@@ -1,18 +1,27 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EN_I18N } from "../support/i18n.js";
 import {
   handleAddCharacterClick,
+  handleAfterMount,
+  handleBlockedDeleteDialogClose,
   handleCharacterItemClick,
   handleCloseDialog,
   handleDialogFormActionClick,
   handleEditFormAction,
+  handleFileExplorerAction,
   handleFileExplorerKeyboardScopeKeyDown,
+  handleItemDelete,
+  handleMobileDetailDeleteClick,
   handleSpriteGroupAddClick,
   handleSpriteGroupCardClick,
   handleSpriteGroupDropdownMenuItemClick,
   handleSpriteGroupFormAction,
 } from "../../src/pages/characters/characters.handlers.js";
 import * as storeModule from "../../src/pages/characters/characters.store.js";
+import {
+  buildResourceUsageIndex,
+  selectResourceUsage,
+} from "../../src/deps/services/shared/resourceUsage.js";
 
 // The real page store on its initial state plus `state`, with every selector
 // and action spied on.
@@ -1062,5 +1071,230 @@ describe("characters sprite group removal guard", () => {
       target: "edit",
       index: 0,
     });
+  });
+});
+
+describe("deleting a character that is used", () => {
+  const SCENE_USAGE = {
+    type: "scene",
+    id: "scene-1",
+    name: "Scene One",
+    lines: [],
+  };
+  const createRepositoryState = () => ({
+    characters: {
+      tree: [{ id: "folder-1", children: [{ id: "character-1" }] }],
+      items: {
+        "folder-1": { id: "folder-1", type: "folder", name: "Cast" },
+        "character-1": {
+          id: "character-1",
+          type: "character",
+          name: "Character One",
+          sprites: {
+            tree: [{ id: "sprite-1" }],
+            items: {
+              "sprite-1": { id: "sprite-1", type: "image", name: "Smile" },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  // The page with its real store, holding the characters of
+  // `repositoryState`. `getResourceUsage` and `getResourceFolderUsage` answer
+  // the usage checks.
+  const createDeleteDeps = ({
+    repositoryState = createRepositoryState(),
+    getResourceUsage = async () => ({ usages: [], blocksDelete: false }),
+    folderUsage = { items: [], blocksDelete: false },
+  } = {}) => {
+    const store = createStore();
+    store.setItems({ charactersData: repositoryState.characters });
+
+    return {
+      i18n: EN_I18N,
+      appService: {
+        showAlert: vi.fn(),
+        showToast: vi.fn(),
+        reportError: vi.fn(),
+      },
+      projectService: {
+        ensureRepository: vi.fn(async () => {}),
+        getState: vi.fn(() => repositoryState),
+        getRepositoryState: vi.fn(() => repositoryState),
+        getResourceUsage: vi.fn(getResourceUsage),
+        getResourceFolderUsage: vi.fn(async () => folderUsage),
+        prepareResourceUsage: vi.fn(async () => {}),
+        deleteCharacters: vi.fn(async () => ({ valid: true })),
+      },
+      store,
+      render: vi.fn(),
+      refs: { fileExplorer: { selectItem: vi.fn() } },
+    };
+  };
+  const usedBySceneOne = async () => ({
+    usages: [SCENE_USAGE],
+    blocksDelete: true,
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("starts finding where characters are used when the page mounts", () => {
+    vi.stubGlobal("requestAnimationFrame", (callback) => callback());
+    const deps = createDeleteDeps();
+    deps.refs.fileExplorerKeyboardScope = { focus: vi.fn() };
+
+    handleAfterMount(deps);
+
+    expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
+    expect(deps.refs.fileExplorerKeyboardScope.focus).toHaveBeenCalledOnce();
+  });
+
+  it("lists where it is used instead of deleting it from the grid", async () => {
+    const deps = createDeleteDeps({ getResourceUsage: usedBySceneOne });
+
+    await handleItemDelete(deps, {
+      _event: { detail: { itemId: "character-1" } },
+    });
+
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "characters",
+      resourceId: "character-1",
+    });
+    expect(deps.store.selectViewData()).toMatchObject({
+      blockedDeleteItemId: "character-1",
+      blockedDeleteItemName: "Character One",
+    });
+    expect(deps.render).toHaveBeenCalled();
+    expect(deps.projectService.deleteCharacters).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("lists where it is used when deleted from the mobile detail sheet", async () => {
+    const deps = createDeleteDeps({ getResourceUsage: usedBySceneOne });
+    deps.store.setSelectedItemId({ itemId: "character-1" });
+
+    await handleMobileDetailDeleteClick(deps);
+
+    expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+      itemId: "character-1",
+    });
+    expect(deps.projectService.deleteCharacters).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  // The usage index lists a character wherever one of its sprites is used.
+  it("does not delete a character whose sprite a layout shows", async () => {
+    const repositoryState = createRepositoryState();
+    repositoryState.layouts = {
+      tree: [{ id: "layout-1" }],
+      items: {
+        "layout-1": {
+          id: "layout-1",
+          type: "layout",
+          name: "Layout One",
+          elements: {
+            tree: [{ id: "element-1" }],
+            items: {
+              "element-1": {
+                id: "element-1",
+                type: "sprite",
+                imageId: "sprite-1",
+              },
+            },
+          },
+        },
+      },
+    };
+    const index = await buildResourceUsageIndex({
+      repository: { getState: () => repositoryState },
+      store: {},
+    });
+    const deps = createDeleteDeps({
+      repositoryState,
+      getResourceUsage: async ({ resourceId }) =>
+        selectResourceUsage({ index, resourceId }),
+    });
+
+    await handleItemDelete(deps, {
+      _event: { detail: { itemId: "character-1" } },
+    });
+
+    expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+      itemId: "character-1",
+    });
+    expect(deps.projectService.deleteCharacters).not.toHaveBeenCalled();
+  });
+
+  it("deletes a character nothing uses", async () => {
+    const deps = createDeleteDeps();
+
+    await handleItemDelete(deps, {
+      _event: { detail: { itemId: "character-1" } },
+    });
+
+    expect(deps.store.openBlockedDeleteDialog).not.toHaveBeenCalled();
+    expect(deps.projectService.deleteCharacters).toHaveBeenCalledWith({
+      characterIds: ["character-1"],
+    });
+  });
+
+  it("lists where it is used when the file explorer deletes it", async () => {
+    const deps = createDeleteDeps({ getResourceUsage: usedBySceneOne });
+
+    await handleFileExplorerAction(deps, {
+      _event: {
+        detail: { itemId: "character-1", item: { value: "delete-item" } },
+      },
+    });
+
+    expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+      itemId: "character-1",
+    });
+    expect(deps.projectService.deleteCharacters).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("lists the used characters of a folder instead of deleting it", async () => {
+    const deps = createDeleteDeps({
+      folderUsage: {
+        items: [
+          { id: "character-1", name: "Character One", usages: [SCENE_USAGE] },
+        ],
+        blocksDelete: true,
+      },
+    });
+
+    await handleFileExplorerAction(deps, {
+      _event: {
+        detail: { itemId: "folder-1", item: { value: "delete-item" } },
+      },
+    });
+
+    expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+      resourceType: "characters",
+      folderId: "folder-1",
+      characterId: undefined,
+    });
+    expect(deps.store.selectViewData()).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Cast",
+    });
+    expect(deps.projectService.deleteCharacters).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("closes the list", () => {
+    const deps = createDeleteDeps();
+    deps.store.openBlockedDeleteDialog({ itemId: "character-1" });
+
+    handleBlockedDeleteDialogClose(deps);
+
+    expect(deps.store.selectViewData().blockedDeleteItemId).toBeUndefined();
+    expect(deps.render).toHaveBeenCalledOnce();
   });
 });

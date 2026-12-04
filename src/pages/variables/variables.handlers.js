@@ -3,13 +3,15 @@ import {
   getTagsCollection,
   resolveCollectionWithTags,
 } from "../../internal/resourceTags.js";
-import {
-  checkVariableDeletion,
-  createVariablesFileExplorerHandlers,
-} from "../../internal/ui/fileExplorer.js";
+import { createVariablesFileExplorerHandlers } from "../../internal/ui/fileExplorer.js";
 import { createFileExplorerKeyboardScopeHandlers } from "../../internal/ui/fileExplorerKeyboardScope.js";
 import { createProjectStateStream } from "../../deps/services/shared/projectStateStream.js";
 import { runResourcePageMutation } from "../../internal/ui/resourcePages/resourcePageErrors.js";
+import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { normalizeVariableEnumValues } from "../../internal/variableEnums.js";
 import { createResourcePageTagHandlers } from "../../internal/ui/resourcePages/tags.js";
 import {
@@ -193,6 +195,7 @@ export const handleBeforeMount = (deps) => {
 
 export const handleAfterMount = (deps) => {
   focusFileExplorerKeyboardScope(deps);
+  prepareResourceUsage(deps);
 };
 
 const refreshVariablesData = async (deps, { selectedItemId } = {}) => {
@@ -223,6 +226,7 @@ const {
 } = createVariablesFileExplorerHandlers({
   refresh: refreshVariablesData,
   copy: selectCopy,
+  showDeleteBlocked: showResourceDeleteBlocked,
 });
 const {
   focusKeyboardScope: focusFileExplorerKeyboardScope,
@@ -686,21 +690,19 @@ export const handleVariableUpdated = async (deps, payload) => {
   await refreshVariablesData(deps);
 };
 
+// The table's Delete menu item and the mobile detail sheet delete here. A
+// variable that something uses, such as a scene, a computed variable or a
+// character's name, is not deleted: the dialog lists where it is used.
 export const handleVariableDelete = async (deps, payload) => {
-  const { appService, store, projectService, i18n } = deps;
+  const { store, projectService } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
-  const deletion = await checkVariableDeletion({
-    projectService,
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "variables",
     itemId,
     copy,
-    dateTime: i18n.dateTime,
   });
-  if (!deletion.canDelete) {
-    appService.showAlert({
-      message: deletion.message,
-      title: copy.warningTitle ?? "Warning",
-    });
+  if (!canDelete) {
     return;
   }
 
@@ -713,4 +715,11 @@ export const handleVariableDelete = async (deps, payload) => {
   }
 
   await refreshVariablesData(deps);
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

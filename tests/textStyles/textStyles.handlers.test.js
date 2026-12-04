@@ -5,6 +5,8 @@ import {
   handleAddFormAction,
   handleAddFormAddOptionClick,
   handleAddTextStyleClick,
+  handleAfterMount,
+  handleBlockedDeleteDialogClose,
   handleCreateTagFormAction,
   handleDataChanged,
   handleDetailHeaderClick,
@@ -367,47 +369,212 @@ describe("textStyles handlers", () => {
     });
   });
 
-  // A visual on a line can hold its own layout, with text in a text style.
-  it("keeps a text style that a line's visual uses from the center menu and the phone detail sheet deletes", async () => {
-    const page = await createPage();
-    const { deps, repositoryState } = page;
-    repositoryState.textStyles = {
-      items: {
-        ...repositoryState.textStyles.items,
-        "text-style-2": { ...createTextStyle(), name: "Caption" },
-      },
-      tree: [...repositoryState.textStyles.tree, { id: "text-style-2" }],
+  describe("deleting a text style that is used", () => {
+    // A visual on a line can hold its own layout, with text in a text style.
+    const SCENE_USAGE = {
+      type: "scene",
+      id: "scene-1",
+      name: "Scene One",
+      lines: [],
     };
-    deps.projectService.checkResourceUsage = vi.fn(async ({ itemId }) => ({
-      isUsed: itemId === "text-style-1",
-      count: itemId === "text-style-1" ? 1 : 0,
-      inProps: {},
-    }));
-    deps.projectService.deleteTextStyles = vi.fn(async () => ({
-      valid: true,
-    }));
 
-    await handleItemDelete(deps, {
-      _event: { detail: { itemId: "text-style-1" } },
-    });
-    deps.store.setSelectedItemId({ itemId: "text-style-1" });
-    await handleMobileDetailDeleteClick(deps);
+    // The project has a second text style, so the minimum does not apply,
+    // and text-style-1 is used.
+    const createDeletePage = async () => {
+      const page = await createPage();
+      const { deps, repositoryState } = page;
+      repositoryState.textStyles = {
+        items: {
+          ...repositoryState.textStyles.items,
+          "text-style-2": {
+            ...createTextStyle(),
+            id: "text-style-2",
+            name: "Caption",
+          },
+        },
+        tree: [...repositoryState.textStyles.tree, { id: "text-style-2" }],
+      };
+      await handleDataChanged(deps);
+      deps.projectService.ensureRepository = vi.fn(async () => {});
+      deps.projectService.prepareResourceUsage = vi.fn(async () => {});
+      deps.projectService.getResourceUsage = vi.fn(async ({ resourceId }) => ({
+        usages: resourceId === "text-style-1" ? [SCENE_USAGE] : [],
+        blocksDelete: resourceId === "text-style-1",
+      }));
+      deps.projectService.getResourceFolderUsage = vi.fn(async () => ({
+        items: [
+          {
+            id: "text-style-1",
+            name: "Text Style One",
+            usages: [SCENE_USAGE],
+          },
+        ],
+        blocksDelete: true,
+      }));
+      deps.projectService.deleteTextStyles = vi.fn(async () => ({
+        valid: true,
+      }));
+      return page;
+    };
 
-    expect(deps.projectService.checkResourceUsage).toHaveBeenCalledWith({
-      itemId: "text-style-1",
-      checkTargets: ["scenes", "layouts", "controls"],
-    });
-    expect(deps.projectService.deleteTextStyles).not.toHaveBeenCalled();
-    expect(deps.appService.showAlert).toHaveBeenCalledTimes(2);
-    expect(deps.appService.showAlert).toHaveBeenLastCalledWith({
-      message: "Cannot delete resource, it is currently in use.",
+    const deleteFromExplorer = (deps, itemId) =>
+      handleFileExplorerAction(deps, {
+        _event: { detail: { itemId, item: { value: "delete-item" } } },
+      });
+
+    it("starts finding where text styles are used when the page opens", async () => {
+      const { deps } = await createDeletePage();
+      // Opening also focuses the explorer on the next frame.
+      vi.stubGlobal("requestAnimationFrame", vi.fn());
+
+      try {
+        handleAfterMount(deps);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+
+      expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
     });
 
-    await handleItemDelete(deps, {
-      _event: { detail: { itemId: "text-style-2" } },
+    it("lists where it is used instead of deleting it from the center menu", async () => {
+      const page = await createDeletePage();
+      const { deps } = page;
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "text-style-1" } },
+      });
+
+      expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+        resourceType: "textStyles",
+        resourceId: "text-style-1",
+      });
+      expect(page.view()).toMatchObject({
+        blockedDeleteItemId: "text-style-1",
+        blockedDeleteItemName: "Text Style One",
+        blockedDeleteFolderId: undefined,
+      });
+      expect(deps.render).toHaveBeenCalled();
+      expect(deps.projectService.deleteTextStyles).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
     });
-    expect(deps.projectService.deleteTextStyles).toHaveBeenCalledWith({
-      textStyleIds: ["text-style-2"],
+
+    it("lists where it is used when deleted from the phone detail sheet", async () => {
+      const page = await createDeletePage();
+      const { deps } = page;
+      deps.store.setSelectedItemId({ itemId: "text-style-1" });
+
+      await handleMobileDetailDeleteClick(deps);
+
+      expect(page.view().blockedDeleteItemId).toBe("text-style-1");
+      expect(deps.projectService.deleteTextStyles).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("deletes a text style nothing uses", async () => {
+      const page = await createDeletePage();
+      const { deps } = page;
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "text-style-2" } },
+      });
+
+      expect(page.view().blockedDeleteItemId).toBeUndefined();
+      expect(deps.projectService.deleteTextStyles).toHaveBeenCalledWith({
+        textStyleIds: ["text-style-2"],
+      });
+    });
+
+    it("still keeps the project's last text style, with an alert", async () => {
+      const page = await createPage();
+      const { deps } = page;
+      deps.projectService.getResourceUsage = vi.fn(async () => ({
+        usages: [],
+        blocksDelete: false,
+      }));
+      deps.projectService.deleteTextStyles = vi.fn(async () => ({
+        valid: true,
+      }));
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "text-style-1" } },
+      });
+
+      expect(deps.appService.showAlert).toHaveBeenCalledWith({
+        message: "At least one text style must remain.",
+      });
+      expect(page.view().blockedDeleteItemId).toBeUndefined();
+      expect(deps.projectService.deleteTextStyles).not.toHaveBeenCalled();
+    });
+
+    it("reports a check that fails and deletes nothing", async () => {
+      const page = await createDeletePage();
+      const { deps } = page;
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      deps.projectService.getResourceUsage = vi.fn(async () => {
+        throw new Error("Scene could not be read");
+      });
+
+      try {
+        await handleItemDelete(deps, {
+          _event: { detail: { itemId: "text-style-1" } },
+        });
+      } finally {
+        consoleError.mockRestore();
+      }
+
+      expect(deps.appService.showAlert).toHaveBeenCalledWith({
+        message: expect.stringContaining("Failed to delete resource."),
+        title: "Error",
+      });
+      expect(page.view().blockedDeleteItemId).toBeUndefined();
+      expect(deps.projectService.deleteTextStyles).not.toHaveBeenCalled();
+    });
+
+    it("lists where it is used when the file explorer deletes it", async () => {
+      const page = await createDeletePage();
+      const { deps } = page;
+
+      await deleteFromExplorer(deps, "text-style-1");
+
+      expect(page.view().blockedDeleteItemId).toBe("text-style-1");
+      expect(deps.projectService.deleteTextStyles).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists the used text styles of a folder instead of deleting it", async () => {
+      const page = await createDeletePage();
+      const { deps } = page;
+
+      await deleteFromExplorer(deps, "folder-1");
+
+      expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+        resourceType: "textStyles",
+        folderId: "folder-1",
+        characterId: undefined,
+      });
+      expect(page.view()).toMatchObject({
+        blockedDeleteItemId: undefined,
+        blockedDeleteFolderId: "folder-1",
+        blockedDeleteFolderName: "Folder One",
+      });
+      expect(deps.projectService.deleteTextStyles).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("closes the list", async () => {
+      const page = await createDeletePage();
+      const { deps } = page;
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "text-style-1" } },
+      });
+      deps.render.mockClear();
+
+      handleBlockedDeleteDialogClose(deps);
+
+      expect(page.view().blockedDeleteItemId).toBeUndefined();
+      expect(deps.render).toHaveBeenCalledOnce();
     });
   });
 

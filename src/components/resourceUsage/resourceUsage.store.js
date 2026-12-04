@@ -13,10 +13,34 @@ const USAGE_GROUPS = [
   { type: "scene", icon: "scene" },
   { type: "layout", icon: "layout" },
   { type: "control", icon: "control" },
+  { type: "textStyle", icon: "typography" },
+  { type: "character", icon: "character" },
+  { type: "variable", icon: "variable" },
   { type: "animation", icon: "animation" },
   { type: "particle", icon: "particles" },
   { type: "platformDetails", icon: "rocket" },
 ];
+
+// The icon of each kind of resource, for the items a folder's list groups
+// the places by.
+const RESOURCE_TYPE_ICONS = {
+  images: "image",
+  sounds: "audio",
+  videos: "video",
+  characters: "character",
+  sprites: "characterSprite",
+  transforms: "transition",
+  animations: "animation",
+  audioEffects: "audioEffects",
+  particles: "particles",
+  spritesheets: "spritesheets",
+  colors: "color",
+  fonts: "font",
+  textStyles: "typography",
+  layouts: "layout",
+  variables: "variable",
+  controls: "control",
+};
 
 const PLATFORM_LABEL_KEYS = {
   web: "webTabLabel",
@@ -34,24 +58,38 @@ const PLATFORM_FIELD_LABEL_KEYS = {
   startBackgroundFileId: "webStartBackgroundLabel",
 };
 
-// The line actions that show an image, by the name the scene editor gives
+// The line actions that use a resource, by the name the scene editor gives
 // them.
 const LINE_ACTION_LABEL_KEYS = {
+  dialogue: "Dialogue",
+  screen: "Screen",
   background: "Background",
+  character: "Character",
   visual: "Visual",
+  bgm: "BGM",
+  voice: "Voice",
+  sfx: "Sound Effects",
+  choice: "Choices",
+  input: "Input",
+  setNextLineConfig: "Next Line Config",
+  sectionTransition: "Section Transition",
+  control: "Control",
+  updateVariable: "Update Variable",
+  random: "Random",
+  conditional: "Conditional",
 };
 
 const FOLDER_MODE = "blocked-folder-delete";
 
 export const createInitialState = () => ({
-  // The image, or the folder, whose usage is shown.
+  // The resource, or the folder, whose usage is shown.
   subjectId: undefined,
   status: "loading",
-  // Where the image is used.
+  // Where the resource is used.
   usages: [],
-  // The images in the folder that cannot be deleted, each with where it is
+  // The items in the folder that cannot be deleted, each with where it is
   // used.
-  usedImages: [],
+  usedItems: [],
   isDialogOpen: false,
   expandedRowIds: [],
   // The row the arrow keys are on. No row is marked until a key moves onto
@@ -110,23 +148,23 @@ const addUsageRows = (rows, { usage, rowIdPrefix, expandedRowIds }) => {
   });
 };
 
-// The rows of the full list, without their text. An image's places are
-// grouped by kind. A folder's are grouped by the image that is used.
-const buildDialogRows = ({ usages, usedImages, expandedRowIds }) => {
+// The rows of the full list, without their text. A resource's places are
+// grouped by kind. A folder's are grouped by the item that is used.
+const buildDialogRows = ({ usages, usedItems, expandedRowIds }) => {
   const rows = [];
 
-  for (const image of usedImages) {
+  for (const item of usedItems) {
     rows.push({
-      rowId: `group:image:${image.id}`,
+      rowId: `group:item:${item.id}`,
       kind: "group",
-      image,
-      count: image.usages.length,
+      item,
+      count: item.usages.length,
     });
 
-    for (const usage of image.usages) {
+    for (const usage of item.usages) {
       addUsageRows(rows, {
         usage,
-        rowIdPrefix: `image:${image.id}:`,
+        rowIdPrefix: `item:${item.id}:`,
         expandedRowIds,
       });
     }
@@ -154,9 +192,9 @@ const buildDialogRows = ({ usages, usedImages, expandedRowIds }) => {
 };
 
 // One row for each place, as the detail panel lists them. A scene row opens
-// the first line that uses the image.
+// the first line that uses the resource.
 const buildPanelRows = ({ usages }) =>
-  buildDialogRows({ usages, usedImages: [], expandedRowIds: [] })
+  buildDialogRows({ usages, usedItems: [], expandedRowIds: [] })
     .filter((row) => row.kind !== "group")
     .map((row) => {
       if (row.kind !== "scene") {
@@ -177,8 +215,8 @@ const selectFocusableDialogRows = (state) =>
   buildDialogRows(state).filter((row) => row.kind !== "group");
 
 export const startUsageLoad = ({ state }, { subjectId } = {}) => {
-  // A reload for the same image or folder keeps the list on screen until the
-  // new one arrives.
+  // A reload for the same resource or folder keeps the list on screen until
+  // the new one arrives.
   if (state.subjectId === subjectId && state.status === "ready") {
     return;
   }
@@ -186,14 +224,14 @@ export const startUsageLoad = ({ state }, { subjectId } = {}) => {
   state.subjectId = subjectId;
   state.status = "loading";
   state.usages = [];
-  state.usedImages = [];
+  state.usedItems = [];
   state.expandedRowIds = [];
   state.activeRowId = undefined;
 };
 
 export const finishUsageLoad = (
   { state },
-  { subjectId, usages = [], usedImages = [] } = {},
+  { subjectId, usages = [], usedItems = [] } = {},
 ) => {
   if (state.subjectId !== subjectId) {
     return;
@@ -202,11 +240,11 @@ export const finishUsageLoad = (
   const isFirstLoad = state.status !== "ready";
   state.status = "ready";
   state.usages = usages;
-  state.usedImages = usedImages;
+  state.usedItems = usedItems;
 
   const sceneRowIds = buildDialogRows({
     usages,
-    usedImages,
+    usedItems,
     expandedRowIds: [],
   })
     .filter((row) => row.kind === "scene")
@@ -234,7 +272,7 @@ export const failUsageLoad = ({ state }, { subjectId } = {}) => {
 
   state.status = "failed";
   state.usages = [];
-  state.usedImages = [];
+  state.usedItems = [];
   state.isDialogOpen = false;
 };
 
@@ -275,12 +313,15 @@ export const selectPanelRow = ({ state }, { rowId } = {}) =>
   buildPanelRows(state).find((row) => row.rowId === rowId);
 
 const selectCopy = (i18n) =>
-  selectI18nCopy(i18n, ["resourcePages", "imageUsage"]);
+  selectI18nCopy(i18n, ["resourcePages", "resourceUsage"]);
 
 const selectGroupLabels = (i18n = {}) => ({
   scene: i18n.scenesPage?.title,
   layout: i18n.resourceTypes?.layouts,
   control: i18n.resourceTypes?.controls,
+  textStyle: i18n.resourceTypes?.textStyles,
+  character: i18n.resourceTypes?.characters,
+  variable: i18n.resourceTypes?.variables,
   animation: i18n.resourceTypes?.animations,
   particle: i18n.resourceTypes?.particles,
   platformDetails: i18n.resourceTypes?.platformDetails,
@@ -361,7 +402,7 @@ const toRowViewData = ({ row, copy, i18n, groupLabels, activeRowId }) => {
   return viewRow;
 };
 
-const toGroupRowViewData = ({ row, copy, groupLabels }) => {
+const toGroupRowViewData = ({ row, copy, groupLabels, resourceType }) => {
   const viewRow = {
     rowId: row.rowId,
     kind: "group",
@@ -372,10 +413,10 @@ const toGroupRowViewData = ({ row, copy, groupLabels }) => {
     }),
   };
 
-  if (row.image) {
-    viewRow.icon = "image";
+  if (row.item) {
+    viewRow.icon = RESOURCE_TYPE_ICONS[resourceType] ?? "";
     viewRow.label = formatI18nCopy(copy.groupCount, {
-      label: row.image.name,
+      label: row.item.name,
       count: String(row.count),
     });
   }
@@ -394,7 +435,7 @@ const selectDialogText = ({ state, props, copy, dateTime }) => {
       message: formatPluralCopy(
         copy,
         "cannotDeleteFolderMessage",
-        state.usedImages.length,
+        state.usedItems.length,
         { dateTime },
       ),
     };
@@ -405,7 +446,7 @@ const selectDialogText = ({ state, props, copy, dateTime }) => {
       title: formatNamedTitle({
         template: copy.cannotDeleteTitle,
         fallback: copy.cannotDeleteTitleFallback,
-        name: props.imageName,
+        name: props.resourceName,
       }),
       message: formatPluralCopy(
         copy,
@@ -420,7 +461,7 @@ const selectDialogText = ({ state, props, copy, dateTime }) => {
     title: formatNamedTitle({
       template: copy.dialogTitle,
       fallback: copy.dialogTitleFallback,
-      name: props.imageName,
+      name: props.resourceName,
     }),
     message: "",
   };
@@ -438,7 +479,12 @@ export const selectViewData = ({ state, props = {}, i18n = {} }) => {
   const panelRows = buildPanelRows(state);
   const dialogRows = buildDialogRows(state).map((row) => {
     if (row.kind === "group") {
-      return toGroupRowViewData({ row, copy, groupLabels });
+      return toGroupRowViewData({
+        row,
+        copy,
+        groupLabels,
+        resourceType: props.resourceType,
+      });
     }
 
     return toRowViewData({

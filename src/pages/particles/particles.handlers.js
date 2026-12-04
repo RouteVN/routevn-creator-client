@@ -7,6 +7,11 @@ import {
   runResourcePageMutation,
   showResourcePageError,
 } from "../../internal/ui/resourcePages/resourcePageErrors.js";
+import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { extractFileIdsFromRenderState } from "../../internal/project/layout.js";
 import { createRenderableParticleData } from "../../internal/particles.js";
 import {
@@ -199,6 +204,7 @@ const {
   createExplorerHandlers: ({ refresh }) =>
     createResourceFileExplorerHandlers({
       resourceType: "particles",
+      showDeleteBlocked: showResourceDeleteBlocked,
       refresh: async (deps, options) => {
         await refresh(deps, options);
         normalizeSelectedParticle(deps);
@@ -251,6 +257,7 @@ export const handleAfterMount = (deps) => {
   const { projectService } = deps;
   handleAfterMountBase(deps);
   void projectService.requestParticleThumbnails();
+  prepareResourceUsage(deps);
 };
 
 export const handleDataChanged = refreshParticleData;
@@ -502,10 +509,8 @@ export const handleEditFormAction = async (deps, payload) => {
   await refreshParticleData(deps, { selectedItemId: editItemId });
 };
 
-// Scenes use a particle as a visual's resource, and layouts and controls as
-// a particle element. The left file explorer checks the same targets.
-const PARTICLE_USAGE_TARGETS = ["scenes", "layouts", "controls"];
-
+// A particle that something uses is not deleted. The dialog lists where it is
+// used instead, as the file explorer does.
 export const handleItemDelete = async (deps, payload) => {
   const { appService, projectService, render, store } = deps;
   const copy = selectCopy(deps);
@@ -516,6 +521,17 @@ export const handleItemDelete = async (deps, payload) => {
 
   store.startDeletingItem({ itemId });
   try {
+    const canDelete = await checkResourceDeletable(deps, {
+      resourceType: "particles",
+      itemId,
+      copy,
+    });
+    if (!canDelete) {
+      return;
+    }
+
+    // Where the particle is used was checked above, so the delete does not
+    // read every scene again.
     const deleteAttempt = await runResourcePageMutation({
       appService,
       fallbackMessage: copy.failedDeleteParticle,
@@ -523,7 +539,7 @@ export const handleItemDelete = async (deps, payload) => {
       action: () =>
         projectService.deleteParticleIfUnused({
           particleId: itemId,
-          checkTargets: PARTICLE_USAGE_TARGETS,
+          checkTargets: [],
         }),
     });
 
@@ -531,13 +547,7 @@ export const handleItemDelete = async (deps, payload) => {
       return;
     }
 
-    const { deleted, usage, deleteResult } = deleteAttempt.result;
-    if (usage.isUsed) {
-      appService.showAlert({ message: copy.cannotDeleteResourceInUse });
-      render();
-      return;
-    }
-
+    const { deleted, deleteResult } = deleteAttempt.result;
     if (!deleted) {
       showResourcePageError({
         appService,
@@ -614,4 +624,11 @@ export const handleItemDuplicate = async (deps, payload) => {
   await refreshParticleData(deps, {
     selectedItemId: duplicateParticleId,
   });
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

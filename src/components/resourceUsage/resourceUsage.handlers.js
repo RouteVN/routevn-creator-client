@@ -1,6 +1,7 @@
 import { createAnimationEditorPayload } from "../../internal/animationEditorRoute.js";
 import { createLayoutEditorPayload } from "../../internal/layoutEditorRoute.js";
 import { createParticleEditorPayload } from "../../internal/particleEditorRoute.js";
+import { createTextStyleEditorPayload } from "../../internal/textStyleEditorRoute.js";
 
 const FOLDER_MODE = "blocked-folder-delete";
 
@@ -9,20 +10,20 @@ const FOLDER_MODE = "blocked-folder-delete";
 const isBlockedDeleteMode = ({ mode }) =>
   mode === "blocked-delete" || mode === FOLDER_MODE;
 
-// The image, or the folder, whose usage the component shows.
+// The resource, or the folder, whose usage the component shows.
 const selectSubjectId = (props) =>
-  props.mode === FOLDER_MODE ? props.folderId : props.imageId;
+  props.mode === FOLDER_MODE ? props.folderId : props.resourceId;
 
-// A particle nothing shows uses the image without keeping it from being
+// A particle nothing shows uses an image without keeping it from being
 // deleted, so a "Can't delete" list leaves it out.
-const keepsImageFromDelete = (usage) =>
+const keepsResourceFromDelete = (usage) =>
   usage.type !== "particle" || usage.isShown;
 
 const closeBlockedDeleteDialog = ({ dispatchEvent }) => {
   dispatchEvent(new CustomEvent("close"));
 };
 
-// Finding the usage reads every scene, so it is loaded when the image is
+// Finding the usage reads every scene, so it is loaded when the resource is
 // shown and when the full list opens, not on every project change. The
 // delete itself checks the usage again.
 const loadUsage = async (deps, { subjectId } = {}) => {
@@ -35,45 +36,50 @@ const loadUsage = async (deps, { subjectId } = {}) => {
   render();
 
   let usages = [];
-  let usedImages = [];
+  let usedItems = [];
   try {
     if (props.mode === FOLDER_MODE) {
-      const folderUsage = await projectService.getImageFolderUsage({
+      const folderUsage = await projectService.getResourceFolderUsage({
+        resourceType: props.resourceType,
         folderId: subjectId,
+        characterId: props.characterId,
       });
-      usedImages = folderUsage.images.map((image) => ({
-        id: image.id,
-        name: image.name,
-        usages: image.usages.filter(keepsImageFromDelete),
+      usedItems = folderUsage.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        usages: item.usages.filter(keepsResourceFromDelete),
       }));
     } else {
-      const usage = await projectService.getImageUsage({ imageId: subjectId });
+      const usage = await projectService.getResourceUsage({
+        resourceType: props.resourceType,
+        resourceId: subjectId,
+      });
       usages = isBlockedDeleteMode(props)
-        ? usage.usages.filter(keepsImageFromDelete)
+        ? usage.usages.filter(keepsResourceFromDelete)
         : usage.usages;
     }
   } catch (error) {
-    console.error("Failed to load where the image is used:", error);
+    console.error("Failed to load where the resource is used:", error);
     store.failUsageLoad({ subjectId });
     render();
     // The panel shows the failure in place. A blocked-delete dialog has no
     // list to show it in.
     if (isBlockedDeleteMode(props)) {
-      appService.showToast({ message: i18n.imageUsage.loadFailed });
+      appService.showToast({ message: i18n.resourceUsage.loadFailed });
       closeBlockedDeleteDialog(deps);
     }
     return;
   }
 
-  store.finishUsageLoad({ subjectId, usages, usedImages });
+  store.finishUsageLoad({ subjectId, usages, usedItems });
   render();
 
-  // Nothing is left to list once the last place stops using the image.
+  // Nothing is left to list once the last place stops using the resource.
   if (
     isBlockedDeleteMode(props) &&
     store.selectUsageSubjectId() === subjectId &&
     usages.length === 0 &&
-    usedImages.length === 0
+    usedItems.length === 0
   ) {
     closeBlockedDeleteDialog(deps);
   }
@@ -144,6 +150,26 @@ const openUsageTarget = (deps, { target } = {}) => {
       "/project/particle-editor",
       createParticleEditorPayload({ payload, particleId: target.id }),
     );
+    return;
+  }
+
+  if (target.type === "textStyle") {
+    appService.navigate(
+      "/project/text-style-editor",
+      createTextStyleEditorPayload({ payload, textStyleId: target.id }),
+    );
+    return;
+  }
+
+  // Characters and variables have no editor of their own, so their row opens
+  // the page that lists them.
+  if (target.type === "character") {
+    appService.navigate("/project/characters", payload);
+    return;
+  }
+
+  if (target.type === "variable") {
+    appService.navigate("/project/variables", payload);
     return;
   }
 

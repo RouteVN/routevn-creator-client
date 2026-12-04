@@ -10,6 +10,13 @@ import {
 import { formatDurationLabel } from "../../internal/dates.js";
 import { toAnimationDisplayItem } from "../../internal/animationDisplay.js";
 import { matchesTagAwareSearch } from "../../internal/resourceTags.js";
+import {
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectAnimationsPageCopy } from "./support/animationsPageCopy.js";
 
 export const ANIMATION_TAG_SCOPE_KEY = "animations";
@@ -205,6 +212,7 @@ const {
 
     return {
       ...baseViewData,
+      ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
       itemContextMenuItems: createAnimationExplorerItemContextMenuItems(copy),
       centerItemContextMenuItems:
         createAnimationCenterItemContextMenuItems(copy),
@@ -242,6 +250,7 @@ const {
 
 export const createInitialState = () => ({
   ...createCatalogInitialState(),
+  ...createBlockedDeleteState(),
   isAddDialogOpen: false,
   targetGroupId: undefined,
   isEditDialogOpen: false,
@@ -291,6 +300,9 @@ export {
   selectSelectedItemId,
   selectSelectedFolderId,
   setSearchQuery,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectAnimationItemById = selectItemById;

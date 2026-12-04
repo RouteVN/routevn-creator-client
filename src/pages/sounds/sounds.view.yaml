@@ -1,4 +1,12 @@
 refs:
+  blockedDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
+  blockedFolderDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
   fileExplorer:
     eventListeners:
       file-action:
@@ -177,12 +185,17 @@ template:
                                   - rtgl-view#detailHeader h=48 w=f d=h bgc=bg bwb=xs ph=md av=c g=sm cur=pointer:
                                       - rtgl-text w=1fg ellipsis=true: ${selectedDetailName}
                                       - rtgl-svg svg=edit wh=16: null
-                                  - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
-                                      - $if selectedItemId:
-                                          - $if selectedPreviewFileId:
-                                              - 'div#detailSoundPreview.soundDetailPreviewFrame slot="sound-waveform"':
-                                                  - rvn-waveform-visualizer waveformDataFileId=${selectedPreviewFileId} w=f h=f: null
-                                          - rtgl-tag-select#detailTagSelect slot="sound-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
+                                  # The panel scrolls, with room to scroll the last field clear of the
+                                  # help button.
+                                  - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
+                                      - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
+                                          - $if selectedItemId:
+                                              - $if selectedPreviewFileId:
+                                                  - 'div#detailSoundPreview.soundDetailPreviewFrame slot="sound-waveform"':
+                                                      - rvn-waveform-visualizer waveformDataFileId=${selectedPreviewFileId} w=f h=f: null
+                                              - rtgl-tag-select#detailTagSelect slot="sound-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
+                                              - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=sounds :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
+                                      - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null
                             $else:
                               - rtgl-view wh=f av=c ah=c bgc=mu-fg:
                                   - rtgl-text s=md c=mu-fg: ${noSelectionLabel}
@@ -205,6 +218,7 @@ template:
               - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
                   - rvn-detail-view#mobileDetailView key=${selectedItemId} :fields=${mobileDetailFields} :fillHeight=${mobileDetailFillHeight}:
                       - rtgl-tag-select#detailTagSelect slot="sound-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
+                      - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=sounds :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
   - $if mobileDeleteDialogOpen:
       - rtgl-dialog#mobileDeleteDialog ?open=${mobileDeleteDialogOpen} s=sm:
           - rtgl-view slot=content g=lg p=lg:
@@ -234,3 +248,10 @@ template:
       # Keep playback mounted when preceding sheets and dialogs appear or close.
       - 'rtgl-view#audioPlayerContainer h=72 pos=fix z=1500 style="inset-inline-start: ${audioPlayerLeft}px; inset-inline-end: ${audioPlayerRight}px; bottom: ${audioPlayerBottom};"':
           - rvn-audio-player#rvnAudioPlayer fileId=${playingSound.fileId} autoPlay=true :mobileLayout=${mobileLayout} :title=${playingSound.title}: null
+  # A sound that is used cannot be deleted: this lists where it is used.
+  - $if blockedDeleteItemId:
+      - rvn-resource-usage#blockedDeleteDialog key=${blockedDeleteItemId} mode=blocked-delete resource-type=sounds :resourceId=${blockedDeleteItemId} :resourceName=${blockedDeleteItemName}: null
+  # A folder that holds a used sound cannot be deleted: this lists those
+  # sounds and where each is used.
+  - $if blockedDeleteFolderId:
+      - rvn-resource-usage#blockedFolderDeleteDialog key=${blockedDeleteFolderId} mode=blocked-folder-delete resource-type=sounds :folderId=${blockedDeleteFolderId} :folderName=${blockedDeleteFolderName}: null

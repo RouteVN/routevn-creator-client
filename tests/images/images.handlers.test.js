@@ -106,7 +106,7 @@ const USED_IMAGE_USAGE = {
 const createDeleteDialogDeps = ({ usage = UNUSED_IMAGE_USAGE } = {}) => ({
   i18n: EN_I18N,
   projectService: {
-    getImageUsage: vi.fn(async () => usage),
+    getResourceUsage: vi.fn(async () => usage),
     deleteImageIfUnused: vi.fn(),
   },
   appService: createDeleteAppService(),
@@ -122,7 +122,7 @@ const createDeleteDialogDeps = ({ usage = UNUSED_IMAGE_USAGE } = {}) => ({
 // A folder delete from the file explorer, over a project that holds only
 // that folder.
 const createFolderDeleteDeps = ({
-  folderUsage = { images: [], blocksDelete: false },
+  folderUsage = { items: [], blocksDelete: false },
 } = {}) => {
   const repositoryState = {
     images: {
@@ -136,7 +136,7 @@ const createFolderDeleteDeps = ({
   return {
     i18n: EN_I18N,
     projectService: {
-      getImageFolderUsage: vi.fn(async () => folderUsage),
+      getResourceFolderUsage: vi.fn(async () => folderUsage),
       ensureRepository: vi.fn(async () => {}),
       getState: vi.fn(() => repositoryState),
       getRepositoryState: vi.fn(() => repositoryState),
@@ -560,8 +560,9 @@ describe("images handlers", () => {
 
     expect(preventDefault).toHaveBeenCalledTimes(1);
     expect(stopPropagation).toHaveBeenCalledTimes(1);
-    expect(deps.projectService.getImageUsage).toHaveBeenCalledWith({
-      imageId: "image-1",
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "images",
+      resourceId: "image-1",
     });
     expect(deps.store.openDeleteDialog).toHaveBeenCalledWith({
       itemId: "image-1",
@@ -644,7 +645,7 @@ describe("images handlers", () => {
   it("shows the used images of a folder instead of deleting it", async () => {
     const deps = createFolderDeleteDeps({
       folderUsage: {
-        images: [
+        items: [
           { id: "image-1", name: "Image One", usages: USED_IMAGE_USAGE.usages },
         ],
         blocksDelete: true,
@@ -653,7 +654,8 @@ describe("images handlers", () => {
 
     await handleFileExplorerAction(deps, FOLDER_DELETE_EVENT);
 
-    expect(deps.projectService.getImageFolderUsage).toHaveBeenCalledWith({
+    expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+      resourceType: "images",
       folderId: "folder-1",
     });
     expect(deps.store.openBlockedFolderDeleteDialog).toHaveBeenCalledWith({
@@ -679,10 +681,10 @@ describe("images handlers", () => {
 
   it("refuses a folder whose image comes into use between the check and the delete", async () => {
     const deps = createFolderDeleteDeps();
-    deps.projectService.getImageFolderUsage
-      .mockResolvedValueOnce({ images: [], blocksDelete: false })
+    deps.projectService.getResourceFolderUsage
+      .mockResolvedValueOnce({ items: [], blocksDelete: false })
       .mockResolvedValueOnce({
-        images: [
+        items: [
           { id: "image-1", name: "Image One", usages: USED_IMAGE_USAGE.usages },
         ],
         blocksDelete: true,
@@ -690,11 +692,13 @@ describe("images handlers", () => {
 
     await handleFileExplorerAction(deps, FOLDER_DELETE_EVENT);
 
-    expect(deps.projectService.getImageFolderUsage).toHaveBeenCalledTimes(2);
+    expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledTimes(2);
     expect(deps.projectService.deleteImages).not.toHaveBeenCalled();
-    expect(deps.appService.showAlert).toHaveBeenCalledWith({
-      message: "Cannot delete folder. There are items in use.",
+    // The second check lists the images too, as the first one would have.
+    expect(deps.store.openBlockedFolderDeleteDialog).toHaveBeenCalledWith({
+      folderId: "folder-1",
     });
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
   });
 
   it("alerts and deletes nothing when the folder's usage cannot be loaded", async () => {
@@ -703,7 +707,7 @@ describe("images handlers", () => {
       .mockImplementation(() => {});
     const error = new Error("scene could not be read");
     const deps = createFolderDeleteDeps();
-    deps.projectService.getImageFolderUsage.mockRejectedValue(error);
+    deps.projectService.getResourceFolderUsage.mockRejectedValue(error);
 
     await handleFileExplorerAction(deps, FOLDER_DELETE_EVENT);
     consoleError.mockRestore();
@@ -722,7 +726,7 @@ describe("images handlers", () => {
       .mockImplementation(() => {});
     const error = new Error("scene could not be read");
     const deps = createDeleteDialogDeps();
-    deps.projectService.getImageUsage.mockRejectedValue(error);
+    deps.projectService.getResourceUsage.mockRejectedValue(error);
 
     await handleItemDelete(deps, {
       _event: { detail: { itemId: "image-1" } },
@@ -757,13 +761,13 @@ describe("images handlers", () => {
   it("starts finding where images are used when the page mounts", async () => {
     globalThis.requestAnimationFrame = (callback) => callback();
     const deps = {
-      projectService: { prepareImageUsage: vi.fn(async () => {}) },
+      projectService: { prepareResourceUsage: vi.fn(async () => {}) },
       refs: {},
     };
 
     await handleAfterMount(deps);
 
-    expect(deps.projectService.prepareImageUsage).toHaveBeenCalledTimes(1);
+    expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledTimes(1);
   });
 
   it("mounts the page even when finding where images are used fails", async () => {
@@ -773,7 +777,7 @@ describe("images handlers", () => {
       .mockImplementation(() => {});
     const deps = {
       projectService: {
-        prepareImageUsage: vi.fn(async () => {
+        prepareResourceUsage: vi.fn(async () => {
           throw new Error("scene could not be read");
         }),
       },

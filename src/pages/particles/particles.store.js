@@ -16,6 +16,14 @@ import {
   matchesTagAwareSearch,
 } from "../../internal/resourceTags.js";
 import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   buildParticleCatalogItem,
   buildParticleDetailFields,
 } from "./support/particleDetails.js";
@@ -175,17 +183,21 @@ const {
     const tagOptions = buildTagFilterOptions({
       tagsCollection: state.tagsData,
     });
+    let detailFields = baseViewData.detailFields;
+    if (selectedItem) {
+      detailFields = buildParticleDetailFields({
+        item: selectedItem,
+        imagesData: state.imagesData,
+        copy,
+        dateTime: i18n.dateTime,
+      });
+      detailFields.push(RESOURCE_USAGE_DETAIL_FIELD);
+    }
 
     return {
       ...baseViewData,
-      detailFields: selectedItem
-        ? buildParticleDetailFields({
-            item: selectedItem,
-            imagesData: state.imagesData,
-            copy,
-            dateTime: i18n.dateTime,
-          })
-        : baseViewData.detailFields,
+      ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
+      detailFields,
       itemContextMenuItems: createParticleExplorerItemContextMenuItems(copy),
       centerItemContextMenuItems:
         createParticleCenterItemContextMenuItems(copy),
@@ -207,6 +219,7 @@ const {
 
 export const createInitialState = () => ({
   ...createCatalogInitialState(),
+  ...createBlockedDeleteState(),
   isAddDialogOpen: false,
   isEditDialogOpen: false,
   targetGroupId: undefined,
@@ -266,6 +279,9 @@ export {
   selectSelectedFolderId,
   selectFolderNameDialogItemId,
   setSearchQuery,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectParticleItemById = selectItemById;

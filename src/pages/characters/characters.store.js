@@ -15,6 +15,14 @@ import {
   setMobileResourcePageWindowMetricsState,
 } from "../../internal/ui/resourcePages/mobileResourcePage.js";
 import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   buildTagFilterOptions,
   createEmptyTagCollection,
   matchesTagAwareSearch,
@@ -369,6 +377,7 @@ export const createInitialState = () => ({
     description: "",
   },
   ...createMobileResourcePageState(),
+  ...createBlockedDeleteState(),
   isDialogOpen: false,
   isCreateTagDialogOpen: false,
   isCreateTagSubmitting: false,
@@ -1035,6 +1044,7 @@ export const selectViewData = ({ state, i18n }) => {
         slot: "character-sprite-groups",
         label: copy.spriteGroupsLabel,
       },
+      RESOURCE_USAGE_DETAIL_FIELD,
     );
   } else if (selectedFolder?.type === "folder") {
     detailFields = [
@@ -1143,6 +1153,10 @@ export const selectViewData = ({ state, i18n }) => {
       detailFields,
       hiddenMobileDetailSlots: ["avatar", "character-sprite-groups"],
     }),
+    ...selectBlockedDeleteViewData({
+      state,
+      items: state.charactersData?.items,
+    }),
     addText: copy.addText,
     addGroupButton: copy.addGroupButton,
     addTagPlaceholder: copy.addTagPlaceholder,
@@ -1223,4 +1237,9 @@ export const selectViewData = ({ state, i18n }) => {
   };
 };
 
-export { CHARACTER_TAG_SCOPE_KEY };
+export {
+  CHARACTER_TAG_SCOPE_KEY,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
+};

@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { EN_I18N } from "../support/i18n.js";
 import {
+  closeBlockedDeleteDialog,
   closeMobileDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   openMobileDeleteDialog,
   selectMobileDeleteDialogItemId,
   selectViewData,
   setItems,
+  setSelectedFolderId,
+  setSelectedItemId,
   setUiConfig,
   updateAudioPlayerLeft,
   updateAudioPlayerRight,
@@ -60,6 +66,80 @@ describe("sounds store mobile delete dialog", () => {
 
     expect(selectMobileDeleteDialogItemId(context)).toBeUndefined();
     expect(selectViewData(context).mobileDeleteDialogOpen).toBe(false);
+  });
+});
+
+describe("sounds store usage", () => {
+  const createSoundsContext = () => {
+    const context = { state: createInitialState(), i18n: EN_I18N };
+    setItems(context, {
+      data: {
+        tree: [{ id: "folder-1", children: [{ id: "sound-1" }] }],
+        items: {
+          "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+          "sound-1": {
+            id: "sound-1",
+            type: "sound",
+            name: "Sound One",
+            parentId: "folder-1",
+          },
+        },
+      },
+    });
+    return context;
+  };
+
+  it("ends the detail panel with where the sound is used", () => {
+    const context = createSoundsContext();
+    setSelectedItemId(context, { itemId: "sound-1" });
+
+    const viewData = selectViewData(context);
+
+    expect(viewData.detailFields.at(-1)).toEqual({
+      type: "slot",
+      slot: "resource-usage",
+      label: "",
+    });
+    expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+      slot: "resource-usage",
+    });
+  });
+
+  it("does not list usage for a folder", () => {
+    const context = createSoundsContext();
+    setSelectedFolderId(context, { folderId: "folder-1" });
+
+    const { detailFields } = selectViewData(context);
+
+    expect(detailFields.length).toBeGreaterThan(0);
+    expect(detailFields).not.toContainEqual(
+      expect.objectContaining({ slot: "resource-usage" }),
+    );
+  });
+
+  it("names the sound or folder that cannot be deleted", () => {
+    const context = createSoundsContext();
+
+    openBlockedDeleteDialog(context, { itemId: "sound-1" });
+    expect(selectViewData(context)).toMatchObject({
+      blockedDeleteItemId: "sound-1",
+      blockedDeleteItemName: "Sound One",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog(context);
+    openBlockedFolderDeleteDialog(context, { folderId: "folder-1" });
+    expect(selectViewData(context)).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Folder One",
+    });
+
+    closeBlockedDeleteDialog(context);
+    expect(selectViewData(context)).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
   });
 });
 

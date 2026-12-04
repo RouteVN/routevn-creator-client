@@ -2,6 +2,14 @@ import { formatFontFileTypeLabel } from "../../internal/fileTypes.js";
 import { formatFileSize } from "../../internal/files.js";
 import { applyFolderRequiredRootDragOptions } from "../../internal/fileExplorerDragOptions.js";
 import { createMediaPageStore } from "../../internal/ui/resourcePages/media/createMediaPageStore.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { createTagField } from "../../internal/ui/resourcePages/tags.js";
 import { matchesTagAwareSearch } from "../../internal/resourceTags.js";
 import { selectFontsPageCopy } from "./support/fontsPageCopy.js";
@@ -88,6 +96,7 @@ const buildDetailFields = ({
       label: copy.fileSizeLabel ?? "File Size",
       value: item.fileSize ? formatFileSize(item.fileSize, dateTime) : "",
     },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 
@@ -226,6 +235,7 @@ const {
 
     return {
       ...baseViewData,
+      ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
       isModalOpen: state.isModalOpen,
       selectedFontInfo,
       modalFontInfo,
@@ -273,6 +283,7 @@ const {
 
 export const createInitialState = () => ({
   ...createMediaInitialState(),
+  ...createBlockedDeleteState(),
   isModalOpen: false,
   previewFontItemId: undefined,
   fontInfoById: {},
@@ -316,6 +327,9 @@ export {
   selectDetailTagIds,
   selectCreateTagContext,
   selectIsCreateTagSubmitting,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectFontItemById = selectItemById;

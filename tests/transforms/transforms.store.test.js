@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { EN_I18N, FR_I18N } from "../support/i18n.js";
 import {
+  closeBlockedDeleteDialog,
   closeEditDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   openAddDialog,
   openEditDialog,
   selectDuplicateItemName,
@@ -168,5 +171,59 @@ describe("transforms.store", () => {
         .filter((field) => field.type === "text")
         .map((field) => field.value),
     ).toEqual(["960", "540", "1,5", "1,5", "0,5", "1", "30"]);
+  });
+
+  it("ends the detail panel with where the transform is used", () => {
+    const state = createInitialState();
+    setItems({ state }, { data: transformsData });
+    setSelectedItemId({ state }, { itemId: "transform-1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(viewData.detailFields.at(-1)).toEqual({
+      type: "slot",
+      slot: "resource-usage",
+      label: "",
+    });
+    expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+      slot: "resource-usage",
+    });
+  });
+
+  it("names the transform or folder that cannot be deleted", () => {
+    const state = createInitialState();
+    setItems(
+      { state },
+      {
+        data: {
+          tree: [{ id: "folder-1", children: [{ id: "transform-1" }] }],
+          items: {
+            "folder-1": { id: "folder-1", type: "folder", name: "Moves" },
+            "transform-1": transformsData.items["transform-1"],
+          },
+        },
+      },
+    );
+
+    openBlockedDeleteDialog({ state }, { itemId: "transform-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "transform-1",
+      blockedDeleteItemName: "Transform One",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Moves",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
   });
 });

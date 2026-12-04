@@ -1,13 +1,92 @@
 import { describe, expect, it } from "vitest";
 import { EN_I18N } from "../support/i18n.js";
 import {
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   openEditDialog,
   openSpriteGroupDialog,
   selectViewData,
   setItems,
+  setSelectedFolderId,
+  setSelectedItemId,
+  setUiConfig,
   showSpriteGroupDropdownMenu,
 } from "../../src/pages/characters/characters.store.js";
+
+const CHARACTERS_DATA = {
+  tree: [{ id: "folder-1", children: [{ id: "character-1" }] }],
+  items: {
+    "folder-1": { id: "folder-1", type: "folder", name: "Cast" },
+    "character-1": {
+      id: "character-1",
+      type: "character",
+      name: "Character One",
+    },
+  },
+};
+
+describe("characters store usage", () => {
+  it.each(["mouse", "touch"])(
+    "ends the %s detail panel with where the character is used",
+    (inputMode) => {
+      const state = createInitialState();
+      setUiConfig({ state }, { uiConfig: { inputMode } });
+      setItems({ state }, { charactersData: CHARACTERS_DATA });
+      setSelectedItemId({ state }, { itemId: "character-1" });
+
+      const viewData = selectViewData({ state, i18n: EN_I18N });
+
+      expect(viewData.detailFields.at(-1)).toEqual({
+        type: "slot",
+        slot: "resource-usage",
+        label: "",
+      });
+      expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+        slot: "resource-usage",
+      });
+    },
+  );
+
+  it("leaves the usage out of a folder's detail panel", () => {
+    const state = createInitialState();
+    setItems({ state }, { charactersData: CHARACTERS_DATA });
+    setSelectedFolderId({ state }, { folderId: "folder-1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(
+      viewData.detailFields.some((field) => field.slot === "resource-usage"),
+    ).toBe(false);
+  });
+
+  it("names the character or folder that cannot be deleted", () => {
+    const state = createInitialState();
+    setItems({ state }, { charactersData: CHARACTERS_DATA });
+
+    openBlockedDeleteDialog({ state }, { itemId: "character-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "character-1",
+      blockedDeleteItemName: "Character One",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Cast",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
+  });
+});
 
 describe("characters store sprite group tags", () => {
   it("marks groups that contain child folders", () => {

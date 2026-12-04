@@ -11,6 +11,11 @@ import {
 import { createCatalogPageHandlers } from "../../internal/ui/resourcePages/catalog/createCatalogPageHandlers.js";
 import { appendTagIdToForm } from "../../internal/ui/resourcePages/tags.js";
 import { runResourcePageMutation } from "../../internal/ui/resourcePages/resourcePageErrors.js";
+import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { createLayoutsFileExplorerHandlers } from "../../internal/ui/fileExplorer.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 import {
@@ -145,6 +150,7 @@ const {
     createLayoutsFileExplorerHandlers({
       copy: ({ i18n }) => selectLayoutsPageCopy(i18n),
       refresh,
+      showDeleteBlocked: showResourceDeleteBlocked,
     }),
   tagging: {
     scopeKey: LAYOUT_TAG_SCOPE_KEY,
@@ -179,11 +185,13 @@ const {
 });
 
 // Layout thumbnails out of date, such as after a text style they use
-// changed, are drawn again in the background.
+// changed, are drawn again in the background. Finding where layouts are used
+// starts too, ahead of a delete.
 export const handleAfterMount = (deps) => {
   const { projectService } = deps;
   handleAfterMountBase(deps);
   void projectService.requestLayoutThumbnails();
+  prepareResourceUsage(deps);
 };
 
 export {
@@ -1235,28 +1243,24 @@ export const handleOpenLayoutEditorClick = (deps, payload) => {
   navigateToLayoutEditor({ appService, layoutId });
 };
 
+// A layout that something uses is not deleted. The dialog lists where it is
+// used instead. The last layout of a type the game needs is kept too.
 export const handleItemDelete = async (deps, payload) => {
   const { projectService, appService, render } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
-  const state = projectService.getState();
-  const layoutType = state.layouts?.items?.[itemId]?.layoutType;
 
-  const usage = await projectService.checkResourceUsage({
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "layouts",
     itemId,
-    checkTargets: ["scenes"],
+    copy,
   });
-
-  if (usage.isUsed) {
-    appService.showAlert({
-      message:
-        copy.cannotDeleteResourceInUse ??
-        "Cannot delete resource, it is currently in use.",
-    });
-    render();
+  if (!canDelete) {
     return;
   }
 
+  const state = projectService.getState();
+  const layoutType = state.layouts?.items?.[itemId]?.layoutType;
   if (!canDeleteLayoutItem(state.layouts, itemId)) {
     const layoutTypeLabel = getProtectedLayoutTypeLabel(layoutType, copy);
     appService.showAlert({
@@ -1300,4 +1304,11 @@ export const handleItemDuplicate = async (deps, payload) => {
   await handleDataChanged(deps, {
     selectedItemId: duplicateAttempt.result,
   });
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

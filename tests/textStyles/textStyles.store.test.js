@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  closeBlockedDeleteDialog,
   createInitialState,
   openAddDialog,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   selectViewData,
   setItems,
+  setSelectedFolderId,
   setSelectedItemId,
   setTagsData,
 } from "../../src/pages/textStyles/textStyles.store.js";
@@ -210,5 +214,78 @@ describe("textStyles.store", () => {
     ]);
     expect(detailValues(FR_I18N).slice(2, 6)).toEqual(["2,5", "", "24", "1,5"]);
     expect(detailValues(FR_I18N).slice(8)).toEqual(["0,75", "4", "2", "2"]);
+  });
+
+  describe("where a text style is used", () => {
+    const textStylesData = {
+      items: {
+        "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+        "text-style-1": {
+          id: "text-style-1",
+          type: "textStyle",
+          name: "Text Style One",
+          fontSize: 24,
+          lineHeight: 1.5,
+          fontWeight: "400",
+          shadow: { colorId: "color-1" },
+        },
+      },
+      tree: [{ id: "folder-1", children: [{ id: "text-style-1" }] }],
+    };
+
+    it("ends the detail panel with it, after the shadow", () => {
+      const state = createInitialState();
+      setItems({ state }, { textStylesData });
+      setSelectedItemId({ state }, { itemId: "text-style-1" });
+
+      const viewData = selectViewData({ state, i18n: EN_I18N });
+
+      expect(viewData.detailFields.at(-1)).toEqual({
+        type: "slot",
+        slot: "resource-usage",
+        label: "",
+      });
+      expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+        slot: "resource-usage",
+      });
+    });
+
+    it("is not listed for a folder", () => {
+      const state = createInitialState();
+      setItems({ state }, { textStylesData });
+      setSelectedFolderId({ state }, { folderId: "folder-1" });
+
+      const viewData = selectViewData({ state, i18n: EN_I18N });
+
+      expect(viewData.detailFields.map((field) => field.slot)).not.toContain(
+        "resource-usage",
+      );
+    });
+
+    it("names the text style or folder that cannot be deleted", () => {
+      const state = createInitialState();
+      setItems({ state }, { textStylesData });
+
+      openBlockedDeleteDialog({ state }, { itemId: "text-style-1" });
+      expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+        blockedDeleteItemId: "text-style-1",
+        blockedDeleteItemName: "Text Style One",
+        blockedDeleteFolderId: undefined,
+      });
+
+      closeBlockedDeleteDialog({ state });
+      openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+      expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+        blockedDeleteItemId: undefined,
+        blockedDeleteFolderId: "folder-1",
+        blockedDeleteFolderName: "Folder One",
+      });
+
+      closeBlockedDeleteDialog({ state });
+      expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+        blockedDeleteItemId: undefined,
+        blockedDeleteFolderId: undefined,
+      });
+    });
   });
 });

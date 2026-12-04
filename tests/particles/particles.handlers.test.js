@@ -7,6 +7,7 @@ import {
   handleAddFormAction,
   handleAddFormAddOptionClick,
   handleAddParticleClick,
+  handleBlockedDeleteDialogClose,
   handleCreateTagFormAction,
   handleDataChanged,
   handleDetailHeaderClick,
@@ -24,6 +25,13 @@ import {
 } from "../../src/pages/particles/particles.handlers.js";
 import { createParticlePreset } from "../../src/pages/particles/support/particlePresets.js";
 import { EN_I18N } from "../support/i18n.js";
+
+const SCENE_USAGE = {
+  type: "scene",
+  id: "scene-1",
+  name: "Scene One",
+  lines: [],
+};
 
 const createParticle = () => {
   const rain = createParticlePreset({
@@ -106,8 +114,20 @@ const createPage = async () => {
       showToast: vi.fn(),
     },
     projectService: {
+      ensureRepository: vi.fn(async () => {}),
+      getState: vi.fn(() => repositoryState),
       getRepositoryState: vi.fn(() => repositoryState),
       requestParticleThumbnails: vi.fn(async () => {}),
+      prepareResourceUsage: vi.fn(async () => {}),
+      // What the project's usage index answers: nothing uses the particle.
+      getResourceUsage: vi.fn(async () => ({
+        usages: [],
+        blocksDelete: false,
+      })),
+      getResourceFolderUsage: vi.fn(async () => ({
+        items: [],
+        blocksDelete: false,
+      })),
       createParticle: vi.fn(async ({ particleId, data }) => {
         repositoryState.particles = withItem(
           repositoryState.particles,
@@ -162,6 +182,8 @@ describe("particles handlers", () => {
     expect(
       deps.projectService.requestParticleThumbnails,
     ).toHaveBeenCalledWith();
+    // Finding where particles are used starts too, ahead of a delete.
+    expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
   });
 
   it("shuts its preview's graphics down when it goes, unless the next page has started its own", async () => {
@@ -372,9 +394,15 @@ describe("particles handlers", () => {
       _event: { detail: { itemId: "particle-1" } },
     });
 
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "particles",
+      resourceId: "particle-1",
+    });
+    // The usage index was asked already, so the delete does not read every
+    // scene again.
     expect(deps.projectService.deleteParticleIfUnused).toHaveBeenCalledWith({
       particleId: "particle-1",
-      checkTargets: ["scenes", "layouts", "controls"],
+      checkTargets: [],
     });
     expect(
       particlesStore.selectParticleItemById(
@@ -382,29 +410,31 @@ describe("particles handlers", () => {
         { itemId: "particle-1" },
       ),
     ).toBeUndefined();
+    expect(page.view().blockedDeleteItemId).toBeUndefined();
     expect(deps.appService.showAlert).not.toHaveBeenCalled();
   });
 
   // A scene can show a particle as a visual, which the project model does
   // not check when the particle is deleted.
-  it("keeps a particle that is in use and says why", async () => {
+  it("lists where a particle is used instead of deleting it", async () => {
     const page = await createPage();
     const { deps } = page;
-    deps.projectService.deleteParticleIfUnused = vi.fn(async () => ({
-      deleted: false,
-      usage: { inProps: { lines: [{}] }, isUsed: true, count: 1 },
+    deps.projectService.getResourceUsage = vi.fn(async () => ({
+      usages: [SCENE_USAGE],
+      blocksDelete: true,
     }));
-    deps.store.setSelectedItemId({ itemId: "particle-1" });
+    deps.projectService.deleteParticleIfUnused = vi.fn();
 
-    await handleMobileDetailDeleteClick(deps);
+    await handleItemDelete(deps, {
+      _event: { detail: { itemId: "particle-1" } },
+    });
 
-    expect(deps.projectService.deleteParticleIfUnused).toHaveBeenCalledWith({
-      particleId: "particle-1",
-      checkTargets: ["scenes", "layouts", "controls"],
+    expect(page.view()).toMatchObject({
+      blockedDeleteItemId: "particle-1",
+      blockedDeleteItemName: "Particle One",
     });
-    expect(deps.appService.showAlert).toHaveBeenCalledWith({
-      message: "Cannot delete resource, it is currently in use.",
-    });
+    expect(deps.projectService.deleteParticleIfUnused).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
     expect(
       particlesStore.selectParticleItemById(
         { state: page.state() },
@@ -413,20 +443,104 @@ describe("particles handlers", () => {
     ).toMatchObject({ id: "particle-1" });
   });
 
-  // The check reads every scene, and the particle stays listed meanwhile.
+  it("lists where a particle is used when deleted from the mobile detail sheet", async () => {
+    const page = await createPage();
+    const { deps } = page;
+    deps.projectService.getResourceUsage = vi.fn(async () => ({
+      usages: [SCENE_USAGE],
+      blocksDelete: true,
+    }));
+    deps.projectService.deleteParticleIfUnused = vi.fn();
+    deps.store.setSelectedItemId({ itemId: "particle-1" });
+
+    await handleMobileDetailDeleteClick(deps);
+
+    expect(page.view().blockedDeleteItemId).toBe("particle-1");
+    expect(deps.projectService.deleteParticleIfUnused).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("lists where a particle is used when the file explorer deletes it", async () => {
+    const page = await createPage();
+    const { deps } = page;
+    deps.projectService.getResourceUsage = vi.fn(async () => ({
+      usages: [SCENE_USAGE],
+      blocksDelete: true,
+    }));
+    deps.projectService.deleteParticles = vi.fn();
+
+    await handleFileExplorerAction(deps, {
+      _event: {
+        detail: { itemId: "particle-1", item: { value: "delete-item" } },
+      },
+    });
+
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "particles",
+      resourceId: "particle-1",
+    });
+    expect(page.view().blockedDeleteItemId).toBe("particle-1");
+    expect(deps.projectService.deleteParticles).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("lists the used particles of a folder instead of deleting it", async () => {
+    const page = await createPage();
+    const { deps } = page;
+    deps.projectService.getResourceFolderUsage = vi.fn(async () => ({
+      items: [
+        { id: "particle-1", name: "Particle One", usages: [SCENE_USAGE] },
+      ],
+      blocksDelete: true,
+    }));
+    deps.projectService.deleteParticles = vi.fn();
+
+    await handleFileExplorerAction(deps, {
+      _event: {
+        detail: { itemId: "folder-1", item: { value: "delete-item" } },
+      },
+    });
+
+    expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+      resourceType: "particles",
+      folderId: "folder-1",
+      characterId: undefined,
+    });
+    expect(page.view()).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Folder One",
+    });
+    expect(deps.projectService.deleteParticles).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("closes the list of where a particle is used", async () => {
+    const page = await createPage();
+    const { deps } = page;
+    deps.store.openBlockedDeleteDialog({ itemId: "particle-1" });
+    deps.render.mockClear();
+
+    handleBlockedDeleteDialogClose(deps);
+
+    expect(page.view().blockedDeleteItemId).toBeUndefined();
+    expect(deps.render).toHaveBeenCalledOnce();
+  });
+
+  // Finding where the particle is used can read every scene, and the
+  // particle stays listed meanwhile.
   it("ignores another delete of a particle while its delete runs", async () => {
-    const { deps } = await createPage();
+    const page = await createPage();
+    const { deps } = page;
     let finishCheck;
-    deps.projectService.deleteParticleIfUnused = vi.fn(
+    deps.projectService.getResourceUsage = vi.fn(
       () =>
         new Promise((resolve) => {
           finishCheck = () =>
-            resolve({
-              deleted: false,
-              usage: { inProps: { lines: [{}] }, isUsed: true, count: 1 },
-            });
+            resolve({ usages: [SCENE_USAGE], blocksDelete: true });
         }),
     );
+    deps.projectService.deleteParticleIfUnused = vi.fn();
     const payload = { _event: { detail: { itemId: "particle-1" } } };
 
     const firstDelete = handleItemDelete(deps, payload);
@@ -434,14 +548,16 @@ describe("particles handlers", () => {
     finishCheck();
     await firstDelete;
 
-    expect(deps.projectService.deleteParticleIfUnused).toHaveBeenCalledTimes(1);
-    expect(deps.appService.showAlert).toHaveBeenCalledTimes(1);
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledTimes(1);
+    expect(page.view().blockedDeleteItemId).toBe("particle-1");
 
     // Once it has finished, the particle can be sent to delete again.
+    deps.store.closeBlockedDeleteDialog();
     const nextDelete = handleItemDelete(deps, payload);
     finishCheck();
     await nextDelete;
-    expect(deps.projectService.deleteParticleIfUnused).toHaveBeenCalledTimes(2);
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledTimes(2);
+    expect(deps.projectService.deleteParticleIfUnused).not.toHaveBeenCalled();
   });
 
   it("reports a delete the project refuses", async () => {
