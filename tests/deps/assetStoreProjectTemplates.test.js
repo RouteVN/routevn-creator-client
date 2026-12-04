@@ -332,6 +332,20 @@ describe("asset store project templates", () => {
       url: "https://routevn.com/en/agreement/asset-license/1-0/",
       summary: undefined,
     });
+    // An empty summary is none; the name and page stay.
+    expect(
+      await readLicense({
+        type: "RouteVN-Asset-1.0",
+        name: "RouteVN Asset License 1.0 (ND, CR, NS)",
+        url: "https://routevn.com/en/agreement/asset-license/1-0/",
+        summary: [],
+      }),
+    ).toStrictEqual({
+      type: "RouteVN-Asset-1.0",
+      name: "RouteVN Asset License 1.0 (ND, CR, NS)",
+      url: "https://routevn.com/en/agreement/asset-license/1-0/",
+      summary: undefined,
+    });
     // A page off the trusted sites is left out.
     expect(
       (

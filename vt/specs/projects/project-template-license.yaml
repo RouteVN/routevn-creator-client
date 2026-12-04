@@ -69,11 +69,15 @@ steps:
     args:
       - (() => { document.documentElement.dir = "rtl"; return document.documentElement.dir; })()
     value: rtl
+  # Moving the pointer over the page repaints its scroller, which moves the
+  # scrollbar to the left. The lines under html[dir="rtl"] prove the layout.
   - action: select
     selector: "rvn-project-template-dialog #templateLicenseSummary"
     steps:
       - action: hover
-  - action: wait
-    ms: 300
+  - action: waitFor
+    selector: "html[dir='rtl'] rvn-project-template-dialog #templateLicenseSummary"
+    state: visible
+    timeoutMs: 5000
   - action: screenshot
 ---

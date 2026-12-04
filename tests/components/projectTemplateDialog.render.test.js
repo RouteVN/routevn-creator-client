@@ -7,6 +7,7 @@ import { parse } from "jempl";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as templateHandlers from "../../src/components/projectTemplateDialog/projectTemplateDialog.handlers.js";
 import * as templateStore from "../../src/components/projectTemplateDialog/projectTemplateDialog.store.js";
+import { createAssetStoreClient } from "../../src/deps/clients/assetStoreClient.js";
 import * as createHandlers from "../../src/components/projectCreateDialog/projectCreateDialog.handlers.js";
 import * as createStore from "../../src/components/projectCreateDialog/projectCreateDialog.store.js";
 import * as createMethods from "../../src/components/projectCreateDialog/projectCreateDialog.methods.js";
@@ -361,6 +362,47 @@ describe("project template dialog rendering", () => {
       expect(row.querySelector("#templateLicenseSummary")).toBeNull();
       page.remove();
     }
+  });
+
+  it("shows a license whose store summary is empty as one without summary lines", async () => {
+    // The license as the store client reads it from a template's page.
+    const fetchImpl = async (_url, request) =>
+      new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: JSON.parse(request.body).id,
+          result: {
+            projectTemplate: {
+              id: "Tp1TemplateOne01",
+              data: {
+                title: "Template One",
+                resolution: { width: 1920, height: 1080 },
+                pricing: { type: "FREE" },
+                license: { ...routevnLicense, summary: [] },
+              },
+            },
+            creator,
+            files: [],
+          },
+        }),
+        { headers: { "content-type": "application/json" } },
+      );
+    const client = createAssetStoreClient({
+      url: "http://127.0.0.1:3100/asset-store/rpc",
+      fetchImpl,
+    });
+    const { license } = await client.getProjectTemplateById({
+      projectTemplateId: "Tp1TemplateOne01",
+    });
+
+    const dialog = openDetail(license);
+    const row = dialog.shadowRoot.querySelector("#templateLicense");
+    expect(texts(row)).toEqual([
+      "License",
+      "RouteVN Asset License 1.0 (NC, CR)",
+    ]);
+    expect(row.querySelector("#templateLicenseSummary")).toBeNull();
+    dialog.remove();
   });
 
   // Reusing the list's scrolling view would open the page as far down as the

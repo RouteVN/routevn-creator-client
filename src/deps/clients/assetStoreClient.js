@@ -294,10 +294,12 @@ const readTemplateCard = (
 // `RouteVN-Asset-1.0`.
 const LICENSE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
 
-// A license's summary lines, `[{ label, value }]`, kept whole only when every
-// line has a text `label` and a text `value`.
+// A license's summary lines, `[{ label, value }]`, kept whole only when there
+// is at least one line and every line has a text `label` and a text `value`.
+// An empty list is no summary, so the row shows as it does without one.
 const readLicenseSummary = (summary) =>
   Array.isArray(summary) &&
+  summary.length > 0 &&
   summary.every(
     (line) => isObject(line) && isText(line.label) && isText(line.value),
   )

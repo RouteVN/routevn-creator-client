@@ -47,6 +47,16 @@ const license = {
 
 const paragraph = (text) => ({ type: "PARAGRAPH", children: [{ text }] });
 
+// A pack's or template's page data: its card data, with the description,
+// version and license its page shows.
+const pageData = (cardData, description) => ({
+  ...cardData,
+  description: [paragraph(description)],
+  versionName: "1.0.0",
+  lastUpdatedAt: 1786579200000,
+  license,
+});
+
 const packData = {
   title: "License Pack One",
   summary: "Character sprites for testing.",
@@ -68,21 +78,19 @@ const templateData = {
 };
 const template = { id: "Tp1LicenseOne001", data: templateData, creator };
 
-const results = {
+// Each RPC method's result for its params, or undefined for none, which cuts
+// the request off. `nextCursor: null` is the wire format for a last page.
+const rpcMethods = {
   "assetStore.listAssetPacks": ({ query }) =>
-    query === PACK_SEARCH ? { items: [pack], files, nextCursor: null } : null,
+    query === PACK_SEARCH
+      ? { items: [pack], files, nextCursor: null }
+      : undefined,
   "assetStore.getAssetPackById": ({ assetPackId }) =>
     assetPackId === pack.id
       ? {
           assetPack: {
             id: pack.id,
-            data: {
-              ...packData,
-              description: [paragraph("Five character sprites.")],
-              versionName: "1.0.0",
-              lastUpdatedAt: 1786579200000,
-              license,
-            },
+            data: pageData(packData, "Five character sprites."),
           },
           creator,
           files,
@@ -92,7 +100,7 @@ const results = {
             url: `${ORIGIN}/files/${id}`,
           })),
         }
-      : null,
+      : undefined,
   "assetStore.listProjectTemplates": () => ({
     items: [template],
     files,
@@ -104,18 +112,14 @@ const results = {
           projectTemplate: {
             id: template.id,
             data: {
-              ...templateData,
-              description: [paragraph("A short story to start from.")],
+              ...pageData(templateData, "A short story to start from."),
               screenshotFileIds: [],
-              versionName: "1.0.0",
-              lastUpdatedAt: 1786579200000,
-              license,
             },
           },
           creator,
           files,
         }
-      : null,
+      : undefined,
 };
 
 const CORS_HEADERS = {
@@ -127,6 +131,14 @@ const CORS_HEADERS = {
 const sendFile = (response, body) => {
   response.writeHead(200, { ...CORS_HEADERS, "Content-Type": "image/png" });
   response.end(body);
+};
+
+const sendJson = (response, status, body) => {
+  response.writeHead(status, {
+    ...CORS_HEADERS,
+    "Content-Type": "application/json",
+  });
+  response.end(JSON.stringify(body));
 };
 
 const server = createServer((request, response) => {
@@ -155,18 +167,35 @@ const server = createServer((request, response) => {
     body += chunk;
   });
   request.on("end", () => {
-    const { id, method, params } = JSON.parse(body);
-    const result = results[method]?.(params);
-    if (!result) {
+    let rpcRequest;
+    try {
+      rpcRequest = JSON.parse(body);
+    } catch {
+      sendJson(response, 400, {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32700, message: "Parse error" },
+      });
+      return;
+    }
+    const { id, method, params } = rpcRequest;
+    const result = rpcMethods[method]?.(params ?? {});
+    if (result === undefined) {
       request.socket.destroy();
       return;
     }
-    response.writeHead(200, {
-      ...CORS_HEADERS,
-      "Content-Type": "application/json",
-    });
-    response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+    sendJson(response, 200, { jsonrpc: "2.0", id, result });
   });
+});
+
+// Without the stand-in on its port, the specs would reach whatever answers
+// there, such as a locally running asset store, so a failed start stops the
+// run here.
+server.on("error", (error) => {
+  console.error(
+    `The VT asset store could not listen on ${ORIGIN}: ${error.message}`,
+  );
+  process.exit(1);
 });
 
 server.listen(PORT, HOST);

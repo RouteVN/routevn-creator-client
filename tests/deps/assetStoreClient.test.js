@@ -639,8 +639,10 @@ describe("assetStoreClient", () => {
     });
   });
 
-  it("drops a pack license's summary whole when any line is not a text label and value", async () => {
+  it("drops a pack license's summary whole when it is empty or any line is not a text label and value", async () => {
     for (const summary of [
+      // An empty list is no summary, so the row shows as without one.
+      [],
       "Commercial use: Not allowed",
       { label: "Commercial use", value: "Not allowed" },
       [...routevnSummary.slice(0, 3), { label: "Sexual content" }],
