@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "macOSアプリケーションを保存できませんでした: {message}"
   failedSaveWindowsExecutable: "Windows実行ファイルを保存できませんでした: {message}"
   failedSaveWindowsInstaller: "Windowsインストーラーを保存できませんでした: {message}"
+  windowsExportNotEnoughSpace: "空きストレージ容量が足りないため、Windows実行ファイルを出力できません。空き容量を増やしてから、もう一度お試しください。"
   failedSaveZipFile: "ZIPファイルを保存できませんでした: {message}"
   failedUpdateVersion: "バージョンを更新できませんでした。"
   historyReplayFailed: "履歴からこのバージョンの状態を再現できませんでした。詳細はアプリのコンソールを確認してください。"

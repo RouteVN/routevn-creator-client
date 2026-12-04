@@ -770,6 +770,7 @@ versionsPage:
   failedSaveMacosApplication: "تعذّر حفظ تطبيق macOS: {message}"
   failedSaveWindowsExecutable: "تعذّر حفظ الملف التنفيذي لنظام Windows: {message}"
   failedSaveWindowsInstaller: "تعذّر حفظ مثبّت Windows: {message}"
+  windowsExportNotEnoughSpace: "لا تتوفر مساحة تخزين كافية لتصدير الملف التنفيذي لنظام Windows. يُرجى إخلاء بعض المساحة، ثم المحاولة مرة أخرى."
   failedSaveZipFile: "تعذّر حفظ ملف ZIP: {message}"
   failedUpdateVersion: "تعذّر تحديث الإصدار."
   historyReplayFailed: "تعذّر إعادة تطبيق سجل المشروع. يُرجى مراجعة وحدة تحكم التطبيق للاطلاع على التفاصيل."

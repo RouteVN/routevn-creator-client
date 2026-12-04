@@ -598,6 +598,10 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             return try exportAndroidToUri(payload, format: .apk)
         case "exportAndroidBundleToUri":
             return try exportAndroidToUri(payload, format: .bundle)
+        case "getWindowsExportAvailability":
+            return try WindowsExecutableExport.availability()
+        case "exportWindowsExecutableToUri":
+            return try exportWindowsExecutableToUri(payload)
         case "createAndroidSigningKey":
             return try AndroidApkExport.createSigningKey(payload)
         case "readAndroidKeystore":
@@ -650,6 +654,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         switch method {
         case "createDistributionZipStreamedToUri", "importProjectFolder", "exportProjectZip",
              "getAndroidExportAvailability", "exportAndroidApkToUri", "exportAndroidBundleToUri",
+             "getWindowsExportAvailability", "exportWindowsExecutableToUri",
              "createAndroidSigningKey", "readAndroidKeystore", "encodeAndroidKeystore",
              "renameLegacyProjectFolder", "getProjectFolderSetup", "previewProjectFolderSetup",
              "confirmProjectFolderSetup", "createTempFolder", "removeTempFolder",
@@ -1276,22 +1281,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             throw RouteVNError.message("Only file URLs are supported by the iOS Android export path.")
         }
         let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
-        var assets: [[String: Any]] = []
-        for entry in payload["fileEntries"] as? [[String: Any]] ?? [] {
-            let fileId = try storage.safePathSegment(requiredString(entry, "id"))
-            let fileURL = try storage.projectFilePath(projectId: projectId, fileId: fileId)
-            guard FileManager.default.fileExists(atPath: fileURL.path) else {
-                NSLog("Skipping missing file during native iOS APK export: \(fileId)")
-                continue
-            }
-            let mime = try resolveDistributionAssetMimeType(
-                projectId: projectId,
-                fileId: fileId,
-                fileURL: fileURL,
-                preferredMimeType: stringValue(entry["mimeType"])
-            )
-            assets.append(["id": fileId, "path": fileURL.path, "mime": mime])
-        }
+        let assets = try nativeExportAssets(projectId: projectId, payload: payload)
         let iconFileId = try storage.safePathSegment(requiredString(payload, "iconFileId"))
         let iconURL = try storage.projectFilePath(projectId: projectId, fileId: iconFileId)
         guard FileManager.default.fileExists(atPath: iconURL.path) else {
@@ -1336,6 +1326,72 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             )
         }
         return try AndroidApkExport.export(request: request, format: format, to: targetURL, progress: progress)
+    }
+
+    /// The project files a native export packages, from the payload's
+    /// `fileEntries`. A file missing from the project is left out.
+    private func nativeExportAssets(projectId: String, payload: [String: Any]) throws -> [[String: Any]] {
+        var assets: [[String: Any]] = []
+        for entry in payload["fileEntries"] as? [[String: Any]] ?? [] {
+            let fileId = try storage.safePathSegment(requiredString(entry, "id"))
+            let fileURL = try storage.projectFilePath(projectId: projectId, fileId: fileId)
+            guard FileManager.default.fileExists(atPath: fileURL.path) else {
+                NSLog("Skipping missing file during native iOS export: \(fileId)")
+                continue
+            }
+            let mime = try resolveDistributionAssetMimeType(
+                projectId: projectId,
+                fileId: fileId,
+                fileURL: fileURL,
+                preferredMimeType: stringValue(entry["mimeType"])
+            )
+            assets.append(["id": fileId, "path": fileURL.path, "mime": mime])
+        }
+        return assets
+    }
+
+    /// Exports a portable Windows executable to the chosen location.
+    private func exportWindowsExecutableToUri(_ payload: [String: Any]) throws -> [String: Any] {
+        let uri = try requiredString(payload, "uri")
+        if SaveFileDestinations.isSaveURI(uri) {
+            let result = try saveFileDestinations.write(to: uri) { stagedURL in
+                var stagedPayload = payload
+                stagedPayload["uri"] = stagedURL.absoluteString
+                return try self.exportWindowsExecutableToUri(stagedPayload)
+            }
+            var exported = result.value
+            exported["uri"] = result.url.absoluteString
+            return exported
+        }
+        guard let targetURL = URL(string: uri), targetURL.isFileURL else {
+            throw RouteVNError.message("Only file URLs are supported by the iOS Windows export path.")
+        }
+        let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
+        let iconFileId = try storage.safePathSegment(requiredString(payload, "iconFileId"))
+        let iconURL = try storage.projectFilePath(projectId: projectId, fileId: iconFileId)
+        guard FileManager.default.fileExists(atPath: iconURL.path) else {
+            throw RouteVNError.message("Required project file is missing: \(iconFileId)")
+        }
+        var request: [String: Any] = [
+            "assets": try nativeExportAssets(projectId: projectId, payload: payload),
+            "instructionsJson": try requiredString(payload, "instructionsJson"),
+            "title": try requiredString(payload, "title"),
+            "version": try requiredString(payload, "version"),
+            "applicationIdentifier": try requiredString(payload, "applicationIdentifier"),
+            "iconPath": iconURL.path
+        ]
+        for key in ["publisher", "description", "copyright"] {
+            if let value = payload[key] as? String, !value.isEmpty {
+                request[key] = value
+            }
+        }
+        let progress = AndroidApkExportProgress(exportId: try requiredString(payload, "exportId")) { [weak self] json in
+            self?.webView.evaluateJavaScript(
+                "window.__routeVNApkExportProgress && window.__routeVNApkExportProgress(\(json));",
+                completionHandler: nil
+            )
+        }
+        return try WindowsExecutableExport.export(request: request, to: targetURL, progress: progress)
     }
 
     private func createDistributionPackagePlan(

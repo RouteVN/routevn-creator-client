@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "บันทึกแอปพลิเคชัน macOS ไม่สำเร็จ: {message}"
   failedSaveWindowsExecutable: "บันทึกไฟล์ EXE สำหรับ Windows ไม่สำเร็จ: {message}"
   failedSaveWindowsInstaller: "บันทึกตัวติดตั้ง Windows ไม่สำเร็จ: {message}"
+  windowsExportNotEnoughSpace: "พื้นที่จัดเก็บว่างไม่เพียงพอสำหรับการส่งออกไฟล์ EXE สำหรับ Windows โปรดเพิ่มพื้นที่ว่างแล้วลองอีกครั้ง"
   failedSaveZipFile: "บันทึกไฟล์ ZIP ไม่สำเร็จ: {message}"
   failedUpdateVersion: "อัปเดตเวอร์ชันไม่สำเร็จ"
   historyReplayFailed: "เล่นซ้ำประวัติการแก้ไขไม่สำเร็จ ดูรายละเอียดในคอนโซลของแอป"

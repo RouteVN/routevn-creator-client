@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "Nie udało się zapisać aplikacji macOS: {message}"
   failedSaveWindowsExecutable: "Nie udało się zapisać pliku wykonywalnego dla systemu Windows: {message}"
   failedSaveWindowsInstaller: "Nie udało się zapisać instalatora dla systemu Windows: {message}"
+  windowsExportNotEnoughSpace: "Za mało wolnego miejsca, aby wyeksportować plik wykonywalny dla systemu Windows. Zwolnij trochę miejsca i spróbuj ponownie."
   failedSaveZipFile: "Nie udało się zapisać pliku ZIP: {message}"
   failedUpdateVersion: "Nie udało się zaktualizować wersji."
   historyReplayFailed: "Nie udało się odtworzyć historii zmian. Sprawdź szczegóły w konsoli aplikacji."

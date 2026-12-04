@@ -90,10 +90,12 @@ const refreshVersionsData = async (deps) => {
   render();
 };
 
+// Desktop and the Android and iOS apps export Windows executables; the web
+// app does not.
 const refreshWindowsExportAvailability = async (deps) => {
   const { store, projectService, appService } = deps;
 
-  if (appService.getPlatform() !== "tauri") {
+  if (appService.getPlatform() === "web") {
     store.setWindowsExportAvailability({
       availability: {
         portableExecutable: false,
@@ -1668,7 +1670,9 @@ const runWindowsExecutableExport = async (deps, confirmation) => {
     return;
   }
 
-  if (outputPath === null) {
+  // A cancelled picker returns null on desktop and no value on Android and
+  // iOS.
+  if (!outputPath) {
     appService.closeAll();
     return;
   }
@@ -1725,18 +1729,34 @@ const runWindowsExecutableExport = async (deps, confirmation) => {
       message: formatI18nCopy(
         copy.windowsExecutableExportCompletedMessage ??
           "Windows executable export completed.\nSaved to: {path}",
-        { path: savedPath },
+        { path: appService.getFileDisplayPath(savedPath) },
       ),
       title: copy.exportCompletedTitle ?? "Export completed",
     });
   } catch (error) {
     progressDialog.close();
-    const replay = error?.details?.replay;
+    let exportError = error;
+    // Android creates the document when its location is chosen, so a failed
+    // export removes it.
+    if (appService.getPlatform() === "android") {
+      try {
+        await appService.discardPendingSaveDocument(outputPath);
+      } catch (cleanupError) {
+        // Keep the export's code and details, which pick the message below.
+        exportError = new Error(
+          `${getErrorMessage(error, copy)} ${getErrorMessage(cleanupError, copy)}`,
+          { cause: error },
+        );
+        exportError.code = error?.code;
+        exportError.details = error?.details;
+      }
+    }
+    const replay = exportError?.details?.replay;
 
     logWindowsExportError({
       copy,
       exportType: "executable",
-      error,
+      error: exportError,
       version,
       versionId,
       outputPath,
@@ -1744,16 +1764,27 @@ const runWindowsExecutableExport = async (deps, confirmation) => {
       replay,
     });
 
+    let message;
+    if (replay) {
+      message = `${formatReplayFailureMessage({ replay, copy })}\n${getErrorMessage(exportError, copy)}`;
+    } else if (isAndroidExportSpaceError(exportError)) {
+      // The Windows exporter reports the Android exporter's error codes.
+      message = withErrorDetails(
+        copy.windowsExportNotEnoughSpace,
+        exportError,
+        copy.errorDetailsLabel,
+      );
+    } else {
+      message = formatWindowsExportErrorCopy({
+        copy,
+        template:
+          copy.failedSaveWindowsExecutable ??
+          "Failed to save Windows executable: {message}",
+        error: exportError,
+      });
+    }
     appService.showAlert({
-      message: replay
-        ? `${formatReplayFailureMessage({ replay, copy })}\n${getErrorMessage(error, copy)}`
-        : formatWindowsExportErrorCopy({
-            copy,
-            template:
-              copy.failedSaveWindowsExecutable ??
-              "Failed to save Windows executable: {message}",
-            error,
-          }),
+      message,
       title: copy.errorTitle ?? "Error",
     });
   }

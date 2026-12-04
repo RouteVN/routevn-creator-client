@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "Không lưu được ứng dụng macOS: {message}"
   failedSaveWindowsExecutable: "Không lưu được tệp thực thi Windows: {message}"
   failedSaveWindowsInstaller: "Không lưu được trình cài đặt Windows: {message}"
+  windowsExportNotEnoughSpace: "Không đủ dung lượng trống để xuất tệp thực thi Windows. Hãy giải phóng dung lượng rồi thử lại."
   failedSaveZipFile: "Không lưu được tệp ZIP: {message}"
   failedUpdateVersion: "Không cập nhật được phiên bản."
   historyReplayFailed: "Không dựng lại được dự án từ lịch sử thay đổi. Hãy xem chi tiết trong nhật ký console của ứng dụng."

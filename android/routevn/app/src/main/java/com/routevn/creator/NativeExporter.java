@@ -34,7 +34,7 @@ final class NativeExporter {
     }
 
     /**
-     * An Android export or signing-key failure with the exporter's stable
+     * An export or signing-key failure with the exporter's stable
      * error code, such as "keystore-password-incorrect", which the bridge
      * passes to JavaScript.
      */
@@ -47,7 +47,7 @@ final class NativeExporter {
         }
     }
 
-    /** Receives Android export progress. Called from exporter threads. */
+    /** Receives export progress. Called from exporter threads. */
     interface ProgressListener {
         void onProgress(String phase, long current, long total);
     }
@@ -102,6 +102,22 @@ final class NativeExporter {
         );
     }
 
+    /** Whether the Windows player template at this path can be exported from. */
+    static JSONObject windowsExportCapabilities(String templatePath)
+        throws Exception {
+        return new JSONObject(nativeWindowsExportCapabilities(templatePath));
+    }
+
+    /** Exports a portable Windows executable. */
+    static JSONObject exportWindowsExecutable(
+        JSONObject payload,
+        ProgressListener listener
+    ) throws Exception {
+        return exporterResult(
+            nativeExportWindowsExecutable(payload.toString(), listener)
+        );
+    }
+
     /** Makes a signing key for {applicationName, applicationId}. */
     static JSONObject createAndroidSigningKey(JSONObject payload) throws Exception {
         return exporterResult(nativeCreateAndroidSigningKey(payload.toString()));
@@ -135,6 +151,15 @@ final class NativeExporter {
     );
 
     private static native String nativeExportAndroidBundle(
+        String payloadJson,
+        ProgressListener listener
+    );
+
+    private static native String nativeWindowsExportCapabilities(
+        String templatePath
+    );
+
+    private static native String nativeExportWindowsExecutable(
         String payloadJson,
         ProgressListener listener
     );

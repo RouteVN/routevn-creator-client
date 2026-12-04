@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "Impossible d’enregistrer l’application macOS : {message}"
   failedSaveWindowsExecutable: "Impossible d’enregistrer l’exécutable Windows : {message}"
   failedSaveWindowsInstaller: "Impossible d’enregistrer le programme d’installation Windows : {message}"
+  windowsExportNotEnoughSpace: "L’espace de stockage disponible est insuffisant pour exporter l’exécutable Windows. Libérez de l’espace, puis réessayez."
   failedSaveZipFile: "Impossible d’enregistrer le fichier ZIP : {message}"
   failedUpdateVersion: "Impossible de mettre à jour la version."
   historyReplayFailed: "Impossible de rejouer l’historique. Consultez la console de l’application pour plus de détails."

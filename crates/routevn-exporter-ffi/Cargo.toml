@@ -12,6 +12,7 @@ crate-type = ["staticlib"]
 [dependencies]
 routevn-android-export = { path = "../routevn-android-export" }
 routevn-exporter = { path = "../routevn-exporter" }
+routevn-windows-export = { path = "../routevn-windows-export" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 

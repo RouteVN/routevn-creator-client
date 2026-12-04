@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "Не вдалося зберегти застосунок macOS: {message}"
   failedSaveWindowsExecutable: "Не вдалося зберегти виконуваний файл Windows: {message}"
   failedSaveWindowsInstaller: "Не вдалося зберегти інсталятор Windows: {message}"
+  windowsExportNotEnoughSpace: "Бракує вільного місця, щоб експортувати виконуваний файл Windows. Звільніть місце й спробуйте ще раз."
   failedSaveZipFile: "Не вдалося зберегти ZIP-файл: {message}"
   failedUpdateVersion: "Не вдалося оновити версію."
   historyReplayFailed: "Не вдалося відтворити історію змін. Подробиці дивіться в консолі застосунку."

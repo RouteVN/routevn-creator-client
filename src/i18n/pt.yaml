@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "Não foi possível guardar a aplicação para macOS: {message}"
   failedSaveWindowsExecutable: "Não foi possível guardar o executável para Windows: {message}"
   failedSaveWindowsInstaller: "Não foi possível guardar o instalador para Windows: {message}"
+  windowsExportNotEnoughSpace: "Não há espaço de armazenamento suficiente para exportar o executável para Windows. Apague alguns arquivos para ter mais espaço e tente novamente."
   failedSaveZipFile: "Não foi possível guardar o arquivo ZIP: {message}"
   failedUpdateVersion: "Não foi possível atualizar a versão."
   historyReplayFailed: "Não foi possível reaplicar o histórico de alterações. Veja os detalhes nas ferramentas de desenvolvimento do RouteVN Creator."

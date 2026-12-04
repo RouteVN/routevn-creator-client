@@ -2520,3 +2520,176 @@ describe("versions.handleAndroidExportFormChange", () => {
     ).not.toHaveBeenCalled();
   });
 });
+
+const createMobileWindowsDeps = (platform) => {
+  const deps = createAndroidDeps();
+  deps.appService.getPlatform.mockReturnValue(platform);
+  deps.projectService.getCurrentPlatformDetails.mockResolvedValue({
+    applicationName: "Project One",
+    applicationIdentifier: "com.example.project-one",
+    iconFileId: "icon-1",
+  });
+  deps.projectService.promptWindowsExecutablePath.mockResolvedValue(
+    "content://documents/project-one.exe",
+  );
+  deps.projectService.createWindowsPortableExecutableToPath.mockResolvedValue({
+    outputPath: "content://documents/project-one.exe",
+  });
+  deps.appService.getFileDisplayPath.mockImplementation((path) =>
+    path === "content://documents/project-one.exe"
+      ? "Downloads/project-one.exe"
+      : path,
+  );
+  return deps;
+};
+
+describe("Windows export on the Android and iOS apps", () => {
+  const mountDeps = (platform) => {
+    const deps = createMobileWindowsDeps(platform);
+    deps.store.setPendingMacosNotarizations = vi.fn();
+    deps.projectService.listMacosNotarizations = vi.fn(async () => []);
+    deps.store.setAndroidExportAvailability = vi.fn();
+    deps.store.setMacosExportAvailability = vi.fn();
+    deps.store.setWindowsExportAvailability = vi.fn();
+    deps.store.setIosExportAvailability = vi.fn();
+    deps.store.setVersions = vi.fn();
+    deps.projectService.loadVersionsFromProject = vi.fn(async () => []);
+    deps.projectService.getWindowsExportAvailability = vi.fn(async () => ({
+      portableExecutable: true,
+      installer: false,
+      templateAvailable: true,
+      installerHostSupported: false,
+      installerToolAvailable: false,
+    }));
+    return deps;
+  };
+
+  it.each(["android", "ios"])(
+    "checks the bundled Windows template on %s",
+    async (platform) => {
+      const deps = mountDeps(platform);
+      await handleAfterMount(deps);
+      expect(
+        deps.projectService.getWindowsExportAvailability,
+      ).toHaveBeenCalled();
+      expect(deps.store.setWindowsExportAvailability).toHaveBeenCalledWith({
+        availability: expect.objectContaining({ portableExecutable: true }),
+      });
+    },
+  );
+
+  it("never offers Windows export on the web", async () => {
+    const deps = mountDeps("web");
+    await handleAfterMount(deps);
+    expect(
+      deps.projectService.getWindowsExportAvailability,
+    ).not.toHaveBeenCalled();
+    expect(deps.store.setWindowsExportAvailability).toHaveBeenCalledWith({
+      availability: expect.objectContaining({ portableExecutable: false }),
+    });
+  });
+
+  it.each(["android", "ios"])(
+    "stops when the %s save picker is cancelled",
+    async (platform) => {
+      const deps = createMobileWindowsDeps(platform);
+      deps.projectService.promptWindowsExecutablePath.mockResolvedValue(
+        undefined,
+      );
+      await chooseAndConfirmExport(handleDownloadWindowsExecutableClick, deps);
+      expect(
+        deps.projectService.createWindowsPortableExecutableToPath,
+      ).not.toHaveBeenCalled();
+      expect(deps.appService.showProgressDialog).not.toHaveBeenCalled();
+      expect(deps.appService.closeAll).toHaveBeenCalled();
+    },
+  );
+
+  it("shows where the executable was saved", async () => {
+    const deps = createMobileWindowsDeps("android");
+    await chooseAndConfirmExport(handleDownloadWindowsExecutableClick, deps);
+    expect(
+      deps.projectService.createWindowsPortableExecutableToPath.mock
+        .calls[0][2],
+    ).toBe("content://documents/project-one.exe");
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message:
+        "Windows executable export completed.\nSaved to: Downloads/project-one.exe",
+      title: EN_I18N.versionsPage.exportCompletedTitle,
+    });
+    expect(deps.appService.discardPendingSaveDocument).not.toHaveBeenCalled();
+  });
+
+  it("removes the Android document and asks for space when the export lacks it", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const deps = createMobileWindowsDeps("android");
+    deps.projectService.createWindowsPortableExecutableToPath.mockRejectedValue(
+      {
+        code: "not-enough-space",
+        message: "Not enough free space to export: about 2.3 GB is needed.",
+      },
+    );
+    try {
+      await chooseAndConfirmExport(handleDownloadWindowsExecutableClick, deps);
+    } finally {
+      consoleError.mockRestore();
+    }
+    expect(deps.appService.discardPendingSaveDocument).toHaveBeenCalledWith(
+      "content://documents/project-one.exe",
+    );
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message: `${EN_I18N.versionsPage.windowsExportNotEnoughSpace}\n\n${EN_I18N.versionsPage.errorDetailsLabel}\nNot enough free space to export: about 2.3 GB is needed.`,
+      title: EN_I18N.versionsPage.errorTitle,
+    });
+    expect(deps.progressDialog.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("still asks for space when removing the Android document also fails", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const deps = createMobileWindowsDeps("android");
+    deps.projectService.createWindowsPortableExecutableToPath.mockRejectedValue(
+      Object.assign(new Error("Not enough free space to export."), {
+        code: "not-enough-space",
+      }),
+    );
+    deps.appService.discardPendingSaveDocument.mockRejectedValue(
+      new Error("The document could not be deleted."),
+    );
+    try {
+      await chooseAndConfirmExport(handleDownloadWindowsExecutableClick, deps);
+    } finally {
+      consoleError.mockRestore();
+    }
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message: `${EN_I18N.versionsPage.windowsExportNotEnoughSpace}\n\n${EN_I18N.versionsPage.errorDetailsLabel}\nNot enough free space to export. The document could not be deleted.\nNot enough free space to export.`,
+      title: EN_I18N.versionsPage.errorTitle,
+    });
+  });
+
+  it("keeps the iOS destination alone when the export fails", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const deps = createMobileWindowsDeps("ios");
+    deps.projectService.createWindowsPortableExecutableToPath.mockRejectedValue(
+      Object.assign(new Error("The Windows player template is missing."), {
+        code: "template-missing",
+      }),
+    );
+    try {
+      await chooseAndConfirmExport(handleDownloadWindowsExecutableClick, deps);
+    } finally {
+      consoleError.mockRestore();
+    }
+    expect(deps.appService.discardPendingSaveDocument).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message:
+        "Failed to save Windows executable: The Windows player template is missing.",
+      title: EN_I18N.versionsPage.errorTitle,
+    });
+  });
+});

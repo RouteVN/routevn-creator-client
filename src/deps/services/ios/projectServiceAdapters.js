@@ -12,6 +12,7 @@ import { assertSafeIOSStorageSegment } from "../../clients/ios/storagePaths.js";
 import { prepareIOSVideoForThumbnail } from "../../clients/ios/videoFrames.js";
 import { createApkExportProgressClient } from "../../clients/apkExportProgress.js";
 import { createMobileAndroidApkExport } from "../shared/mobileAndroidApkExport.js";
+import { createMobileWindowsExport } from "../shared/mobileWindowsExport.js";
 import { getIOSProjectFileUrl } from "./projectFileUrls.js";
 import {
   createPersistedIOSProjectStore,
@@ -635,18 +636,23 @@ export const createIOSProjectServiceAdapters = ({
     },
   };
 
+  const nativeExportOptions = {
+    callBridge: callIOSBridge,
+    progressClient: apkExportProgressClient,
+    resolveProjectId: (reference) =>
+      assertSafeIOSStorageSegment(
+        reference?.repositoryProjectId ?? reference?.projectId,
+        { label: "iOS project id" },
+      ),
+    assertSafeFileId: assertSafeProjectFileId,
+  };
+
   const fileAdapter = {
     ...createMobileAndroidApkExport({
-      callBridge: callIOSBridge,
-      progressClient: apkExportProgressClient,
-      resolveProjectId: (reference) =>
-        assertSafeIOSStorageSegment(
-          reference?.repositoryProjectId ?? reference?.projectId,
-          { label: "iOS project id" },
-        ),
-      assertSafeFileId: assertSafeProjectFileId,
+      ...nativeExportOptions,
       encodeBase64: uint8ArrayToBase64,
     }),
+    ...createMobileWindowsExport(nativeExportOptions),
     continueOnUploadError: false,
     prepareVideoThumbnail: prepareIOSVideoForThumbnail,
     requiresFileMetadata: true,

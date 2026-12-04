@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "无法保存 macOS 应用：{message}"
   failedSaveWindowsExecutable: "无法保存 Windows 可执行文件：{message}"
   failedSaveWindowsInstaller: "无法保存 Windows 安装包：{message}"
+  windowsExportNotEnoughSpace: "可用存储空间不足，无法导出 Windows 可执行文件。请释放一些空间后重试。"
   failedSaveZipFile: "无法保存 ZIP 文件：{message}"
   failedUpdateVersion: "无法更新版本。"
   historyReplayFailed: "操作历史重放失败。请查看应用控制台了解详情。"

@@ -837,7 +837,13 @@ export const selectViewData = ({ state, i18n }) => {
     IOS_EXPORT_RELEASED &&
     state.platform === "tauri" &&
     state.iosExportAvailability.available;
-  const canExportWindowsExecutable = state.platform === "tauri";
+  // Desktop always offers the executable and reports a missing template when
+  // the export starts; the Android and iOS apps offer it once their bundled
+  // template checks out. Only desktop builds the installer.
+  const canExportWindowsExecutable =
+    state.platform === "tauri" ||
+    (state.platform !== "web" &&
+      state.windowsExportAvailability.portableExecutable);
   const canExportWindowsInstaller =
     state.platform === "tauri" && state.windowsExportAvailability.installer;
   const canExportMacosApplication =

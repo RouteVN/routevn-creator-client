@@ -774,6 +774,7 @@ versionsPage:
   failedSaveMacosApplication: "Gagal menyimpan aplikasi macOS: {message}"
   failedSaveWindowsExecutable: "Gagal menyimpan file eksekusi Windows: {message}"
   failedSaveWindowsInstaller: "Gagal menyimpan penginstal Windows: {message}"
+  windowsExportNotEnoughSpace: "Sisa ruang penyimpanan tidak cukup untuk mengekspor file eksekusi Windows. Kosongkan sebagian ruang penyimpanan, lalu coba lagi."
   failedSaveZipFile: "Gagal menyimpan file ZIP: {message}"
   failedUpdateVersion: "Gagal memperbarui versi."
   historyReplayFailed: "Gagal menyusun ulang proyek dari riwayat perubahan. Lihat detailnya di konsol aplikasi."

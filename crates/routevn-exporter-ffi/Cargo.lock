@@ -1048,6 +1048,7 @@ version = "0.1.0"
 dependencies = [
  "routevn-android-export",
  "routevn-exporter",
+ "routevn-windows-export",
  "serde",
  "serde_json",
  "tempfile",
@@ -1068,6 +1069,19 @@ dependencies = [
  "toml",
  "walkdir",
  "zip 4.6.1",
+]
+
+[[package]]
+name = "routevn-windows-export"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "routevn-android-export",
+ "routevn-exporter",
+ "routevn-packager",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
