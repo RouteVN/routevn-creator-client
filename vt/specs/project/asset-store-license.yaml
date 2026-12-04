@@ -1,0 +1,109 @@
+---
+title: Asset Store License
+description: Opens a pack from the Asset Store on the Images page. The pack is published under the RouteVN Asset License, so its License row shows the license's name with its codes as a link, and under it a line for each of the four settings the store sends. The stand-in asset store (scripts/vt-asset-store-server.js) lists the pack for the search "License One".
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: keypress
+    key: g
+  - action: wait
+    ms: 120
+  - action: keypress
+    key: i
+  - action: waitFor
+    selector: rvn-images
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog rtgl-input#storeSearchInput input"
+    state: visible
+    timeoutMs: 15000
+  - action: select
+    selector: "rvn-resource-import-dialog rtgl-input#storeSearchInput input"
+    steps:
+      - action: write
+        value: License One
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='AsPkLicenseOne01']"
+    state: visible
+    timeoutMs: 15000
+  - action: wait
+    ms: 300
+  # The pack's card in the store.
+  - action: screenshot
+  - action: select
+    selector: "rvn-resource-import-dialog [data-pack-id='AsPkLicenseOne01']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #packLicenseSummary"
+    state: visible
+    timeoutMs: 15000
+  - action: assert
+    type: text
+    selector: "rvn-resource-import-dialog #packLicenseLink"
+    value: RouteVN Asset License 1.0 (NC, CR)
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #packImportButton:not([disabled])"
+    state: visible
+    timeoutMs: 15000
+  - action: wait
+    ms: 300
+  # The pack's page: the license's name with its codes, linked, over its four
+  # lines.
+  - action: screenshot
+---

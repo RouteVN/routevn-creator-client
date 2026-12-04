@@ -554,6 +554,7 @@ describe("assetStoreClient", () => {
       type: "CUSTOM",
       name: "Custom license",
       url: undefined,
+      summary: undefined,
     });
     // A page off the Creative Commons site, which the desktop app may not
     // open, is left out, and so are fields that are not text.
@@ -572,6 +573,96 @@ describe("assetStoreClient", () => {
         text: "",
       }),
     ).toEqual({ type: "CC-BY-4.0" });
+  });
+
+  // The four lines the store sends with a RouteVN Asset License.
+  const routevnSummary = [
+    { label: "Commercial use", value: "Not allowed" },
+    { label: "Modifications", value: "Allowed" },
+    { label: "Credit", value: "Required" },
+    { label: "Sexual content", value: "Allowed" },
+  ];
+
+  it("keeps the name, RouteVN page and summary lines the store sends with a pack's license", async () => {
+    expect(
+      await readLicense({
+        type: "RouteVN-Asset-1.0",
+        name: "RouteVN Asset License 1.0 (NC, CR)",
+        url: "https://routevn.com/en/agreement/asset-license/1-0/",
+        summary: routevnSummary,
+        options: {
+          commercialUse: false,
+          modifications: true,
+          credit: true,
+          sexualContent: true,
+        },
+      }),
+    ).toStrictEqual({
+      type: "RouteVN-Asset-1.0",
+      name: "RouteVN Asset License 1.0 (NC, CR)",
+      url: "https://routevn.com/en/agreement/asset-license/1-0/",
+      summary: routevnSummary,
+    });
+    // A page off the RouteVN and Creative Commons sites is left out, and the
+    // license still shows by name with its lines.
+    for (const url of [
+      "https://routevn.com.example/license",
+      "https://example.com/?https://routevn.com/",
+      "http://routevn.com/en/agreement/asset-license/1-0/",
+    ]) {
+      expect(
+        await readLicense({
+          type: "RouteVN-Asset-1.0",
+          name: "RouteVN Asset License 1.0 (NC, CR)",
+          url,
+          summary: routevnSummary,
+        }),
+      ).toStrictEqual({
+        type: "RouteVN-Asset-1.0",
+        name: "RouteVN Asset License 1.0 (NC, CR)",
+        url: undefined,
+        summary: routevnSummary,
+      });
+    }
+    // A license without summary lines has none.
+    expect(
+      await readLicense({
+        type: "CC0-1.0",
+        name: "CC0 1.0",
+        url: "https://creativecommons.org/publicdomain/zero/1.0/",
+      }),
+    ).toStrictEqual({
+      type: "CC0-1.0",
+      name: "CC0 1.0",
+      url: "https://creativecommons.org/publicdomain/zero/1.0/",
+      summary: undefined,
+    });
+  });
+
+  it("drops a pack license's summary whole when any line is not a text label and value", async () => {
+    for (const summary of [
+      "Commercial use: Not allowed",
+      { label: "Commercial use", value: "Not allowed" },
+      [...routevnSummary.slice(0, 3), { label: "Sexual content" }],
+      [{ label: "Commercial use", value: false }],
+      [{ label: 1, value: "Allowed" }],
+      [{ label: "", value: "Allowed" }],
+      [null],
+    ]) {
+      expect(
+        await readLicense({
+          type: "RouteVN-Asset-1.0",
+          name: "RouteVN Asset License 1.0 (NC, CR)",
+          url: "https://routevn.com/en/agreement/asset-license/1-0/",
+          summary,
+        }),
+      ).toStrictEqual({
+        type: "RouteVN-Asset-1.0",
+        name: "RouteVN Asset License 1.0 (NC, CR)",
+        url: "https://routevn.com/en/agreement/asset-license/1-0/",
+        summary: undefined,
+      });
+    }
   });
 
   it("reads a pack's license by its SPDX identifier, and none when it has none or it is malformed", async () => {

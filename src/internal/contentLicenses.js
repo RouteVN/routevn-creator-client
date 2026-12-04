@@ -1,11 +1,19 @@
 // The license an asset pack or project template is published under, as its
 // store page shows it. The asset store sends what to show with the license:
-// its `name` and the `url` of its legal text. The app shows those as given, so
-// it shows a license added after it was released.
+// its `name`, the `url` of its legal text, and for some licenses `summary`
+// lines such as "Commercial use: Not allowed". The app shows those as given,
+// so it shows a license added after it was released.
 
-// Every license page is on this site, the only one the desktop app lets a
-// license link open (src-tauri/capabilities/default.json).
-export const CONTENT_LICENSE_URL_PREFIX = "https://creativecommons.org/";
+// Every license page is on one of these sites, the only ones the desktop app
+// lets a license link open (src-tauri/capabilities/default.json).
+export const CONTENT_LICENSE_URL_PREFIXES = Object.freeze([
+  "https://creativecommons.org/",
+  "https://routevn.com/",
+]);
+
+// Whether a license page is on a site the app opens license links on.
+export const isContentLicenseUrl = (url) =>
+  CONTENT_LICENSE_URL_PREFIXES.some((prefix) => url.startsWith(prefix));
 
 // What to show for the two licenses the store had before it sent `name` and
 // `url`, which is all an older asset store sends.
@@ -24,18 +32,19 @@ export const FALLBACK_LICENSE_URLS = Object.freeze(
   Object.values(FALLBACK_LICENSES).map(({ url }) => url),
 );
 
-// A license as a store page shows it, `{ name, url }`, or undefined when
-// there is none. The page links `name` to `url`, or shows `name` alone
-// without one. Without a `name` from the store, a license the app knows shows
-// as it did before, and another by its `type`.
+// A license as a store page shows it, `{ name, url, summary }`, or undefined
+// when there is none. The page links `name` to `url`, or shows `name` alone
+// without one, and under it one line for each `summary` item, its `label`
+// then its `value`. Without a `name` from the store, a license the app knows
+// shows as it did before, and another by its `type`.
 export const describeContentLicense = (license) => {
   if (!license) return undefined;
-  const { type, name, url } = license;
-  if (name !== undefined) return { name, url };
+  const { type, name, url, summary } = license;
+  if (name !== undefined) return { name, url, summary };
   // Own entries only, so an identifier such as `constructor` is not
   // mistaken for one.
   const fallback = Object.hasOwn(FALLBACK_LICENSES, type)
     ? FALLBACK_LICENSES[type]
     : { name: type, url: undefined };
-  return { name: fallback.name, url: fallback.url };
+  return { name: fallback.name, url: fallback.url, summary: undefined };
 };

@@ -345,14 +345,23 @@ template:
                                           - rtgl-text s=sm c=mu-fg: ${pack.updatedLabel}
                                           - rtgl-text: ${pack.updated}
                                   # A license with a page opens it in the browser.
+                                  # Under its name, one line for each summary
+                                  # item the store sends. The name and lines are
+                                  # English as sent, so each takes its direction
+                                  # from its own text and sits at the start of
+                                  # the row.
                                   - $if pack.license:
-                                      - rtgl-view#packLicense d=v g=xs:
+                                      - rtgl-view#packLicense d=v ah=s g=xs:
                                           - rtgl-text s=sm c=mu-fg: ${pack.licenseLabel}
                                           - $if pack.license.url:
                                               - 'rtgl-view#packLicenseLink role=link tabindex=0 data-url="${pack.license.url}" cur=pointer':
-                                                  - rtgl-text c=pr: ${pack.license.name}
+                                                  - rtgl-text c=pr dir=auto: ${pack.license.name}
                                             $else:
-                                              - rtgl-text: ${pack.license.name}
+                                              - rtgl-text dir=auto: ${pack.license.name}
+                                          - $if pack.license.summary:
+                                              - rtgl-view#packLicenseSummary d=v ah=s g=xs:
+                                                  - $for line in pack.license.summary:
+                                                      - rtgl-text s=sm dir=auto: "${line.label}: ${line.value}"
                                   - rtgl-button#packImportButton v=pr w=f ?disabled=${pack.importDisabled}: ${pack.importLabel}
                       - 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
           - $if isCreatorStep && !isBusy:

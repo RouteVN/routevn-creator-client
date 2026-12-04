@@ -19,6 +19,8 @@ Current target: one broader spec per page, with responsive coverage folded into 
 ## Asset Pack Import
 
 - Import from a zip on Config: a text style's two colors and its font start at the pack's own, Import goes through without a choice, and the font arrives in a folder named after the pack.
+- Asset Store pack page under the RouteVN Asset License: the license's name with its codes as a link, and its four summary lines.
+- Project template page under the RouteVN Asset License: the license's name with its codes and its four summary lines, on laptop and mobile, left to right and right to left.
 
 ## Images
 

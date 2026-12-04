@@ -234,14 +234,22 @@ template:
                                       - rtgl-text s=sm c=mu-fg: ${lastUpdatedLabel}
                                       - rtgl-text: ${detail.updated}
                               # A license with a page opens it in the browser.
+                              # Under its name, one line for each summary item
+                              # the store sends. The name and lines are English
+                              # as sent, so each takes its direction from its
+                              # own text and sits at the start of the row.
                               - $if detail.license:
-                                  - rtgl-view#templateLicense d=v g=xs:
+                                  - rtgl-view#templateLicense d=v ah=s g=xs:
                                       - rtgl-text s=sm c=mu-fg: ${licenseLabel}
                                       - $if detail.license.url:
                                           - 'rtgl-view#templateLicenseLink role=link tabindex=0 data-url="${detail.license.url}" cur=pointer':
-                                              - rtgl-text c=pr: ${detail.license.name}
+                                              - rtgl-text c=pr dir=auto: ${detail.license.name}
                                         $else:
-                                          - rtgl-text: ${detail.license.name}
+                                          - rtgl-text dir=auto: ${detail.license.name}
+                                      - $if detail.license.summary:
+                                          - rtgl-view#templateLicenseSummary d=v ah=s g=xs:
+                                              - $for line in detail.license.summary:
+                                                  - rtgl-text s=sm dir=auto: "${line.label}: ${line.value}"
                               - rtgl-button#useTemplateButton v=pr w=f ?disabled=${detail.useDisabled}: ${useTemplateLabel}
                           - rtgl-view#templateAbout d=v w=f g=md:
                               - $if detail.isLoading:

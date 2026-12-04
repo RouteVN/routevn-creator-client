@@ -265,10 +265,84 @@ describe("asset store project templates", () => {
         text: "No NFTs.",
         url: "https://example.com/terms",
       }),
-    ).toStrictEqual({ type: "CUSTOM", name: "Custom license", url: undefined });
+    ).toStrictEqual({
+      type: "CUSTOM",
+      name: "Custom license",
+      url: undefined,
+      summary: undefined,
+    });
     expect(await readLicense(null)).toBeUndefined();
     expect(await readLicense(undefined)).toBeUndefined();
     expect(await readLicense({ type: "CC 0" })).toBeUndefined();
+  });
+
+  it("keeps the name, RouteVN page and summary lines the store sends with a template's license", async () => {
+    const readLicense = async (license) => {
+      const { client } = createClient(() =>
+        rpcResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            projectTemplate: {
+              id: "Tp1TemplateOne01",
+              data: { ...cardData(), license },
+            },
+            creator,
+            files,
+          },
+        }),
+      );
+      const template = await client.getProjectTemplateById({
+        projectTemplateId: "Tp1TemplateOne01",
+      });
+      return template.license;
+    };
+    const summary = [
+      { label: "Commercial use", value: "Allowed" },
+      { label: "Modifications", value: "Not allowed" },
+      { label: "Credit", value: "Required" },
+      { label: "Sexual content", value: "Not allowed" },
+    ];
+
+    expect(
+      await readLicense({
+        type: "RouteVN-Asset-1.0",
+        name: "RouteVN Asset License 1.0 (ND, CR, NS)",
+        url: "https://routevn.com/en/agreement/asset-license/1-0/",
+        summary,
+        options: { commercialUse: true },
+      }),
+    ).toStrictEqual({
+      type: "RouteVN-Asset-1.0",
+      name: "RouteVN Asset License 1.0 (ND, CR, NS)",
+      url: "https://routevn.com/en/agreement/asset-license/1-0/",
+      summary,
+    });
+    // A malformed summary is dropped whole; the name and page stay.
+    expect(
+      await readLicense({
+        type: "RouteVN-Asset-1.0",
+        name: "RouteVN Asset License 1.0 (ND, CR, NS)",
+        url: "https://routevn.com/en/agreement/asset-license/1-0/",
+        summary: [...summary.slice(0, 3), { label: "Sexual content" }],
+      }),
+    ).toStrictEqual({
+      type: "RouteVN-Asset-1.0",
+      name: "RouteVN Asset License 1.0 (ND, CR, NS)",
+      url: "https://routevn.com/en/agreement/asset-license/1-0/",
+      summary: undefined,
+    });
+    // A page off the trusted sites is left out.
+    expect(
+      (
+        await readLicense({
+          type: "RouteVN-Asset-1.0",
+          name: "RouteVN Asset License 1.0",
+          url: "https://routevn.com.example/license",
+          summary,
+        })
+      ).url,
+    ).toBeUndefined();
   });
 
   it("draws cards, avatars and screenshot thumbnails small, and the page's images large", async () => {

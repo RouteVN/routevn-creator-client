@@ -422,6 +422,93 @@ describe("resource-import-dialog rendering", () => {
     custom.remove();
   });
 
+  // A RouteVN Asset License as the store client reads it.
+  const routevnLicense = {
+    type: "RouteVN-Asset-1.0",
+    name: "RouteVN Asset License 1.0 (NC, CR)",
+    url: "https://routevn.com/en/agreement/asset-license/1-0/",
+    summary: [
+      { label: "Commercial use", value: "Not allowed" },
+      { label: "Modifications", value: "Allowed" },
+      { label: "Credit", value: "Required" },
+      { label: "Sexual content", value: "Allowed" },
+    ],
+  };
+  const routevnLicenseTexts = [
+    "License",
+    "RouteVN Asset License 1.0 (NC, CR)",
+    "Commercial use: Not allowed",
+    "Modifications: Allowed",
+    "Credit: Required",
+    "Sexual content: Allowed",
+  ];
+  const licenseTexts = (license) =>
+    [...license.querySelectorAll("rtgl-text")].map((text) =>
+      text.textContent.trim(),
+    );
+
+  it("shows a license's name with its codes as a link, and a line for each summary item", async () => {
+    appService.openUrl = vi.fn();
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const dialog = await openPack(routevnLicense);
+    const license = dialog.shadowRoot.querySelector("#packLicense");
+    expect(licenseTexts(license)).toEqual(routevnLicenseTexts);
+    // The lines come before Import.
+    expect(
+      license.compareDocumentPosition(
+        dialog.shadowRoot.querySelector("#packImportButton"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const link = license.querySelector("#packLicenseLink");
+    link.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://routevn.com/en/agreement/asset-license/1-0/",
+    );
+    // The lines wrap rather than truncate, and each takes its direction from
+    // its own text, so English lines read correctly in a right-to-left
+    // locale.
+    const lines = [
+      ...license.querySelectorAll("#packLicenseSummary rtgl-text"),
+    ];
+    expect(lines).toHaveLength(4);
+    for (const text of [link.querySelector("rtgl-text"), ...lines]) {
+      expect(text.hasAttribute("ellipsis")).toBe(false);
+      expect(text.getAttribute("dir")).toBe("auto");
+    }
+    dialog.remove();
+
+    // Without a trusted page the name shows as plain text over its lines.
+    const plain = await openPack({ ...routevnLicense, url: undefined });
+    const plainLicense = plain.shadowRoot.querySelector("#packLicense");
+    expect(plainLicense.querySelector("#packLicenseLink")).toBeNull();
+    expect(licenseTexts(plainLicense)).toEqual(routevnLicenseTexts);
+    plain.remove();
+
+    // CC0 1.0 and CC BY 4.0 show nothing under the name.
+    for (const [ccLicense, name] of [
+      [
+        {
+          type: "CC0-1.0",
+          name: "CC0 1.0",
+          url: "https://creativecommons.org/publicdomain/zero/1.0/",
+        },
+        "CC0 1.0",
+      ],
+      [{ type: "CC-BY-4.0" }, "CC BY 4.0"],
+    ]) {
+      const page = await openPack(ccLicense);
+      const row = page.shadowRoot.querySelector("#packLicense");
+      expect(licenseTexts(row)).toEqual(["License", name]);
+      expect(row.querySelector("#packLicenseSummary")).toBeNull();
+      page.remove();
+    }
+  });
+
   it("previews a color as a swatch of its value, on its card and full screen", () => {
     const dialog = document.createElement(
       "rvn-resource-import-dialog-render-test",

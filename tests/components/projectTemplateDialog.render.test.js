@@ -289,6 +289,80 @@ describe("project template dialog rendering", () => {
     custom.remove();
   });
 
+  // A RouteVN Asset License as the store client reads it.
+  const routevnLicense = {
+    type: "RouteVN-Asset-1.0",
+    name: "RouteVN Asset License 1.0 (NC, CR)",
+    url: "https://routevn.com/en/agreement/asset-license/1-0/",
+    summary: [
+      { label: "Commercial use", value: "Not allowed" },
+      { label: "Modifications", value: "Allowed" },
+      { label: "Credit", value: "Required" },
+      { label: "Sexual content", value: "Allowed" },
+    ],
+  };
+  const routevnLicenseTexts = [
+    "License",
+    "RouteVN Asset License 1.0 (NC, CR)",
+    "Commercial use: Not allowed",
+    "Modifications: Allowed",
+    "Credit: Required",
+    "Sexual content: Allowed",
+  ];
+
+  it("shows a license's name with its codes as a link, and a line for each summary item", () => {
+    templateAppService.openUrl = vi.fn();
+
+    const dialog = openDetail(routevnLicense);
+    const license = dialog.shadowRoot.querySelector("#templateLicense");
+    expect(texts(license)).toEqual(routevnLicenseTexts);
+    const link = license.querySelector("#templateLicenseLink");
+    link.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(templateAppService.openUrl).toHaveBeenCalledWith(
+      "https://routevn.com/en/agreement/asset-license/1-0/",
+    );
+    // The lines wrap rather than truncate, and each takes its direction from
+    // its own text, so English lines read correctly in a right-to-left
+    // locale.
+    const lines = [
+      ...license.querySelectorAll("#templateLicenseSummary rtgl-text"),
+    ];
+    expect(lines).toHaveLength(4);
+    for (const text of [link.querySelector("rtgl-text"), ...lines]) {
+      expect(text.hasAttribute("ellipsis")).toBe(false);
+      expect(text.getAttribute("dir")).toBe("auto");
+    }
+    dialog.remove();
+
+    // Without a trusted page the name shows as plain text over its lines.
+    const plain = openDetail({ ...routevnLicense, url: undefined });
+    const plainLicense = plain.shadowRoot.querySelector("#templateLicense");
+    expect(plainLicense.querySelector("#templateLicenseLink")).toBeNull();
+    expect(texts(plainLicense)).toEqual(routevnLicenseTexts);
+    plain.remove();
+
+    // CC0 1.0 and CC BY 4.0 show nothing under the name.
+    for (const [ccLicense, name] of [
+      [
+        {
+          type: "CC0-1.0",
+          name: "CC0 1.0",
+          url: "https://creativecommons.org/publicdomain/zero/1.0/",
+        },
+        "CC0 1.0",
+      ],
+      [{ type: "CC-BY-4.0" }, "CC BY 4.0"],
+    ]) {
+      const page = openDetail(ccLicense);
+      const row = page.shadowRoot.querySelector("#templateLicense");
+      expect(texts(row)).toEqual(["License", name]);
+      expect(row.querySelector("#templateLicenseSummary")).toBeNull();
+      page.remove();
+    }
+  });
+
   // Reusing the list's scrolling view would open the page as far down as the
   // list was scrolled.
   it("opens a template's page in its own scrolling view", () => {

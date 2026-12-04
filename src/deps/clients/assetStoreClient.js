@@ -1,5 +1,5 @@
 import { SCHEMA_VERSION } from "@routevn/creator-model";
-import { CONTENT_LICENSE_URL_PREFIX } from "../../internal/contentLicenses.js";
+import { isContentLicenseUrl } from "../../internal/contentLicenses.js";
 import { isDebugHost } from "../../internal/debugHost.js";
 
 const ASSET_STORE_RPC_PATH = "/asset-store/rpc";
@@ -290,13 +290,26 @@ const readTemplateCard = (
   };
 };
 
-// A license's type: its SPDX identifier, such as `CC-BY-4.0`.
+// A license's type: its identifier, such as `CC-BY-4.0` or
+// `RouteVN-Asset-1.0`.
 const LICENSE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
 
-// A pack's or template's license, `{ type, name, url }`, or undefined when it
-// has none (`null`) or the value is not a license. `name` and `url` are what
-// the page shows. A `url` off the Creative Commons site is left out, since
-// the desktop app may not open it. An older asset store sends only `type`.
+// A license's summary lines, `[{ label, value }]`, kept whole only when every
+// line has a text `label` and a text `value`.
+const readLicenseSummary = (summary) =>
+  Array.isArray(summary) &&
+  summary.every(
+    (line) => isObject(line) && isText(line.label) && isText(line.value),
+  )
+    ? summary.map(({ label, value }) => ({ label, value }))
+    : undefined;
+
+// A pack's or template's license, `{ type, name, url, summary }`, or
+// undefined when it has none (`null`) or the value is not a license. `name`,
+// `url` and `summary` are what the page shows. A `url` off the Creative
+// Commons and RouteVN sites is left out, since the desktop app may not open
+// it. The publisher's `options` are not read. An older asset store sends only
+// `type`.
 const readLicense = (license) => {
   if (
     !isObject(license) ||
@@ -305,14 +318,12 @@ const readLicense = (license) => {
   ) {
     return undefined;
   }
-  const { type, name, url } = license;
+  const { type, name, url, summary } = license;
   return {
     type,
     name: isText(name) ? name : undefined,
-    url:
-      isText(url) && url.startsWith(CONTENT_LICENSE_URL_PREFIX)
-        ? url
-        : undefined,
+    url: isText(url) && isContentLicenseUrl(url) ? url : undefined,
+    summary: readLicenseSummary(summary),
   };
 };
 
