@@ -14,6 +14,11 @@ import {
   showResourcePageError,
 } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   buildSoundResourceDataFromUploadResult,
   buildSoundResourcePatchFromUploadResult,
 } from "../../deps/services/shared/resourceImports.js";
@@ -259,7 +264,7 @@ const {
   openFolderNameDialogWithValues,
   openCreateTagDialogForMode,
   handleBeforeMount: handleMediaBeforeMount,
-  handleAfterMount,
+  handleAfterMount: handleMediaAfterMount,
   refreshData: handleDataChanged,
   handleFileExplorerSelectionChanged: handleMediaFileExplorerSelectionChanged,
   handleFileExplorerAction,
@@ -310,6 +315,7 @@ const {
   onEnterKey: ({ deps, selectedItemId }) => {
     toggleSoundPreviewById({ deps, itemId: selectedItemId });
   },
+  showDeleteBlocked: showResourceDeleteBlocked,
   copy: ({ i18n }) => selectSoundsPageCopy(i18n),
   tagging: {
     scopeKey: SOUND_TAG_SCOPE_KEY,
@@ -353,8 +359,12 @@ export const handleBeforeMount = (deps) => {
   return cleanup;
 };
 
+export const handleAfterMount = (deps) => {
+  handleMediaAfterMount(deps);
+  prepareResourceUsage(deps);
+};
+
 export {
-  handleAfterMount,
   handleDataChanged,
   handleFileExplorerAction,
   handleFileExplorerTargetChanged,
@@ -500,7 +510,9 @@ export const handleMobileDetailPlayClick = (deps, payload) => {
   });
 };
 
-export const handleMobileDetailDeleteClick = (deps, payload) => {
+// A sound that something uses shows where it is used instead of asking to
+// confirm a delete that cannot go ahead.
+export const handleMobileDetailDeleteClick = async (deps, payload) => {
   payload?._event?.preventDefault?.();
   payload?._event?.stopPropagation?.();
 
@@ -510,7 +522,23 @@ export const handleMobileDetailDeleteClick = (deps, payload) => {
     return;
   }
 
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "sounds",
+    itemId: selectedItemId,
+    copy: selectCopy(deps),
+  });
+  if (!canDelete) {
+    return;
+  }
+
   store.openMobileDeleteDialog({ itemId: selectedItemId });
+  render();
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
   render();
 };
 
@@ -705,21 +733,33 @@ export const handleAudioPlayerClose = (deps) => {
   render();
 };
 
+// A sound that something uses is not deleted. The dialog lists where it is
+// used instead. The confirmed mobile delete comes here too, so a use added
+// while the confirmation was open still stops it.
 export const handleItemDelete = async (deps, payload) => {
   const { projectService, appService, render, store } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
 
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "sounds",
+    itemId,
+    copy,
+  });
+  if (!canDelete) {
+    return;
+  }
+
+  // The check above covered every place that can use a sound, so the delete
+  // does not read every scene again.
   const result = await projectService.deleteSoundIfUnused({
     soundId: itemId,
-    checkTargets: ["scenes", "layouts"],
+    checkTargets: [],
   });
 
   if (!result.deleted) {
     appService.showAlert({
-      message: result.usage?.isUsed
-        ? copy.cannotDeleteResourceInUse
-        : copy.failedDeleteResource,
+      message: copy.failedDeleteResource,
     });
     render();
     return;

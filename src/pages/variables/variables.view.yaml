@@ -1,4 +1,12 @@
 refs:
+  blockedDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
+  blockedFolderDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
   fileexplorer:
     eventListeners:
       file-action:
@@ -113,9 +121,14 @@ template:
                                   - rtgl-view#detailHeader h=48 w=f d=h bgc=bg bwb=xs ph=md av=c g=sm cur=pointer:
                                       - rtgl-text w=1fg ellipsis=true: ${selectedDetailName}
                                       - rtgl-svg svg=edit wh=16: null
-                                  - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
-                                      - $if selectedItemId:
-                                          - rtgl-tag-select#detailTagSelect slot="variable-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} placeholder="${addTagPlaceholder}": null
+                                  # The panel scrolls, with room to scroll the last field clear of the
+                                  # help button.
+                                  - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
+                                      - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
+                                          - $if selectedItemId:
+                                              - rtgl-tag-select#detailTagSelect slot="variable-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} placeholder="${addTagPlaceholder}": null
+                                              - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=variables :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
+                                      - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null
                             $else:
                               - rtgl-view wh=f av=c ah=c bgc=mu-fg:
                                   - rtgl-text s=md c=mu-fg: ${noSelectionLabel}
@@ -137,7 +150,15 @@ template:
               - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
                   - rvn-detail-view#mobileDetailView key=${selectedItemId} :fields=${mobileDetailFields} :fillHeight=${mobileDetailFillHeight}:
                       - rtgl-tag-select#detailTagSelect slot="variable-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} placeholder="${addTagPlaceholder}": null
+                      - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=variables :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
   - rtgl-dialog#folderNameDialog ?open=${isFolderNameDialogOpen} s=sm:
       - rtgl-form#folderNameForm key=${folderNameDialogItemId} slot=content :defaultValues=${folderNameDialogDefaultValues} :form=${folderNameForm} w=f: null
   - rtgl-dialog#createTagDialog ?open=${isCreateTagDialogOpen} s=sm:
       - rtgl-form#createTagForm key=${isCreateTagDialogOpen} slot=content :defaultValues=${createTagDefaultValues} :form=${createTagForm} w=f: null
+  # A variable that is used cannot be deleted: this lists where it is used.
+  - $if blockedDeleteItemId:
+      - rvn-resource-usage#blockedDeleteDialog key=${blockedDeleteItemId} mode=blocked-delete resource-type=variables :resourceId=${blockedDeleteItemId} :resourceName=${blockedDeleteItemName}: null
+  # A folder that holds a used variable cannot be deleted: this lists those
+  # variables and where each is used.
+  - $if blockedDeleteFolderId:
+      - rvn-resource-usage#blockedFolderDeleteDialog key=${blockedDeleteFolderId} mode=blocked-folder-delete resource-type=variables :folderId=${blockedDeleteFolderId} :folderName=${blockedDeleteFolderName}: null

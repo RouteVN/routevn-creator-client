@@ -37,6 +37,14 @@ import {
   setMobileResourcePageUiConfigState,
   setMobileResourcePageWindowMetricsState,
 } from "../../internal/ui/resourcePages/mobileResourcePage.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectVariablesPageCopy } from "./support/variablesPageCopy.js";
 import { collectComputedVariableReferenceIds } from "../../internal/project/projection.js";
 import {
@@ -162,6 +170,7 @@ export const createInitialState = () => ({
   },
   ...createTagState(),
   ...createMobileResourcePageState(),
+  ...createBlockedDeleteState(),
   folderContextMenuItems: createFolderContextMenuItems(),
   itemContextMenuItems: createItemContextMenuItems(),
   emptyContextMenuItems: createEmptyContextMenuItems(),
@@ -199,6 +208,12 @@ export const setSelectedItemId = (
     state,
     item: selectVariableItem(state, itemId),
   });
+};
+
+export {
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectIsTouchMode = selectIsTouchModeState;
@@ -475,6 +490,7 @@ export const selectViewData = ({ state, i18n }) => {
         value: selectedVariableDefault,
       });
     }
+    detailFields.push(RESOURCE_USAGE_DETAIL_FIELD);
   } else if (selectedFolder?.type === "folder") {
     detailFields.push(
       {
@@ -504,6 +520,10 @@ export const selectViewData = ({ state, i18n }) => {
     ...buildMobileResourcePageViewData({
       state,
       detailFields,
+    }),
+    ...selectBlockedDeleteViewData({
+      state,
+      items: state.variablesData?.items,
     }),
     ...buildTagViewData({
       state,

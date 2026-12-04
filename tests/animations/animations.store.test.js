@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   selectViewData,
   setAnimationPreviewVisible,
   setItems,
@@ -127,5 +130,42 @@ describe("animations.store", () => {
     expect(
       selectViewData({ state, i18n: EN_I18N }).animationPreviewOpacity,
     ).toBe(1);
+  });
+
+  it("names the animation or folder that cannot be deleted", () => {
+    const state = createInitialState();
+    setItems(
+      { state },
+      {
+        data: {
+          items: {
+            "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+            "animation-one": createAnimationItem({ type: "update" }),
+          },
+          tree: [{ id: "folder-1", children: [{ id: "animation-one" }] }],
+        },
+      },
+    );
+
+    openBlockedDeleteDialog({ state }, { itemId: "animation-one" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "animation-one",
+      blockedDeleteItemName: "Animation One",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Folder One",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
   });
 });

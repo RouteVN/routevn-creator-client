@@ -1,0 +1,515 @@
+---
+title: Resource Usage
+description: Covers the "Used in" list in the detail panel of colors, fonts, animations, text styles, layouts and controls, an unused transform, and the "Can't delete" dialog that a delete of a used item, or of a folder that holds one, opens instead.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: VT Resource Usage
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Covers where resources are used.
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/transforms
+  - action: waitFor
+    selector: rvn-transforms
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: url
+    value: /project/transforms
+  - action: waitFor
+    selector: "rvn-transforms #fileExplorer [data-file-explorer-item='true'][data-item-id='T94KC5Xp3jFx']"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-transforms #fileExplorer [data-file-explorer-item='true'][data-item-id='T94KC5Xp3jFx']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-transforms rvn-resource-usage:not([mode]) rtgl-text:has-text('Not used anywhere')"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/colors
+  - action: waitFor
+    selector: rvn-colors
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: url
+    value: /project/colors
+  - action: waitFor
+    selector: "rvn-colors #fileExplorer [data-file-explorer-item='true'][data-item-id='iQTpkxVy3Yjo']"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-colors #fileExplorer [data-file-explorer-item='true'][data-item-id='iQTpkxVy3Yjo']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-colors rvn-resource-usage:not([mode]) #panelRow0"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-colors #fileExplorer [data-file-explorer-item='true'][data-item-id='iQTpkxVy3Yjo']"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-colors #fileExplorer #dropdownMenu[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-colors #fileExplorer #dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-colors rvn-resource-usage#blockedDeleteDialog rtgl-dialog#dialog[open] #dialogRow1"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "rvn-colors rvn-resource-usage#blockedDeleteDialog"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-colors #fileExplorer [data-file-explorer-item='true'][data-item-id='iQTpkxVy3Yjo']"
+  - action: select
+    selector: "rvn-colors #fileExplorer [data-file-explorer-item='true'][data-item-id='Kd2VA8SepT3h']"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-colors #fileExplorer #dropdownMenu[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-colors #fileExplorer #dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-colors rvn-resource-usage#blockedFolderDeleteDialog rtgl-dialog#dialog[open] #dialogRow1"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "rvn-colors rvn-resource-usage#blockedFolderDeleteDialog"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-colors #fileExplorer [data-file-explorer-item='true'][data-item-id='Kd2VA8SepT3h']"
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/fonts
+  - action: waitFor
+    selector: rvn-fonts
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: url
+    value: /project/fonts
+  - action: waitFor
+    selector: "rvn-fonts #fileExplorer [data-file-explorer-item='true'][data-item-id='7m7oC7i8JTEE']"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-fonts #fileExplorer [data-file-explorer-item='true'][data-item-id='7m7oC7i8JTEE']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-fonts rvn-resource-usage:not([mode]) #panelRow0"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-fonts #fileExplorer [data-file-explorer-item='true'][data-item-id='7m7oC7i8JTEE']"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-fonts #fileExplorer #dropdownMenu[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-fonts #fileExplorer #dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-fonts rvn-resource-usage#blockedDeleteDialog rtgl-dialog#dialog[open] #dialogRow1"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "rvn-fonts rvn-resource-usage#blockedDeleteDialog"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-fonts #fileExplorer [data-file-explorer-item='true'][data-item-id='7m7oC7i8JTEE']"
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/animations
+  - action: waitFor
+    selector: rvn-animations
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: url
+    value: /project/animations
+  - action: waitFor
+    selector: "rvn-animations #fileExplorer [data-file-explorer-item='true'][data-item-id='zcPUL4myXFeY']"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-animations #fileExplorer [data-file-explorer-item='true'][data-item-id='zcPUL4myXFeY']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-animations rvn-resource-usage:not([mode]) #panelRow0"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: ":nth-match(rvn-animations rvn-file-image, 3)"
+    state: attached
+    timeoutMs: 30000
+  - action: waitFor
+    selector: '#detailCanvas[style*="opacity: 1"] canvas'
+    state: attached
+    timeoutMs: 20000
+  - action: wait
+    ms: 1000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepQuery = (root, selector) => { if (!root) return undefined; const direct = root.querySelector?.(selector); if (direct) return direct; for (const node of root.querySelectorAll?.('*') ?? []) { const found = node.shadowRoot ? deepQuery(node.shadowRoot, selector) : undefined; if (found) return found; } return undefined; }; const canvas = deepQuery(document, '#detailCanvas canvas'); canvas.style.visibility = 'hidden'; return getComputedStyle(canvas).visibility; })()"
+    value: hidden
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-animations #fileExplorer [data-file-explorer-item='true'][data-item-id='zcPUL4myXFeY']"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-animations #fileExplorer #dropdownMenu[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-animations #fileExplorer #dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-animations rvn-resource-usage#blockedDeleteDialog rtgl-dialog#dialog[open] #dialogRow1"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: ":nth-match(rvn-animations rvn-file-image, 3)"
+    state: attached
+    timeoutMs: 30000
+  - action: waitFor
+    selector: '#detailCanvas[style*="opacity: 1"] canvas'
+    state: attached
+    timeoutMs: 20000
+  - action: wait
+    ms: 1000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepQuery = (root, selector) => { if (!root) return undefined; const direct = root.querySelector?.(selector); if (direct) return direct; for (const node of root.querySelectorAll?.('*') ?? []) { const found = node.shadowRoot ? deepQuery(node.shadowRoot, selector) : undefined; if (found) return found; } return undefined; }; const canvas = deepQuery(document, '#detailCanvas canvas'); canvas.style.visibility = 'hidden'; return getComputedStyle(canvas).visibility; })()"
+    value: hidden
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "rvn-animations rvn-resource-usage#blockedDeleteDialog"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-animations #fileExplorer [data-file-explorer-item='true'][data-item-id='zcPUL4myXFeY']"
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/text-styles
+  - action: waitFor
+    selector: rvn-text-styles
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: url
+    value: /project/text-styles
+  - action: waitFor
+    selector: "rvn-text-styles #fileExplorer [data-file-explorer-item='true'][data-item-id='e2WbW3vcPZR9']"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-text-styles #fileExplorer [data-file-explorer-item='true'][data-item-id='e2WbW3vcPZR9']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-text-styles rvn-resource-usage:not([mode]) #panelRow0"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: "rvn-text-styles #detailTextStylePreview #main[data-preview-status='ready']"
+    state: attached
+    timeoutMs: 20000
+  - action: wait
+    ms: 700
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-text-styles rvn-resource-usage:not([mode]) #panelRow3"
+    steps:
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 800
+  - action: waitFor
+    selector: "rvn-text-styles rvn-resource-usage:not([mode]) #panelRow9"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-text-styles #detailTextStylePreview #main[data-preview-status='ready']"
+    state: attached
+    timeoutMs: 20000
+  - action: wait
+    ms: 700
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-text-styles #fileExplorer [data-file-explorer-item='true'][data-item-id='e2WbW3vcPZR9']"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-text-styles #fileExplorer #dropdownMenu[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-text-styles #fileExplorer #dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-text-styles rvn-resource-usage#blockedDeleteDialog rtgl-dialog#dialog[open] #dialogRow1"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: "rvn-text-styles #detailTextStylePreview #main[data-preview-status='ready']"
+    state: attached
+    timeoutMs: 20000
+  - action: wait
+    ms: 700
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "rvn-text-styles rvn-resource-usage#blockedDeleteDialog"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-text-styles #fileExplorer [data-file-explorer-item='true'][data-item-id='e2WbW3vcPZR9']"
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/layouts
+  - action: waitFor
+    selector: rvn-layouts
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: url
+    value: /project/layouts
+  - action: waitFor
+    selector: "rvn-layouts #fileExplorer [data-file-explorer-item='true'][data-item-id='fKr5fa67MQWh']"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-layouts #fileExplorer [data-file-explorer-item='true'][data-item-id='fKr5fa67MQWh']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-layouts rvn-resource-usage:not([mode]) #panelRow0"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-layouts #fileExplorer [data-file-explorer-item='true'][data-item-id='fKr5fa67MQWh']"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-layouts #fileExplorer #dropdownMenu[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-layouts #fileExplorer #dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-layouts rvn-resource-usage#blockedDeleteDialog rtgl-dialog#dialog[open] #dialogRow1"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "rvn-layouts rvn-resource-usage#blockedDeleteDialog"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-layouts #fileExplorer [data-file-explorer-item='true'][data-item-id='fKr5fa67MQWh']"
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/controls
+  - action: waitFor
+    selector: rvn-controls
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: url
+    value: /project/controls
+  - action: waitFor
+    selector: "rvn-controls #fileExplorer [data-file-explorer-item='true'][data-item-id='ME2iWq6kRh8X']"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-controls #fileExplorer [data-file-explorer-item='true'][data-item-id='ME2iWq6kRh8X']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-controls rvn-resource-usage:not([mode]) #panelRow0"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-controls #fileExplorer [data-file-explorer-item='true'][data-item-id='ME2iWq6kRh8X']"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-controls #fileExplorer #dropdownMenu[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-controls #fileExplorer #dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-controls rvn-resource-usage#blockedDeleteDialog rtgl-dialog#dialog[open] #dialogRow1"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "rvn-controls rvn-resource-usage#blockedDeleteDialog"
+    state: detached
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-controls #fileExplorer [data-file-explorer-item='true'][data-item-id='ME2iWq6kRh8X']"
+---

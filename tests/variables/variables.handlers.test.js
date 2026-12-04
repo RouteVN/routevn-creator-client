@@ -1,11 +1,28 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  handleAfterMount,
+  handleBlockedDeleteDialogClose,
   handleDataChanged,
+  handleMobileDetailDeleteClick,
   handleVariableCreated,
   handleVariableDelete,
   handleVariableUpdated,
 } from "../../src/pages/variables/variables.handlers.js";
+import {
+  buildResourceUsageIndex,
+  selectResourceUsage,
+} from "../../src/deps/services/shared/resourceUsage.js";
 import { EN_I18N } from "../support/i18n.js";
+
+// Answers usage checks from the usage index the project service builds,
+// here from `repositoryState` alone (it has no scenes).
+const createIndexedResourceUsage = async (repositoryState) => {
+  const index = await buildResourceUsageIndex({
+    repository: { getState: () => repositoryState },
+    store: {},
+  });
+  return async ({ resourceId }) => selectResourceUsage({ index, resourceId });
+};
 
 const createRepositoryState = () => ({
   tags: {},
@@ -35,21 +52,31 @@ const createRepositoryState = () => ({
   },
 });
 
-const createDeps = ({ repositoryState = createRepositoryState() } = {}) => ({
+const createDeps = ({
+  repositoryState = createRepositoryState(),
+  getResourceUsage = async () => ({ usages: [], blocksDelete: false }),
+  selectedItemId,
+} = {}) => ({
   appService: {
     showAlert: vi.fn(),
+    showToast: vi.fn(),
+    reportError: vi.fn(),
   },
   i18n: EN_I18N,
   projectService: {
-    checkResourceUsage: vi.fn(async () => ({ isUsed: false })),
     createVariable: vi.fn(),
     deleteVariables: vi.fn(),
     getRepositoryState: vi.fn(() => repositoryState),
+    getResourceUsage: vi.fn(getResourceUsage),
     getState: vi.fn(() => repositoryState),
+    prepareResourceUsage: vi.fn(async () => {}),
     updateVariable: vi.fn(),
   },
   store: {
-    selectSelectedItemId: vi.fn(() => undefined),
+    openBlockedDeleteDialog: vi.fn(),
+    openBlockedFolderDeleteDialog: vi.fn(),
+    closeBlockedDeleteDialog: vi.fn(),
+    selectSelectedItemId: vi.fn(() => selectedItemId),
     setItems: vi.fn(),
     setTagsData: vi.fn(),
     setSelectedFolderId: vi.fn(),
@@ -277,59 +304,128 @@ describe("variables.handlers", () => {
     expect(deps.render).not.toHaveBeenCalled();
   });
 
-  it("blocks deletion when another computed variable depends on the target", async () => {
-    const repositoryState = createRepositoryState();
-    repositoryState.variables.items.computed1 = {
-      id: "computed1",
-      type: "variable",
-      name: "Score label",
-      variableType: "string",
-      computed: { expr: { var: "variables.variable1" } },
-    };
-    const deps = createDeps({ repositoryState });
-
-    await handleVariableDelete(deps, {
-      _event: { detail: { itemId: "variable1" } },
+  describe("deleting a variable that is used", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
     });
 
-    expect(deps.projectService.deleteVariables).not.toHaveBeenCalled();
-    expect(deps.appService.showAlert).toHaveBeenCalledWith({
-      message: "This variable is used by: Score label",
-      title: "Warning",
-    });
-  });
+    it("starts finding where variables are used when the page mounts", () => {
+      vi.stubGlobal("requestAnimationFrame", (callback) => callback());
+      const deps = createDeps();
+      deps.refs.fileExplorerKeyboardScope = { focus: vi.fn() };
 
-  // The table's Delete menu item and the mobile detail sheet use this
-  // handler, so it must refuse what the explorer refuses.
-  it("blocks deletion while a scene, layout or control still uses the variable", async () => {
-    const deps = createDeps();
-    deps.projectService.checkResourceUsage.mockResolvedValue({ isUsed: true });
+      handleAfterMount(deps);
 
-    await handleVariableDelete(deps, {
-      _event: { detail: { itemId: "variable1" } },
+      expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
+      expect(deps.refs.fileExplorerKeyboardScope.focus).toHaveBeenCalledOnce();
     });
 
-    expect(deps.projectService.checkResourceUsage).toHaveBeenCalledWith({
-      itemId: "variable1",
-      checkTargets: ["scenes", "layouts", "controls"],
-    });
-    expect(deps.projectService.deleteVariables).not.toHaveBeenCalled();
-    expect(deps.appService.showAlert).toHaveBeenCalledWith({
-      message: "Cannot delete resource, it is currently in use.",
-      title: "Warning",
-    });
-  });
+    it("lists the computed variable that uses it instead of deleting it", async () => {
+      const repositoryState = createRepositoryState();
+      repositoryState.variables.items.computed1 = {
+        id: "computed1",
+        type: "variable",
+        name: "Score label",
+        variableType: "string",
+        computed: { expr: { var: "variables.variable1" } },
+      };
+      const deps = createDeps({
+        repositoryState,
+        getResourceUsage: await createIndexedResourceUsage(repositoryState),
+      });
 
-  it("deletes a variable that nothing uses", async () => {
-    const deps = createDeps();
+      await handleVariableDelete(deps, {
+        _event: { detail: { itemId: "variable1" } },
+      });
 
-    await handleVariableDelete(deps, {
-      _event: { detail: { itemId: "variable1" } },
+      expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+        resourceType: "variables",
+        resourceId: "variable1",
+      });
+      await expect(
+        deps.projectService.getResourceUsage.mock.results[0].value,
+      ).resolves.toEqual({
+        usages: [{ type: "variable", id: "computed1", name: "Score label" }],
+        blocksDelete: true,
+      });
+      expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+        itemId: "variable1",
+      });
+      expect(deps.render).toHaveBeenCalled();
+      expect(deps.projectService.deleteVariables).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
     });
 
-    expect(deps.appService.showAlert).not.toHaveBeenCalled();
-    expect(deps.projectService.deleteVariables).toHaveBeenCalledWith({
-      variableIds: ["variable1"],
+    // Before the usage index, nothing checked the characters.
+    it("does not delete a variable a character shows as its name", async () => {
+      const repositoryState = createRepositoryState();
+      repositoryState.characters = {
+        tree: [{ id: "character1" }],
+        items: {
+          character1: {
+            id: "character1",
+            type: "character",
+            name: "Character One",
+            nameVariableId: "variable1",
+          },
+        },
+      };
+      const deps = createDeps({
+        repositoryState,
+        getResourceUsage: await createIndexedResourceUsage(repositoryState),
+      });
+
+      await handleVariableDelete(deps, {
+        _event: { detail: { itemId: "variable1" } },
+      });
+
+      expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+        itemId: "variable1",
+      });
+      expect(deps.projectService.deleteVariables).not.toHaveBeenCalled();
+    });
+
+    // The table's Delete menu item and the mobile detail sheet use this
+    // handler, so it must refuse what the explorer refuses.
+    it("lists where it is used when deleted from the mobile detail sheet", async () => {
+      const deps = createDeps({
+        selectedItemId: "variable1",
+        getResourceUsage: async () => ({
+          usages: [{ type: "scene", id: "scene1", name: "Scene One" }],
+          blocksDelete: true,
+        }),
+      });
+
+      await handleMobileDetailDeleteClick(deps);
+
+      expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+        itemId: "variable1",
+      });
+      expect(deps.projectService.deleteVariables).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("deletes a variable that nothing uses", async () => {
+      const deps = createDeps();
+
+      await handleVariableDelete(deps, {
+        _event: { detail: { itemId: "variable1" } },
+      });
+
+      expect(deps.store.openBlockedDeleteDialog).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+      expect(deps.projectService.deleteVariables).toHaveBeenCalledWith({
+        variableIds: ["variable1"],
+      });
+    });
+
+    it("closes the list", () => {
+      const deps = createDeps();
+
+      handleBlockedDeleteDialogClose(deps);
+
+      expect(deps.store.closeBlockedDeleteDialog).toHaveBeenCalledOnce();
+      expect(deps.render).toHaveBeenCalledOnce();
     });
   });
 });

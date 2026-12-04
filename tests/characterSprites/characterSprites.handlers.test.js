@@ -2,9 +2,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EN_I18N } from "../support/i18n.js";
 import * as characterSpritesStore from "../../src/pages/characterSprites/characterSprites.store.js";
 import {
+  buildResourceUsageIndex,
+  selectResourceUsage,
+} from "../../src/deps/services/shared/resourceUsage.js";
+import {
+  handleAfterMount,
+  handleBlockedDeleteDialogClose,
   handleEditDialogImageClick,
   handleEditFormAction,
+  handleFileExplorerAction,
   handleFileExplorerKeyboardScopeKeyDown,
+  handleItemDelete,
+  handleMobileDetailDeleteClick,
   handleSpritesheetDialogFormAction,
   handleUploadClick,
   handlePreviewCanvasModeClick,
@@ -687,5 +696,260 @@ describe("characterSprites edit dialogs", () => {
         tagIds: ["tag-1"],
       },
     });
+  });
+});
+
+describe("deleting a sprite that is used", () => {
+  const SCENE_USAGE = {
+    type: "scene",
+    id: "scene-1",
+    name: "Scene One",
+    lines: [],
+  };
+  const createRepositoryState = () => ({
+    characters: {
+      tree: [{ id: "character-1" }],
+      items: {
+        "character-1": {
+          id: "character-1",
+          type: "character",
+          name: "Character One",
+          sprites: {
+            tree: [{ id: "folder-1", children: [{ id: "sprite-1" }] }],
+            items: {
+              "folder-1": { id: "folder-1", type: "folder", name: "Faces" },
+              "sprite-1": {
+                id: "sprite-1",
+                type: "image",
+                name: "Smile",
+                fileId: "file-1",
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  // The page with its real store, showing the sprites of "character-1" in
+  // `repositoryState`. `getResourceUsage` and `getResourceFolderUsage` answer
+  // the usage checks.
+  const createDeleteDeps = ({
+    repositoryState = createRepositoryState(),
+    getResourceUsage = async () => ({ usages: [], blocksDelete: false }),
+    folderUsage = { items: [], blocksDelete: false },
+  } = {}) => {
+    const storeState = characterSpritesStore.createInitialState();
+    const store = Object.fromEntries(
+      Object.entries(characterSpritesStore)
+        .filter(([, value]) => typeof value === "function")
+        .map(([name, fn]) => [
+          name,
+          vi.fn((payload) => fn({ state: storeState, i18n: EN_I18N }, payload)),
+        ]),
+    );
+    const character = repositoryState.characters.items["character-1"];
+    store.setCharacterId({ characterId: "character-1" });
+    store.setCharacterName({ characterName: character.name });
+    store.setItems({ spritesData: character.sprites });
+
+    return {
+      i18n: EN_I18N,
+      appService: {
+        getPayload: vi.fn(() => ({ characterId: "character-1" })),
+        showAlert: vi.fn(),
+        showToast: vi.fn(),
+        reportError: vi.fn(),
+      },
+      projectService: {
+        ensureRepository: vi.fn(async () => {}),
+        getState: vi.fn(() => repositoryState),
+        getRepositoryState: vi.fn(() => repositoryState),
+        getResourceUsage: vi.fn(getResourceUsage),
+        getResourceFolderUsage: vi.fn(async () => folderUsage),
+        prepareResourceUsage: vi.fn(async () => {}),
+        deleteCharacterSpriteItem: vi.fn(async () => ({ valid: true })),
+      },
+      store,
+      render: vi.fn(),
+      refs: {
+        fileExplorer: { selectItem: vi.fn() },
+        groupview: { scrollItemIntoView: vi.fn() },
+      },
+    };
+  };
+  const usedBySceneOne = async () => ({
+    usages: [SCENE_USAGE],
+    blocksDelete: true,
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("starts finding where sprites are used when the page mounts", () => {
+    vi.stubGlobal("requestAnimationFrame", (callback) => callback());
+    const deps = createDeleteDeps();
+    deps.refs.fileExplorerKeyboardScope = { focus: vi.fn() };
+
+    handleAfterMount(deps);
+
+    expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
+    expect(deps.refs.fileExplorerKeyboardScope.focus).toHaveBeenCalledOnce();
+  });
+
+  it("lists where it is used instead of deleting it from the grid", async () => {
+    const deps = createDeleteDeps({ getResourceUsage: usedBySceneOne });
+
+    await handleItemDelete(deps, {
+      _event: { detail: { itemId: "sprite-1" } },
+    });
+
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "sprites",
+      resourceId: "sprite-1",
+    });
+    expect(deps.store.selectViewData()).toMatchObject({
+      blockedDeleteItemId: "sprite-1",
+      blockedDeleteItemName: "Smile",
+    });
+    expect(deps.render).toHaveBeenCalled();
+    expect(
+      deps.projectService.deleteCharacterSpriteItem,
+    ).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("lists where it is used when deleted from the mobile detail sheet", async () => {
+    const deps = createDeleteDeps({ getResourceUsage: usedBySceneOne });
+    deps.store.setSelectedItemId({ itemId: "sprite-1" });
+
+    await handleMobileDetailDeleteClick(deps);
+
+    expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+      itemId: "sprite-1",
+    });
+    expect(
+      deps.projectService.deleteCharacterSpriteItem,
+    ).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  // The old check looked at scenes and layouts only.
+  it("does not delete a sprite a control shows", async () => {
+    const repositoryState = createRepositoryState();
+    repositoryState.controls = {
+      tree: [{ id: "control-1" }],
+      items: {
+        "control-1": {
+          id: "control-1",
+          type: "control",
+          name: "Control One",
+          elements: {
+            tree: [{ id: "element-1" }],
+            items: {
+              "element-1": {
+                id: "element-1",
+                type: "sprite",
+                imageId: "sprite-1",
+              },
+            },
+          },
+        },
+      },
+    };
+    const index = await buildResourceUsageIndex({
+      repository: { getState: () => repositoryState },
+      store: {},
+    });
+    const deps = createDeleteDeps({
+      repositoryState,
+      getResourceUsage: async ({ resourceId }) =>
+        selectResourceUsage({ index, resourceId }),
+    });
+
+    await handleItemDelete(deps, {
+      _event: { detail: { itemId: "sprite-1" } },
+    });
+
+    expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+      itemId: "sprite-1",
+    });
+    expect(
+      deps.projectService.deleteCharacterSpriteItem,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("deletes a sprite nothing uses", async () => {
+    const deps = createDeleteDeps();
+
+    await handleItemDelete(deps, {
+      _event: { detail: { itemId: "sprite-1" } },
+    });
+
+    expect(deps.store.openBlockedDeleteDialog).not.toHaveBeenCalled();
+    expect(deps.projectService.deleteCharacterSpriteItem).toHaveBeenCalledWith({
+      characterId: "character-1",
+      spriteIds: ["sprite-1"],
+    });
+  });
+
+  it("lists where it is used when the file explorer deletes it", async () => {
+    const deps = createDeleteDeps({ getResourceUsage: usedBySceneOne });
+
+    await handleFileExplorerAction(deps, {
+      _event: {
+        detail: { itemId: "sprite-1", item: { value: "delete-item" } },
+      },
+    });
+
+    expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+      itemId: "sprite-1",
+    });
+    expect(
+      deps.projectService.deleteCharacterSpriteItem,
+    ).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("lists the used sprites of a folder, with its character, instead of deleting it", async () => {
+    const deps = createDeleteDeps({
+      folderUsage: {
+        items: [{ id: "sprite-1", name: "Smile", usages: [SCENE_USAGE] }],
+        blocksDelete: true,
+      },
+    });
+
+    await handleFileExplorerAction(deps, {
+      _event: {
+        detail: { itemId: "folder-1", item: { value: "delete-item" } },
+      },
+    });
+
+    expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+      resourceType: "sprites",
+      folderId: "folder-1",
+      characterId: "character-1",
+    });
+    expect(deps.store.selectViewData()).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Faces",
+      characterId: "character-1",
+    });
+    expect(
+      deps.projectService.deleteCharacterSpriteItem,
+    ).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("closes the list", () => {
+    const deps = createDeleteDeps();
+    deps.store.openBlockedDeleteDialog({ itemId: "sprite-1" });
+
+    handleBlockedDeleteDialogClose(deps);
+
+    expect(deps.store.selectViewData().blockedDeleteItemId).toBeUndefined();
+    expect(deps.render).toHaveBeenCalledOnce();
   });
 });

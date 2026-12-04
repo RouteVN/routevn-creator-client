@@ -7,6 +7,14 @@ import {
   createDuplicateItemName,
   toFlatItems,
 } from "../../internal/project/tree.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectTransformsPageCopy } from "./support/transformsPageCopy.js";
 
 const TRANSFORM_TAG_SCOPE_KEY = "transforms";
@@ -216,8 +224,12 @@ const {
         value: copy.yesLabel,
       });
     }
+    if (selectedItem?.type === "transform") {
+      detailFields.push(RESOURCE_USAGE_DETAIL_FIELD);
+    }
     return {
       ...baseViewData,
+      ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
       detailFields,
       itemContextMenuItems: createTransformExplorerItemContextMenuItems(copy),
       centerItemContextMenuItems:
@@ -245,6 +257,7 @@ const {
 
 export const createInitialState = () => ({
   ...createCatalogInitialState(),
+  ...createBlockedDeleteState(),
   isAddDialogOpen: false,
   isEditDialogOpen: false,
   targetGroupId: undefined,
@@ -283,6 +296,9 @@ export {
   selectSelectedFolderId,
   selectFolderNameDialogItemId,
   setSearchQuery,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectTransformItemById = selectItemById;

@@ -2,6 +2,14 @@ import { createCatalogPageStore } from "../../internal/ui/resourcePages/catalog/
 import { applyFolderRequiredRootDragOptions } from "../../internal/fileExplorerDragOptions.js";
 import { createTagField } from "../../internal/ui/resourcePages/tags.js";
 import { matchesTagAwareSearch } from "../../internal/resourceTags.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectColorsPageCopy } from "./support/colorsPageCopy.js";
 
 export const COLOR_TAG_SCOPE_KEY = "colors";
@@ -130,6 +138,7 @@ const buildDetailFields = (item, { copy = {} } = {}) => {
       label: copy.rgbValueLabel ?? "RGB Value",
       value: hexToRgb(item.hex ?? ""),
     },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 
@@ -211,6 +220,7 @@ const {
 
     return {
       ...baseViewData,
+      ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
       selectedColorHex: selectedItem?.hex ?? "",
       isEditDialogOpen: state.isEditDialogOpen,
       editButton: copy.editMenuItem ?? "Edit",
@@ -232,6 +242,7 @@ const {
 
 export const createInitialState = () => ({
   ...createCatalogInitialState(),
+  ...createBlockedDeleteState(),
   isEditDialogOpen: false,
   editItemId: undefined,
   isPreviewDialogOpen: false,
@@ -275,6 +286,9 @@ export {
   selectIsCreateTagSubmitting,
   openFolderNameDialog,
   closeFolderNameDialog,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectColorItemById = selectItemById;

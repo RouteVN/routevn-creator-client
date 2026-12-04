@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { initialProjectData } from "../../src/deps/services/shared/projectRepository.js";
 import {
-  buildImageUsageIndex,
-  selectFolderImageIds,
-  selectImageUsage,
+  buildResourceUsageIndex,
+  selectFolderResourceIds,
+  selectResourceUsage,
 } from "../../src/deps/services/shared/resourceUsage.js";
 import { scenePartitionFor } from "../../src/deps/services/shared/collab/partitions.js";
 import {
@@ -261,13 +261,13 @@ const createRepositoryFixture = () => {
   return { fullState, repository, store };
 };
 
-describe("buildImageUsageIndex", () => {
+describe("buildResourceUsageIndex", () => {
   it("lists the lines of every scene that uses an image", async () => {
     const { repository, store } = createRepositoryFixture();
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
-    expect(selectImageUsage({ index, imageId: "image-bg" })).toEqual({
+    expect(selectResourceUsage({ index, resourceId: "image-bg" })).toEqual({
       blocksDelete: true,
       usages: [
         {
@@ -312,7 +312,7 @@ describe("buildImageUsageIndex", () => {
   it("reads the open scene from the repository, stored snapshots in one query, and the rest through the repository", async () => {
     const { repository, store } = createRepositoryFixture();
 
-    await buildImageUsageIndex({ repository, store });
+    await buildResourceUsageIndex({ repository, store });
 
     expect(store.loadMaterializedViewCheckpoints).toHaveBeenCalledTimes(1);
     expect(store.loadMaterializedViewCheckpoints).toHaveBeenCalledWith({
@@ -331,9 +331,9 @@ describe("buildImageUsageIndex", () => {
   it("lists scenes, layouts and controls, in that order", async () => {
     const { repository, store } = createRepositoryFixture();
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
-    expect(selectImageUsage({ index, imageId: "image-button" })).toEqual({
+    expect(selectResourceUsage({ index, resourceId: "image-button" })).toEqual({
       blocksDelete: true,
       usages: [
         {
@@ -359,9 +359,9 @@ describe("buildImageUsageIndex", () => {
   it("lists an animation that uses the image as a transition mask", async () => {
     const { repository, store } = createRepositoryFixture();
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
-    expect(selectImageUsage({ index, imageId: "image-mask" })).toEqual({
+    expect(selectResourceUsage({ index, resourceId: "image-mask" })).toEqual({
       blocksDelete: true,
       usages: [{ type: "animation", id: "animation-wipe", name: "Wipe left" }],
     });
@@ -370,9 +370,9 @@ describe("buildImageUsageIndex", () => {
   it("lets an image be deleted when only a particle nothing shows uses it", async () => {
     const { repository, store } = createRepositoryFixture();
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
-    expect(selectImageUsage({ index, imageId: "image-flake" })).toEqual({
+    expect(selectResourceUsage({ index, resourceId: "image-flake" })).toEqual({
       blocksDelete: true,
       usages: [
         {
@@ -383,7 +383,7 @@ describe("buildImageUsageIndex", () => {
         },
       ],
     });
-    expect(selectImageUsage({ index, imageId: "image-spark" })).toEqual({
+    expect(selectResourceUsage({ index, resourceId: "image-spark" })).toEqual({
       blocksDelete: false,
       usages: [
         {
@@ -407,10 +407,11 @@ describe("buildImageUsageIndex", () => {
     };
     repository.getState = () => structuredClone(fullState);
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
     expect(
-      selectImageUsage({ index, imageId: "image-button" }).usages[0].lines,
+      selectResourceUsage({ index, resourceId: "image-button" }).usages[0]
+        .lines,
     ).toEqual([
       {
         sectionId: "section-3",
@@ -425,13 +426,13 @@ describe("buildImageUsageIndex", () => {
   it("keeps the images the index was built from", async () => {
     const { repository, store } = createRepositoryFixture();
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
-    expect(index.images.items["image-bg"]).toMatchObject({
+    expect(index.collections.images.items["image-bg"]).toMatchObject({
       name: "Classroom",
       fileId: "file-image-bg",
     });
-    expect(index.images.tree).toHaveLength(6);
+    expect(index.collections.images.tree).toHaveLength(6);
   });
 
   it("loads the scenes that have no stored snapshot in batches", async () => {
@@ -467,7 +468,7 @@ describe("buildImageUsageIndex", () => {
     };
     const store = { loadMaterializedViewCheckpoints: vi.fn(async () => []) };
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
     expect(
       repository.getContextState.mock.calls.map(
@@ -475,7 +476,7 @@ describe("buildImageUsageIndex", () => {
       ),
     ).toEqual([20, 20, 5]);
     expect(
-      selectImageUsage({ index, imageId: "image-bg" }).usages.map(
+      selectResourceUsage({ index, resourceId: "image-bg" }).usages.map(
         (usage) => usage.id,
       ),
     ).toEqual(fullScenes.map((scene) => scene.id));
@@ -484,9 +485,9 @@ describe("buildImageUsageIndex", () => {
   it("finds no usage for an image nothing uses", async () => {
     const { repository, store } = createRepositoryFixture();
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
-    expect(selectImageUsage({ index, imageId: "image-free" })).toEqual({
+    expect(selectResourceUsage({ index, resourceId: "image-free" })).toEqual({
       blocksDelete: false,
       usages: [],
     });
@@ -503,13 +504,13 @@ describe("buildImageUsageIndex", () => {
         })),
     );
 
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
     expect(repository.getContextState).toHaveBeenCalledWith({
       sceneIds: ["scene-opening", "scene-ending"],
     });
     expect(
-      selectImageUsage({ index, imageId: "image-bg" }).usages.map(
+      selectResourceUsage({ index, resourceId: "image-bg" }).usages.map(
         (usage) => usage.id,
       ),
     ).toEqual(["scene-opening", "scene-ending"]);
@@ -517,12 +518,15 @@ describe("buildImageUsageIndex", () => {
 
   it("returns usages that can be changed without changing the index", async () => {
     const { repository, store } = createRepositoryFixture();
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
 
-    selectImageUsage({ index, imageId: "image-bg" }).usages[0].lines.length = 0;
+    selectResourceUsage({
+      index,
+      resourceId: "image-bg",
+    }).usages[0].lines.length = 0;
 
     expect(
-      selectImageUsage({ index, imageId: "image-bg" }).usages[0].lines,
+      selectResourceUsage({ index, resourceId: "image-bg" }).usages[0].lines,
     ).toHaveLength(2);
   });
 
@@ -530,7 +534,7 @@ describe("buildImageUsageIndex", () => {
   // so it has to agree with the check the other resource pages delete with.
   it("blocks a delete exactly when recursivelyCheckResource finds the image in use", async () => {
     const { fullState, repository, store } = createRepositoryFixture();
-    const index = await buildImageUsageIndex({ repository, store });
+    const index = await buildResourceUsageIndex({ repository, store });
     const domainState = projectRepositoryStateToDomainState({
       repositoryState: fullState,
       projectId: "project-1",
@@ -550,7 +554,7 @@ describe("buildImageUsageIndex", () => {
     const actual = Object.fromEntries(
       imageIds.map((imageId) => [
         imageId,
-        selectImageUsage({ index, imageId }).blocksDelete,
+        selectResourceUsage({ index, resourceId: imageId }).blocksDelete,
       ]),
     );
 
@@ -566,7 +570,7 @@ describe("buildImageUsageIndex", () => {
   });
 });
 
-describe("selectFolderImageIds", () => {
+describe("selectFolderResourceIds", () => {
   const images = {
     items: {
       "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
@@ -592,21 +596,426 @@ describe("selectFolderImageIds", () => {
   };
 
   it("lists the images in a folder and in the folders inside it, in tree order", () => {
-    expect(selectFolderImageIds({ images, folderId: "folder-1" })).toEqual([
-      "image-1",
-      "image-2",
-      "image-3",
-    ]);
+    expect(
+      selectFolderResourceIds({ collection: images, folderId: "folder-1" }),
+    ).toEqual(["image-1", "image-2", "image-3"]);
   });
 
   it("lists the images of a folder inside another folder", () => {
-    expect(selectFolderImageIds({ images, folderId: "folder-2" })).toEqual([
-      "image-2",
-    ]);
+    expect(
+      selectFolderResourceIds({ collection: images, folderId: "folder-2" }),
+    ).toEqual(["image-2"]);
   });
 
   it("lists nothing for an empty folder or a folder that is not there", () => {
-    expect(selectFolderImageIds({ images, folderId: "folder-3" })).toEqual([]);
-    expect(selectFolderImageIds({ images, folderId: "folder-9" })).toEqual([]);
+    expect(
+      selectFolderResourceIds({ collection: images, folderId: "folder-3" }),
+    ).toEqual([]);
+    expect(
+      selectFolderResourceIds({ collection: images, folderId: "folder-9" }),
+    ).toEqual([]);
+  });
+});
+
+// A project where every kind of resource is used somewhere. Every scene's
+// lines are in the repository state, as they are for the open scene.
+const createAllResourcesRepository = () => {
+  const state = structuredClone(initialProjectData);
+  state.sounds = createCollection([
+    { id: "sound-theme", type: "sound", name: "Theme" },
+    { id: "sound-click", type: "sound", name: "Click" },
+    { id: "sound-free", type: "sound", name: "Unused" },
+  ]);
+  state.colors = createCollection([
+    { id: "color-ink", type: "color", name: "Ink", hex: "#000000" },
+  ]);
+  state.fonts = createCollection([
+    { id: "font-serif", type: "font", name: "Serif" },
+  ]);
+  state.textStyles = createCollection([
+    {
+      id: "style-body",
+      type: "textStyle",
+      name: "Body",
+      colorId: "color-ink",
+      fontId: "font-serif",
+    },
+  ]);
+  state.variables = createCollection([
+    { id: "variable-score", type: "variable", name: "Score" },
+    { id: "variable-name", type: "variable", name: "Player name" },
+    {
+      id: "variable-total",
+      type: "variable",
+      name: "Total",
+      computed: { expr: { var: "variables.variable-score" } },
+    },
+  ]);
+  state.characters = createCollection([
+    {
+      id: "character-hero",
+      type: "character",
+      name: "Hero",
+      nameVariableId: "variable-name",
+      sprites: createCollection([
+        { id: "sprite-smile", type: "image", name: "Smile", fileId: "f-1" },
+      ]),
+    },
+    {
+      id: "character-guide",
+      type: "character",
+      name: "Guide",
+      sprites: createCollection([]),
+    },
+  ]);
+  state.layouts = createCollection([
+    {
+      id: "layout-menu",
+      type: "layout",
+      name: "Main menu",
+      layoutType: "general",
+      elements: createCollection([
+        {
+          id: "element-1",
+          type: "text",
+          textStyleId: "style-body",
+          clickSoundId: "sound-click",
+        },
+        {
+          id: "element-2",
+          type: "fragment",
+          fragmentLayoutId: "layout-footer",
+        },
+        { id: "element-3", type: "fragment", fragmentLayoutId: "layout-menu" },
+      ]),
+    },
+    {
+      id: "layout-footer",
+      type: "layout",
+      name: "Footer",
+      layoutType: "general",
+      elements: createCollection([]),
+    },
+  ]);
+  state.controls = createCollection([
+    {
+      id: "control-skip",
+      type: "control",
+      name: "Skip",
+      elements: createCollection([
+        { id: "element-4", type: "sprite", resourceId: "sprite-smile" },
+      ]),
+    },
+  ]);
+  state.scenes = createCollection([
+    createScene({
+      id: "scene-opening",
+      name: "Opening",
+      sections: [
+        createSection({
+          id: "section-1",
+          name: "Section 1",
+          lines: [
+            { id: "line-1", actions: { bgm: { resourceId: "sound-theme" } } },
+            {
+              id: "line-2",
+              actions: {
+                character: {
+                  items: [
+                    {
+                      id: "character-hero",
+                      sprites: [{ id: "body", resourceId: "sprite-smile" }],
+                    },
+                    { id: "character-guide" },
+                  ],
+                },
+              },
+            },
+            {
+              id: "line-3",
+              actions: {
+                updateVariable: {
+                  operations: [{ variableId: "variable-score", op: "add" }],
+                },
+              },
+            },
+          ],
+        }),
+      ],
+    }),
+  ]);
+
+  const repository = {
+    getState: () => structuredClone(state),
+    getContextState: vi.fn(),
+  };
+  const store = { loadMaterializedViewCheckpoints: vi.fn(async () => []) };
+
+  return { repository, store };
+};
+
+const lineAt = (lineNumber, actionTypes) => ({
+  sectionId: "section-1",
+  sectionName: "Section 1",
+  lineId: `line-${lineNumber}`,
+  lineNumber,
+  actionTypes,
+});
+
+describe("buildResourceUsageIndex for other resources", () => {
+  const buildIndex = () => {
+    const { repository, store } = createAllResourcesRepository();
+    return buildResourceUsageIndex({ repository, store });
+  };
+
+  it("lists the lines, layouts and controls that use a sound", async () => {
+    const index = await buildIndex();
+
+    expect(selectResourceUsage({ index, resourceId: "sound-theme" })).toEqual({
+      blocksDelete: true,
+      usages: [
+        {
+          type: "scene",
+          id: "scene-opening",
+          name: "Opening",
+          lines: [lineAt(1, ["bgm"])],
+        },
+      ],
+    });
+    expect(selectResourceUsage({ index, resourceId: "sound-click" })).toEqual({
+      blocksDelete: true,
+      usages: [{ type: "layout", id: "layout-menu", name: "Main menu" }],
+    });
+    expect(selectResourceUsage({ index, resourceId: "sound-free" })).toEqual({
+      blocksDelete: false,
+      usages: [],
+    });
+  });
+
+  it("lists the text styles that use a color or a font, and the layouts that use a text style", async () => {
+    const index = await buildIndex();
+    const textStyleUsage = [
+      { type: "textStyle", id: "style-body", name: "Body" },
+    ];
+
+    expect(selectResourceUsage({ index, resourceId: "color-ink" })).toEqual({
+      blocksDelete: true,
+      usages: textStyleUsage,
+    });
+    expect(selectResourceUsage({ index, resourceId: "font-serif" })).toEqual({
+      blocksDelete: true,
+      usages: textStyleUsage,
+    });
+    expect(selectResourceUsage({ index, resourceId: "style-body" })).toEqual({
+      blocksDelete: true,
+      usages: [{ type: "layout", id: "layout-menu", name: "Main menu" }],
+    });
+  });
+
+  it("lists the lines, layouts and controls that use a color directly", async () => {
+    const state = structuredClone(initialProjectData);
+    state.colors = createCollection([
+      { id: "color-paper", type: "color", name: "Paper", hex: "#ffffff" },
+    ]);
+    state.layouts = createCollection([
+      {
+        id: "layout-card",
+        type: "layout",
+        name: "Card",
+        layoutType: "general",
+        elements: createCollection([
+          { id: "element-1", type: "rect", colorId: "color-paper" },
+        ]),
+      },
+    ]);
+    state.controls = createCollection([
+      {
+        id: "control-panel",
+        type: "control",
+        name: "Panel",
+        elements: createCollection([
+          { id: "element-2", type: "rect", colorId: "color-paper" },
+        ]),
+      },
+    ]);
+    state.scenes = createCollection([
+      createScene({
+        id: "scene-opening",
+        name: "Opening",
+        sections: [
+          createSection({
+            id: "section-1",
+            name: "Section 1",
+            lines: [
+              dialogueLine("line-1"),
+              {
+                id: "line-2",
+                actions: { background: { colorId: "color-paper" } },
+              },
+            ],
+          }),
+        ],
+      }),
+    ]);
+    const repository = {
+      getState: () => structuredClone(state),
+      getContextState: vi.fn(),
+    };
+    const store = { loadMaterializedViewCheckpoints: vi.fn(async () => []) };
+
+    const index = await buildResourceUsageIndex({ repository, store });
+
+    expect(selectResourceUsage({ index, resourceId: "color-paper" })).toEqual({
+      blocksDelete: true,
+      usages: [
+        {
+          type: "scene",
+          id: "scene-opening",
+          name: "Opening",
+          lines: [lineAt(2, ["background"])],
+        },
+        { type: "layout", id: "layout-card", name: "Card" },
+        { type: "control", id: "control-panel", name: "Panel" },
+      ],
+    });
+  });
+
+  it("lists the computed variables and characters that use a variable", async () => {
+    const index = await buildIndex();
+
+    expect(
+      selectResourceUsage({ index, resourceId: "variable-score" }),
+    ).toEqual({
+      blocksDelete: true,
+      usages: [
+        {
+          type: "scene",
+          id: "scene-opening",
+          name: "Opening",
+          lines: [lineAt(3, ["updateVariable"])],
+        },
+        { type: "variable", id: "variable-total", name: "Total" },
+      ],
+    });
+    expect(selectResourceUsage({ index, resourceId: "variable-name" })).toEqual(
+      {
+        blocksDelete: true,
+        usages: [{ type: "character", id: "character-hero", name: "Hero" }],
+      },
+    );
+  });
+
+  it("lists the places that use a sprite under the sprite and its character", async () => {
+    const index = await buildIndex();
+    const spritePlaces = [
+      {
+        type: "scene",
+        id: "scene-opening",
+        name: "Opening",
+        lines: [lineAt(2, ["character"])],
+      },
+      { type: "control", id: "control-skip", name: "Skip" },
+    ];
+
+    expect(selectResourceUsage({ index, resourceId: "sprite-smile" })).toEqual({
+      blocksDelete: true,
+      usages: spritePlaces,
+    });
+    expect(
+      selectResourceUsage({ index, resourceId: "character-hero" }),
+    ).toEqual({ blocksDelete: true, usages: spritePlaces });
+  });
+
+  it("lists a character a line shows without a sprite", async () => {
+    const index = await buildIndex();
+
+    expect(
+      selectResourceUsage({ index, resourceId: "character-guide" }).usages,
+    ).toEqual([
+      {
+        type: "scene",
+        id: "scene-opening",
+        name: "Opening",
+        lines: [lineAt(2, ["character"])],
+      },
+    ]);
+  });
+
+  it("lists a layout that holds another as a fragment, but not one that holds itself", async () => {
+    const index = await buildIndex();
+
+    expect(selectResourceUsage({ index, resourceId: "layout-footer" })).toEqual(
+      {
+        blocksDelete: true,
+        usages: [{ type: "layout", id: "layout-menu", name: "Main menu" }],
+      },
+    );
+    expect(selectResourceUsage({ index, resourceId: "layout-menu" })).toEqual({
+      blocksDelete: false,
+      usages: [],
+    });
+  });
+
+  it("keeps every collection it was built from", async () => {
+    const index = await buildIndex();
+
+    expect(Object.keys(index.collections)).toEqual([
+      "images",
+      "sounds",
+      "videos",
+      "characters",
+      "transforms",
+      "animations",
+      "audioEffects",
+      "particles",
+      "spritesheets",
+      "colors",
+      "fonts",
+      "textStyles",
+      "layouts",
+      "variables",
+      "controls",
+    ]);
+    expect(index.collections.sounds.items["sound-theme"].name).toBe("Theme");
+  });
+});
+
+describe("selectResourceUsage for particles", () => {
+  it("lists the scenes that show a particle and marks it shown for its images", async () => {
+    const { repository, store } = createRepositoryFixture();
+
+    const index = await buildResourceUsageIndex({ repository, store });
+
+    expect(selectResourceUsage({ index, resourceId: "particle-snow" })).toEqual(
+      {
+        blocksDelete: true,
+        usages: [
+          {
+            type: "scene",
+            id: "scene-opening",
+            name: "Opening",
+            lines: [
+              {
+                sectionId: "section-2",
+                sectionName: "Section 2",
+                lineId: "line-4",
+                lineNumber: 1,
+                actionTypes: ["visual"],
+              },
+            ],
+          },
+        ],
+      },
+    );
+    expect(
+      selectResourceUsage({ index, resourceId: "image-flake" }).usages,
+    ).toEqual([
+      {
+        type: "particle",
+        id: "particle-snow",
+        name: "Snowfall",
+        isShown: true,
+      },
+    ]);
   });
 });

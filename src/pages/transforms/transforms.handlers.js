@@ -8,6 +8,11 @@ import { createCatalogPageHandlers } from "../../internal/ui/resourcePages/catal
 import { appendTagIdToForm } from "../../internal/ui/resourcePages/tags.js";
 import { runResourcePageMutation } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   getTagsCollection,
   resolveCollectionWithTags,
 } from "../../internal/resourceTags.js";
@@ -66,6 +71,7 @@ const {
 } = createCatalogPageHandlers({
   resourceType: "transforms",
   copy: ({ i18n }) => selectTransformsPageCopy(i18n),
+  showDeleteBlocked: showResourceDeleteBlocked,
   onEditKey: ({ deps, selectedItemId }) => {
     navigateToEditor({
       appService: deps.appService,
@@ -211,6 +217,7 @@ export const handleAfterMount = (deps) => {
   const { projectService } = deps;
   handleAfterMountBase(deps);
   void projectService.requestTransformThumbnails();
+  prepareResourceUsage(deps);
 };
 
 export const handleTransformItemDoubleClick = (deps, payload) => {
@@ -404,23 +411,22 @@ export const handleEditFormAction = async (deps, payload) => {
   await handleDataChanged(deps, { selectedItemId: editItemId });
 };
 
+// A transform that something uses is not deleted. The dialog lists where it
+// is used instead.
 export const handleItemDelete = async (deps, payload) => {
-  const { appService, projectService } = deps;
+  const { projectService } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
   if (!itemId) {
     return;
   }
 
-  const usage = await projectService.checkResourceUsage({
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "transforms",
     itemId,
-    checkTargets: ["scenes", "layouts"],
+    copy,
   });
-
-  if (usage.isUsed) {
-    appService.showAlert({
-      message: copy.cannotDeleteResourceInUse,
-    });
+  if (!canDelete) {
     return;
   }
 
@@ -487,4 +493,11 @@ export const handleItemDuplicate = async (deps, payload) => {
   await handleDataChanged(deps, {
     selectedItemId: duplicateTransformId,
   });
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

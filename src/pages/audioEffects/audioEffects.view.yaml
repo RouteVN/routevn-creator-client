@@ -1,4 +1,12 @@
 refs:
+  blockedDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
+  blockedFolderDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
   fileExplorer:
     eventListeners:
       file-action:
@@ -153,7 +161,9 @@ template:
                                       - rtgl-text w=1fg ellipsis=true: ${selectedDetailName}
                                       - rtgl-svg svg=edit wh=16: null
                                   - $if selectedItemId:
-                                      - rtgl-view d=v w=f h=1fg p=md g=md sv:
+                                      # The panel scrolls, with room to scroll the last field clear of the
+                                      # help button.
+                                      - 'rtgl-view d=v w=f h=1fg p=md g=md sv style="min-height: 0;"':
                                           - $if selectedItemDescription:
                                               - rtgl-view d=v w=f g=xs:
                                                   - rtgl-text c=mu-fg: ${descriptionLabel}
@@ -167,6 +177,8 @@ template:
                                           - rtgl-view d=v w=f g=xs:
                                               - rtgl-text c=mu-fg: ${configurationLabel}
                                               - rtgl-text s=sm: ${selectedAudioEffectSummary}
+                                          - rvn-resource-usage key=${selectedItemId} resource-type=audioEffects :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
+                                          - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null
                                     $else:
                                       - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}: null
                             $else:
@@ -204,6 +216,7 @@ template:
                       - rtgl-view d=v w=f g=xs:
                           - rtgl-text c=mu-fg: ${configurationLabel}
                           - rtgl-text s=sm: ${selectedAudioEffectSummary}
+                      - rvn-resource-usage key=${selectedItemId} resource-type=audioEffects :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
   - rtgl-dialog#folderNameDialog ?open=${isFolderNameDialogOpen} s=sm:
       - rtgl-form#folderNameForm key=${folderNameDialogItemId} slot=content :defaultValues=${folderNameDialogDefaultValues} :form=${folderNameForm}: null
   - rtgl-dialog#addDialog ?open=${isAddDialogOpen} s=md md-layout=fixed-top:
@@ -214,3 +227,11 @@ template:
           - rtgl-form#editForm key=${isEditDialogOpen} :defaultValues=${editDefaultValues} :form=${editForm} sticky sbv=touch bottom-spacer=96 w=f h=f: null
   - rtgl-dialog#createTagDialog ?open=${isCreateTagDialogOpen} s=sm:
       - rtgl-form#createTagForm key=${isCreateTagDialogOpen} slot=content :defaultValues=${createTagDefaultValues} :form=${createTagForm}: null
+  # An audio effect that is used cannot be deleted: this lists where it is
+  # used.
+  - $if blockedDeleteItemId:
+      - rvn-resource-usage#blockedDeleteDialog key=${blockedDeleteItemId} mode=blocked-delete resource-type=audioEffects :resourceId=${blockedDeleteItemId} :resourceName=${blockedDeleteItemName}: null
+  # A folder that holds a used audio effect cannot be deleted: this lists
+  # those audio effects and where each is used.
+  - $if blockedDeleteFolderId:
+      - rvn-resource-usage#blockedFolderDeleteDialog key=${blockedDeleteFolderId} mode=blocked-folder-delete resource-type=audioEffects :folderId=${blockedDeleteFolderId} :folderName=${blockedDeleteFolderName}: null

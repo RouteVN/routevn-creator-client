@@ -78,12 +78,9 @@ describe("images file explorer", () => {
             },
           },
         }),
-        checkResourceUsage: vi.fn(async () => ({
-          isUsed: true,
-          count: 1,
-          inProps: {
-            scenes: [{ property: "bgmId" }],
-          },
+        getResourceUsage: vi.fn(async () => ({
+          usages: [{ type: "scene", id: "scene-1", name: "Scene", lines: [] }],
+          blocksDelete: true,
         })),
         deleteImages,
       },
@@ -104,9 +101,9 @@ describe("images file explorer", () => {
       },
     });
 
-    expect(deps.projectService.checkResourceUsage).toHaveBeenCalledWith({
-      itemId: "image-1",
-      checkTargets: ["scenes", "layouts", "controls", "animations"],
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "images",
+      resourceId: "image-1",
     });
     expect(deleteImages).not.toHaveBeenCalled();
     expect(deps.appService.showAlert).toHaveBeenCalledWith({

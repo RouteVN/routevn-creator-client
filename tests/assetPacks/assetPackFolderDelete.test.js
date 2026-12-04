@@ -14,6 +14,8 @@ import { selectColorsPageCopy } from "../../src/pages/colors/support/colorsPageC
 const EN_I18N = yaml.load(
   readFileSync(new URL("../../src/i18n/en.yaml", import.meta.url), "utf8"),
 );
+// Nothing in the folders is used, so only the asset pack can stop a delete.
+const NOTHING_USED = { items: [], blocksDelete: false };
 const IN_PACK_MESSAGE =
   "The asset pack “Pack One” uses this folder or a folder in it. Remove it from the pack, then delete the folder.";
 
@@ -90,6 +92,7 @@ describe("deleting a folder an asset pack picks", () => {
       projectService: {
         ensureRepository: vi.fn(async () => {}),
         getState: () => repository.getState(),
+        getResourceFolderUsage: vi.fn(async () => NOTHING_USED),
         deleteColors: (payload) => api.deleteColors(payload),
       },
     };
@@ -130,6 +133,7 @@ describe("deleting a folder an asset pack picks", () => {
             tree: [{ id: "colors-1" }],
           },
         }),
+        getResourceFolderUsage: vi.fn(async () => NOTHING_USED),
         deleteColors: vi.fn(async () => ({
           valid: false,
           error: { code: "validation_failed", details: {} },
@@ -174,7 +178,7 @@ describe("deleting a folder an asset pack picks", () => {
               tree: [{ id: "folder-1" }],
             },
           }),
-          checkResourceUsage: vi.fn(async () => ({ isUsed: false })),
+          getResourceFolderUsage: vi.fn(async () => NOTHING_USED),
           [deleteMethod]: vi.fn(async () => ({
             valid: false,
             error: {

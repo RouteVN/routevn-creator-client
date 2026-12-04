@@ -1,17 +1,15 @@
-import { formatList } from "../dates.js";
 import { generateId } from "../id.js";
 import { formatI18nCopy } from "./i18nCopy.js";
-import { getResourcePageErrorMessage } from "./resourcePages/resourcePageErrors.js";
+import {
+  getResourcePageErrorMessage,
+  runResourcePageMutation,
+} from "./resourcePages/resourcePageErrors.js";
 import {
   getFirstTextStyleId,
   getTextStyleCount,
   getTextStyleRemovalCount,
 } from "../../constants/textStyles.js";
 import { canItemReceiveChildren } from "../fileExplorerDragOptions.js";
-import {
-  getComputedVariableDeletionDependents,
-  recursivelyCheckResource,
-} from "../project/projection.js";
 
 export const isTextElementType = (type) =>
   [
@@ -291,195 +289,67 @@ const getFailedDeleteMessage = ({ copy, error }) => {
   return copy.failedDeleteResource ?? "Failed to delete resource.";
 };
 
-const checkResourceUsage = async ({
-  projectService,
-  state,
-  itemId,
-  checkTargets = [],
-}) => {
-  if (checkTargets.includes("scenes")) {
-    return projectService.checkResourceUsage({
-      itemId,
-      checkTargets,
-    });
-  }
-
-  return recursivelyCheckResource({
-    state,
-    itemId,
-    checkTargets,
-  });
-};
-
-const validateResourceDeletion = async ({
+// Whether an item, or a folder and everything in it, can be deleted. It is
+// the check whose places the page's "Used in" list shows, so the two cannot
+// disagree. A sprite folder also takes the `characterId` that owns it.
+export const validateResourceDeletion = async ({
   projectService,
   resourceType,
   currentItem,
   itemId,
+  characterId,
 }) => {
-  const state = projectService.getState();
-  const currentItemType = currentItem?.type;
-  const collection = state?.[resourceType];
-
-  if (currentItemType === "folder") {
-    const descendantIds = [];
-    const pendingParentIds = [itemId];
-
-    while (pendingParentIds.length > 0) {
-      const parentId = pendingParentIds.shift();
-
-      for (const [childId, childItem] of Object.entries(
-        collection?.items ?? {},
-      )) {
-        if (childItem?.parentId !== parentId) {
-          continue;
-        }
-
-        descendantIds.push(childId);
-        pendingParentIds.push(childId);
-      }
-    }
-
-    for (const descendantId of descendantIds) {
-      const descendantItem = collection?.items?.[descendantId];
-      if (!descendantItem || descendantItem.type === "folder") {
-        continue;
-      }
-
-      const descendantDeletion = await validateResourceDeletion({
-        projectService,
-        resourceType,
-        currentItem: descendantItem,
-        itemId: descendantId,
-      });
-      if (!descendantDeletion.canDelete) {
-        return descendantDeletion;
-      }
-    }
-
+  // Nothing in a project points at an asset pack.
+  if (resourceType === "assetPacks") {
     return { canDelete: true };
   }
 
-  if (currentItemType === "character") {
-    if (currentItem?.sprites?.items) {
-      for (const spriteId of Object.keys(currentItem.sprites.items)) {
-        const usage = await checkResourceUsage({
-          projectService,
-          state,
-          itemId: spriteId,
-          checkTargets: ["scenes", "layouts", "controls"],
-        });
-
-        if (usage.isUsed) {
-          return { canDelete: false, reason: "in-use" };
-        }
-      }
-    }
-  }
-
-  if (currentItemType === "textStyle") {
-    const textStyleCount = getTextStyleCount(state.textStyles);
-    const removalCount = getTextStyleRemovalCount(state.textStyles, itemId);
+  if (resourceType === "textStyles") {
+    const textStyles = projectService.getState()?.textStyles;
+    const textStyleCount = getTextStyleCount(textStyles);
+    const removalCount = getTextStyleRemovalCount(textStyles, itemId);
     if (textStyleCount - removalCount < 1) {
       return { canDelete: false, reason: "minimum-text-style" };
     }
   }
 
-  // Nothing in a project points at an asset pack.
-  if (currentItemType === "assetPack") {
-    return { canDelete: true };
-  }
+  const usage =
+    currentItem?.type === "folder"
+      ? await projectService.getResourceFolderUsage({
+          resourceType,
+          folderId: itemId,
+          characterId,
+        })
+      : await projectService.getResourceUsage({
+          resourceType,
+          resourceId: itemId,
+        });
 
-  // Text styles are checked in scenes too, since a visual on a line can hold
-  // its own layout with text in it.
-  let checkTargets = ["scenes", "layouts", "controls"];
-  if (currentItemType === "color" || currentItemType === "font") {
-    checkTargets = ["textStyles"];
-  } else if (resourceType === "characters") {
-    checkTargets = ["scenes", "layouts", "controls"];
-  } else if (resourceType === "images") {
-    // An image that a transition mask uses cannot be deleted.
-    checkTargets = ["scenes", "layouts", "controls", "animations"];
-  }
-
-  const usage = await checkResourceUsage({
-    projectService,
-    state,
-    itemId,
-    checkTargets,
-  });
-
-  if (usage.isUsed) {
-    return { canDelete: false, reason: "in-use" };
-  }
-
-  return { canDelete: true };
+  return usage.blocksDelete
+    ? { canDelete: false, reason: "in-use" }
+    : { canDelete: true };
 };
 
-const validateVariableDeletion = async ({
-  projectService,
-  resourceType,
+// Tells the user why a delete did not go ahead. A use is listed by the page,
+// through `showDeleteBlocked`, when the page has that list.
+const showDeletionBlocked = ({
+  deps,
+  deletion,
+  itemId,
   currentItem,
-  itemId,
   copy,
-  dateTime,
+  showDeleteBlocked,
 }) => {
-  const resourceValidation = await validateResourceDeletion({
-    projectService,
-    resourceType,
-    currentItem,
-    itemId,
-  });
-  if (!resourceValidation.canDelete) {
-    return resourceValidation;
+  if (deletion.reason === "in-use" && showDeleteBlocked) {
+    showDeleteBlocked({
+      deps,
+      itemId,
+      isFolder: currentItem?.type === "folder",
+    });
+    return;
   }
 
-  const dependents = getComputedVariableDeletionDependents(
-    projectService.getRepositoryState()?.variables,
-    { variableIds: [itemId] },
-  );
-  if (dependents.length === 0) {
-    return resourceValidation;
-  }
-
-  return {
-    canDelete: false,
-    message: (
-      copy.computedVariableDeleteBlocked ??
-      "This variable is used by: {dependents}"
-    ).replace("{dependents}", () =>
-      formatList(
-        dependents.map((item) => item.name),
-        dateTime,
-      ),
-    ),
-  };
-};
-
-// The Variables page also deletes from its table and its detail panel. Those
-// deletes need the explorer's checks, or a scene can keep updating a variable
-// that no longer exists.
-export const checkVariableDeletion = async ({
-  projectService,
-  itemId,
-  copy = {},
-  dateTime,
-}) => {
-  const currentItem = projectService.getState()?.variables?.items?.[itemId];
-  const deletion = await validateVariableDeletion({
-    projectService,
-    resourceType: "variables",
-    currentItem,
-    itemId,
-    copy,
-    dateTime,
-  });
-  if (deletion.canDelete) {
-    return deletion;
-  }
-
-  return {
-    canDelete: false,
+  deps.appService.showAlert({
     message:
       deletion.message ??
       getDeletionBlockedCopyMessage({
@@ -487,7 +357,44 @@ export const checkVariableDeletion = async ({
         itemType: currentItem?.type,
         reason: deletion.reason,
       }),
-  };
+  });
+};
+
+// Whether a delete from the explorer can go ahead. When it cannot, the user
+// is told why: where the item is used, another rule the delete breaks, or
+// that the check itself failed.
+const checkExplorerDeletion = async ({
+  deps,
+  validate,
+  itemId,
+  currentItem,
+  copy,
+  showDeleteBlocked,
+}) => {
+  const attempt = await runResourcePageMutation({
+    appService: deps.appService,
+    fallbackMessage: copy.failedDeleteResource ?? "Failed to delete resource.",
+    title: copy.errorTitle ?? "Error",
+    action: validate,
+  });
+  if (!attempt.ok) {
+    return false;
+  }
+
+  const deletion = attempt.result;
+  if (deletion.canDelete) {
+    return true;
+  }
+
+  showDeletionBlocked({
+    deps,
+    deletion,
+    itemId,
+    currentItem,
+    copy,
+    showDeleteBlocked,
+  });
+  return false;
 };
 
 // The Text Styles page also deletes from its grid and its detail sheet.
@@ -511,6 +418,7 @@ export const checkTextStyleDeletion = async ({
 
   return {
     canDelete: false,
+    reason: deletion.reason,
     message: getDeletionBlockedCopyMessage({
       copy,
       itemType: currentItem?.type,
@@ -519,11 +427,14 @@ export const checkTextStyleDeletion = async ({
   };
 };
 
+// `showDeleteBlocked({ deps, itemId, isFolder })` lists where an item that
+// cannot be deleted is used, in place of a plain alert.
 export const createResourceFileExplorerHandlers = ({
   resourceType,
   refresh = noopRefresh,
   copy,
   validateDeletion = validateResourceDeletion,
+  showDeleteBlocked,
 }) => {
   const resolveCopy = (deps) => {
     if (typeof copy === "function") {
@@ -610,24 +521,23 @@ export const createResourceFileExplorerHandlers = ({
           return;
         }
 
-        const deleteValidation = await validateDeletion({
-          projectService,
-          resourceType,
-          currentItem,
+        const canDelete = await checkExplorerDeletion({
+          deps,
           itemId,
+          currentItem,
           copy: resolvedCopy,
-          dateTime: deps.i18n.dateTime,
+          showDeleteBlocked,
+          validate: () =>
+            validateDeletion({
+              projectService,
+              resourceType,
+              currentItem,
+              itemId,
+              copy: resolvedCopy,
+              dateTime: deps.i18n.dateTime,
+            }),
         });
-        if (!deleteValidation.canDelete) {
-          appService.showAlert({
-            message:
-              deleteValidation.message ??
-              getDeletionBlockedCopyMessage({
-                copy: resolvedCopy,
-                itemType: currentItem?.type,
-                reason: deleteValidation.reason,
-              }),
-          });
+        if (!canDelete) {
           return;
         }
 
@@ -722,6 +632,7 @@ export const createResourceFileExplorerHandlers = ({
 export const createLayoutsFileExplorerHandlers = ({
   refresh = noopRefresh,
   copy,
+  showDeleteBlocked,
 }) => {
   const resolveCopy = (deps) => {
     if (typeof copy === "function") {
@@ -792,19 +703,21 @@ export const createLayoutsFileExplorerHandlers = ({
           return;
         }
 
-        const usage = await checkResourceUsage({
-          projectService,
-          state,
+        const canDelete = await checkExplorerDeletion({
+          deps,
           itemId,
-          checkTargets: ["scenes"],
+          currentItem,
+          copy: resolvedCopy,
+          showDeleteBlocked,
+          validate: () =>
+            validateResourceDeletion({
+              projectService,
+              resourceType: "layouts",
+              currentItem,
+              itemId,
+            }),
         });
-
-        if (usage.isUsed) {
-          appService.showAlert({
-            message:
-              resolvedCopy.cannotDeleteResourceInUse ??
-              "Cannot delete resource, it is currently in use.",
-          });
+        if (!canDelete) {
           return;
         }
 
@@ -873,6 +786,7 @@ export const createLayoutsFileExplorerHandlers = ({
 export const createControlsFileExplorerHandlers = ({
   refresh = noopRefresh,
   copy,
+  showDeleteBlocked,
 }) => {
   const resolveCopy = (deps) => {
     if (typeof copy === "function") {
@@ -943,19 +857,21 @@ export const createControlsFileExplorerHandlers = ({
           return;
         }
 
-        const usage = await checkResourceUsage({
-          projectService,
-          state,
+        const canDelete = await checkExplorerDeletion({
+          deps,
           itemId,
-          checkTargets: ["scenes"],
+          currentItem,
+          copy: resolvedCopy,
+          showDeleteBlocked,
+          validate: () =>
+            validateResourceDeletion({
+              projectService,
+              resourceType: "controls",
+              currentItem,
+              itemId,
+            }),
         });
-
-        if (usage.isUsed) {
-          appService.showAlert({
-            message:
-              resolvedCopy.cannotDeleteResourceInUse ??
-              "Cannot delete resource, it is currently in use.",
-          });
+        if (!canDelete) {
           return;
         }
 
@@ -1348,12 +1264,13 @@ export const createScenesFileExplorerHandlers = ({
 export const createVariablesFileExplorerHandlers = ({
   refresh = noopRefresh,
   copy,
+  showDeleteBlocked,
 }) => {
   return createResourceFileExplorerHandlers({
     resourceType: "variables",
     refresh,
     copy,
-    validateDeletion: validateVariableDeletion,
+    showDeleteBlocked,
   });
 };
 
@@ -1361,6 +1278,7 @@ export const createCharacterSpritesFileExplorerHandlers = ({
   getCharacterId,
   refresh = noopRefresh,
   copy,
+  showDeleteBlocked,
 }) => {
   const resolveCopy = (deps) => {
     if (typeof copy === "function") {
@@ -1438,18 +1356,24 @@ export const createCharacterSpritesFileExplorerHandlers = ({
           return;
         }
 
-        const usage = await checkResourceUsage({
-          projectService,
-          state,
+        const currentItem =
+          state.characters?.items?.[characterId]?.sprites?.items?.[itemId];
+        const canDelete = await checkExplorerDeletion({
+          deps,
           itemId,
-          checkTargets: ["scenes", "layouts"],
+          currentItem,
+          copy: resolvedCopy,
+          showDeleteBlocked,
+          validate: () =>
+            validateResourceDeletion({
+              projectService,
+              resourceType: "sprites",
+              currentItem,
+              itemId,
+              characterId,
+            }),
         });
-        if (usage.isUsed) {
-          appService.showAlert({
-            message:
-              resolvedCopy.cannotDeleteResourceInUse ??
-              "Cannot delete resource, it is currently in use.",
-          });
+        if (!canDelete) {
           return;
         }
 

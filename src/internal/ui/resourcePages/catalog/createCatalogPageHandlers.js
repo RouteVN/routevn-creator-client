@@ -20,10 +20,13 @@ export const createCatalogPageHandlers = ({
     repositoryState?.[resourceType] ?? EMPTY_TREE,
   onProjectStateChanged = () => {},
   onEditKey,
+  // Lists where an item the file explorer cannot delete is used.
+  showDeleteBlocked,
   createExplorerHandlers = ({ refresh }) =>
     createResourceFileExplorerHandlers({
       resourceType,
       refresh,
+      showDeleteBlocked,
     }),
   tagging,
   copy,

@@ -22,6 +22,11 @@ import {
   showResourcePageError,
 } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   resolveImagePreviewDisplayMode as resolvePreviewDisplayMode,
   resolveImagePreviewNavigationDirection as resolvePreviewNavigationDirection,
 } from "../../internal/ui/resourcePages/imagePreviewOverlay.js";
@@ -1062,6 +1067,7 @@ export const handleBeforeMount = (deps) => {
 
 export const handleAfterMount = (deps) => {
   focusGroupView(deps);
+  prepareResourceUsage(deps);
 };
 
 const { handleFileExplorerAction, handleFileExplorerTargetChanged } =
@@ -1070,6 +1076,7 @@ const { handleFileExplorerAction, handleFileExplorerTargetChanged } =
       deps.store.selectCharacterId() ?? getCharacterIdFromPayload(deps),
     refresh: refreshCharacterSpritesData,
     copy: ({ i18n }) => selectCharacterSpritesPageCopy(i18n),
+    showDeleteBlocked: showResourceDeleteBlocked,
   });
 
 export { handleFileExplorerAction, handleFileExplorerTargetChanged };
@@ -2227,6 +2234,8 @@ export const handleSearchInput = (deps, payload) => {
   render();
 };
 
+// A sprite that something uses is not deleted. The dialog lists where it is
+// used instead.
 export const handleItemDelete = async (deps, payload) => {
   const { appService, projectService, store } = deps;
   const copy = selectCopy(deps);
@@ -2237,15 +2246,12 @@ export const handleItemDelete = async (deps, payload) => {
     return;
   }
 
-  const usage = await projectService.checkResourceUsage({
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "sprites",
     itemId,
-    checkTargets: ["scenes", "layouts"],
+    copy,
   });
-
-  if (usage.isUsed) {
-    appService.showAlert({
-      message: copy.cannotDeleteResourceInUse,
-    });
+  if (!canDelete) {
     return;
   }
 
@@ -2265,6 +2271,13 @@ export const handleItemDelete = async (deps, payload) => {
   }
 
   await refreshCharacterSpritesData(deps);
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };
 
 export const handleBackClick = (deps) => {

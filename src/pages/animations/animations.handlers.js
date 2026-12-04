@@ -5,6 +5,11 @@ import { createCatalogPageHandlers } from "../../internal/ui/resourcePages/catal
 import { appendTagIdToForm } from "../../internal/ui/resourcePages/tags.js";
 import { runResourcePageMutation } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   getTagsCollection,
   resolveCollectionWithTags,
 } from "../../internal/resourceTags.js";
@@ -118,6 +123,7 @@ const {
     createResourceFileExplorerHandlers({
       resourceType: "animations",
       copy: ({ i18n }) => selectAnimationsPageCopy(i18n),
+      showDeleteBlocked: showResourceDeleteBlocked,
       refresh: async (deps, options) => {
         await refresh(deps, options);
         normalizeSelectedAnimation(deps);
@@ -217,6 +223,7 @@ export const handleAfterMount = (deps) => {
   void renderSelectedAnimationPreview(deps, {
     forceInit: true,
   });
+  prepareResourceUsage(deps);
 };
 
 export const handleFileExplorerSelectionChanged = async (deps, payload) => {
@@ -558,25 +565,22 @@ export const handleAddFormAction = async (deps, payload) => {
   });
 };
 
+// An animation that something uses is not deleted. The dialog lists where it
+// is used instead.
 export const handleItemDelete = async (deps, payload) => {
-  const { appService, projectService } = deps;
+  const { projectService } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
   if (!itemId) {
     return;
   }
 
-  const usage = await projectService.checkResourceUsage({
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "animations",
     itemId,
-    checkTargets: ["scenes", "layouts"],
+    copy,
   });
-
-  if (usage.isUsed) {
-    appService.showAlert({
-      message:
-        copy.cannotDeleteResourceInUse ??
-        "Cannot delete resource, it is currently in use.",
-    });
+  if (!canDelete) {
     return;
   }
 
@@ -611,4 +615,11 @@ export const handleItemDuplicate = async (deps, payload) => {
   await handleDataChanged(deps, {
     selectedItemId: duplicateAttempt.result,
   });
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

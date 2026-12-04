@@ -8,8 +8,8 @@ import {
   handlePanelRowClick,
   handlePanelRowKeyDown,
   handleShowAllClick,
-} from "../../src/components/imageUsage/imageUsage.handlers.js";
-import * as storeModule from "../../src/components/imageUsage/imageUsage.store.js";
+} from "../../src/components/resourceUsage/resourceUsage.handlers.js";
+import * as storeModule from "../../src/components/resourceUsage/resourceUsage.store.js";
 import { EN_I18N } from "../support/i18n.js";
 
 const USAGES = [
@@ -70,7 +70,7 @@ const createStore = () => {
 
 const createDeps = ({
   usages = USAGES,
-  usedImages = [],
+  usedItems = [],
   props = {},
   payload = { p: "project-1", s: "scene-9", sectionId: "old", lineId: "old" },
 } = {}) => {
@@ -78,16 +78,21 @@ const createDeps = ({
   return {
     context,
     store,
-    props: { imageId: "image-1", imageName: "Image One", ...props },
+    props: {
+      resourceType: "images",
+      resourceId: "image-1",
+      resourceName: "Image One",
+      ...props,
+    },
     i18n: EN_I18N,
     refs: { dialogList: { focus: vi.fn() } },
     render: vi.fn(),
     dispatchEvent: vi.fn(),
     projectService: {
-      getImageUsage: vi.fn(async () => ({ usages, blocksDelete: true })),
-      getImageFolderUsage: vi.fn(async () => ({
-        images: usedImages,
-        blocksDelete: usedImages.length > 0,
+      getResourceUsage: vi.fn(async () => ({ usages, blocksDelete: true })),
+      getResourceFolderUsage: vi.fn(async () => ({
+        items: usedItems,
+        blocksDelete: usedItems.length > 0,
       })),
     },
     appService: {
@@ -107,7 +112,7 @@ const createRowEvent = (rowId) => ({
   _event: { currentTarget: { dataset: { rowId } } },
 });
 
-describe("imageUsage.handlers", () => {
+describe("resourceUsage.handlers", () => {
   const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
 
   beforeEach(() => {
@@ -123,8 +128,9 @@ describe("imageUsage.handlers", () => {
 
     await handleAfterMount(deps);
 
-    expect(deps.projectService.getImageUsage).toHaveBeenCalledWith({
-      imageId: "image-1",
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "images",
+      resourceId: "image-1",
     });
     expect(deps.context.state.status).toBe("ready");
     expect(deps.context.state.usages).toEqual(USAGES);
@@ -135,18 +141,19 @@ describe("imageUsage.handlers", () => {
     const deps = createDeps();
     await handleAfterMount(deps);
     deps.store.openDialog();
-    deps.projectService.getImageUsage.mockResolvedValue({
+    deps.projectService.getResourceUsage.mockResolvedValue({
       usages: [],
       blocksDelete: false,
     });
 
     await handleOnUpdate(deps, {
-      oldProps: { imageId: "image-1" },
-      newProps: { imageId: "image-2" },
+      oldProps: { resourceId: "image-1" },
+      newProps: { resourceId: "image-2" },
     });
 
-    expect(deps.projectService.getImageUsage).toHaveBeenLastCalledWith({
-      imageId: "image-2",
+    expect(deps.projectService.getResourceUsage).toHaveBeenLastCalledWith({
+      resourceType: "images",
+      resourceId: "image-2",
     });
     expect(deps.context.state.subjectId).toBe("image-2");
     expect(deps.context.state.usages).toEqual([]);
@@ -158,17 +165,17 @@ describe("imageUsage.handlers", () => {
     await handleAfterMount(deps);
 
     await handleOnUpdate(deps, {
-      oldProps: { imageId: "image-1", imageName: "Image One" },
-      newProps: { imageId: "image-1", imageName: "Renamed" },
+      oldProps: { resourceId: "image-1", resourceName: "Image One" },
+      newProps: { resourceId: "image-1", resourceName: "Renamed" },
     });
 
-    expect(deps.projectService.getImageUsage).toHaveBeenCalledTimes(1);
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the usage of the image shown now when an earlier image answers late", async () => {
     const deps = createDeps();
     let answerFirst;
-    deps.projectService.getImageUsage
+    deps.projectService.getResourceUsage
       .mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -179,8 +186,8 @@ describe("imageUsage.handlers", () => {
 
     const firstLoad = handleAfterMount(deps);
     await handleOnUpdate(deps, {
-      oldProps: { imageId: "image-1" },
-      newProps: { imageId: "image-2" },
+      oldProps: { resourceId: "image-1" },
+      newProps: { resourceId: "image-2" },
     });
     answerFirst();
     await firstLoad;
@@ -194,7 +201,9 @@ describe("imageUsage.handlers", () => {
       .spyOn(console, "error")
       .mockImplementation(() => {});
     const deps = createDeps();
-    deps.projectService.getImageUsage.mockRejectedValue(new Error("no scene"));
+    deps.projectService.getResourceUsage.mockRejectedValue(
+      new Error("no scene"),
+    );
 
     await handleAfterMount(deps);
     consoleError.mockRestore();
@@ -213,7 +222,7 @@ describe("imageUsage.handlers", () => {
     expect(deps.context.state.isDialogOpen).toBe(true);
     expect(deps.context.state.activeRowId).toBeUndefined();
     expect(deps.refs.dialogList.focus).toHaveBeenCalled();
-    expect(deps.projectService.getImageUsage).toHaveBeenCalledTimes(2);
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledTimes(2);
   });
 
   it("opens the scene editor at the first line that uses the image from a panel scene row", async () => {
@@ -279,6 +288,38 @@ describe("imageUsage.handlers", () => {
     );
     expect(Object.values(payloads[0])).toContain("animation-1");
     expect(Object.values(payloads[1])).toContain("particle-1");
+  });
+
+  it("opens a text style in its editor, and a character or variable on its page", async () => {
+    const deps = createDeps({
+      usages: [
+        { type: "textStyle", id: "style-1", name: "Style One" },
+        { type: "character", id: "character-1", name: "Character One" },
+        { type: "variable", id: "variable-1", name: "Variable One" },
+      ],
+      props: {
+        resourceType: "colors",
+        resourceId: "color-1",
+        resourceName: "Color One",
+      },
+      payload: { p: "project-1" },
+    });
+    await handleAfterMount(deps);
+
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "colors",
+      resourceId: "color-1",
+    });
+
+    handlePanelRowClick(deps, createRowEvent("textStyle:style-1"));
+    handlePanelRowClick(deps, createRowEvent("character:character-1"));
+    handlePanelRowClick(deps, createRowEvent("variable:variable-1"));
+
+    expect(deps.appService.navigate.mock.calls).toEqual([
+      ["/project/text-style-editor", { p: "project-1", ts: "style-1" }],
+      ["/project/characters", { p: "project-1" }],
+      ["/project/variables", { p: "project-1" }],
+    ]);
   });
 
   it("opens a panel row with Enter and ignores a row that is gone", async () => {
@@ -537,7 +578,7 @@ describe("imageUsage.handlers", () => {
         .spyOn(console, "error")
         .mockImplementation(() => {});
       const deps = createBlockedDeps();
-      deps.projectService.getImageUsage.mockRejectedValue(
+      deps.projectService.getResourceUsage.mockRejectedValue(
         new Error("no scene"),
       );
 
@@ -545,25 +586,25 @@ describe("imageUsage.handlers", () => {
       consoleError.mockRestore();
 
       expect(deps.appService.showToast).toHaveBeenCalledWith({
-        message: "Couldn't load where this image is used.",
+        message: "Couldn't load where this is used.",
       });
       expect(deps.dispatchEvent.mock.calls[0][0].type).toBe("close");
     });
   });
 
   describe("a folder that cannot be deleted", () => {
-    const USED_IMAGES = [
+    const USED_ITEMS = [
       { id: "image-1", name: "Image One", usages: USAGES.slice(0, 3) },
       { id: "image-2", name: "Image Two", usages: USAGES.slice(2, 3) },
     ];
     const createFolderDeps = (options = {}) =>
       createDeps({
-        usedImages: USED_IMAGES,
+        usedItems: USED_ITEMS,
         ...options,
         props: {
           mode: "blocked-folder-delete",
-          imageId: undefined,
-          imageName: undefined,
+          resourceId: undefined,
+          resourceName: undefined,
           folderId: "folder-1",
           folderName: "Folder One",
         },
@@ -574,22 +615,47 @@ describe("imageUsage.handlers", () => {
 
       await handleAfterMount(deps);
 
-      expect(deps.projectService.getImageFolderUsage).toHaveBeenCalledWith({
+      expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+        resourceType: "images",
         folderId: "folder-1",
+        characterId: undefined,
       });
-      expect(deps.projectService.getImageUsage).not.toHaveBeenCalled();
+      expect(deps.projectService.getResourceUsage).not.toHaveBeenCalled();
       expect(deps.context.state).toMatchObject({
         subjectId: "folder-1",
         status: "ready",
         usages: [],
-        usedImages: USED_IMAGES,
+        usedItems: USED_ITEMS,
       });
       expect(deps.dispatchEvent).not.toHaveBeenCalled();
     });
 
+    it("looks for a sprite folder in the character that owns it", async () => {
+      const deps = createDeps({
+        usedItems: USED_ITEMS,
+        props: {
+          mode: "blocked-folder-delete",
+          resourceType: "sprites",
+          resourceId: undefined,
+          resourceName: undefined,
+          folderId: "folder-1",
+          folderName: "Folder One",
+          characterId: "character-1",
+        },
+      });
+
+      await handleAfterMount(deps);
+
+      expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+        resourceType: "sprites",
+        folderId: "folder-1",
+        characterId: "character-1",
+      });
+    });
+
     it("leaves a particle nothing shows out of an image's places", async () => {
       const deps = createFolderDeps({
-        usedImages: [
+        usedItems: [
           {
             id: "image-1",
             name: "Image One",
@@ -608,7 +674,7 @@ describe("imageUsage.handlers", () => {
 
       await handleAfterMount(deps);
 
-      expect(deps.context.state.usedImages).toEqual([
+      expect(deps.context.state.usedItems).toEqual([
         {
           id: "image-1",
           name: "Image One",
@@ -618,7 +684,7 @@ describe("imageUsage.handlers", () => {
     });
 
     it("asks to close when no image in the folder is used any more", async () => {
-      const deps = createFolderDeps({ usedImages: [] });
+      const deps = createFolderDeps({ usedItems: [] });
 
       await handleAfterMount(deps);
 
@@ -628,7 +694,7 @@ describe("imageUsage.handlers", () => {
 
     it("reports a failed load and asks to close", async () => {
       const deps = createFolderDeps();
-      deps.projectService.getImageFolderUsage.mockRejectedValue(
+      deps.projectService.getResourceFolderUsage.mockRejectedValue(
         new Error("read failed"),
       );
       const consoleError = vi
@@ -638,7 +704,7 @@ describe("imageUsage.handlers", () => {
       await handleAfterMount(deps);
 
       expect(deps.appService.showToast).toHaveBeenCalledWith({
-        message: "Couldn't load where this image is used.",
+        message: "Couldn't load where this is used.",
       });
       expect(deps.dispatchEvent.mock.calls[0][0].type).toBe("close");
       consoleError.mockRestore();
@@ -648,10 +714,10 @@ describe("imageUsage.handlers", () => {
       const deps = createFolderDeps();
       await handleAfterMount(deps);
 
-      handleDialogRowClick(deps, createRowEvent("image:image-1:scene:scene-1"));
+      handleDialogRowClick(deps, createRowEvent("item:image-1:scene:scene-1"));
 
       expect(deps.context.state.expandedRowIds).toEqual([
-        "image:image-1:scene:scene-1",
+        "item:image-1:scene:scene-1",
       ]);
       expect(deps.appService.navigate).not.toHaveBeenCalled();
     });
@@ -662,7 +728,7 @@ describe("imageUsage.handlers", () => {
 
       handleDialogRowClick(
         deps,
-        createRowEvent("image:image-2:layout:layout-1"),
+        createRowEvent("item:image-2:layout:layout-1"),
       );
 
       expect(deps.dispatchEvent.mock.calls[0][0].type).toBe("close");
@@ -691,8 +757,12 @@ describe("imageUsage.handlers", () => {
         newProps: { mode: "blocked-folder-delete", folderId: "folder-2" },
       });
 
-      expect(deps.projectService.getImageFolderUsage).toHaveBeenLastCalledWith({
+      expect(
+        deps.projectService.getResourceFolderUsage,
+      ).toHaveBeenLastCalledWith({
+        resourceType: "images",
         folderId: "folder-2",
+        characterId: undefined,
       });
       expect(deps.context.state.subjectId).toBe("folder-2");
     });

@@ -1,4 +1,12 @@
 refs:
+  blockedDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
+  blockedFolderDeleteDialog:
+    eventListeners:
+      close:
+        handler: handleBlockedDeleteDialogClose
   fileExplorer:
     eventListeners:
       file-action:
@@ -160,36 +168,41 @@ template:
                                   - rtgl-view#detailHeader h=48 w=f d=h bgc=bg bwb=xs ph=md av=c g=sm cur=pointer:
                                       - rtgl-text w=1fg ellipsis=true: ${selectedDetailName}
                                       - rtgl-svg svg=edit wh=16: null
-                                  - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
-                                      - $if selectedItemId:
-                                          - rtgl-tag-select#detailTagSelect slot="control-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} placeholder="${addTagPlaceholder}": null
-                                          - 'rtgl-view slot="keyboard-slot" d=v w=f g=lg style="min-height: 0;"':
-                                              - rtgl-view d=h w=f av=c:
-                                                  - rtgl-text s=sm: ${keydownKeyboardLabel}
-                                                  - rtgl-view w=1fg: null
-                                                  - rtgl-button#keyboardKeydownAddButton data-phase=keydown pre=plus sq s=sm v=gh: null
-                                              - $if keydownKeyboardItems.length > 0:
-                                                  - $for item, i in keydownKeyboardItems:
-                                                      - rtgl-view#keyboardKeydownItem${i} data-phase=keydown data-key=${item.key} d=h w=f av=c g=md p=md bw=xs br=md h-bgc=mu cur=pointer:
-                                                          - rtgl-view d=v g=xs w=1fg:
-                                                              - rtgl-text s=sm: ${item.keyLabel}
-                                                              - rtgl-text s=xs c=mu-fg: ${item.actionLabel}
-                                              - $if keydownKeyboardItems.length == 0:
-                                                  - rtgl-view w=f p=md bgc=mu br=md:
-                                                      - rtgl-text s=xs c=mu-fg: ${keydownKeyboardEmptyMessage}
-                                              - rtgl-view d=h w=f av=c:
-                                                  - rtgl-text s=sm: ${keyupKeyboardLabel}
-                                                  - rtgl-view w=1fg: null
-                                                  - rtgl-button#keyboardKeyupAddButton data-phase=keyup pre=plus sq s=sm v=gh: null
-                                              - $if keyupKeyboardItems.length > 0:
-                                                  - $for item, i in keyupKeyboardItems:
-                                                      - rtgl-view#keyboardKeyupItem${i} data-phase=keyup data-key=${item.key} d=h w=f av=c g=md p=md bw=xs br=md h-bgc=mu cur=pointer:
-                                                          - rtgl-view d=v g=xs w=1fg:
-                                                              - rtgl-text s=sm: ${item.keyLabel}
-                                                              - rtgl-text s=xs c=mu-fg: ${item.actionLabel}
-                                              - $if keyupKeyboardItems.length == 0:
-                                                  - rtgl-view w=f p=md bgc=mu br=md:
-                                                      - rtgl-text s=xs c=mu-fg: ${keyupKeyboardEmptyMessage}
+                                  # The panel scrolls, with room to scroll the last field clear of the
+                                  # help button.
+                                  - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
+                                      - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
+                                          - $if selectedItemId:
+                                              - rtgl-tag-select#detailTagSelect slot="control-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} placeholder="${addTagPlaceholder}": null
+                                              - 'rtgl-view slot="keyboard-slot" d=v w=f g=lg style="min-height: 0;"':
+                                                  - rtgl-view d=h w=f av=c:
+                                                      - rtgl-text s=sm: ${keydownKeyboardLabel}
+                                                      - rtgl-view w=1fg: null
+                                                      - rtgl-button#keyboardKeydownAddButton data-phase=keydown pre=plus sq s=sm v=gh: null
+                                                  - $if keydownKeyboardItems.length > 0:
+                                                      - $for item, i in keydownKeyboardItems:
+                                                          - rtgl-view#keyboardKeydownItem${i} data-phase=keydown data-key=${item.key} d=h w=f av=c g=md p=md bw=xs br=md h-bgc=mu cur=pointer:
+                                                              - rtgl-view d=v g=xs w=1fg:
+                                                                  - rtgl-text s=sm: ${item.keyLabel}
+                                                                  - rtgl-text s=xs c=mu-fg: ${item.actionLabel}
+                                                  - $if keydownKeyboardItems.length == 0:
+                                                      - rtgl-view w=f p=md bgc=mu br=md:
+                                                          - rtgl-text s=xs c=mu-fg: ${keydownKeyboardEmptyMessage}
+                                                  - rtgl-view d=h w=f av=c:
+                                                      - rtgl-text s=sm: ${keyupKeyboardLabel}
+                                                      - rtgl-view w=1fg: null
+                                                      - rtgl-button#keyboardKeyupAddButton data-phase=keyup pre=plus sq s=sm v=gh: null
+                                                  - $if keyupKeyboardItems.length > 0:
+                                                      - $for item, i in keyupKeyboardItems:
+                                                          - rtgl-view#keyboardKeyupItem${i} data-phase=keyup data-key=${item.key} d=h w=f av=c g=md p=md bw=xs br=md h-bgc=mu cur=pointer:
+                                                              - rtgl-view d=v g=xs w=1fg:
+                                                                  - rtgl-text s=sm: ${item.keyLabel}
+                                                                  - rtgl-text s=xs c=mu-fg: ${item.actionLabel}
+                                                  - $if keyupKeyboardItems.length == 0:
+                                                      - rtgl-view w=f p=md bgc=mu br=md:
+                                                          - rtgl-text s=xs c=mu-fg: ${keyupKeyboardEmptyMessage}
+                                              - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=controls :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
+                                      - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null
                             $else:
                               - rtgl-view wh=f av=c ah=c bgc=mu-fg:
                                   - rtgl-text s=md c=mu-fg: ${noSelectionLabel}
@@ -212,6 +225,7 @@ template:
               - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
                   - rvn-detail-view#mobileDetailView key=${selectedItemId} :fields=${mobileDetailFields} :fillHeight=${mobileDetailFillHeight}:
                       - rtgl-tag-select#detailTagSelect slot="control-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} placeholder="${addTagPlaceholder}": null
+                      - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=controls :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
   - $if keyboardEditorKey:
       - rvn-system-actions#keyboardSystemActions :actions=${keyboardEditorActions} actionType=system: null
   - rtgl-dialog#folderNameDialog ?open=${isFolderNameDialogOpen} s=sm:
@@ -221,3 +235,10 @@ template:
           - rtgl-form#controlForm :defaultValues=${dialogDefaultValues} :form=${dialogForm} sticky sbv=touch bottom-spacer=96 w=f h=f: null
   - rtgl-dialog#createTagDialog ?open=${isCreateTagDialogOpen} s=sm:
       - rtgl-form#createTagForm slot=content :defaultValues=${createTagDefaultValues} :form=${createTagForm} w=f: null
+  # A control that is used cannot be deleted: this lists where it is used.
+  - $if blockedDeleteItemId:
+      - rvn-resource-usage#blockedDeleteDialog key=${blockedDeleteItemId} mode=blocked-delete resource-type=controls :resourceId=${blockedDeleteItemId} :resourceName=${blockedDeleteItemName}: null
+  # A folder that holds a used control cannot be deleted: this lists those
+  # controls and where each is used.
+  - $if blockedDeleteFolderId:
+      - rvn-resource-usage#blockedFolderDeleteDialog key=${blockedDeleteFolderId} mode=blocked-folder-delete resource-type=controls :folderId=${blockedDeleteFolderId} :folderName=${blockedDeleteFolderName}: null

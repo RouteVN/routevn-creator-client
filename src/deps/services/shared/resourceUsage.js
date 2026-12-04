@@ -1,6 +1,7 @@
 import { collectTransitionMaskImageIds } from "../../../internal/animationMasks.js";
 import { collectParticleTextureImageIds } from "../../../internal/particles.js";
 import {
+  collectComputedVariableReferenceIds,
   collectReferencedResourceIds,
   projectRepositoryStateToDomainState,
   recursivelyCheckResource,
@@ -276,7 +277,39 @@ export const checkProjectResourceUsage = async ({
 // The scenes read in one go, from storage or through the repository. Reading
 // them in batches keeps a large project from holding every scene's lines at
 // once.
-const IMAGE_USAGE_SCENE_BATCH_SIZE = 20;
+const RESOURCE_USAGE_SCENE_BATCH_SIZE = 20;
+
+// The collections whose items can be used elsewhere, with the type of their
+// items. Character sprites live inside their characters and are added apart.
+const USAGE_COLLECTION_ITEM_TYPES = {
+  images: "image",
+  sounds: "sound",
+  videos: "video",
+  characters: "character",
+  transforms: "transform",
+  animations: "animation",
+  audioEffects: "audioEffect",
+  particles: "particle",
+  spritesheets: "spritesheet",
+  colors: "color",
+  fonts: "font",
+  textStyles: "textStyle",
+  layouts: "layout",
+  variables: "variable",
+  controls: "control",
+};
+
+// The kinds of place that use resources, in the order they are listed.
+const USAGE_PLACES = [
+  { type: "scene", bucketName: "scenes" },
+  { type: "layout", bucketName: "layouts" },
+  { type: "control", bucketName: "controls" },
+  { type: "textStyle", bucketName: "textStyles" },
+  { type: "character", bucketName: "characters" },
+  { type: "variable", bucketName: "variables" },
+  { type: "animation", bucketName: "animations" },
+  { type: "particle", bucketName: "particles" },
+];
 
 // The ids of a collection's items: the ones in its tree, in tree order, then
 // any item the tree leaves out. `inTreeCount` is how many came from the tree.
@@ -321,128 +354,156 @@ const selectItemIdsOfType = (collection, type) =>
       .map(([itemId]) => itemId),
   );
 
-const getImageUsageBucket = (index, imageId) => {
-  let bucket = index.usagesByImageId.get(imageId);
+const getUsageBucket = (index, resourceId) => {
+  let bucket = index.usagesById.get(resourceId);
   if (!bucket) {
-    bucket = {
-      scenes: [],
-      layouts: [],
-      controls: [],
-      animations: [],
-      particles: [],
-    };
-    index.usagesByImageId.set(imageId, bucket);
+    bucket = {};
+    for (const { bucketName } of USAGE_PLACES) {
+      bucket[bucketName] = [];
+    }
+    index.usagesById.set(resourceId, bucket);
   }
 
   return bucket;
 };
 
-const addMainStateImageUsages = ({
-  index,
-  repositoryState,
-  imageIds,
-  particleIds,
-  trackedIds,
-}) => {
-  const imageItems = repositoryState.images?.items ?? {};
-
-  for (const target of ["layouts", "controls"]) {
-    const collection = repositoryState[target];
-    for (const itemId of selectOrderedItemIds(collection).orderedIds) {
-      const item = collection.items[itemId];
-      if (item.type === "folder") {
-        continue;
-      }
-
-      const referencedIds = collectReferencedResourceIds({
-        node: item,
-        target,
-        resourceIds: trackedIds,
-      });
-      for (const referencedId of referencedIds) {
-        if (particleIds.has(referencedId)) {
-          index.shownParticleIds.add(referencedId);
-          continue;
-        }
-
-        getImageUsageBucket(index, referencedId)[target].push({
-          id: itemId,
-          name: item.name ?? "",
-        });
-      }
+// The tracked resources that `node` names under the keys of `target`. A
+// character sprite brings its character along: deleting the character would
+// delete the sprite.
+const collectUsedResourceIds = ({ index, node, target, trackedIds }) => {
+  const usedIds = collectReferencedResourceIds({
+    node,
+    target,
+    resourceIds: trackedIds,
+  });
+  // A character added here is visited too, and adds nothing.
+  for (const usedId of usedIds) {
+    const characterId = index.spriteCharacterIds.get(usedId);
+    if (characterId) {
+      usedIds.add(characterId);
     }
   }
 
-  const animations = repositoryState.animations;
-  for (const animationId of selectOrderedItemIds(animations).orderedIds) {
-    const item = animations.items[animationId];
-    if (item.type !== "animation" || !item.animation) {
+  return usedIds;
+};
+
+// Records the items of one collection that use other resources. An item
+// that names itself, such as a layout holding itself, is not listed.
+const addCollectionUsages = ({
+  index,
+  collection,
+  bucketName,
+  collectUsedIds,
+}) => {
+  for (const itemId of selectOrderedItemIds(collection).orderedIds) {
+    const item = collection.items[itemId];
+    if (item.type === "folder") {
       continue;
     }
 
-    const usedImageIds = collectReferencedResourceIds({
-      node: item.animation,
-      keys: ["imageId"],
-      resourceIds: imageIds,
-    });
-    for (const imageId of collectTransitionMaskImageIds(
-      item.animation.mask,
-      imageItems,
-    )) {
-      if (imageIds.has(imageId)) {
-        usedImageIds.add(imageId);
+    for (const usedId of collectUsedIds(item)) {
+      if (usedId === itemId) {
+        continue;
       }
-    }
 
-    for (const imageId of usedImageIds) {
-      getImageUsageBucket(index, imageId).animations.push({
-        id: animationId,
+      getUsageBucket(index, usedId)[bucketName].push({
+        id: itemId,
         name: item.name ?? "",
       });
     }
   }
-
-  const particles = repositoryState.particles;
-  for (const particleId of selectOrderedItemIds(particles).orderedIds) {
-    const item = particles.items[particleId];
-    if (item.type !== "particle") {
-      continue;
-    }
-
-    for (const imageId of collectParticleTextureImageIds(item, imageItems)) {
-      if (imageIds.has(imageId)) {
-        getImageUsageBucket(index, imageId).particles.push({
-          id: particleId,
-          name: item.name ?? "",
-        });
-      }
-    }
-  }
 };
 
-// Records where one scene uses the tracked images. `scene` is the scene from
-// the main state, which owns its sections. `linesScene` holds the lines.
-const addSceneImageUsages = ({
-  index,
-  scene,
-  linesScene,
-  particleIds,
-  trackedIds,
-}) => {
-  const usagesByImageId = new Map();
-  // A line is listed once for an image, with each of its actions that uses
-  // the image. A line's fields and actions are visited one after another, so
-  // the line being added to is the last one listed.
-  const addUsage = (referencedId, location, actionType) => {
-    if (particleIds.has(referencedId)) {
-      index.shownParticleIds.add(referencedId);
-      return;
-    }
+const addMainStateUsages = ({ index, repositoryState, trackedIds }) => {
+  const imageItems = repositoryState.images?.items ?? {};
+  const imageIds = selectItemIdsOfType(repositoryState.images, "image");
 
-    let usage = usagesByImageId.get(referencedId);
+  for (const target of ["layouts", "controls", "textStyles"]) {
+    addCollectionUsages({
+      index,
+      collection: repositoryState[target],
+      bucketName: target,
+      collectUsedIds: (item) =>
+        collectUsedResourceIds({ index, node: item, target, trackedIds }),
+    });
+  }
+
+  // A character can show a variable as its name.
+  addCollectionUsages({
+    index,
+    collection: repositoryState.characters,
+    bucketName: "characters",
+    collectUsedIds: (item) =>
+      trackedIds.has(item.nameVariableId) ? [item.nameVariableId] : [],
+  });
+
+  // A computed variable uses the variables its value is worked out from.
+  addCollectionUsages({
+    index,
+    collection: repositoryState.variables,
+    bucketName: "variables",
+    collectUsedIds: (item) =>
+      item.computed === undefined
+        ? []
+        : collectComputedVariableReferenceIds(item.computed).filter(
+            (variableId) => trackedIds.has(variableId),
+          ),
+  });
+
+  addCollectionUsages({
+    index,
+    collection: repositoryState.animations,
+    bucketName: "animations",
+    collectUsedIds: (item) => {
+      if (item.type !== "animation" || !item.animation) {
+        return [];
+      }
+
+      const usedImageIds = collectReferencedResourceIds({
+        node: item.animation,
+        keys: ["imageId"],
+        resourceIds: imageIds,
+      });
+      for (const imageId of collectTransitionMaskImageIds(
+        item.animation.mask,
+        imageItems,
+      )) {
+        if (imageIds.has(imageId)) {
+          usedImageIds.add(imageId);
+        }
+      }
+
+      return usedImageIds;
+    },
+  });
+
+  addCollectionUsages({
+    index,
+    collection: repositoryState.particles,
+    bucketName: "particles",
+    collectUsedIds: (item) =>
+      item.type !== "particle"
+        ? []
+        : new Set(
+            collectParticleTextureImageIds(item, imageItems).filter((imageId) =>
+              imageIds.has(imageId),
+            ),
+          ),
+  });
+};
+
+// Records where one scene uses the tracked resources. `scene` is the scene
+// from the main state, which owns its sections. `linesScene` holds the lines.
+const addSceneUsages = ({ index, scene, linesScene, trackedIds }) => {
+  const usagesByResourceId = new Map();
+  // A line is listed once for a resource, with each of its actions that uses
+  // the resource. A line's fields and actions are visited one after another,
+  // so the line being added to is the last one listed.
+  const addUsage = (resourceId, location, actionType) => {
+    let usage = usagesByResourceId.get(resourceId);
     if (!usage) {
       usage = { id: scene.id, name: scene.name ?? "", lines: [] };
-      usagesByImageId.set(referencedId, usage);
+      usagesByResourceId.set(resourceId, usage);
     }
     if (!location) {
       return;
@@ -458,13 +519,23 @@ const addSceneImageUsages = ({
     }
   };
   const addNodeUsages = (node, location, actionType) => {
-    const referencedIds = collectReferencedResourceIds({
+    const usedIds = collectUsedResourceIds({
+      index,
       node,
       target: "scenes",
-      resourceIds: trackedIds,
+      trackedIds,
     });
-    for (const referencedId of referencedIds) {
-      addUsage(referencedId, location, actionType);
+    // A character action names each character it shows by `id`, which is
+    // not a resource key.
+    if (actionType === "character") {
+      for (const item of node.character?.items ?? []) {
+        if (index.characterIds.has(item?.id)) {
+          usedIds.add(item.id);
+        }
+      }
+    }
+    for (const usedId of usedIds) {
+      addUsage(usedId, location, actionType);
     }
   };
 
@@ -500,7 +571,7 @@ const addSceneImageUsages = ({
     });
   }
 
-  return usagesByImageId;
+  return usagesByResourceId;
 };
 
 const hasSceneLines = (scene) =>
@@ -541,36 +612,56 @@ const loadStoredSceneSnapshots = async ({ store, sceneIds }) => {
   return scenesById;
 };
 
-// Finds every place the project's images are used: scene lines, layouts,
-// controls, animations and particles. Look an image up in the result with
-// `selectImageUsage`.
+// Finds every place the project's resources are used: scene lines, layouts,
+// controls, text styles, characters, computed variables, animations and
+// particles. Look a resource up in the result with `selectResourceUsage`.
 //
 // The repository state holds the lines of the open scene only, so the other
 // scenes' lines come from their stored snapshots, as in
 // `checkProjectResourceUsage`. A scene with no usable snapshot is loaded
 // through the repository.
-export const buildImageUsageIndex = async ({ repository, store }) => {
+export const buildResourceUsageIndex = async ({ repository, store }) => {
   const repositoryState = repository.getState();
-  const imageIds = selectItemIdsOfType(repositoryState.images, "image");
-  const particleIds = selectItemIdsOfType(
-    repositoryState.particles,
-    "particle",
-  );
-  const trackedIds = new Set([...imageIds, ...particleIds]);
   const index = {
-    usagesByImageId: new Map(),
-    shownParticleIds: new Set(),
-    // The images and their folders as they were when the index was built.
-    images: repositoryState.images,
+    usagesById: new Map(),
+    // The character each sprite belongs to.
+    spriteCharacterIds: new Map(),
+    characterIds: selectItemIdsOfType(repositoryState.characters, "character"),
+    // The collections and their folders as they were when the index was
+    // built.
+    collections: {},
   };
+  const trackedIds = new Set();
 
-  addMainStateImageUsages({
-    index,
-    repositoryState,
-    imageIds,
-    particleIds,
-    trackedIds,
-  });
+  for (const [resourceType, itemType] of Object.entries(
+    USAGE_COLLECTION_ITEM_TYPES,
+  )) {
+    index.collections[resourceType] = repositoryState[resourceType];
+    for (const itemId of selectItemIdsOfType(
+      repositoryState[resourceType],
+      itemType,
+    )) {
+      trackedIds.add(itemId);
+    }
+  }
+  for (const [characterId, character] of Object.entries(
+    repositoryState.characters?.items ?? {},
+  )) {
+    if (character?.type !== "character") {
+      continue;
+    }
+
+    for (const [spriteId, sprite] of Object.entries(
+      character.sprites?.items ?? {},
+    )) {
+      if (sprite?.type !== "folder") {
+        trackedIds.add(spriteId);
+        index.spriteCharacterIds.set(spriteId, characterId);
+      }
+    }
+  }
+
+  addMainStateUsages({ index, repositoryState, trackedIds });
 
   const scenes = repositoryState.scenes;
   const sceneIds = selectOrderedItemIds(scenes).orderedIds.filter(
@@ -581,11 +672,10 @@ export const buildImageUsageIndex = async ({ repository, store }) => {
   const addScene = (sceneId, linesScene) => {
     sceneUsagesBySceneId.set(
       sceneId,
-      addSceneImageUsages({
+      addSceneUsages({
         index,
         scene: scenes.items[sceneId],
         linesScene,
-        particleIds,
         trackedIds,
       }),
     );
@@ -594,11 +684,11 @@ export const buildImageUsageIndex = async ({ repository, store }) => {
   for (
     let start = 0;
     start < sceneIds.length;
-    start += IMAGE_USAGE_SCENE_BATCH_SIZE
+    start += RESOURCE_USAGE_SCENE_BATCH_SIZE
   ) {
     const batchSceneIds = sceneIds.slice(
       start,
-      start + IMAGE_USAGE_SCENE_BATCH_SIZE,
+      start + RESOURCE_USAGE_SCENE_BATCH_SIZE,
     );
     // The open scene's lines in the repository state are the newest.
     const storedSceneIds = batchSceneIds.filter(
@@ -631,11 +721,11 @@ export const buildImageUsageIndex = async ({ repository, store }) => {
   for (
     let start = 0;
     start < unloadedSceneIds.length;
-    start += IMAGE_USAGE_SCENE_BATCH_SIZE
+    start += RESOURCE_USAGE_SCENE_BATCH_SIZE
   ) {
     const batchSceneIds = unloadedSceneIds.slice(
       start,
-      start + IMAGE_USAGE_SCENE_BATCH_SIZE,
+      start + RESOURCE_USAGE_SCENE_BATCH_SIZE,
     );
     const loadedState = await repository.getContextState({
       sceneIds: batchSceneIds,
@@ -654,16 +744,16 @@ export const buildImageUsageIndex = async ({ repository, store }) => {
       continue;
     }
 
-    for (const [imageId, usage] of sceneUsages) {
-      getImageUsageBucket(index, imageId).scenes.push(usage);
+    for (const [resourceId, usage] of sceneUsages) {
+      getUsageBucket(index, resourceId).scenes.push(usage);
     }
   }
 
   return index;
 };
 
-// The images in a folder and in the folders inside it, in tree order.
-export const selectFolderImageIds = ({ images, folderId }) => {
+// The items in a folder and in the folders inside it, in tree order.
+export const selectFolderResourceIds = ({ collection, folderId }) => {
   const findFolderNode = (nodes = []) => {
     for (const node of nodes) {
       if (node.id === folderId) {
@@ -678,54 +768,58 @@ export const selectFolderImageIds = ({ images, folderId }) => {
 
     return undefined;
   };
-  const imageIds = [];
+  const itemIds = [];
   const visit = (nodes = []) => {
     for (const node of nodes) {
-      if (images.items[node.id]?.type === "image") {
-        imageIds.push(node.id);
+      const item = collection.items[node.id];
+      if (item && item.type !== "folder") {
+        itemIds.push(node.id);
       }
       visit(node.children);
     }
   };
 
-  visit(findFolderNode(images.tree)?.children);
-  return imageIds;
+  visit(findFolderNode(collection?.tree)?.children);
+  return itemIds;
 };
 
-// Where one image is used, from an index built by `buildImageUsageIndex`.
-// A particle that draws with the image is listed, but it only keeps the image
-// from being deleted when a scene, layout or control shows the particle, the
-// rule `recursivelyCheckResource` applies.
-export const selectImageUsage = ({ index, imageId }) => {
-  const bucket = index.usagesByImageId.get(imageId);
+// A particle that draws with an image only keeps the image from being
+// deleted while a scene, layout or control shows the particle, the rule
+// `recursivelyCheckResource` applies. Every other place keeps what it uses.
+export const keepsResourceFromDelete = (usage) =>
+  usage.type !== "particle" || usage.isShown;
+
+const isParticleShown = (index, particleId) => {
+  const bucket = index.usagesById.get(particleId);
+  return Boolean(
+    bucket &&
+      (bucket.scenes.length > 0 ||
+        bucket.layouts.length > 0 ||
+        bucket.controls.length > 0),
+  );
+};
+
+// Where one resource is used, from an index built by
+// `buildResourceUsageIndex`: `usages` lists the places and `blocksDelete`
+// tells whether any of them keeps the resource from being deleted.
+export const selectResourceUsage = ({ index, resourceId }) => {
+  const bucket = index.usagesById.get(resourceId);
   const usages = [];
 
   if (bucket) {
-    for (const scene of bucket.scenes) {
-      usages.push({ type: "scene", ...scene });
-    }
-    for (const layout of bucket.layouts) {
-      usages.push({ type: "layout", ...layout });
-    }
-    for (const control of bucket.controls) {
-      usages.push({ type: "control", ...control });
-    }
-    for (const animation of bucket.animations) {
-      usages.push({ type: "animation", ...animation });
-    }
-    for (const particle of bucket.particles) {
-      usages.push({
-        type: "particle",
-        ...particle,
-        isShown: index.shownParticleIds.has(particle.id),
-      });
+    for (const { type, bucketName } of USAGE_PLACES) {
+      for (const place of bucket[bucketName]) {
+        const usage = { type, ...place };
+        if (type === "particle") {
+          usage.isShown = isParticleShown(index, place.id);
+        }
+        usages.push(usage);
+      }
     }
   }
 
   return {
     usages: structuredClone(usages),
-    blocksDelete: usages.some(
-      (usage) => usage.type !== "particle" || usage.isShown,
-    ),
+    blocksDelete: usages.some(keepsResourceFromDelete),
   };
 };

@@ -11,11 +11,12 @@ import { createProjectRepositoryService } from "./projectRepositoryService.js";
 import { createResourcePackageImportService } from "./resourcePackageImportService.js";
 import { importImageFile as importProjectImageFile } from "./resourceImports.js";
 import {
-  buildImageUsageIndex,
-  selectFolderImageIds,
+  buildResourceUsageIndex,
   checkProjectResourceUsage,
   checkSceneDeleteUsage,
-  selectImageUsage,
+  keepsResourceFromDelete,
+  selectFolderResourceIds,
+  selectResourceUsage,
 } from "./resourceUsage.js";
 import { projectRepositoryStateToDomainState } from "../../../internal/project/projection.js";
 import { upgradeResetStoryActions } from "../../../internal/navigationActions.js";
@@ -60,7 +61,7 @@ const MENU_PAGE_LAYOUT_ID = "fKr5fa67MQWh";
 const LOAD_MENU_ELEMENT_ID = "icn4dknq2kyp";
 const LEGACY_DIALOGUE_CONTENT_TEXT_STYLE_ID = "5rwEfyx2GBEi";
 const RELEASE_PLATFORM_IDS = ["web", "windows", "macos", "android", "ios"];
-const IMAGE_USAGE_INDEX_BUILD_ATTEMPTS = 3;
+const RESOURCE_USAGE_INDEX_BUILD_ATTEMPTS = 3;
 
 export const createProjectServiceCore = ({
   router,
@@ -909,32 +910,32 @@ export const createProjectServiceCore = ({
     return checkPlatformDetailsImageUsage({ itemId, repository });
   };
 
-  // Where every image is used, kept until the project changes. Building it
-  // reads every scene's lines, so the pages that show or check image usage
-  // share one build per project revision.
-  let imageUsageIndexCache;
+  // Where every resource is used, kept until the project changes. Building
+  // it reads every scene's lines, so the pages that show or check resource
+  // usage share one build per project revision.
+  let resourceUsageIndexCache;
 
-  const startImageUsageIndexBuild = (repository) => {
+  const startResourceUsageIndexBuild = (repository) => {
     const revision = repository.getRevision();
     if (
-      imageUsageIndexCache?.repository === repository &&
-      imageUsageIndexCache.revision === revision
+      resourceUsageIndexCache?.repository === repository &&
+      resourceUsageIndexCache.revision === revision
     ) {
-      return imageUsageIndexCache;
+      return resourceUsageIndexCache;
     }
 
     const cacheEntry = {
       repository,
       revision,
-      promise: buildImageUsageIndex({
+      promise: buildResourceUsageIndex({
         repository,
         store: repositoryService.getCachedStore(),
       }),
     };
-    imageUsageIndexCache = cacheEntry;
+    resourceUsageIndexCache = cacheEntry;
     cacheEntry.promise.catch(() => {
-      if (imageUsageIndexCache === cacheEntry) {
-        imageUsageIndexCache = undefined;
+      if (resourceUsageIndexCache === cacheEntry) {
+        resourceUsageIndexCache = undefined;
       }
     });
 
@@ -944,15 +945,15 @@ export const createProjectServiceCore = ({
   // A change that lands while the index is built can leave it out of date,
   // so it is built again. After a few builds the newest one is returned as
   // it is, rather than waiting for a project that keeps changing.
-  const loadImageUsageIndex = async () => {
+  const loadResourceUsageIndex = async () => {
     const repository = await ensureRepository();
     let index;
     for (
       let attempt = 0;
-      attempt < IMAGE_USAGE_INDEX_BUILD_ATTEMPTS;
+      attempt < RESOURCE_USAGE_INDEX_BUILD_ATTEMPTS;
       attempt += 1
     ) {
-      const cacheEntry = startImageUsageIndexBuild(repository);
+      const cacheEntry = startResourceUsageIndexBuild(repository);
       index = await cacheEntry.promise;
       if (repository.getRevision() === cacheEntry.revision) {
         break;
@@ -962,10 +963,17 @@ export const createProjectServiceCore = ({
     return index;
   };
 
-  // Builds the image usage index ahead of the first lookup.
-  const prepareImageUsage = async () => {
-    await loadImageUsageIndex();
+  // Builds the resource usage index ahead of the first lookup.
+  const prepareResourceUsage = async () => {
+    await loadResourceUsageIndex();
   };
+
+  // Platform details can show an image's file. Only images are looked up
+  // there.
+  const loadPlatformDetailsUsagesFor = (resourceType) =>
+    resourceType === "images"
+      ? loadPlatformDetailsFileUsages()
+      : Promise.resolve(new Map());
 
   // An image that platform details shows cannot be deleted.
   const addPlatformDetailsUsages = (usage, platformDetailsUsages = []) => {
@@ -977,60 +985,106 @@ export const createProjectServiceCore = ({
     }
   };
 
-  // Where the image is used: `usages` lists the scenes (with their lines),
-  // layouts, controls, animations, particles and platform details fields, and
-  // `blocksDelete` tells whether any of them keeps it from being deleted.
-  const getImageUsage = async ({ imageId } = {}) => {
-    const [index, platformDetailsUsagesByFileId] = await Promise.all([
-      loadImageUsageIndex(),
-      loadPlatformDetailsFileUsages(),
-    ]);
-    const usage = selectImageUsage({ index, imageId });
-    // The index holds the images, so the project state is not copied again
-    // for every image that is looked up.
-    addPlatformDetailsUsages(
-      usage,
-      platformDetailsUsagesByFileId.get(index.images.items[imageId]?.fileId),
-    );
+  // The collection that holds a resource type's items and folders, as the
+  // index was built from. Character sprites are kept by their character.
+  const selectIndexedCollection = ({ index, resourceType, characterId }) =>
+    resourceType === "sprites"
+      ? index.collections.characters?.items?.[characterId]?.sprites
+      : index.collections[resourceType];
+
+  const selectIndexedResourceUsage = ({
+    index,
+    resourceType,
+    resourceId,
+    platformDetailsUsagesByFileId,
+  }) => {
+    const usage = selectResourceUsage({ index, resourceId });
+    if (resourceType === "images") {
+      // The index holds the images, so the project state is not copied again
+      // for every image that is looked up.
+      addPlatformDetailsUsages(
+        usage,
+        platformDetailsUsagesByFileId.get(
+          index.collections.images?.items?.[resourceId]?.fileId,
+        ),
+      );
+    }
 
     return usage;
   };
 
-  // The images in a folder, and in the folders inside it, that cannot be
-  // deleted, each with where it is used. The folder cannot be deleted while
-  // it holds any, which `blocksDelete` tells.
-  const getImageFolderUsage = async ({ folderId } = {}) => {
+  // Where a resource is used: `usages` lists the scenes (with their lines),
+  // layouts, controls, text styles, characters, computed variables,
+  // animations, particles and, for an image, platform details fields.
+  // `blocksDelete` tells whether any of them keeps it from being deleted.
+  // `resourceType` is the collection, such as "images", or "sprites" for a
+  // character sprite.
+  const getResourceUsage = async ({ resourceType, resourceId } = {}) => {
     const [index, platformDetailsUsagesByFileId] = await Promise.all([
-      loadImageUsageIndex(),
-      loadPlatformDetailsFileUsages(),
+      loadResourceUsageIndex(),
+      loadPlatformDetailsUsagesFor(resourceType),
     ]);
-    const { images } = index;
-    const usedImages = [];
 
-    for (const imageId of selectFolderImageIds({ images, folderId })) {
-      const image = images.items[imageId];
-      const usage = selectImageUsage({ index, imageId });
-      addPlatformDetailsUsages(
-        usage,
-        platformDetailsUsagesByFileId.get(image.fileId),
+    return selectIndexedResourceUsage({
+      index,
+      resourceType,
+      resourceId,
+      platformDetailsUsagesByFileId,
+    });
+  };
+
+  // The items in a folder, and in the folders inside it, that cannot be
+  // deleted, each with where it is used. A place inside the folder goes with
+  // it, so it does not count. The folder cannot be deleted while it holds any
+  // such item, which `blocksDelete` tells. A folder of character sprites also
+  // takes its `characterId`.
+  const getResourceFolderUsage = async ({
+    resourceType,
+    folderId,
+    characterId,
+  } = {}) => {
+    const [index, platformDetailsUsagesByFileId] = await Promise.all([
+      loadResourceUsageIndex(),
+      loadPlatformDetailsUsagesFor(resourceType),
+    ]);
+    const collection = selectIndexedCollection({
+      index,
+      resourceType,
+      characterId,
+    });
+    const folderItemIds = selectFolderResourceIds({ collection, folderId });
+    const usedItems = [];
+
+    for (const itemId of folderItemIds) {
+      const usage = selectIndexedResourceUsage({
+        index,
+        resourceType,
+        resourceId: itemId,
+        platformDetailsUsagesByFileId,
+      });
+      const usages = usage.usages.filter(
+        (place) => !folderItemIds.includes(place.id),
       );
-      if (usage.blocksDelete) {
-        usedImages.push({
-          id: imageId,
-          name: image.name,
-          usages: usage.usages,
+      if (usages.some(keepsResourceFromDelete)) {
+        usedItems.push({
+          id: itemId,
+          name: collection.items[itemId].name ?? "",
+          usages,
         });
       }
     }
 
     return {
-      images: usedImages,
-      blocksDelete: usedImages.length > 0,
+      items: usedItems,
+      blocksDelete: usedItems.length > 0,
     };
   };
 
   const deleteImageIfUnused = async ({ imageId } = {}) => {
-    const usage = await getImageUsage({ imageId });
+    const usage = await getResourceUsage({
+      resourceType: "images",
+      resourceId: imageId,
+    });
     if (usage.blocksDelete) {
       return {
         deleted: false,
@@ -1215,9 +1269,9 @@ export const createProjectServiceCore = ({
     updateVersionInProject: collabService.updateVersionInProject,
     deleteVersionFromProject: collabService.deleteVersionFromProject,
     deleteImageIfUnused,
-    getImageUsage,
-    getImageFolderUsage,
-    prepareImageUsage,
+    getResourceUsage,
+    getResourceFolderUsage,
+    prepareResourceUsage,
     deleteSoundIfUnused: collabService.deleteSoundIfUnused,
     repairSoundFileType,
     deleteVideoIfUnused: collabService.deleteVideoIfUnused,

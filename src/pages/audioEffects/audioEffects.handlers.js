@@ -5,6 +5,11 @@ import { createCatalogPageHandlers } from "../../internal/ui/resourcePages/catal
 import { appendTagIdToForm } from "../../internal/ui/resourcePages/tags.js";
 import { runResourcePageMutation } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   getTagsCollection,
   resolveCollectionWithTags,
 } from "../../internal/resourceTags.js";
@@ -89,7 +94,7 @@ const normalizeSelectedAudioEffect = (deps) => {
 
 const {
   handleBeforeMount,
-  handleAfterMount,
+  handleAfterMount: handleAfterMountBase,
   refreshData,
   handleFileExplorerSelectionChanged,
   handleFileExplorerAction: handleFileExplorerActionBase,
@@ -140,6 +145,7 @@ const {
     createResourceFileExplorerHandlers({
       resourceType: "audioEffects",
       copy: ({ i18n }) => selectAudioEffectsPageCopy(i18n),
+      showDeleteBlocked: showResourceDeleteBlocked,
       refresh: async (deps, options) => {
         await refresh(deps, options);
         normalizeSelectedAudioEffect(deps);
@@ -170,7 +176,6 @@ const {
 
 export {
   handleBeforeMount,
-  handleAfterMount,
   handleFileExplorerSelectionChanged,
   handleFileExplorerTargetChanged,
   handleFileExplorerKeyboardScopeClick,
@@ -191,6 +196,11 @@ export {
   handleDetailTagOpenChange,
   handleDetailTagValueChange,
   handleCreateTagFormAction,
+};
+
+export const handleAfterMount = (deps) => {
+  handleAfterMountBase(deps);
+  prepareResourceUsage(deps);
 };
 
 export const handleDataChanged = async (deps, options = {}) => {
@@ -387,6 +397,8 @@ export const handleEditFormAction = async (deps, payload) => {
   await handleDataChanged(deps, { selectedItemId: editItemId });
 };
 
+// An audio effect that something uses is not deleted. The dialog lists where
+// it is used instead.
 export const handleItemDelete = async (deps, payload) => {
   const { appService, projectService } = deps;
   const copy = selectCopy(deps);
@@ -395,16 +407,12 @@ export const handleItemDelete = async (deps, payload) => {
     return;
   }
 
-  const usage = await projectService.checkResourceUsage({
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "audioEffects",
     itemId,
-    checkTargets: ["scenes", "layouts", "controls"],
+    copy,
   });
-  if (usage.isUsed) {
-    appService.showAlert({
-      message:
-        copy.cannotDeleteResourceInUse ??
-        "Cannot delete resource, it is currently in use.",
-    });
+  if (!canDelete) {
     return;
   }
 
@@ -474,4 +482,11 @@ export const handleMobileDetailDeleteClick = async (deps, payload) => {
       _event: { detail: { itemId } },
     });
   }
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

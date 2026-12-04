@@ -1,10 +1,90 @@
+import { produce } from "immer";
 import { describe, expect, it, vi } from "vitest";
+import * as animationsStore from "../../src/pages/animations/animations.store.js";
 import {
   handleAfterMount,
   handleAnimationItemClick,
+  handleBlockedDeleteDialogClose,
+  handleDataChanged,
+  handleFileExplorerAction,
   handleFileExplorerSelectionChanged,
+  handleItemDelete,
+  handleMobileDetailDeleteClick,
   handleResourceViewBackgroundClick,
 } from "../../src/pages/animations/animations.handlers.js";
+import { EN_I18N } from "../support/i18n.js";
+
+const SCENE_USAGE = {
+  type: "scene",
+  id: "scene-1",
+  name: "Scene One",
+  lines: [],
+};
+
+// The page on its real store, with a project of one animation in a folder.
+// `usage` and `folderUsage` are what the project's usage index answers.
+const createPage = async ({ usage, folderUsage } = {}) => {
+  let state = animationsStore.createInitialState();
+  const store = new Proxy(
+    {},
+    {
+      get: (_target, name) => (payload) => {
+        if (name.startsWith("select")) {
+          return animationsStore[name]({ state, i18n: EN_I18N }, payload);
+        }
+        let result;
+        state = produce(state, (draft) => {
+          result = animationsStore[name]({ state: draft }, payload);
+        });
+        return result;
+      },
+    },
+  );
+  const repositoryState = {
+    project: { resolution: { width: 1280, height: 720 } },
+    images: { items: {}, tree: [] },
+    animations: {
+      items: {
+        "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+        "animation-1": {
+          id: "animation-1",
+          type: "animation",
+          name: "Animation One",
+          animation: { type: "update" },
+        },
+      },
+      tree: [{ id: "folder-1", children: [{ id: "animation-1" }] }],
+    },
+  };
+  const deps = {
+    store,
+    i18n: EN_I18N,
+    render: vi.fn(),
+    refs: { fileExplorer: { selectItem: vi.fn() } },
+    appService: { showAlert: vi.fn(), showToast: vi.fn() },
+    projectService: {
+      ensureRepository: vi.fn(async () => {}),
+      getState: vi.fn(() => repositoryState),
+      getRepositoryState: vi.fn(() => repositoryState),
+      getResourceUsage: vi.fn(async () => usage),
+      getResourceFolderUsage: vi.fn(async () => folderUsage),
+      deleteAnimations: vi.fn(async ({ animationIds }) => {
+        const items = { ...repositoryState.animations.items };
+        for (const animationId of animationIds) {
+          delete items[animationId];
+        }
+        repositoryState.animations = { items, tree: [{ id: "folder-1" }] };
+        return { valid: true };
+      }),
+    },
+  };
+  await handleDataChanged(deps);
+  return {
+    deps,
+    state: () => state,
+    view: () => animationsStore.selectViewData({ state, i18n: EN_I18N }),
+  };
+};
 
 describe("animations.handlers", () => {
   it("asks for the animations' thumbnails when the page opens, without waiting for them", () => {
@@ -13,6 +93,7 @@ describe("animations.handlers", () => {
     const deps = {
       projectService: {
         requestAnimationThumbnails: vi.fn(() => new Promise(() => {})),
+        prepareResourceUsage: vi.fn(async () => {}),
       },
       refs: {},
       store: {},
@@ -27,6 +108,127 @@ describe("animations.handlers", () => {
     expect(
       deps.projectService.requestAnimationThumbnails,
     ).toHaveBeenCalledWith();
+    // Finding where animations are used starts too, ahead of a delete.
+    expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
+  });
+
+  describe("deleting an animation that is used", () => {
+    it("lists where it is used instead of deleting it", async () => {
+      const { deps, view } = await createPage({
+        usage: { usages: [SCENE_USAGE], blocksDelete: true },
+      });
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "animation-1" } },
+      });
+
+      expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+        resourceType: "animations",
+        resourceId: "animation-1",
+      });
+      expect(view()).toMatchObject({
+        blockedDeleteItemId: "animation-1",
+        blockedDeleteItemName: "Animation One",
+      });
+      expect(deps.projectService.deleteAnimations).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists where it is used when deleted from the mobile detail sheet", async () => {
+      const { deps, view } = await createPage({
+        usage: { usages: [SCENE_USAGE], blocksDelete: true },
+      });
+      deps.store.setSelectedItemId({ itemId: "animation-1" });
+
+      await handleMobileDetailDeleteClick(deps);
+
+      expect(view().blockedDeleteItemId).toBe("animation-1");
+      expect(deps.projectService.deleteAnimations).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("deletes an animation nothing uses", async () => {
+      const page = await createPage({
+        usage: { usages: [], blocksDelete: false },
+      });
+      const { deps } = page;
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "animation-1" } },
+      });
+
+      expect(deps.projectService.deleteAnimations).toHaveBeenCalledWith({
+        animationIds: ["animation-1"],
+      });
+      expect(page.view().blockedDeleteItemId).toBeUndefined();
+      expect(
+        animationsStore.selectAnimationItemById(
+          { state: page.state() },
+          { itemId: "animation-1" },
+        ),
+      ).toBeUndefined();
+    });
+
+    it("lists where it is used when the file explorer deletes it", async () => {
+      const { deps, view } = await createPage({
+        usage: { usages: [SCENE_USAGE], blocksDelete: true },
+      });
+
+      await handleFileExplorerAction(deps, {
+        _event: {
+          detail: { itemId: "animation-1", item: { value: "delete-item" } },
+        },
+      });
+
+      expect(view().blockedDeleteItemId).toBe("animation-1");
+      expect(deps.projectService.deleteAnimations).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists the used animations of a folder instead of deleting it", async () => {
+      const { deps, view } = await createPage({
+        folderUsage: {
+          items: [
+            { id: "animation-1", name: "Animation One", usages: [SCENE_USAGE] },
+          ],
+          blocksDelete: true,
+        },
+      });
+
+      await handleFileExplorerAction(deps, {
+        _event: {
+          detail: { itemId: "folder-1", item: { value: "delete-item" } },
+        },
+      });
+
+      expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+        resourceType: "animations",
+        folderId: "folder-1",
+        characterId: undefined,
+      });
+      expect(view()).toMatchObject({
+        blockedDeleteItemId: undefined,
+        blockedDeleteFolderId: "folder-1",
+        blockedDeleteFolderName: "Folder One",
+      });
+      expect(deps.projectService.deleteAnimations).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("closes the list", async () => {
+      const { deps, view } = await createPage({
+        usage: { usages: [SCENE_USAGE], blocksDelete: true },
+      });
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "animation-1" } },
+      });
+      deps.render.mockClear();
+
+      handleBlockedDeleteDialogClose(deps);
+
+      expect(view().blockedDeleteItemId).toBeUndefined();
+      expect(deps.render).toHaveBeenCalledOnce();
+    });
   });
 
   it("clears selection and preview runtime from a resource background click", async () => {

@@ -52,6 +52,7 @@ describe("createResourceFileExplorerHandlers", () => {
   });
 
   // A visual on a line can hold its own layout, with text in a text style.
+  // Without a page list to show the places, an alert says why.
   it("blocks deleting a text style that a line's visual uses", async () => {
     const deleteTextStyles = vi.fn(async () => ({ valid: true }));
     const deps = {
@@ -77,12 +78,11 @@ describe("createResourceFileExplorerHandlers", () => {
             },
           },
         }),
-        checkResourceUsage: vi.fn(async () => ({
-          isUsed: true,
-          count: 1,
-          inProps: {
-            lines: [{ property: "textStyleId" }],
-          },
+        getResourceUsage: vi.fn(async () => ({
+          usages: [
+            { type: "scene", id: "scene-1", name: "Scene One", lines: [] },
+          ],
+          blocksDelete: true,
         })),
         deleteTextStyles,
       },
@@ -103,9 +103,9 @@ describe("createResourceFileExplorerHandlers", () => {
       },
     });
 
-    expect(deps.projectService.checkResourceUsage).toHaveBeenCalledWith({
-      itemId: "text-style-1",
-      checkTargets: ["scenes", "layouts", "controls"],
+    expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+      resourceType: "textStyles",
+      resourceId: "text-style-1",
     });
     expect(deleteTextStyles).not.toHaveBeenCalled();
     expect(deps.appService.showAlert).toHaveBeenCalledWith({

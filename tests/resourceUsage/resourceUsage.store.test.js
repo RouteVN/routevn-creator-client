@@ -13,7 +13,7 @@ import {
   setActiveRowId,
   setRowExpanded,
   startUsageLoad,
-} from "../../src/components/imageUsage/imageUsage.store.js";
+} from "../../src/components/resourceUsage/resourceUsage.store.js";
 import { EN_I18N, PL_I18N } from "../support/i18n.js";
 
 const createLine = (lineNumber, overrides = {}) => ({
@@ -55,11 +55,16 @@ const createLoadedContext = (usages = USAGES) => {
 const selectView = (context, props = {}, i18n = EN_I18N) =>
   selectViewData({
     state: context.state,
-    props: { imageId: "image-1", imageName: "Image One", ...props },
+    props: {
+      resourceType: "images",
+      resourceId: "image-1",
+      resourceName: "Image One",
+      ...props,
+    },
     i18n,
   });
 
-describe("imageUsage.store", () => {
+describe("resourceUsage.store", () => {
   it("shows that the usage is loading until it arrives", () => {
     const context = { state: createInitialState() };
     startUsageLoad(context, { subjectId: "image-1" });
@@ -347,7 +352,7 @@ describe("imageUsage.store", () => {
 
     expect(selectView(context)).toMatchObject({
       isFailed: true,
-      loadFailedLabel: "Couldn't load where this image is used.",
+      loadFailedLabel: "Couldn't load where this is used.",
       isDialogOpen: false,
     });
   });
@@ -397,16 +402,16 @@ describe("imageUsage.store", () => {
       );
     });
 
-    it("names the image by what it is when it has no name", () => {
+    it("names the resource by what it is when it has no name", () => {
       const context = createLoadedContext();
       openDialog(context);
 
       expect(
-        selectView(context, { mode: "blocked-delete", imageName: "" })
+        selectView(context, { mode: "blocked-delete", resourceName: "" })
           .dialogTitle,
-      ).toBe("Can't delete this image");
-      expect(selectView(context, { imageName: "" }).dialogTitle).toBe(
-        "Where this image is used",
+      ).toBe("Can't delete this item");
+      expect(selectView(context, { resourceName: "" }).dialogTitle).toBe(
+        "Where this is used",
       );
     });
   });
@@ -433,7 +438,7 @@ describe("imageUsage.store", () => {
   });
 
   describe("a folder that cannot be deleted", () => {
-    const USED_IMAGES = [
+    const USED_ITEMS = [
       {
         id: "image-1",
         name: "Image One",
@@ -453,20 +458,20 @@ describe("imageUsage.store", () => {
     ];
     const FOLDER_PROPS = {
       mode: "blocked-folder-delete",
-      imageId: undefined,
-      imageName: undefined,
+      resourceId: undefined,
+      resourceName: undefined,
       folderId: "folder-1",
       folderName: "Folder One",
     };
 
-    const createFolderContext = (usedImages = USED_IMAGES) => {
+    const createFolderContext = (usedItems = USED_ITEMS) => {
       const context = { state: createInitialState() };
       startUsageLoad(context, { subjectId: "folder-1" });
-      finishUsageLoad(context, { subjectId: "folder-1", usedImages });
+      finishUsageLoad(context, { subjectId: "folder-1", usedItems });
       return context;
     };
 
-    it("names the folder and counts the images that are used", () => {
+    it("names the folder and counts the items that are used", () => {
       const view = selectView(createFolderContext(), FOLDER_PROPS);
 
       expect(view).toMatchObject({
@@ -474,18 +479,18 @@ describe("imageUsage.store", () => {
         isDialogOpen: true,
         dialogTitle: 'Can\'t delete "Folder One"',
         dialogMessage:
-          "2 images in this folder are used. Remove them from these places first.",
+          "2 items in this folder are used. Remove them from these places first.",
       });
     });
 
-    it("counts a single used image in the singular", () => {
+    it("counts a single used item in the singular", () => {
       const view = selectView(
-        createFolderContext(USED_IMAGES.slice(0, 1)),
+        createFolderContext(USED_ITEMS.slice(0, 1)),
         FOLDER_PROPS,
       );
 
       expect(view.dialogMessage).toBe(
-        "1 image in this folder is used. Remove it from these places first.",
+        "1 item in this folder is used. Remove it from these places first.",
       );
     });
 
@@ -508,12 +513,12 @@ describe("imageUsage.store", () => {
           row.label ?? row.name,
         ]),
       ).toEqual([
-        ["group:image:image-1", "group", "Image One - 2"],
-        ["image:image-1:scene:scene-1", "scene", "Scene One"],
-        ["image:image-1:layout:layout-1", "item", "Layout One"],
-        ["group:image:image-2", "group", "Image Two - 2"],
-        ["image:image-2:scene:scene-1", "scene", "Scene One"],
-        ["image:image-2:platformDetails:web:iconFileId", "item", "Web - Icon"],
+        ["group:item:image-1", "group", "Image One - 2"],
+        ["item:image-1:scene:scene-1", "scene", "Scene One"],
+        ["item:image-1:layout:layout-1", "item", "Layout One"],
+        ["group:item:image-2", "group", "Image Two - 2"],
+        ["item:image-2:scene:scene-1", "scene", "Scene One"],
+        ["item:image-2:platformDetails:web:iconFileId", "item", "Web - Icon"],
       ]);
       expect(view.dialogRows[0].icon).toBe("image");
     });
@@ -522,21 +527,21 @@ describe("imageUsage.store", () => {
       const context = createFolderContext();
 
       setRowExpanded(context, {
-        rowId: "image:image-2:scene:scene-1",
+        rowId: "item:image-2:scene:scene-1",
         expanded: true,
       });
 
       expect(selectDialogRows(context).map((row) => row.rowId)).toEqual([
-        "image:image-1:scene:scene-1",
-        "image:image-1:layout:layout-1",
-        "image:image-2:scene:scene-1",
-        "image:image-2:line:scene-1:0",
-        "image:image-2:platformDetails:web:iconFileId",
+        "item:image-1:scene:scene-1",
+        "item:image-1:layout:layout-1",
+        "item:image-2:scene:scene-1",
+        "item:image-2:line:scene-1:0",
+        "item:image-2:platformDetails:web:iconFileId",
       ]);
       expect(
-        selectDialogRow(context, { rowId: "image:image-2:line:scene-1:0" }),
+        selectDialogRow(context, { rowId: "item:image-2:line:scene-1:0" }),
       ).toMatchObject({
-        sceneRowId: "image:image-2:scene:scene-1",
+        sceneRowId: "item:image-2:scene:scene-1",
         target: {
           type: "scene",
           sceneId: "scene-1",
@@ -556,7 +561,7 @@ describe("imageUsage.store", () => {
       ]);
 
       expect(context.state.expandedRowIds).toEqual([
-        "image:image-1:scene:scene-1",
+        "item:image-1:scene:scene-1",
       ]);
       expect(selectActiveRowId(context)).toBeUndefined();
     });
@@ -566,6 +571,112 @@ describe("imageUsage.store", () => {
 
       expect(view.panelRows).toEqual([]);
       expect(view.showPanel).toBe(false);
+    });
+
+    it("marks each used item with the icon of its kind of resource", () => {
+      const iconsByType = {
+        sounds: "audio",
+        videos: "video",
+        sprites: "characterSprite",
+        colors: "color",
+        fonts: "font",
+        textStyles: "typography",
+        layouts: "layout",
+        variables: "variable",
+      };
+
+      for (const [resourceType, icon] of Object.entries(iconsByType)) {
+        const view = selectView(createFolderContext(), {
+          ...FOLDER_PROPS,
+          resourceType,
+        });
+        expect(view.dialogRows[0].icon).toBe(icon);
+      }
+    });
+  });
+
+  describe("the places other resources are used in", () => {
+    const OTHER_USAGES = [
+      createSceneUsage("scene-1", "Scene One", [
+        createLine(1, { actionTypes: ["dialogue"] }),
+        createLine(2, { actionTypes: ["bgm", "sfx"] }),
+        createLine(3, { actionTypes: ["character"] }),
+        createLine(4, { actionTypes: ["updateVariable", "conditional"] }),
+        createLine(5, { actionTypes: ["choice", "setNextLineConfig"] }),
+      ]),
+      { type: "textStyle", id: "style-1", name: "Style One" },
+      { type: "character", id: "character-1", name: "Character One" },
+      { type: "variable", id: "variable-1", name: "Variable One" },
+    ];
+
+    it("lists text styles, characters and variables with their icons", () => {
+      const view = selectView(createLoadedContext(OTHER_USAGES), {
+        resourceType: "colors",
+        resourceId: "color-1",
+        resourceName: "Color One",
+      });
+
+      expect(
+        view.panelRows.map(({ name, icon, title }) => ({ name, icon, title })),
+      ).toEqual([
+        { name: "Scene One", icon: "scene", title: "Scenes" },
+        { name: "Style One", icon: "typography", title: "Text Styles" },
+        { name: "Character One", icon: "character", title: "Characters" },
+        { name: "Variable One", icon: "variable", title: "Variables" },
+      ]);
+    });
+
+    it("groups them in the full list after scenes, layouts and controls", () => {
+      const context = createLoadedContext([
+        ...OTHER_USAGES,
+        { type: "layout", id: "layout-1", name: "Layout One" },
+      ]);
+      openDialog(context);
+
+      expect(
+        selectView(context)
+          .dialogRows.filter((row) => row.kind === "group")
+          .map((row) => row.label),
+      ).toEqual([
+        "Scenes - 1",
+        "Layouts - 1",
+        "Text Styles - 1",
+        "Characters - 1",
+        "Variables - 1",
+      ]);
+    });
+
+    it("opens a text style, a character and a variable from their rows", () => {
+      const context = createLoadedContext(OTHER_USAGES);
+
+      expect(
+        [
+          "textStyle:style-1",
+          "character:character-1",
+          "variable:variable-1",
+        ].map((rowId) => selectPanelRow(context, { rowId }).target),
+      ).toEqual([
+        { type: "textStyle", id: "style-1" },
+        { type: "character", id: "character-1" },
+        { type: "variable", id: "variable-1" },
+      ]);
+    });
+
+    it("names the line actions that use sounds, characters and variables", () => {
+      const context = createLoadedContext(OTHER_USAGES);
+      openDialog(context);
+
+      expect(
+        selectView(context)
+          .dialogRows.filter((row) => row.kind === "line")
+          .map((row) => row.name),
+      ).toEqual([
+        "Section One - Line 1 - Dialogue",
+        "Section One - Line 2 - BGM, Sound Effects",
+        "Section One - Line 3 - Character",
+        "Section One - Line 4 - Update Variable, Conditional",
+        "Section One - Line 5 - Choices, Next Line Config",
+      ]);
     });
   });
 });

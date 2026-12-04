@@ -12,6 +12,11 @@ import {
   showResourcePageError,
 } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   buildVideoResourceDataFromUploadResult,
   buildVideoResourcePatchFromUploadResult,
 } from "../../deps/services/shared/resourceImports.js";
@@ -213,7 +218,7 @@ const {
   openFolderNameDialogWithValues,
   openCreateTagDialogForMode,
   handleBeforeMount,
-  handleAfterMount,
+  handleAfterMount: handleMediaAfterMount,
   refreshData: handleDataChanged,
   handleFileExplorerSelectionChanged,
   handleFileExplorerAction,
@@ -253,6 +258,7 @@ const {
   onEnterKey: ({ deps, selectedItemId }) => {
     void openVideoPreviewById({ deps, itemId: selectedItemId });
   },
+  showDeleteBlocked: showResourceDeleteBlocked,
   tagging: {
     scopeKey: VIDEO_TAG_SCOPE_KEY,
     updateItemTagIds: ({ deps, itemId, tagIds }) =>
@@ -277,9 +283,13 @@ const {
   },
 });
 
+export const handleAfterMount = (deps) => {
+  handleMediaAfterMount(deps);
+  prepareResourceUsage(deps);
+};
+
 export {
   handleBeforeMount,
-  handleAfterMount,
   handleDataChanged,
   handleFileExplorerSelectionChanged,
   handleFileExplorerAction,
@@ -590,25 +600,43 @@ export const handleEditFormAction = async (deps, payload) => {
   await handleDataChanged(deps);
 };
 
+// A video that something uses is not deleted. The dialog lists where it is
+// used instead.
 export const handleItemDelete = async (deps, payload) => {
   const { projectService, appService, render } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
 
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "videos",
+    itemId,
+    copy,
+  });
+  if (!canDelete) {
+    return;
+  }
+
+  // The check above covered every place that can use a video, so the delete
+  // does not read every scene again.
   const result = await projectService.deleteVideoIfUnused({
     videoId: itemId,
-    checkTargets: ["scenes", "layouts"],
+    checkTargets: [],
   });
 
   if (!result.deleted) {
     appService.showAlert({
-      message: result.usage?.isUsed
-        ? copy.cannotDeleteResourceInUse
-        : copy.failedDeleteResource,
+      message: copy.failedDeleteResource,
     });
     render();
     return;
   }
 
   await handleDataChanged(deps);
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

@@ -1,5 +1,133 @@
 import { readFileSync } from "fs";
+import yaml from "js-yaml";
 import { describe, expect, it } from "vitest";
+import { EN_I18N } from "../support/i18n.js";
+import { renderViewTree, viewElements } from "../support/renderView.js";
+import * as soundsStore from "../../src/pages/sounds/sounds.store.js";
+
+const SOUNDS_VIEW_PATH = "src/pages/sounds/sounds.view.yaml";
+
+// The sounds page rendered after `setup` runs on its store.
+const renderSoundsView = (setup) => {
+  const context = { state: soundsStore.createInitialState(), i18n: EN_I18N };
+  soundsStore.setItems(context, {
+    data: {
+      tree: [{ id: "folder-1", children: [{ id: "sound-1" }] }],
+      items: {
+        "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+        "sound-1": {
+          id: "sound-1",
+          type: "sound",
+          name: "Sound One",
+          parentId: "folder-1",
+        },
+      },
+    },
+  });
+  setup(context);
+
+  return renderViewTree(SOUNDS_VIEW_PATH, soundsStore.selectViewData(context));
+};
+
+// The "Used in" lists in `tree`, as the props each one gets.
+const selectResourceUsages = (tree) =>
+  viewElements(tree)
+    .filter((element) => element.sel === "rvn-resource-usage")
+    .map((element) => ({ id: element.data.attrs.id, ...element.data.props }));
+
+const findElementById = (tree, id) =>
+  viewElements(tree).find((element) => element.data?.attrs?.id === id);
+
+describe("sounds view usage", () => {
+  it("lists where the selected sound is used in the detail panel", () => {
+    const tree = renderSoundsView((context) => {
+      soundsStore.setSelectedItemId(context, { itemId: "sound-1" });
+    });
+
+    expect(selectResourceUsages(findElementById(tree, "detailView"))).toEqual([
+      expect.objectContaining({
+        slot: "resource-usage",
+        resourceType: "sounds",
+        resourceId: "sound-1",
+        resourceName: "Sound One",
+      }),
+    ]);
+  });
+
+  it("lists where the selected sound is used in the mobile detail sheet", () => {
+    const tree = renderSoundsView((context) => {
+      soundsStore.setUiConfig(context, { uiConfig: { id: "touch" } });
+      soundsStore.setSelectedItemId(context, { itemId: "sound-1" });
+    });
+
+    expect(
+      selectResourceUsages(findElementById(tree, "mobileDetailView")),
+    ).toEqual([
+      expect.objectContaining({
+        slot: "resource-usage",
+        resourceType: "sounds",
+        resourceId: "sound-1",
+        resourceName: "Sound One",
+      }),
+    ]);
+  });
+
+  it("lists no usage for a selected folder", () => {
+    const tree = renderSoundsView((context) => {
+      soundsStore.setSelectedFolderId(context, { folderId: "folder-1" });
+    });
+
+    expect(findElementById(tree, "detailView")).toBeDefined();
+    expect(selectResourceUsages(tree)).toEqual([]);
+  });
+
+  it("shows why a sound or a folder cannot be deleted", () => {
+    expect(
+      selectResourceUsages(
+        renderSoundsView((context) => {
+          soundsStore.openBlockedDeleteDialog(context, { itemId: "sound-1" });
+        }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        id: "blockedDeleteDialog",
+        mode: "blocked-delete",
+        resourceType: "sounds",
+        resourceId: "sound-1",
+        resourceName: "Sound One",
+      }),
+    ]);
+    expect(
+      selectResourceUsages(
+        renderSoundsView((context) => {
+          soundsStore.openBlockedFolderDeleteDialog(context, {
+            folderId: "folder-1",
+          });
+        }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        id: "blockedFolderDeleteDialog",
+        mode: "blocked-folder-delete",
+        resourceType: "sounds",
+        folderId: "folder-1",
+        folderName: "Folder One",
+      }),
+    ]);
+
+    const { refs } = yaml.load(
+      readFileSync(new URL(`../../${SOUNDS_VIEW_PATH}`, import.meta.url)),
+    );
+    for (const refName of [
+      "blockedDeleteDialog",
+      "blockedFolderDeleteDialog",
+    ]) {
+      expect(refs[refName].eventListeners.close.handler).toBe(
+        "handleBlockedDeleteDialogClose",
+      );
+    }
+  });
+});
 
 describe("sounds view", () => {
   it("plays sounds from mobile long-press without changing desktop context menus", () => {

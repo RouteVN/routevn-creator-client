@@ -8,6 +8,10 @@ import { createFileExplorerKeyboardScopeHandlers } from "../../internal/ui/fileE
 import { handleResourceZoomShortcutKeyDown } from "../../internal/ui/resourcePages/zoomShortcuts.js";
 import { runResourcePageMutation } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   appendTagIdToForm,
   createResourcePageTagHandlers,
 } from "../../internal/ui/resourcePages/tags.js";
@@ -105,8 +109,11 @@ export const handleBeforeMount = (deps) => {
   };
 };
 
+// Finding where text styles are used starts when the page opens, ahead of a
+// delete.
 export const handleAfterMount = (deps) => {
   focusFileExplorerKeyboardScope(deps);
+  prepareResourceUsage(deps);
 };
 
 const refreshTextStylesData = async (deps, { selectedItemId } = {}) => {
@@ -135,6 +142,7 @@ const {
   resourceType: "textStyles",
   refresh: refreshTextStylesData,
   copy: selectCopy,
+  showDeleteBlocked: showResourceDeleteBlocked,
 });
 const {
   focusKeyboardScope: focusFileExplorerKeyboardScope,
@@ -585,23 +593,40 @@ export const handleSearchInput = (deps, payload) => {
   render();
 };
 
+// A text style that something uses is not deleted: the dialog lists where it
+// is used instead. The project's last text style is kept too, with an alert.
+// A check that fails is reported.
 export const handleItemDelete = async (deps, payload) => {
   const { projectService, appService, render } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
 
-  const deletion = await checkTextStyleDeletion({
-    projectService,
-    itemId,
-    copy,
+  const deletionAttempt = await runResourcePageMutation({
+    appService,
+    fallbackMessage: copy.failedDeleteResource,
+    title: copy.errorTitle,
+    action: () =>
+      checkTextStyleDeletion({
+        projectService,
+        itemId,
+        copy,
+      }),
   });
+  if (!deletionAttempt.ok) {
+    return;
+  }
+
+  const deletion = deletionAttempt.result;
+  if (deletion.reason === "in-use") {
+    showResourceDeleteBlocked({ deps, itemId, isFolder: false });
+    return;
+  }
   if (!deletion.canDelete) {
     appService.showAlert({ message: deletion.message });
     render();
     return;
   }
 
-  // Perform the delete operation
   await projectService.deleteTextStyles({
     textStyleIds: [itemId],
   });
@@ -635,4 +660,11 @@ export const handleItemDuplicate = async (deps, payload) => {
   await refreshTextStylesData(deps, {
     selectedItemId: duplicateAttempt.result,
   });
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

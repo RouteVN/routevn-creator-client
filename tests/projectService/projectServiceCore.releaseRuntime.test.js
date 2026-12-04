@@ -4,7 +4,7 @@ const mocked = vi.hoisted(() => ({
   importImageFile: vi.fn(),
   checkProjectResourceUsage: vi.fn(),
   checkSceneDeleteUsage: vi.fn(),
-  buildImageUsageIndex: vi.fn(),
+  buildResourceUsageIndex: vi.fn(),
   extractFontWeightCapabilities: vi.fn(),
   fetch: vi.fn(),
   repositoryService: {
@@ -119,9 +119,10 @@ vi.mock(
     return {
       checkProjectResourceUsage: mocked.checkProjectResourceUsage,
       checkSceneDeleteUsage: mocked.checkSceneDeleteUsage,
-      buildImageUsageIndex: mocked.buildImageUsageIndex,
-      selectFolderImageIds: actual.selectFolderImageIds,
-      selectImageUsage: actual.selectImageUsage,
+      buildResourceUsageIndex: mocked.buildResourceUsageIndex,
+      keepsResourceFromDelete: actual.keepsResourceFromDelete,
+      selectFolderResourceIds: actual.selectFolderResourceIds,
+      selectResourceUsage: actual.selectResourceUsage,
     };
   },
 );
@@ -171,27 +172,31 @@ const INDEXED_IMAGES = {
   tree: [{ id: "image-1" }],
 };
 
-// The image usage index as buildImageUsageIndex returns it, from the places
-// that use each image and the images it was built from.
-const createImageUsageIndex = (
-  usagesByImageId = {},
+// The resource usage index as buildResourceUsageIndex returns it, from the
+// places that use each resource and the collections it was built from.
+const createResourceUsageIndex = (
+  usagesById = {},
   images = INDEXED_IMAGES,
+  collections = {},
 ) => ({
-  images,
-  usagesByImageId: new Map(
-    Object.entries(usagesByImageId).map(([imageId, usages]) => [
-      imageId,
+  collections: { images, ...collections },
+  spriteCharacterIds: new Map(),
+  usagesById: new Map(
+    Object.entries(usagesById).map(([resourceId, usages]) => [
+      resourceId,
       {
         scenes: [],
         layouts: [],
         controls: [],
+        textStyles: [],
+        characters: [],
+        variables: [],
         animations: [],
         particles: [],
         ...usages,
       },
     ]),
   ),
-  shownParticleIds: new Set(),
 });
 
 const createProjectService = () =>
@@ -247,9 +252,9 @@ describe("projectServiceCore releaseProjectRuntime", () => {
     mocked.projectStore.app.set.mockReset();
     mocked.checkProjectResourceUsage.mockReset();
     mocked.checkSceneDeleteUsage.mockReset();
-    mocked.buildImageUsageIndex.mockReset();
-    mocked.buildImageUsageIndex.mockImplementation(async () =>
-      createImageUsageIndex(),
+    mocked.buildResourceUsageIndex.mockReset();
+    mocked.buildResourceUsageIndex.mockImplementation(async () =>
+      createResourceUsageIndex(),
     );
 
     mocked.repositoryService.getCachedStore.mockReturnValue(
@@ -351,8 +356,8 @@ describe("projectServiceCore releaseProjectRuntime", () => {
     };
     repository.getRevision = () => 1;
     mocked.repositoryService.ensureRepository.mockResolvedValue(repository);
-    mocked.buildImageUsageIndex.mockResolvedValue(
-      createImageUsageIndex({}, repository.getState().images),
+    mocked.buildResourceUsageIndex.mockResolvedValue(
+      createResourceUsageIndex({}, repository.getState().images),
     );
     mocked.repositoryService.getCurrentPlatformDetails.mockImplementation(
       async (platform) =>
@@ -543,8 +548,8 @@ describe("projectServiceCore releaseProjectRuntime", () => {
 
     it("lists where an image is used, with the platform details that use its file last", async () => {
       createImageRepository();
-      mocked.buildImageUsageIndex.mockResolvedValue(
-        createImageUsageIndex({ "image-1": { scenes: [sceneUsage] } }),
+      mocked.buildResourceUsageIndex.mockResolvedValue(
+        createResourceUsageIndex({ "image-1": { scenes: [sceneUsage] } }),
       );
       mocked.repositoryService.getCurrentPlatformDetails.mockImplementation(
         async (platform) =>
@@ -555,7 +560,10 @@ describe("projectServiceCore releaseProjectRuntime", () => {
       const projectService = createProjectService();
 
       await expect(
-        projectService.getImageUsage({ imageId: "image-1" }),
+        projectService.getResourceUsage({
+          resourceType: "images",
+          resourceId: "image-1",
+        }),
       ).resolves.toEqual({
         blocksDelete: true,
         usages: [
@@ -571,8 +579,8 @@ describe("projectServiceCore releaseProjectRuntime", () => {
 
     it("refuses to delete an image a scene uses and lists the scene", async () => {
       createImageRepository();
-      mocked.buildImageUsageIndex.mockResolvedValue(
-        createImageUsageIndex({ "image-1": { scenes: [sceneUsage] } }),
+      mocked.buildResourceUsageIndex.mockResolvedValue(
+        createResourceUsageIndex({ "image-1": { scenes: [sceneUsage] } }),
       );
       const projectService = createProjectService();
 
@@ -591,8 +599,8 @@ describe("projectServiceCore releaseProjectRuntime", () => {
 
     it("deletes an image that only a particle nothing shows uses", async () => {
       createImageRepository();
-      mocked.buildImageUsageIndex.mockResolvedValue(
-        createImageUsageIndex({
+      mocked.buildResourceUsageIndex.mockResolvedValue(
+        createResourceUsageIndex({
           "image-1": {
             particles: [{ id: "particle-1", name: "Particle One" }],
           },
@@ -604,7 +612,10 @@ describe("projectServiceCore releaseProjectRuntime", () => {
       const projectService = createProjectService();
 
       await expect(
-        projectService.getImageUsage({ imageId: "image-1" }),
+        projectService.getResourceUsage({
+          resourceType: "images",
+          resourceId: "image-1",
+        }),
       ).resolves.toEqual({
         blocksDelete: false,
         usages: [
@@ -625,56 +636,71 @@ describe("projectServiceCore releaseProjectRuntime", () => {
       const repository = createImageRepository();
       const projectService = createProjectService();
 
-      await projectService.prepareImageUsage();
-      await projectService.getImageUsage({ imageId: "image-1" });
-      await projectService.getImageUsage({ imageId: "image-2" });
+      await projectService.prepareResourceUsage();
+      await projectService.getResourceUsage({
+        resourceType: "images",
+        resourceId: "image-1",
+      });
+      await projectService.getResourceUsage({
+        resourceType: "images",
+        resourceId: "image-2",
+      });
 
-      expect(mocked.buildImageUsageIndex).toHaveBeenCalledTimes(1);
-      expect(mocked.buildImageUsageIndex).toHaveBeenCalledWith({
+      expect(mocked.buildResourceUsageIndex).toHaveBeenCalledTimes(1);
+      expect(mocked.buildResourceUsageIndex).toHaveBeenCalledWith({
         repository,
         store: mocked.projectStore,
       });
 
       repository.revision = 2;
-      await projectService.getImageUsage({ imageId: "image-1" });
+      await projectService.getResourceUsage({
+        resourceType: "images",
+        resourceId: "image-1",
+      });
 
-      expect(mocked.buildImageUsageIndex).toHaveBeenCalledTimes(2);
+      expect(mocked.buildResourceUsageIndex).toHaveBeenCalledTimes(2);
     });
 
     it("builds the index again when the project changes while it is built", async () => {
       const repository = createImageRepository();
-      mocked.buildImageUsageIndex
+      mocked.buildResourceUsageIndex
         .mockImplementationOnce(async () => {
           // A scene starts using the image while the first index is built.
           repository.revision = 2;
-          return createImageUsageIndex();
+          return createResourceUsageIndex();
         })
         .mockImplementationOnce(async () =>
-          createImageUsageIndex({ "image-1": { scenes: [sceneUsage] } }),
+          createResourceUsageIndex({ "image-1": { scenes: [sceneUsage] } }),
         );
       const projectService = createProjectService();
 
       await expect(
-        projectService.getImageUsage({ imageId: "image-1" }),
+        projectService.getResourceUsage({
+          resourceType: "images",
+          resourceId: "image-1",
+        }),
       ).resolves.toEqual({
         blocksDelete: true,
         usages: [{ type: "scene", ...sceneUsage }],
       });
-      expect(mocked.buildImageUsageIndex).toHaveBeenCalledTimes(2);
+      expect(mocked.buildResourceUsageIndex).toHaveBeenCalledTimes(2);
     });
 
     it("stops building the index again for a project that keeps changing", async () => {
       const repository = createImageRepository();
-      mocked.buildImageUsageIndex.mockImplementation(async () => {
+      mocked.buildResourceUsageIndex.mockImplementation(async () => {
         repository.revision += 1;
-        return createImageUsageIndex();
+        return createResourceUsageIndex();
       });
       const projectService = createProjectService();
 
       await expect(
-        projectService.getImageUsage({ imageId: "image-1" }),
+        projectService.getResourceUsage({
+          resourceType: "images",
+          resourceId: "image-1",
+        }),
       ).resolves.toEqual({ blocksDelete: false, usages: [] });
-      expect(mocked.buildImageUsageIndex).toHaveBeenCalledTimes(3);
+      expect(mocked.buildResourceUsageIndex).toHaveBeenCalledTimes(3);
     });
 
     describe("of a folder", () => {
@@ -724,8 +750,8 @@ describe("projectServiceCore releaseProjectRuntime", () => {
 
       it("lists the images that cannot be deleted, each with where it is used", async () => {
         createImageRepository();
-        mocked.buildImageUsageIndex.mockResolvedValue(
-          createImageUsageIndex(
+        mocked.buildResourceUsageIndex.mockResolvedValue(
+          createResourceUsageIndex(
             {
               "image-1": { scenes: [sceneUsage] },
               "image-4": { scenes: [sceneUsage] },
@@ -740,10 +766,13 @@ describe("projectServiceCore releaseProjectRuntime", () => {
         const projectService = createProjectService();
 
         await expect(
-          projectService.getImageFolderUsage({ folderId: "folder-1" }),
+          projectService.getResourceFolderUsage({
+            resourceType: "images",
+            folderId: "folder-1",
+          }),
         ).resolves.toEqual({
           blocksDelete: true,
-          images: [
+          items: [
             {
               id: "image-1",
               name: "Image One",
@@ -766,8 +795,8 @@ describe("projectServiceCore releaseProjectRuntime", () => {
 
       it("lets a folder be deleted when none of its images is used", async () => {
         createImageRepository();
-        mocked.buildImageUsageIndex.mockResolvedValue(
-          createImageUsageIndex(
+        mocked.buildResourceUsageIndex.mockResolvedValue(
+          createResourceUsageIndex(
             {
               // A particle nothing shows does not keep its image.
               "image-2": {
@@ -781,25 +810,160 @@ describe("projectServiceCore releaseProjectRuntime", () => {
         const projectService = createProjectService();
 
         await expect(
-          projectService.getImageFolderUsage({ folderId: "folder-1" }),
-        ).resolves.toEqual({ blocksDelete: false, images: [] });
+          projectService.getResourceFolderUsage({
+            resourceType: "images",
+            folderId: "folder-1",
+          }),
+        ).resolves.toEqual({ blocksDelete: false, items: [] });
       });
+
+      it("leaves out the places inside the folder, which go with it", async () => {
+        createImageRepository();
+        const layouts = {
+          items: {
+            "folder-1": { id: "folder-1", type: "folder", name: "Menus" },
+            "layout-1": { id: "layout-1", type: "layout", name: "Menu" },
+            "layout-2": { id: "layout-2", type: "layout", name: "Footer" },
+          },
+          tree: [
+            {
+              id: "folder-1",
+              children: [{ id: "layout-1" }, { id: "layout-2" }],
+            },
+          ],
+        };
+        mocked.buildResourceUsageIndex.mockResolvedValue(
+          createResourceUsageIndex(
+            {
+              // The footer is a fragment of the menu, in the same folder.
+              "layout-2": {
+                layouts: [{ id: "layout-1", name: "Menu" }],
+              },
+              "layout-1": { scenes: [sceneUsage] },
+            },
+            INDEXED_IMAGES,
+            { layouts },
+          ),
+        );
+        const projectService = createProjectService();
+
+        await expect(
+          projectService.getResourceFolderUsage({
+            resourceType: "layouts",
+            folderId: "folder-1",
+          }),
+        ).resolves.toEqual({
+          blocksDelete: true,
+          items: [
+            {
+              id: "layout-1",
+              name: "Menu",
+              usages: [{ type: "scene", ...sceneUsage }],
+            },
+          ],
+        });
+        // Only images can be shown by platform details.
+        expect(
+          mocked.repositoryService.getCurrentPlatformDetails,
+        ).not.toHaveBeenCalled();
+      });
+
+      it("finds a sprite folder in the character that owns it", async () => {
+        createImageRepository();
+        const characters = {
+          items: {
+            "character-1": {
+              id: "character-1",
+              type: "character",
+              name: "Hero",
+              sprites: {
+                items: {
+                  "folder-1": { id: "folder-1", type: "folder", name: "Faces" },
+                  "sprite-1": { id: "sprite-1", type: "image", name: "Smile" },
+                },
+                tree: [{ id: "folder-1", children: [{ id: "sprite-1" }] }],
+              },
+            },
+          },
+          tree: [{ id: "character-1" }],
+        };
+        mocked.buildResourceUsageIndex.mockResolvedValue(
+          createResourceUsageIndex(
+            { "sprite-1": { scenes: [sceneUsage] } },
+            INDEXED_IMAGES,
+            { characters },
+          ),
+        );
+        const projectService = createProjectService();
+
+        await expect(
+          projectService.getResourceFolderUsage({
+            resourceType: "sprites",
+            folderId: "folder-1",
+            characterId: "character-1",
+          }),
+        ).resolves.toEqual({
+          blocksDelete: true,
+          items: [
+            {
+              id: "sprite-1",
+              name: "Smile",
+              usages: [{ type: "scene", ...sceneUsage }],
+            },
+          ],
+        });
+      });
+    });
+
+    it("looks up any kind of resource without platform details", async () => {
+      createImageRepository();
+      mocked.buildResourceUsageIndex.mockResolvedValue(
+        createResourceUsageIndex({
+          "sound-1": {
+            scenes: [sceneUsage],
+            controls: [{ id: "control-1", name: "Skip" }],
+          },
+        }),
+      );
+      const projectService = createProjectService();
+
+      await expect(
+        projectService.getResourceUsage({
+          resourceType: "sounds",
+          resourceId: "sound-1",
+        }),
+      ).resolves.toEqual({
+        blocksDelete: true,
+        usages: [
+          { type: "scene", ...sceneUsage },
+          { type: "control", id: "control-1", name: "Skip" },
+        ],
+      });
+      expect(
+        mocked.repositoryService.getCurrentPlatformDetails,
+      ).not.toHaveBeenCalled();
     });
 
     it("builds the index again after a build that failed", async () => {
       createImageRepository();
-      mocked.buildImageUsageIndex.mockRejectedValueOnce(
+      mocked.buildResourceUsageIndex.mockRejectedValueOnce(
         new Error("scene could not be read"),
       );
       const projectService = createProjectService();
 
       await expect(
-        projectService.getImageUsage({ imageId: "image-1" }),
+        projectService.getResourceUsage({
+          resourceType: "images",
+          resourceId: "image-1",
+        }),
       ).rejects.toThrow("scene could not be read");
       await expect(
-        projectService.getImageUsage({ imageId: "image-1" }),
+        projectService.getResourceUsage({
+          resourceType: "images",
+          resourceId: "image-1",
+        }),
       ).resolves.toEqual({ blocksDelete: false, usages: [] });
-      expect(mocked.buildImageUsageIndex).toHaveBeenCalledTimes(2);
+      expect(mocked.buildResourceUsageIndex).toHaveBeenCalledTimes(2);
     });
   });
 

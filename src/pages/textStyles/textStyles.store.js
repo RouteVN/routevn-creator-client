@@ -36,6 +36,14 @@ import {
   setMobileResourcePageUiConfigState,
   setMobileResourcePageWindowMetricsState,
 } from "../../internal/ui/resourcePages/mobileResourcePage.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectTextStylesPageCopy } from "./support/textStylesPageCopy.js";
 import { getFontFaceWeightDescriptor } from "../../internal/fontCapabilities.js";
 import { toFontIds } from "../../internal/fontIds.js";
@@ -187,6 +195,7 @@ export const createInitialState = () => ({
   },
   ...createMobileResourcePageState(),
   ...createTagState(),
+  ...createBlockedDeleteState(),
   // A new text style is added with its name, description and tags; how it
   // looks is edited in the text style editor, which opens next.
   isAddDialogOpen: false,
@@ -411,6 +420,12 @@ export const closeEditDialog = ({ state }) => {
   state.isEditDialogOpen = false;
   state.editItemId = undefined;
   state.editDefaultValues = createEmptyMetadataValues();
+};
+
+export {
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectTargetGroupId = ({ state }) => state.targetGroupId;
@@ -710,6 +725,7 @@ export const selectViewData = ({ state, i18n }) => {
         },
       );
     }
+    detailFields.push(RESOURCE_USAGE_DETAIL_FIELD);
   } else if (selectedFolder?.type === "folder") {
     detailFields = [
       {
@@ -800,6 +816,10 @@ export const selectViewData = ({ state, i18n }) => {
       tagOptions,
     }),
     editDefaultValues: state.editDefaultValues,
+    ...selectBlockedDeleteViewData({
+      state,
+      items: state.textStylesData?.items,
+    }),
     ...buildTagViewData({
       state,
       selectedItem,

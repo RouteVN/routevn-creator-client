@@ -2,6 +2,14 @@ import { formatFileSize } from "../../internal/files.js";
 import { applyFolderRequiredRootDragOptions } from "../../internal/fileExplorerDragOptions.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 import { createMediaPageStore } from "../../internal/ui/resourcePages/media/createMediaPageStore.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { createTagField } from "../../internal/ui/resourcePages/tags.js";
 import { matchesTagAwareSearch } from "../../internal/resourceTags.js";
 import { selectSoundsPageCopy } from "./support/soundsPageCopy.js";
@@ -53,6 +61,7 @@ const buildDetailFields = (item, { copy, dateTime } = {}) => {
       label: copy.durationLabel,
       value: formatDuration(item.duration, copy),
     },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 
@@ -186,6 +195,7 @@ const {
 
     return {
       ...baseViewData,
+      ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
       playingSound: state.playingSound,
       showAudioPlayer: state.showAudioPlayer,
       audioPlayerLeft: state.isTouchMode
@@ -207,6 +217,7 @@ const {
 
 export const createInitialState = () => ({
   ...createMediaInitialState(),
+  ...createBlockedDeleteState(),
   playingSound: {
     title: "",
     fileId: undefined,
@@ -255,6 +266,9 @@ export {
   selectIsCreateTagSubmitting,
   selectSelectedItemId,
   setSearchQuery,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectSoundItemById = selectItemById;

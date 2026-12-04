@@ -3,6 +3,14 @@ import { applyFolderRequiredRootDragOptions } from "../../internal/fileExplorerD
 import { createTagField } from "../../internal/ui/resourcePages/tags.js";
 import { isFragmentLayout } from "../../internal/project/layout.js";
 import { matchesTagAwareSearch } from "../../internal/resourceTags.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectLayoutsPageCopy } from "./support/layoutsPageCopy.js";
 
 export const LAYOUT_TAG_SCOPE_KEY = "layouts";
@@ -195,6 +203,8 @@ const buildDetailFields = (item, { copy = {} } = {}) => {
     });
   }
 
+  fields.push(RESOURCE_USAGE_DETAIL_FIELD);
+
   return fields;
 };
 
@@ -264,6 +274,7 @@ const {
   },
   extendViewData: ({ state, baseViewData, copy }) => ({
     ...baseViewData,
+    ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
     itemContextMenuItems: createLayoutExplorerItemContextMenuItems(copy),
     centerItemContextMenuItems: createLayoutCenterItemContextMenuItems(copy),
     openLayoutEditorButton: copy.openLayoutEditorButton ?? "Layout Editor",
@@ -281,6 +292,7 @@ const {
 
 export const createInitialState = () => ({
   ...createCatalogInitialState(),
+  ...createBlockedDeleteState(),
   isAddDialogOpen: false,
   isEditDialogOpen: false,
   editItemId: undefined,
@@ -323,6 +335,9 @@ export {
   selectIsCreateTagSubmitting,
   openFolderNameDialog,
   closeFolderNameDialog,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectLayoutItemById = selectItemById;
