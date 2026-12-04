@@ -358,7 +358,7 @@ template:
                                           - $if pack.license.summary.length > 0:
                                               - rtgl-view#packLicenseSummary d=v g=xs:
                                                   - $for line in pack.license.summary:
-                                                      - rtgl-view d=h g=xs wrap:
+                                                      - rtgl-view d=h g=sm wrap:
                                                           - rtgl-text s=sm c=mu-fg: ${line.label}
                                                           - rtgl-text s=sm: ${line.value}
                                   - rtgl-button#packImportButton v=pr w=f ?disabled=${pack.importDisabled}: ${pack.importLabel}
