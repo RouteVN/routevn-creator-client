@@ -41,7 +41,7 @@ export const createMobileWindowsExport = ({
 
   const promptWindowsExecutablePath = ({ exeName, options = {}, filePicker }) =>
     filePicker.saveFilePicker({
-      title: options.title || "Save Windows Executable",
+      title: options.title ?? "Save Windows Executable",
       defaultPath: `${exeName}.exe`,
       filters: [
         {

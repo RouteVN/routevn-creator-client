@@ -1742,10 +1742,13 @@ const runWindowsExecutableExport = async (deps, confirmation) => {
       try {
         await appService.discardPendingSaveDocument(outputPath);
       } catch (cleanupError) {
+        // Keep the export's code and details, which pick the message below.
         exportError = new Error(
-          `${error?.message ?? error} ${cleanupError?.message ?? cleanupError}`,
+          `${getErrorMessage(error, copy)} ${getErrorMessage(cleanupError, copy)}`,
           { cause: error },
         );
+        exportError.code = error?.code;
+        exportError.details = error?.details;
       }
     }
     const replay = exportError?.details?.replay;

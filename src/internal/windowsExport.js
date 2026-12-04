@@ -37,6 +37,12 @@ const normalizeWindowsExecutableVersion = (value) => {
   return normalizedValue;
 };
 
+// The trimmed text, or no value when nothing is left.
+const optionalMetadataValue = (value) => {
+  const trimmed = value?.trim();
+  return trimmed === "" ? undefined : trimmed;
+};
+
 // The metadata a Windows executable export sends to the exporter, on every
 // host that exports one.
 export const normalizeWindowsExecutableMetadata = ({
@@ -57,9 +63,9 @@ export const normalizeWindowsExecutableMetadata = ({
     applicationIdentifier: createWindowsPlayerApplicationIdentifier(
       applicationIdentifier,
     ),
-    publisher: publisher?.trim() || null,
-    description: description?.trim() || null,
-    copyright: copyright?.trim() || null,
+    publisher: optionalMetadataValue(publisher),
+    description: optionalMetadataValue(description),
+    copyright: optionalMetadataValue(copyright),
     iconFileId: requireWindowsExecutableMetadataValue({
       value: iconFileId,
       label: "Project icon",

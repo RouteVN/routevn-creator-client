@@ -67,8 +67,10 @@ pub struct WindowsExportRequest {
     /// A PNG, JPEG or WebP image. A non-square icon is cropped to its
     /// centre.
     pub icon_path: PathBuf,
-    /// Directory for intermediate files. Defaults to the system temp
-    /// directory. Mobile hosts pass their cache directory.
+    /// Directory for intermediate files. Mobile hosts pass their cache
+    /// directory. Without one, the export uses the system temp directory, or
+    /// the output folder when the temp directory's volume is too full and the
+    /// output folder's has room.
     #[serde(default)]
     pub work_dir: Option<PathBuf>,
     /// Set by hosts that copy the finished executable to the creator's chosen
@@ -194,9 +196,9 @@ pub fn export_portable_executable(
 
     progress.emit("prepareExecutable", 0, 0);
     check_template(&request.template_path)?;
-    check_free_space(request)?;
+    let work_root = choose_work_root(request)?;
     let icon_png = render_icon(&request.icon_path)?;
-    let work = create_work_dir(request)?;
+    let work = create_work_dir(&work_root)?;
     let branded_template = work.path().join("branded-template.exe");
     stamp_windows_resources(WindowsResourceStampRequest {
         template_path: &request.template_path,
@@ -342,12 +344,44 @@ pub fn render_icon(path: &Path) -> Result<Vec<u8>> {
     ))
 }
 
-/// Stops the export before it writes anything when a volume it writes to is
-/// too full. The game package holds the assets uncompressed with the
+/// The folder to build the package and the stamped template in, once every
+/// volume the export writes to is known to have room. Stops the export before
+/// it writes anything otherwise.
+fn choose_work_root(request: &WindowsExportRequest) -> Result<PathBuf> {
+    let check = |work_root: &Path| check_free_space(request, work_root);
+    match &request.work_dir {
+        Some(work_dir) => {
+            check(work_dir)?;
+            Ok(work_dir.clone())
+        }
+        None => default_work_root(
+            std::env::temp_dir(),
+            output_dir_of(&request.output_path),
+            check,
+        ),
+    }
+}
+
+/// The system temp folder when the export fits with it, else the output
+/// folder, so a nearly full system drive does not stop an export to a roomier
+/// one. When neither fits, the output folder's shortfall is reported.
+fn default_work_root(
+    temp_dir: PathBuf,
+    output_dir: &Path,
+    check: impl Fn(&Path) -> Result<()>,
+) -> Result<PathBuf> {
+    if check(&temp_dir).is_ok() {
+        return Ok(temp_dir);
+    }
+    check(output_dir)?;
+    Ok(output_dir.to_path_buf())
+}
+
+/// Fails when a volume the export writes to is too full, building in
+/// `work_root`. The game package holds the assets uncompressed with the
 /// instructions, and the executable holds the template and the encrypted
 /// package.
-fn check_free_space(request: &WindowsExportRequest) -> Result<()> {
-    let work_root = request.work_dir.clone().unwrap_or_else(std::env::temp_dir);
+fn check_free_space(request: &WindowsExportRequest, work_root: &Path) -> Result<()> {
     let output_dir = output_dir_of(&request.output_path);
     // An asset that cannot be read is reported by packaging with its own
     // message, so it only drops out of the estimate here.
@@ -363,9 +397,9 @@ fn check_free_space(request: &WindowsExportRequest) -> Result<()> {
         .unwrap_or(0);
     let executable_bytes = package_bytes.saturating_add(template_bytes);
     let needs = space::space_needs(
-        &work_root,
+        work_root,
         output_dir,
-        space::same_volume(&work_root, output_dir),
+        space::same_volume(work_root, output_dir),
         package_bytes,
         executable_bytes,
         request.copy_after_export,
@@ -373,14 +407,13 @@ fn check_free_space(request: &WindowsExportRequest) -> Result<()> {
     space::check_space(&needs, space::available_space)
 }
 
-fn create_work_dir(request: &WindowsExportRequest) -> Result<tempfile::TempDir> {
-    match &request.work_dir {
-        Some(dir) => tempfile::Builder::new()
-            .prefix("routevn-exe-")
-            .tempdir_in(dir),
-        None => tempfile::Builder::new().prefix("routevn-exe-").tempdir(),
-    }
-    .map_err(|error| ExportError::write(format!("Failed to create a work folder: {error}")))
+/// A hidden folder in `work_root`, which may be the creator's output folder,
+/// removed when the export ends.
+fn create_work_dir(work_root: &Path) -> Result<tempfile::TempDir> {
+    tempfile::Builder::new()
+        .prefix(".routevn-exe-work-")
+        .tempdir_in(work_root)
+        .map_err(|error| ExportError::write(format!("Failed to create a work folder: {error}")))
 }
 
 /// The folder `output_path` is in.
@@ -444,5 +477,46 @@ mod tests {
         ] {
             assert!(!is_valid_application_identifier(invalid), "{invalid}");
         }
+    }
+
+    fn short_of_space(path: &Path) -> ExportError {
+        ExportError::new(
+            ErrorCode::NotEnoughSpace,
+            format!("Not enough free space on {}", path.display()),
+        )
+    }
+
+    #[test]
+    fn builds_in_the_temp_folder_when_the_export_fits() {
+        let root = default_work_root(PathBuf::from("/temp"), Path::new("/output"), |_| Ok(()));
+        assert_eq!(root.unwrap(), PathBuf::from("/temp"));
+    }
+
+    #[test]
+    fn builds_next_to_the_output_when_the_temp_volume_is_too_full() {
+        let checked = Mutex::new(Vec::new());
+        let root = default_work_root(PathBuf::from("/temp"), Path::new("/output"), |path| {
+            checked.lock().unwrap().push(path.to_path_buf());
+            if path == Path::new("/temp") {
+                Err(short_of_space(path))
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(root.unwrap(), PathBuf::from("/output"));
+        assert_eq!(
+            checked.into_inner().unwrap(),
+            vec![PathBuf::from("/temp"), PathBuf::from("/output")]
+        );
+    }
+
+    #[test]
+    fn reports_the_output_folder_when_neither_has_room() {
+        let error = default_work_root(PathBuf::from("/temp"), Path::new("/output"), |path| {
+            Err(short_of_space(path))
+        })
+        .unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotEnoughSpace);
+        assert_eq!(error.message, "Not enough free space on /output");
     }
 }

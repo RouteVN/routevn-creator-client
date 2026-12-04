@@ -2646,6 +2646,30 @@ describe("Windows export on the Android and iOS apps", () => {
     expect(deps.progressDialog.close).toHaveBeenCalledTimes(1);
   });
 
+  it("still asks for space when removing the Android document also fails", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const deps = createMobileWindowsDeps("android");
+    deps.projectService.createWindowsPortableExecutableToPath.mockRejectedValue(
+      Object.assign(new Error("Not enough free space to export."), {
+        code: "not-enough-space",
+      }),
+    );
+    deps.appService.discardPendingSaveDocument.mockRejectedValue(
+      new Error("The document could not be deleted."),
+    );
+    try {
+      await chooseAndConfirmExport(handleDownloadWindowsExecutableClick, deps);
+    } finally {
+      consoleError.mockRestore();
+    }
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message: `${EN_I18N.versionsPage.windowsExportNotEnoughSpace}\n\n${EN_I18N.versionsPage.errorDetailsLabel}\nNot enough free space to export. The document could not be deleted.\nNot enough free space to export.`,
+      title: EN_I18N.versionsPage.errorTitle,
+    });
+  });
+
   it("keeps the iOS destination alone when the export fails", async () => {
     const consoleError = vi
       .spyOn(console, "error")

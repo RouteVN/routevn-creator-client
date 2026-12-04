@@ -346,8 +346,8 @@ and records the app's update time next to it, because the exporter reads the
 template by path.
 
 - `getWindowsExportAvailability` reports whether this build has a template the
-  exporter accepts. The Versions page offers the Windows export, and Platform
-  Details the Windows tab, from it.
+  exporter accepts. The Versions page offers the Windows export only when it
+  does. Platform Details always shows the Windows tab on mobile.
 - `exportWindowsExecutableToUri` runs `NativeExporter.exportWindowsExecutable`
   (the `routevn-windows-export` crate, linked into `routevn_exporter_jni`) on
   the APK export executor. It checks for free space first, stamps the icon and

@@ -175,6 +175,22 @@ fn exports_an_executable_whose_payload_reads_back() {
 }
 
 #[test]
+fn builds_elsewhere_and_leaves_only_the_executable_without_a_work_folder() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    request.work_dir = None;
+
+    let result = export_portable_executable(&request, None).unwrap();
+
+    assert_eq!(fixture.output_entries(), vec!["export.exe".to_string()]);
+    let output = fixture.path("output").join("export.exe");
+    assert_eq!(
+        read_payload(&output, result.package_bin_bytes),
+        expected_package(&fixture)
+    );
+}
+
+#[test]
 fn records_the_output_name_when_no_other_is_given() {
     let fixture = Fixture::new();
     let mut request = fixture.request();
