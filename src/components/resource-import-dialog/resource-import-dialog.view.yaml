@@ -348,7 +348,7 @@ template:
                                   # lines follow, each label and value as the store sent
                                   # them.
                                   - $if pack.license:
-                                      - rtgl-view#packLicense d=v g=xs:
+                                      - rtgl-view#packLicense d=v g=xs w=f ah=s:
                                           - rtgl-text s=sm c=mu-fg: ${pack.licenseLabel}
                                           - $if pack.license.url:
                                               - 'rtgl-view#packLicenseLink role=link tabindex=0 data-url="${pack.license.url}" cur=pointer':
@@ -356,10 +356,10 @@ template:
                                             $else:
                                               - rtgl-text: ${pack.license.name}
                                           - $if pack.license.summary.length > 0:
-                                              - rtgl-view#packLicenseSummary d=v g=xs:
+                                              - rtgl-view#packLicenseSummary d=v g=xs w=f:
                                                   - $for line in pack.license.summary:
-                                                      - rtgl-view d=h g=sm wrap:
-                                                          - rtgl-text s=sm c=mu-fg: ${line.label}
+                                                      - rtgl-view d=h w=f g=sm wrap:
+                                                          - rtgl-text s=sm c=mu-fg w=1fg: ${line.label}
                                                           - rtgl-text s=sm: ${line.value}
                                   - rtgl-button#packImportButton v=pr w=f ?disabled=${pack.importDisabled}: ${pack.importLabel}
                       - 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
