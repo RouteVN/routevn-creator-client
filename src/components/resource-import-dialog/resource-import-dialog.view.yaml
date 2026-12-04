@@ -344,15 +344,15 @@ template:
                                       - rtgl-view d=v g=xs:
                                           - rtgl-text s=sm c=mu-fg: ${pack.updatedLabel}
                                           - rtgl-text: ${pack.updated}
-                                  # A license opens its page in the browser. Its summary
-                                  # lines follow, each label and value as the store sent
-                                  # them.
+                                  # A license opens its page in the browser, so its name
+                                  # is underlined as a link. Its summary lines follow,
+                                  # each label and value as the store sent them.
                                   - $if pack.license:
                                       - rtgl-view#packLicense d=v g=xs w=f ah=s:
                                           - rtgl-text s=sm c=mu-fg: ${pack.licenseLabel}
                                           - $if pack.license.url:
                                               - 'rtgl-view#packLicenseLink role=link tabindex=0 data-url="${pack.license.url}" cur=pointer':
-                                                  - rtgl-text c=pr: ${pack.license.name}
+                                                  - 'rtgl-text c=pr style="text-decoration: underline;"': ${pack.license.name}
                                             $else:
                                               - rtgl-text: ${pack.license.name}
                                           - $if pack.license.summary.length > 0:

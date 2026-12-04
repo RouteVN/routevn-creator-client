@@ -378,6 +378,10 @@ describe("resource-import-dialog rendering", () => {
     const link = license.querySelector("#packLicenseLink");
     expect(link.getAttribute("role")).toBe("link");
     expect(link.textContent.trim()).toBe("CC BY 4.0");
+    // Underlined, so it reads as a link.
+    expect(link.querySelector("rtgl-text").style.textDecoration).toBe(
+      "underline",
+    );
 
     link.dispatchEvent(
       new MouseEvent("click", { bubbles: true, composed: true }),
@@ -517,6 +521,12 @@ describe("resource-import-dialog rendering", () => {
     const unknown = await openPack({ license: { type: "CC-BY-SA-4.0" } });
     expect(licenseTexts(unknown)).toEqual(["License", "CC-BY-SA-4.0"]);
     expect(unknown.shadowRoot.querySelector("#packLicenseLink")).toBeNull();
+    // A name that opens nothing is not underlined.
+    for (const text of unknown.shadowRoot.querySelectorAll(
+      "#packLicense rtgl-text",
+    )) {
+      expect(text.style.textDecoration).toBe("");
+    }
     unknown.remove();
 
     // The name and page the license carries, and never a Custom license's
