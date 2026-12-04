@@ -256,6 +256,10 @@ describe("project template dialog rendering", () => {
     );
     const link = license.querySelector("#templateLicenseLink");
     expect(link.getAttribute("role")).toBe("link");
+    // Underlined, so it reads as a link.
+    expect(link.querySelector("rtgl-text").style.textDecoration).toBe(
+      "underline",
+    );
 
     link.dispatchEvent(
       new MouseEvent("click", { bubbles: true, composed: true }),
@@ -358,6 +362,10 @@ describe("project template dialog rendering", () => {
     const unknownLicense = unknown.shadowRoot.querySelector("#templateLicense");
     expect(texts(unknownLicense)).toEqual(["License", "CC-BY-SA-4.0"]);
     expect(unknownLicense.querySelector("#templateLicenseLink")).toBeNull();
+    // A name that opens nothing is not underlined.
+    for (const text of unknownLicense.querySelectorAll("rtgl-text")) {
+      expect(text.style.textDecoration).toBe("");
+    }
     unknown.remove();
   });
 
