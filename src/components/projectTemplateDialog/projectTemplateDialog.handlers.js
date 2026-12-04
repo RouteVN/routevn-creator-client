@@ -194,27 +194,6 @@ export const handleLicenseLinkKeyDown = (deps, payload) => {
   appService.openUrl(_event.currentTarget.dataset.url);
 };
 
-// A Custom license opens its terms, as the publisher wrote them.
-const showLicenseTerms = (deps) => {
-  const { appService, store } = deps;
-  const { name, text } = store.selectDetailLicense();
-  appService.showAlert({ title: name, message: text });
-};
-
-export const handleLicenseTermsClick = (deps) => {
-  showLicenseTerms(deps);
-};
-
-// Enter or Space opens them once; holding the key down does not open them
-// again.
-export const handleLicenseTermsKeyDown = (deps, payload) => {
-  const { _event } = payload;
-  if (_event.key !== "Enter" && _event.key !== " ") return;
-  _event.preventDefault();
-  if (_event.repeat) return;
-  showLicenseTerms(deps);
-};
-
 // The form draws the template's cover small, so it takes the card's cover,
 // which is read small, with the page's loaded details.
 export const handleUseTemplateClick = (deps) => {

@@ -1,5 +1,4 @@
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
-import { describeContentLicense } from "../../internal/contentLicenses.js";
 import {
   formatCalendarDate,
   formatDimensions,
@@ -63,10 +62,6 @@ export const selectDetailCard = ({ state }) => state.detail.card;
 // they load.
 export const selectDetailTemplate = ({ state }) =>
   state.detail.template ?? state.detail.card;
-
-// The template's license as its License row shows it.
-export const selectDetailLicense = ({ state }) =>
-  describeContentLicense(state.detail.template?.license);
 
 export const selectScreenshotCount = ({ state }) =>
   state.detail.template?.screenshots.length ?? 0;
@@ -147,7 +142,8 @@ const createDetailView = ({ state, i18n, copy }) => {
       detail.template?.updatedAt === undefined
         ? undefined
         : formatCalendarDate(detail.template.updatedAt, dateTime),
-    license: describeContentLicense(detail.template?.license),
+    // `{ name, url, summary }`, as the store client reads it.
+    license: detail.template?.license,
     useDisabled: !isLoaded,
   };
 };

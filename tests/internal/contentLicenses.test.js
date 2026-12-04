@@ -1,38 +1,40 @@
 import { describe, expect, it } from "vitest";
 import defaultCapability from "../../src-tauri/capabilities/default.json";
 import {
-  CONTENT_LICENSE_URL_PREFIX,
+  CONTENT_LICENSE_URL_PREFIXES,
   FALLBACK_LICENSE_URLS,
-  describeContentLicense,
+  describeOlderContentLicense,
+  isContentLicenseUrl,
 } from "../../src/internal/contentLicenses.js";
 
 describe("content licenses", () => {
-  it("shows the name, page and terms the store sends", () => {
+  it("links license pages on Creative Commons and RouteVN only", () => {
     expect(
-      describeContentLicense({
-        type: "CC-BY-4.0",
-        name: "CC BY 4.0",
-        url: "https://creativecommons.org/licenses/by/4.0/legalcode",
-      }),
-    ).toEqual({
-      name: "CC BY 4.0",
-      url: "https://creativecommons.org/licenses/by/4.0/legalcode",
-      text: undefined,
-    });
+      isContentLicenseUrl(
+        "https://creativecommons.org/licenses/by/4.0/legalcode",
+      ),
+    ).toBe(true);
+    expect(isContentLicenseUrl("https://routevn.com/licenses/standard")).toBe(
+      true,
+    );
+    for (const url of [
+      "https://example.com/license",
+      "http://creativecommons.org/licenses/by/4.0/",
+      "https://creativecommons.org.example.com/licenses/by/4.0/",
+      "https://routevn.com.example.com/licenses/standard",
+      "https://www.routevn.com/licenses/standard",
+      "javascript:alert(1)",
+      "",
+      undefined,
+      1,
+    ]) {
+      expect(isContentLicenseUrl(url)).toBe(false);
+    }
+  });
+
+  it("shows the name and page an older store sends with a license", () => {
     expect(
-      describeContentLicense({
-        type: "CUSTOM",
-        name: "Custom license",
-        text: "You may use these assets in visual novels.\n\nNo NFTs.",
-      }),
-    ).toEqual({
-      name: "Custom license",
-      url: undefined,
-      text: "You may use these assets in visual novels.\n\nNo NFTs.",
-    });
-    // A license added after this release shows the same way.
-    expect(
-      describeContentLicense({
+      describeOlderContentLicense({
         type: "CC-BY-NC-4.0",
         name: "CC BY-NC 4.0",
         url: "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
@@ -40,36 +42,39 @@ describe("content licenses", () => {
     ).toEqual({
       name: "CC BY-NC 4.0",
       url: "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
-      text: undefined,
+      summary: [],
     });
+    // A name without a page shows alone, even for a license the app knows.
+    expect(
+      describeOlderContentLicense({ type: "CC0-1.0", name: "CC0 1.0" }),
+    ).toEqual({ name: "CC0 1.0", url: undefined, summary: [] });
   });
 
   it("names the licenses an older store sends by type alone and links their pages", () => {
-    expect(describeContentLicense({ type: "CC0-1.0" })).toEqual({
+    expect(describeOlderContentLicense({ type: "CC0-1.0" })).toEqual({
       name: "CC0 1.0",
       url: "https://creativecommons.org/publicdomain/zero/1.0/",
-      text: undefined,
+      summary: [],
     });
-    expect(describeContentLicense({ type: "CC-BY-4.0" })).toEqual({
+    expect(describeOlderContentLicense({ type: "CC-BY-4.0" })).toEqual({
       name: "CC BY 4.0",
       url: "https://creativecommons.org/licenses/by/4.0/",
-      text: undefined,
+      summary: [],
     });
   });
 
   it("shows another license from an older store by its identifier, with no page", () => {
-    expect(describeContentLicense({ type: "CC-BY-SA-4.0" })).toEqual({
+    expect(describeOlderContentLicense({ type: "CC-BY-SA-4.0" })).toEqual({
       name: "CC-BY-SA-4.0",
       url: undefined,
-      text: undefined,
+      summary: [],
     });
     // Not an object property of the same name.
-    expect(describeContentLicense({ type: "constructor" })).toEqual({
+    expect(describeOlderContentLicense({ type: "constructor" })).toEqual({
       name: "constructor",
       url: undefined,
-      text: undefined,
+      summary: [],
     });
-    expect(describeContentLicense(undefined)).toBeUndefined();
   });
 
   // The desktop app opens only the pages its opener permission allows.
@@ -78,10 +83,12 @@ describe("content licenses", () => {
       .find((permission) => permission.identifier === "opener:allow-open-url")
       .allow.map(({ url }) => url);
 
-    expect(allowed).toContain(`${CONTENT_LICENSE_URL_PREFIX}*`);
+    for (const prefix of CONTENT_LICENSE_URL_PREFIXES) {
+      expect(allowed).toContain(`${prefix}*`);
+    }
     expect(FALLBACK_LICENSE_URLS).toHaveLength(2);
     for (const url of FALLBACK_LICENSE_URLS) {
-      expect(url.startsWith(CONTENT_LICENSE_URL_PREFIX)).toBe(true);
+      expect(isContentLicenseUrl(url)).toBe(true);
     }
   });
 });

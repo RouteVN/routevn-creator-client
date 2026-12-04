@@ -85,13 +85,18 @@ const rpcResponse = (body, init) =>
     ...init,
   });
 
-const createClient = (respond, { getDevice } = {}) => {
+const createClient = (respond, { getDevice, getLanguage } = {}) => {
   const fetchImpl = vi.fn(async (_url, request) =>
     respond(JSON.parse(request.body)),
   );
   return {
     fetchImpl,
-    client: createAssetStoreClient({ url: RPC_URL, fetchImpl, getDevice }),
+    client: createAssetStoreClient({
+      url: RPC_URL,
+      fetchImpl,
+      getDevice,
+      getLanguage,
+    }),
   };
 };
 
@@ -507,8 +512,10 @@ describe("assetStoreClient", () => {
     });
   });
 
-  // The license the pack page reads from a details answer holding `license`.
-  const readLicense = async (license) => {
+  // The license the pack page reads from a details answer with
+  // `licenseLabels` beside the pack and `license` in its data. Either is left
+  // out of the answer when undefined.
+  const readLicense = async ({ licenseLabels, license } = {}) => {
     const { client } = createClient(() =>
       rpcResponse({
         jsonrpc: "2.0",
@@ -522,6 +529,7 @@ describe("assetStoreClient", () => {
           files,
           manifest,
           mediaFiles,
+          licenseLabels,
         },
       }),
     );
@@ -531,61 +539,167 @@ describe("assetStoreClient", () => {
     return pack.license;
   };
 
-  it("keeps the name, page and terms the store sends with a pack's license", async () => {
+  const ccBy = {
+    name: "CC BY 4.0",
+    url: "https://creativecommons.org/licenses/by/4.0/legalcode",
+  };
+
+  it("shows a pack's license by the labels the store sends beside it", async () => {
     expect(
       await readLicense({
-        type: "CC-BY-4.0",
-        name: "CC BY 4.0",
-        url: "https://creativecommons.org/licenses/by/4.0/legalcode",
+        licenseLabels: ccBy,
+        license: { type: "CC-BY-4.0" },
+      }),
+    ).toEqual({ ...ccBy, summary: [] });
+    // With its summary, in order. Fields the app does not know are ignored.
+    expect(
+      await readLicense({
+        licenseLabels: {
+          name: "License Two",
+          url: "https://routevn.com/licenses/license-two",
+          summary: [
+            { label: "Commercial use", value: "Allowed", icon: "check" },
+            { label: "Credit", value: "Not required" },
+          ],
+          badge: "new",
+        },
+        license: { type: "LicenseRef-Two" },
       }),
     ).toEqual({
-      type: "CC-BY-4.0",
-      name: "CC BY 4.0",
-      url: "https://creativecommons.org/licenses/by/4.0/legalcode",
+      name: "License Two",
+      url: "https://routevn.com/licenses/license-two",
+      summary: [
+        { label: "Commercial use", value: "Allowed" },
+        { label: "Credit", value: "Not required" },
+      ],
     });
-    expect(
-      await readLicense({
-        type: "CUSTOM",
-        name: "Custom license",
-        text: "You may use these assets in visual novels.\n\nNo NFTs.",
-      }),
-    ).toEqual({
-      type: "CUSTOM",
-      name: "Custom license",
-      text: "You may use these assets in visual novels.\n\nNo NFTs.",
-    });
-    // A page off the Creative Commons site, which the desktop app may not
-    // open, is left out, and so are fields that are not text.
-    expect(
-      await readLicense({
-        type: "CC-BY-4.0",
-        name: "CC BY 4.0",
-        url: "https://example.com/license",
-      }),
-    ).toEqual({ type: "CC-BY-4.0", name: "CC BY 4.0" });
-    expect(
-      await readLicense({
-        type: "CC-BY-4.0",
-        name: 1,
-        url: "javascript:alert(1)",
-        text: "",
-      }),
-    ).toEqual({ type: "CC-BY-4.0" });
   });
 
-  it("reads a pack's license by its SPDX identifier, and none when it has none or it is malformed", async () => {
-    expect(await readLicense({ type: "CC0-1.0" })).toEqual({ type: "CC0-1.0" });
-    expect(await readLicense({ type: "CC-BY-4.0" })).toEqual({
-      type: "CC-BY-4.0",
+  it("leaves out summary lines that are not two short texts, and shows at most 10", async () => {
+    const label = (text) => ({ label: text, value: "Allowed" });
+    const summaryOf = async (summary) =>
+      (await readLicense({ licenseLabels: { ...ccBy, summary } })).summary;
+
+    expect(
+      await summaryOf([
+        null,
+        "Commercial use: Allowed",
+        { label: "Commercial use" },
+        { label: "", value: "Allowed" },
+        { label: "Commercial use", value: 1 },
+        label("x".repeat(81)),
+        { label: "Credit", value: "y".repeat(81) },
+        // 80 characters, each two UTF-16 units, is short enough.
+        label("😀".repeat(80)),
+        label("Shown as given: ** not translated **"),
+      ]),
+    ).toEqual([
+      label("😀".repeat(80)),
+      label("Shown as given: ** not translated **"),
+    ]);
+    const lines = Array.from({ length: 12 }, (_, index) => label(`${index}`));
+    expect(await summaryOf(lines)).toEqual(lines.slice(0, 10));
+    expect(await summaryOf("Commercial use: Allowed")).toEqual([]);
+    expect(await summaryOf(null)).toEqual([]);
+  });
+
+  it("links a license's page on Creative Commons or RouteVN only", async () => {
+    const urlOf = async (url) =>
+      (await readLicense({ licenseLabels: { name: "License One", url } })).url;
+
+    expect(
+      await urlOf("https://creativecommons.org/licenses/by/4.0/legalcode"),
+    ).toBe("https://creativecommons.org/licenses/by/4.0/legalcode");
+    expect(await urlOf("https://routevn.com/licenses/license-two")).toBe(
+      "https://routevn.com/licenses/license-two",
+    );
+    for (const url of [
+      "https://example.com/license",
+      "https://routevn.com.example.com/license",
+      "http://routevn.com/licenses/license-two",
+      "javascript:alert(1)",
+      1,
+      null,
+    ]) {
+      expect(await urlOf(url)).toBeUndefined();
+    }
+    // The license still shows, by its name.
+    expect(
+      await readLicense({
+        licenseLabels: { name: "License One", url: "https://example.com/" },
+      }),
+    ).toEqual({ name: "License One", url: undefined, summary: [] });
+  });
+
+  it("shows no license when the labels say there is none, whatever its type", async () => {
+    expect(
+      await readLicense({
+        licenseLabels: null,
+        license: { type: "CC-BY-4.0" },
+      }),
+    ).toBeUndefined();
+    expect(await readLicense({ licenseLabels: null })).toBeUndefined();
+    // Labels without a name can't be shown.
+    for (const malformed of [
+      "CC BY 4.0",
+      {},
+      { name: "" },
+      { name: 1, url: ccBy.url },
+    ]) {
+      expect(
+        await readLicense({
+          licenseLabels: malformed,
+          license: { type: "CC-BY-4.0" },
+        }),
+      ).toBeUndefined();
+    }
+  });
+
+  it("shows a license from an older store, which sends no labels, by its data", async () => {
+    // The name and page it sends with the license; a page on another site,
+    // and terms, are left out.
+    expect(
+      await readLicense({ license: { type: "CC-BY-4.0", ...ccBy } }),
+    ).toEqual({ ...ccBy, summary: [] });
+    expect(
+      await readLicense({
+        license: {
+          type: "CC-BY-4.0",
+          name: "CC BY 4.0",
+          url: "https://example.com/license",
+        },
+      }),
+    ).toEqual({ name: "CC BY 4.0", url: undefined, summary: [] });
+    expect(
+      await readLicense({
+        license: {
+          type: "CUSTOM",
+          name: "Custom license",
+          text: "You may use these assets in visual novels.",
+        },
+      }),
+    ).toEqual({ name: "Custom license", url: undefined, summary: [] });
+    // By type alone: the app's names for the licenses it knows, and another
+    // license by its identifier.
+    expect(await readLicense({ license: { type: "CC0-1.0" } })).toEqual({
+      name: "CC0 1.0",
+      url: "https://creativecommons.org/publicdomain/zero/1.0/",
+      summary: [],
     });
-    // A license this app does not know is kept by its identifier.
-    expect(await readLicense({ type: "CC-BY-SA-4.0" })).toEqual({
-      type: "CC-BY-SA-4.0",
+    expect(await readLicense({ license: { type: "CC-BY-4.0" } })).toEqual({
+      name: "CC BY 4.0",
+      url: "https://creativecommons.org/licenses/by/4.0/",
+      summary: [],
+    });
+    expect(await readLicense({ license: { type: "CC-BY-SA-4.0" } })).toEqual({
+      name: "CC-BY-SA-4.0",
+      url: undefined,
+      summary: [],
     });
     // The store sends `null` for a pack without one; a pack listed before
     // licenses has no `license` at all.
-    expect(await readLicense(null)).toBeUndefined();
-    expect(await readLicense(undefined)).toBeUndefined();
+    expect(await readLicense({ license: null })).toBeUndefined();
+    expect(await readLicense()).toBeUndefined();
     for (const malformed of [
       "CC0-1.0",
       {},
@@ -593,7 +707,7 @@ describe("assetStoreClient", () => {
       { type: "" },
       { type: "<b>CC0</b>" },
     ]) {
-      expect(await readLicense(malformed)).toBeUndefined();
+      expect(await readLicense({ license: malformed })).toBeUndefined();
     }
   });
 
@@ -871,6 +985,98 @@ describe("assetStoreClient", () => {
       { assetPackId: "AsPkPackOne00001" },
     ]);
     expect(pack).toMatchObject({ id: "AsPkPackOne00001" });
+  });
+
+  it("names the app's language when reading a pack, in its standard casing", async () => {
+    const languageSent = async (locale) => {
+      const { client, fetchImpl } = createClient(packResponse, {
+        getDevice: async () => device,
+        getLanguage: () => locale,
+      });
+      await client.getAssetPackById({ assetPackId: "AsPkPackOne00001" });
+      const [params] = sentParams(fetchImpl);
+      expect(params).toMatchObject({ assetPackId: "AsPkPackOne00001", device });
+      return params.language;
+    };
+
+    expect(await languageSent("ja")).toBe("ja");
+    expect(await languageSent("en")).toBe("en");
+    // The app names its Chinese locales in lowercase.
+    expect(await languageSent("zh-hans")).toBe("zh-Hans");
+    expect(await languageSent("zh-hant")).toBe("zh-Hant");
+    expect(await languageSent("pt-br")).toBe("pt-BR");
+    expect(await languageSent("es-419")).toBe("es-419");
+    expect(await languageSent("zh-Hant-TW")).toBe("zh-Hant-TW");
+  });
+
+  it("leaves out a language the store doesn't take, or one that can't be read", async () => {
+    const paramsFor = async (getLanguage) => {
+      const { client, fetchImpl } = createClient(packResponse, {
+        getLanguage,
+      });
+      const pack = await client.getAssetPackById({
+        assetPackId: "AsPkPackOne00001",
+      });
+      expect(pack).toMatchObject({ id: "AsPkPackOne00001" });
+      return sentParams(fetchImpl)[0];
+    };
+
+    for (const locale of [
+      undefined,
+      null,
+      "",
+      1,
+      "not a language",
+      "en-US-u-ca-gregory",
+      "de-DE-1996",
+      "x-private",
+    ]) {
+      expect(await paramsFor(() => locale)).toEqual({
+        assetPackId: "AsPkPackOne00001",
+      });
+    }
+    expect(
+      await paramsFor(() => {
+        throw new Error("Locale service unavailable");
+      }),
+    ).toEqual({ assetPackId: "AsPkPackOne00001" });
+  });
+
+  it("names no language on the pack list, a creator's page or a package", async () => {
+    const getLanguage = vi.fn(() => "ja");
+    const { client, fetchImpl } = createClient(
+      ({ method }) =>
+        method === "assetStore.getAssetPackDownloadUrl"
+          ? downloadResponse()
+          : rpcResponse({
+              jsonrpc: "2.0",
+              id: 1,
+              result: {
+                items: [],
+                files: [],
+                nextCursor: null,
+                creator: {
+                  id: "Cr8rCreatorOne01",
+                  data: { name: "Creator One" },
+                },
+                assetPacks: [],
+              },
+            }),
+      { getLanguage },
+    );
+
+    await client.listAssetPacks();
+    await client.getCreatorById({ creatorId: "Cr8rCreatorOne01" });
+    await client.getAssetPackDownload({
+      assetPackId: "AsPkPackOne00001",
+      countDownload: true,
+    });
+
+    expect(sentParams(fetchImpl)).toHaveLength(3);
+    for (const params of sentParams(fetchImpl)) {
+      expect(params).not.toHaveProperty("language");
+    }
+    expect(getLanguage).not.toHaveBeenCalled();
   });
 
   it("asks for the package's signed URL without the device, counting no download", async () => {

@@ -57,12 +57,6 @@ refs:
         handler: handleLicenseLinkClick
       keydown:
         handler: handleLicenseLinkKeyDown
-  templateLicenseTerms:
-    eventListeners:
-      click:
-        handler: handleLicenseTermsClick
-      keydown:
-        handler: handleLicenseTermsKeyDown
   useTemplateButton:
     eventListeners:
       click:
@@ -239,19 +233,23 @@ template:
                                   - rtgl-view d=v g=xs:
                                       - rtgl-text s=sm c=mu-fg: ${lastUpdatedLabel}
                                       - rtgl-text: ${detail.updated}
-                              # A license opens its page in the browser, or a Custom
-                              # license its terms in a dialog.
+                              # A license opens its page in the browser. Its summary
+                              # lines follow, each label and value as the store sent
+                              # them.
                               - $if detail.license:
-                                  - rtgl-view#templateLicense d=v g=xs:
+                                  - rtgl-view#templateLicense d=v g=xs w=f ah=s:
                                       - rtgl-text s=sm c=mu-fg: ${licenseLabel}
                                       - $if detail.license.url:
                                           - 'rtgl-view#templateLicenseLink role=link tabindex=0 data-url="${detail.license.url}" cur=pointer':
                                               - rtgl-text c=pr: ${detail.license.name}
-                                        $elif detail.license.text:
-                                          - rtgl-view#templateLicenseTerms role=button aria-haspopup=dialog tabindex=0 cur=pointer:
-                                              - rtgl-text c=pr: ${detail.license.name}
                                         $else:
                                           - rtgl-text: ${detail.license.name}
+                                      - $if detail.license.summary.length > 0:
+                                          - rtgl-view#templateLicenseSummary d=v g=xs w=f:
+                                              - $for line in detail.license.summary:
+                                                  - rtgl-view d=h w=f g=sm wrap:
+                                                      - rtgl-text s=sm c=mu-fg w=1fg: ${line.label}
+                                                      - rtgl-text s=sm: ${line.value}
                               - rtgl-button#useTemplateButton v=pr w=f ?disabled=${detail.useDisabled}: ${useTemplateLabel}
                           - rtgl-view#templateAbout d=v w=f g=md:
                               - $if detail.isLoading:
