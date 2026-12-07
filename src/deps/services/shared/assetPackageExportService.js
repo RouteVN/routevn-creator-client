@@ -1,5 +1,9 @@
 import JSZip from "jszip";
 import { createWaveformThumbnail } from "../../clients/web/fileProcessors.js";
+import {
+  createAssetPackageManifest,
+  createSavedAssetPackContents,
+} from "../../../internal/assetPackageManifest.js";
 import { getFontFaceWeightDescriptor } from "../../../internal/fontCapabilities.js";
 import { toFontIds } from "../../../internal/fontIds.js";
 import { createLayoutThumbnailSource } from "../../../internal/layoutPreview.js";
@@ -668,113 +672,129 @@ export const createAssetPackageExportService = ({
   renderAnimationPreviews = renderDefaultAnimationPreviews,
   renderParticlePreviews = renderDefaultParticlePreviews,
   createLayoutPreviewRenderer = createDefaultLayoutPreviewRenderer,
-}) => ({
-  async createAssetPackageBundle({ manifest } = {}) {
-    const exportManifest = structuredClone(manifest);
-    const sourceRepository = getRepositoryState?.() ?? manifest.repository;
-    const files = exportManifest.repository?.files?.items ?? {};
-    const fileBytesById = new Map();
-
-    for (const fileId of Object.keys(files)) {
-      fileBytesById.set(
-        fileId,
-        await readProjectFile({ fileId, getFileContent, fetchImpl }),
+}) => {
+  const service = {
+    // A saved asset pack's ZIP, made from its picks in the project's state as
+    // its Export makes it. Throws as the manifest does when the picks can't be
+    // exported.
+    createSavedAssetPackBundle({ assetPackId }) {
+      const manifest = createAssetPackageManifest(
+        createSavedAssetPackContents({
+          repositoryState: getRepositoryState(),
+          assetPackId,
+        }),
       );
-    }
-    const readSourceFile = createSourceFileReader({
-      fileBytesById,
-      getFileContent,
-      fetchImpl,
-    });
+      return service.createAssetPackageBundle({ manifest });
+    },
 
-    await generatePreviewStage({
-      label: "sound waveform",
-      generate: () =>
-        addSoundWaveformPreviews({
-          manifest: exportManifest,
-          fileBytesById,
-          renderWaveformThumbnail,
-        }),
-    });
-    await generatePreviewStage({
-      label: "spritesheet",
-      generate: () =>
-        addSpritesheetPreviews({
-          manifest: exportManifest,
-          sourceRepository,
-          fileBytesById,
-          readSourceFile,
-          renderPreview: renderSpritesheetPreview,
-        }),
-    });
-    await generatePreviewStage({
-      label: "font",
-      generate: () =>
-        addFontPreviews({
-          manifest: exportManifest,
-          sourceRepository,
-          fileBytesById,
-          readSourceFile,
-          renderPreview: renderFontPreview,
-        }),
-    });
-    await generatePreviewStage({
-      label: "text style",
-      generate: () =>
-        addTextStylePreviews({
-          manifest: exportManifest,
-          sourceRepository,
-          fileBytesById,
-          readSourceFile,
-          renderPreview: renderTextStylePreview,
-        }),
-    });
-    await generatePreviewStage({
-      label: "animation",
-      generate: () =>
-        addAnimationPreviews({
-          manifest: exportManifest,
-          sourceRepository,
-          fileBytesById,
-          readSourceFile,
-          renderPreviews: renderAnimationPreviews,
-        }),
-    });
-    await generatePreviewStage({
-      label: "particle",
-      generate: () =>
-        addParticlePreviews({
-          manifest: exportManifest,
-          sourceRepository,
-          fileBytesById,
-          readSourceFile,
-          renderPreviews: renderParticlePreviews,
-        }),
-    });
-    await generatePreviewStage({
-      label: "layout",
-      generate: () =>
-        addLayoutPreviews({
-          manifest: exportManifest,
-          sourceRepository,
-          fileBytesById,
-          getFileContent,
-          createRenderer: createLayoutPreviewRenderer,
-        }),
-    });
+    async createAssetPackageBundle({ manifest } = {}) {
+      const exportManifest = structuredClone(manifest);
+      const sourceRepository = getRepositoryState?.() ?? manifest.repository;
+      const files = exportManifest.repository?.files?.items ?? {};
+      const fileBytesById = new Map();
 
-    const zip = new JSZip();
-    zip.file(
-      "asset-package.json",
-      `${JSON.stringify(exportManifest, undefined, 2)}\n`,
-    );
-    for (const [fileId, bytes] of fileBytesById) {
-      zip.file(getPackageFilePath(fileId), bytes);
-    }
+      for (const fileId of Object.keys(files)) {
+        fileBytesById.set(
+          fileId,
+          await readProjectFile({ fileId, getFileContent, fetchImpl }),
+        );
+      }
+      const readSourceFile = createSourceFileReader({
+        fileBytesById,
+        getFileContent,
+        fetchImpl,
+      });
 
-    return zip.generateAsync({
-      type: "blob",
-      mimeType: "application/zip",
-    });
-  },
-});
+      await generatePreviewStage({
+        label: "sound waveform",
+        generate: () =>
+          addSoundWaveformPreviews({
+            manifest: exportManifest,
+            fileBytesById,
+            renderWaveformThumbnail,
+          }),
+      });
+      await generatePreviewStage({
+        label: "spritesheet",
+        generate: () =>
+          addSpritesheetPreviews({
+            manifest: exportManifest,
+            sourceRepository,
+            fileBytesById,
+            readSourceFile,
+            renderPreview: renderSpritesheetPreview,
+          }),
+      });
+      await generatePreviewStage({
+        label: "font",
+        generate: () =>
+          addFontPreviews({
+            manifest: exportManifest,
+            sourceRepository,
+            fileBytesById,
+            readSourceFile,
+            renderPreview: renderFontPreview,
+          }),
+      });
+      await generatePreviewStage({
+        label: "text style",
+        generate: () =>
+          addTextStylePreviews({
+            manifest: exportManifest,
+            sourceRepository,
+            fileBytesById,
+            readSourceFile,
+            renderPreview: renderTextStylePreview,
+          }),
+      });
+      await generatePreviewStage({
+        label: "animation",
+        generate: () =>
+          addAnimationPreviews({
+            manifest: exportManifest,
+            sourceRepository,
+            fileBytesById,
+            readSourceFile,
+            renderPreviews: renderAnimationPreviews,
+          }),
+      });
+      await generatePreviewStage({
+        label: "particle",
+        generate: () =>
+          addParticlePreviews({
+            manifest: exportManifest,
+            sourceRepository,
+            fileBytesById,
+            readSourceFile,
+            renderPreviews: renderParticlePreviews,
+          }),
+      });
+      await generatePreviewStage({
+        label: "layout",
+        generate: () =>
+          addLayoutPreviews({
+            manifest: exportManifest,
+            sourceRepository,
+            fileBytesById,
+            getFileContent,
+            createRenderer: createLayoutPreviewRenderer,
+          }),
+      });
+
+      const zip = new JSZip();
+      zip.file(
+        "asset-package.json",
+        `${JSON.stringify(exportManifest, undefined, 2)}\n`,
+      );
+      for (const [fileId, bytes] of fileBytesById) {
+        zip.file(getPackageFilePath(fileId), bytes);
+      }
+
+      return zip.generateAsync({
+        type: "blob",
+        mimeType: "application/zip",
+      });
+    },
+  };
+  return service;
+};

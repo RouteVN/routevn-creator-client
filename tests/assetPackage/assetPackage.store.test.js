@@ -241,6 +241,25 @@ describe("asset package store", () => {
     expect(viewData.publisherUploadLabel).toBe("RouteVN Publisher");
   });
 
+  it("disables RouteVN Publisher while the picks save, since it uploads them as saved", () => {
+    const state = createInitialState();
+    setResourceData(
+      { state },
+      { resourceDataByType: createResourceDataByType() },
+    );
+    openPicker({ state });
+    toggleFolder({ state }, { resourceType: "images", folderId: "folder-1" });
+    applyPicker({ state });
+    expect(
+      selectViewData({ state, i18n: EN_I18N }).publisherUploadDisabled,
+    ).toBe(false);
+
+    startSavingPicks({ state });
+    expect(
+      selectViewData({ state, i18n: EN_I18N }).publisherUploadDisabled,
+    ).toBe(true);
+  });
+
   it("opens the upload dialog for the asset pack being edited", () => {
     const state = createInitialState();
     setAssetPack(

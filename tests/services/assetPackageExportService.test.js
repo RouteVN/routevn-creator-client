@@ -71,6 +71,64 @@ describe("asset package export service", () => {
     expect(revokeByFileId.get("file-sound")).toHaveBeenCalledOnce();
   });
 
+  it("makes a saved asset pack's ZIP from its picks, as Export does", async () => {
+    const repositoryState = {
+      files: {
+        items: { "file-1": { id: "file-1", mimeType: "image/png" } },
+      },
+      images: {
+        items: {
+          "folder-1": { id: "folder-1", type: "folder", name: "Art" },
+          "image-1": {
+            id: "image-1",
+            type: "image",
+            name: "City",
+            fileId: "file-1",
+          },
+        },
+        tree: [{ id: "folder-1", children: [{ id: "image-1" }] }],
+      },
+      assetPacks: {
+        items: {
+          "pack-1": {
+            id: "pack-1",
+            type: "assetPack",
+            name: "Pack One",
+            resources: [{ resourceType: "images", folderIds: ["folder-1"] }],
+          },
+        },
+        tree: [{ id: "pack-1" }],
+      },
+    };
+    const service = createAssetPackageExportService({
+      getRepositoryState: () => repositoryState,
+      getFileContent: vi.fn(async (fileId) => ({
+        url: `project-file://${fileId}`,
+        revoke: vi.fn(),
+      })),
+      fetchImpl: vi.fn(async () => ({
+        ok: true,
+        arrayBuffer: async () => new TextEncoder().encode("png").buffer,
+      })),
+      renderSpritesheetPreview: vi.fn(),
+    });
+
+    const bundle = await service.createSavedAssetPackBundle({
+      assetPackId: "pack-1",
+    });
+
+    const zip = await JSZip.loadAsync(await bundle.arrayBuffer());
+    const manifest = JSON.parse(
+      await zip.file("asset-package.json").async("string"),
+    );
+    expect(manifest.package.kind).toBe("routevn.creator.asset-package");
+    expect(Object.keys(manifest.repository.images.items).sort()).toEqual([
+      "folder-1",
+      "image-1",
+    ]);
+    expect(await zip.file("files/file-1").async("string")).toBe("png");
+  });
+
   it("releases file content when a file cannot be read", async () => {
     const revoke = vi.fn();
     const service = createAssetPackageExportService({

@@ -855,6 +855,7 @@ export const selectViewData = ({ state, i18n }) => {
       ),
     0,
   );
+  const exportDisabled = pickedCount === 0 || comesWith.isInvalid;
 
   return {
     ...state,
@@ -877,10 +878,13 @@ export const selectViewData = ({ state, i18n }) => {
     pickerTypes,
     pickerSection,
     comesWith,
-    exportDisabled: pickedCount === 0 || comesWith.isInvalid,
+    exportDisabled,
     // Desktop uploads the asset pack's ZIP to a draft in RouteVN Publisher
     // with an upload code; it sends the file from disk.
     showPublisherUpload: state.platform === "tauri",
     publisherUploadLabel: copy.publisherUploadButton,
+    // The upload makes the ZIP from the picks as saved, so it waits for a
+    // save in flight.
+    publisherUploadDisabled: exportDisabled || state.isSavingPicks,
   };
 };

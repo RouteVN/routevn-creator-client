@@ -1,7 +1,3 @@
-import {
-  createAssetPackageManifest,
-  createSavedAssetPackContents,
-} from "../../internal/assetPackageManifest.js";
 import { describeError } from "../../internal/errorDetails.js";
 import { generateId } from "../../internal/id.js";
 import {
@@ -65,25 +61,15 @@ const buildVersion = async (deps, { isCurrent }) => {
   });
 };
 
-// The asset pack's ZIP, made from its saved picks as its Download makes it,
-// then saved as the build to upload.
-const buildAssetPack = async ({ projectService, store }) => {
-  const manifest = createAssetPackageManifest(
-    createSavedAssetPackContents({
-      repositoryState: projectService.getRepositoryState(),
+const createBuild = (deps, { isCurrent }) => {
+  const { projectService, store } = deps;
+  if (store.selectBuildKind() === "assetPack") {
+    return projectService.createAssetPackPublisherBuild({
       assetPackId: store.selectAssetPackId(),
-    }),
-  );
-  const bundle = await projectService.createAssetPackageBundle({ manifest });
-  return projectService.savePublisherBuild({
-    bytes: new Uint8Array(await bundle.arrayBuffer()),
-  });
+    });
+  }
+  return buildVersion(deps, { isCurrent });
 };
-
-const createBuild = (deps, { isCurrent }) =>
-  deps.store.selectBuildKind() === "assetPack"
-    ? buildAssetPack(deps)
-    : buildVersion(deps, { isCurrent });
 
 // Builds the version or asset pack (or reuses the build a failed run left), uploads it and
 // waits for RouteVN's check. A retry prepares a new upload first (`retry`).
