@@ -43,38 +43,6 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
-// A project with one asset pack, which picks a folder of one image.
-const assetPackRepository = {
-  files: {
-    items: {
-      "file-image-1": { id: "file-image-1", mimeType: "image/png" },
-    },
-  },
-  images: {
-    items: {
-      "image-folder-1": { id: "image-folder-1", type: "folder", name: "Art" },
-      "image-1": {
-        id: "image-1",
-        type: "image",
-        name: "City",
-        fileId: "file-image-1",
-      },
-    },
-    tree: [{ id: "image-folder-1", children: [{ id: "image-1" }] }],
-  },
-  assetPacks: {
-    items: {
-      "pack-1": {
-        id: "pack-1",
-        type: "assetPack",
-        name: "Pack One",
-        resources: [{ resourceType: "images", folderIds: ["image-folder-1"] }],
-      },
-    },
-    tree: [{ id: "pack-1" }],
-  },
-};
-
 const createDeps = ({
   appService = {},
   projectService = {},
@@ -108,11 +76,7 @@ const createDeps = ({
       uploadPublisherBuild: vi.fn(async () => {}),
       cancelPublisherUpload: vi.fn(async () => {}),
       discardPublisherBuild: vi.fn(async () => {}),
-      getRepositoryState: vi.fn(() => assetPackRepository),
-      createAssetPackageBundle: vi.fn(
-        async () => new Blob([new Uint8Array([80, 75, 3, 4])]),
-      ),
-      savePublisherBuild: vi.fn(async () => build),
+      createAssetPackPublisherBuild: vi.fn(async () => build),
       ...projectService,
     },
   };
@@ -455,7 +419,7 @@ describe("publisherUploadDialog handlers", () => {
 
     expect(deps.projectService.uploadPublisherBuild).not.toHaveBeenCalled();
   });
-  it("uploads an asset pack's ZIP, made from its saved picks", async () => {
+  it("uploads the asset pack's ZIP when opened from an asset pack", async () => {
     const deps = createDeps({
       appService: {
         prepareBuildUpload: vi.fn(async () =>
@@ -468,19 +432,15 @@ describe("publisherUploadDialog handlers", () => {
 
     await handlers.handleUploadClick(deps);
 
-    const [{ manifest }] =
-      deps.projectService.createAssetPackageBundle.mock.calls[0];
-    expect(manifest.package.kind).toBe("routevn.creator.asset-package");
-    expect(Object.keys(manifest.repository.images.items).sort()).toEqual([
-      "image-1",
-      "image-folder-1",
-    ]);
-    expect(deps.projectService.savePublisherBuild).toHaveBeenCalledWith({
-      bytes: new Uint8Array([80, 75, 3, 4]),
-    });
+    expect(
+      deps.projectService.createAssetPackPublisherBuild,
+    ).toHaveBeenCalledWith({ assetPackId: "pack-1" });
     expect(deps.projectService.createPublisherBuild).not.toHaveBeenCalled();
     expect(deps.projectService.uploadPublisherBuild).toHaveBeenCalledWith(
       expect.objectContaining({ path: build.path }),
+    );
+    expect(deps.appService.waitForBuildCheck).toHaveBeenCalledWith(
+      expect.objectContaining({ sizeBytes: build.sizeBytes, sha256: SHA256 }),
     );
     expect(deps.store.selectViewData().isDone).toBe(true);
   });

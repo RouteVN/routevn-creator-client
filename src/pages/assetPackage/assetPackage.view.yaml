@@ -77,7 +77,7 @@ template:
                           - 'rtgl-button#backButton sq pre=chevronLeft v=ol aria-label="${backLabel}" title="${backLabel}"': null
                           - rtgl-text w=1fg ellipsis: ${assetPackName}
                           - $if showPublisherUpload:
-                              - rtgl-button#publisherUploadButton v=se pre=upload ?disabled=${exportDisabled}: ${publisherUploadLabel}
+                              - rtgl-button#publisherUploadButton v=se pre=upload ?disabled=${publisherUploadDisabled}: ${publisherUploadLabel}
                           - rtgl-button#downloadAssetPackageButton v=pr pre=download ?disabled=${exportDisabled}: ${i18n.assetPackagePage.downloadAssetPackageButton}
                   - 'rtgl-view h=1fg w=f sv style="min-width: 0;"':
                       - 'rtgl-view d=v g=md w=f ph=md pt=md style="min-width: 0; padding-bottom: 32vh; box-sizing: border-box;"':

@@ -38,23 +38,23 @@ What is built depends on the listing:
 | Visual Novel Store | The Web export's `package.bin` |
 | Direct Link        | The whole Web export ZIP       |
 
-An asset pack's code, or a project template's, stops at the destination step
-with a message saying where to upload it instead.
+A code for an asset pack or a project template doesn't get past the code step:
+the dialog says where to upload it instead.
+
+Only the desktop app offers the upload. It builds and sends a version's file
+from disk, so a build of up to 2 GB never passes through the webview.
 
 ## Uploading an asset pack
 
 The asset pack's page has **RouteVN Publisher** next to Export, disabled while
-Export is. It opens the same dialog, which sends the asset pack ZIP that
-Export saves, made from the pack as it is saved. A visual novel's code, or a
-project template's, stops at the destination step with where to upload it
-instead.
+Export is or while picks are being saved. It opens the same dialog, which
+sends the asset pack ZIP that Export saves, made from the pack as it is saved.
+A code for a visual novel or a project template doesn't get past the code
+step: the dialog says where to upload it instead.
 
-Creator makes the ZIP itself, then the desktop app saves it to its temporary
-folder and reads its size and SHA-256, so Upload and Check run as for a
-version.
-
-Only the desktop app offers the upload. It builds and sends the file from
-disk, so a build of up to 2 GB never passes through the webview.
+Creator makes the ZIP in memory, as Export does, then the desktop app saves it
+to its temporary folder and reads its size and SHA-256. Upload and Check then
+run as for a version, from disk.
 
 ## Retries and errors
 
