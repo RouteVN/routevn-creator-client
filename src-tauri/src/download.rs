@@ -84,7 +84,7 @@ fn is_loopback_host(url: &Url) -> bool {
     )
 }
 
-fn validate_url(url: &Url) -> Result<(), String> {
+pub(crate) fn validate_url(url: &Url) -> Result<(), String> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err(err(INVALID_URL, "credentials in URL are not allowed"));
     }
@@ -98,7 +98,7 @@ fn validate_url(url: &Url) -> Result<(), String> {
     ))
 }
 
-fn build_http_client() -> Result<reqwest::Client, String> {
+pub(crate) fn build_http_client() -> Result<reqwest::Client, String> {
     // rustls-no-provider reqwest builds need a process-default CryptoProvider.
     // Install the ring provider once, mirroring error_reporting::init; if a
     // provider is already installed (production startup), this is a no-op.

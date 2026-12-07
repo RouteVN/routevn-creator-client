@@ -1580,6 +1580,33 @@ export const createProjectExportService = ({
     });
   };
 
+  // `kind` is `package` for the Web export's package.bin or `zip` for its
+  // whole ZIP; only the ZIP carries the player's static files.
+  service.createPublisherBuild = async (
+    projectData,
+    fileEntries,
+    { kind, ...options },
+  ) =>
+    fileAdapter.createPublisherBuild({
+      kind,
+      projectData,
+      fileEntries: normalizeExportFileEntries(fileEntries),
+      staticFiles:
+        kind === "zip" ? await getStaticFiles(projectData, options) : undefined,
+      options,
+      getCurrentReference,
+    });
+
+  service.uploadPublisherBuild = async ({ path, upload, onProgress }) =>
+    fileAdapter.uploadPublisherBuild({ path, upload, onProgress });
+
+  // Stops the running upload, which then rejects with `cancelled`.
+  service.cancelPublisherUpload = async () =>
+    fileAdapter.cancelPublisherUpload();
+
+  service.discardPublisherBuild = async ({ path }) =>
+    fileAdapter.discardPublisherBuild({ path });
+
   service.promptWindowsExecutablePath = async (exeName, options = {}) => {
     return fileAdapter.promptWindowsExecutablePath({
       exeName,

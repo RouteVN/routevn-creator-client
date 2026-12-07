@@ -1337,6 +1337,10 @@ export const createProjectServiceCore = ({
     promptDistributionZipPath: exportService.promptDistributionZipPath,
     createDistributionZipStreamedToPath:
       exportService.createDistributionZipStreamedToPath,
+    createPublisherBuild: exportService.createPublisherBuild,
+    uploadPublisherBuild: exportService.uploadPublisherBuild,
+    cancelPublisherUpload: exportService.cancelPublisherUpload,
+    discardPublisherBuild: exportService.discardPublisherBuild,
     promptWindowsExecutablePath: exportService.promptWindowsExecutablePath,
     promptWindowsInstallerPath: exportService.promptWindowsInstallerPath,
     getWindowsExportAvailability: exportService.getWindowsExportAvailability,

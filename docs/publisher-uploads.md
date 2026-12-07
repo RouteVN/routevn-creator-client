@@ -1,0 +1,79 @@
+# Uploading to RouteVN Publisher
+
+A draft version in RouteVN Publisher can get its build from Creator. Publisher
+shows an **upload code**, eight characters such as `K7QM4XRT`, and Creator
+uploads the build with it. Creator doesn't sign in: the code is the only
+credential.
+
+## Uploading a version
+
+Versions > Export > **RouteVN Publisher** opens the upload dialog. Like the
+Web export, it needs the project's Web platform details, since the build is
+made from the Web export; without them it opens the platform details form
+first.
+
+1. **Code.** The member pastes the code. Creator uppercases it and drops
+   spaces and dashes. Anything that isn't then eight characters from
+   `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` is refused without calling RouteVN.
+2. **Destination.** Continue calls `creator.prepareBuildUpload` once. The
+   dialog shows the publication, version and listing, and what Creator will
+   send. Use a Different Code goes back.
+3. **Build, Upload, Check.** Upload runs three steps:
+   - Build writes the file to the app's temporary folder and reads its size
+     and SHA-256.
+   - Upload POSTs it to the prepared form.
+   - Check calls `creator.completeBuildUpload` with the size and SHA-256, and
+     again every 3 seconds while the status is `CHECKING`.
+
+   Cancel stops the build or the upload. During the check, the dialog can be
+   closed: the build still attaches to the version once the check passes.
+
+4. **Done.** "Upload successful", with Close.
+
+What is built depends on the listing:
+
+| Listing            | Creator sends                  |
+| ------------------ | ------------------------------ |
+| Visual Novel Store | The Web export's `package.bin` |
+| Direct Link        | The whole Web export ZIP       |
+
+An asset pack's code, or a project template's, stops at the destination step
+with a message saying where to upload it instead.
+
+Only the desktop app offers the upload. It builds and sends the file from
+disk, so a build of up to 2 GB never passes through the webview.
+
+## Retries and errors
+
+- A prepared form is signed for ten minutes. If less than a minute is left
+  when the upload starts, as after a long build, Creator prepares again.
+- Try Again, after a dropped upload or a rejected check, prepares a new upload
+  and sends the same build again.
+- A code that was mistyped, replaced, used or expired, or that was replaced
+  during the upload, asks for a new code.
+- A rejection is named as Publisher names it: a file that didn't arrive
+  complete, a check that couldn't run, or a Visual Novel Store build that
+  can't be played.
+- A call that fails to reach RouteVN during the check is made again, since the
+  check goes on without it.
+
+## Calls
+
+The methods are at `/creator/rpc`, on the same API host as the
+[asset store's](import-packages.md), with the same `X-RouteVN-RPC` header and
+no credentials.
+
+| Method                        | Params                                  | Result                                                                                          |
+| ----------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `creator.prepareBuildUpload`  | `{code}`                                | `{publicationType, publicationName, versionName, storageKey, upload: {url, fields}, expiresAt}` |
+| `creator.completeBuildUpload` | `{code, storageKey, sizeBytes, sha256}` | `{status}`: `CHECKING`, `DONE`, or `REJECTED` with `rejectionCode`                              |
+
+The form's fields are sent in order, then the file last.
+
+## Development
+
+Development builds call `http://127.0.0.1:3100/creator/rpc`. Set
+`VITE_ROUTEVN_ASSET_STORE_RPC_URL` to another API's asset store endpoint when
+starting the watch server, and the upload calls go to the same host. A locally
+running API signs forms that post back to itself over loopback HTTP, which the
+desktop app accepts for loopback hosts only.

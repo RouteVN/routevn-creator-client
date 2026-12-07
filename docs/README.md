@@ -23,6 +23,7 @@
 19. [Android Player Export Plan](./android-player-export-plan.md)
 20. [Spritesheets](./spritesheets.md)
 21. [Project Templates](./project-templates.md)
+22. [Uploading to RouteVN Publisher](./publisher-uploads.md)
 
 ## Runbooks
 

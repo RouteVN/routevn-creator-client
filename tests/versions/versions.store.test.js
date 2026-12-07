@@ -322,6 +322,7 @@ describe("versions store export actions", () => {
     expect(viewData.canExportWindowsInstaller).toBe(false);
     expect(viewData.exportOptions.map((option) => option.id)).toEqual([
       "web",
+      "publisher",
       "windows",
     ]);
     expect(viewData.exportWindowsInstallerButton).toBe(
@@ -690,6 +691,7 @@ describe("versions store export options", () => {
 
     expect(selectViewData({ state, i18n: EN_I18N }).exportOptions).toEqual([
       { id: "web", icon: "website", label: "Web" },
+      { id: "publisher", icon: "upload", label: "RouteVN Publisher" },
       { id: "windows", beta: true, icon: "windows", label: "Windows" },
       { id: "macos", beta: true, icon: "apple", label: "macOS" },
       { id: "android", beta: true, icon: "android", label: "Android" },

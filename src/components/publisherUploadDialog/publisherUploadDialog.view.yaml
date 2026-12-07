@@ -1,0 +1,134 @@
+refs:
+  dialog:
+    eventListeners:
+      close:
+        handler: handleDialogClose
+  codeInput:
+    eventListeners:
+      value-input:
+        handler: handleCodeInput
+      keydown:
+        handler: handleCodeKeyDown
+  continueButton:
+    eventListeners:
+      click:
+        handler: handleContinueClick
+  uploadButton:
+    eventListeners:
+      click:
+        handler: handleUploadClick
+  retryButton:
+    eventListeners:
+      click:
+        handler: handleRetryClick
+  differentCodeButton:
+    eventListeners:
+      click:
+        handler: handleDifferentCodeClick
+  cancelButton:
+    eventListeners:
+      click:
+        handler: handleCancelClick
+  closeButton:
+    eventListeners:
+      click:
+        handler: handleCloseClick
+styles:
+  # A step that has not started, and the running step's turning arc, the
+  # same as the native exports' progress steps.
+  ".stepRing":
+    width: 16px
+    height: 16px
+    border: 2px solid var(--muted-foreground)
+    border-radius: 50%
+    opacity: "0.5"
+    flex-shrink: "0"
+  ".stepSpinner":
+    width: 16px
+    height: 16px
+    border: 2px solid var(--border)
+    border-top-color: var(--primary)
+    border-radius: 50%
+    flex-shrink: "0"
+    animation: publisherUploadStepSpin 0.8s linear infinite
+  "@keyframes publisherUploadStepSpin":
+    to:
+      transform: rotate(360deg)
+template:
+  - 'rtgl-dialog#dialog ?open=${open} s=md aria-label="${dialogTitle}"':
+      - rtgl-view slot=content w=f p=lg g=lg:
+          - rtgl-view d=v g=xs w=f:
+              - rtgl-text s=lg: ${dialogTitle}
+              - $if isCodeStep:
+                  - rtgl-text c=mu-fg: ${copy.codeIntro}
+              - $if isUploadStep:
+                  - rtgl-text c=mu-fg: ${destination}
+          # The code, until RouteVN says where it goes.
+          - $if isCodeStep:
+              - rtgl-view d=v g=sm w=f:
+                  - rtgl-text s=sm: ${copy.codeLabel}
+                  - 'rtgl-input#codeInput w=f placeholder="K7QM4XRT" autocomplete=off spellcheck=false aria-label="${copy.codeLabel}" value=${codeInput}': null
+                  - $if errorMessage:
+                      - rtgl-text s=sm c=de role=alert: ${errorMessage}
+                    $else:
+                      - rtgl-text s=sm c=mu-fg: ${copy.codeHint}
+              - rtgl-view w=f d=h ah=e g=sm:
+                  - rtgl-button#cancelButton v=se: ${copy.cancelButton}
+                  - $if preparing:
+                      - rtgl-button v=pr ?disabled=${true}: ${copy.checkingCodeButton}
+                    $else:
+                      - rtgl-button#continueButton v=pr ?disabled=${!canContinue}: ${copy.continueButton}
+          # Where the build goes and what Creator sends, before anything is
+          # built.
+          - $if isConfirmStep:
+              - rtgl-view d=v g=md w=f bw=xs bc=bo br=md p=md:
+                  - $for row, i in destinationRows:
+                      - rtgl-view d=h w=f g=md:
+                          - rtgl-text w=140 c=mu-fg: ${row.label}
+                          - 'rtgl-text w=1fg style="min-width: 0; overflow-wrap: anywhere;"': ${row.value}
+              - rtgl-text s=sm c=mu-fg: ${copy.replaceNote}
+              - rtgl-view w=f d=h ah=e g=sm:
+                  - rtgl-button#differentCodeButton v=se: ${copy.differentCodeButton}
+                  - rtgl-button#uploadButton v=pr pre=upload: ${copy.uploadButton}
+          - $if isUploadStep || isDone:
+              - rtgl-view d=v g=md w=f role=list:
+                  - $for step, i in steps:
+                      - rtgl-view d=h g=md w=f av=s role=listitem:
+                          - $if step.state == "done":
+                              - rtgl-svg svg=check wh=20 c=pr aria-hidden=true: null
+                          - $if step.state == "active":
+                              - rtgl-view wh=20 av=c ah=c aria-hidden=true:
+                                  - div.stepSpinner: null
+                          - $if step.state == "pending":
+                              - rtgl-view wh=20 av=c ah=c aria-hidden=true:
+                                  - div.stepRing: null
+                          - $if step.state == "failed":
+                              - rtgl-svg svg=x wh=20 c=de aria-hidden=true: null
+                          - rtgl-view d=v g=xs w=1fg:
+                              - rtgl-text c=${step.labelColor}: ${step.label}
+                              - $if step.detail:
+                                  - rtgl-text s=sm c=mu-fg: ${step.detail}
+          - $if isFailed:
+              - rtgl-view d=v g=xs w=f:
+                  - rtgl-text c=de role=alert: ${errorMessage}
+                  - $if errorDetails:
+                      - 'rtgl-text s=xs c=mu-fg style="white-space: pre-wrap; overflow-wrap: anywhere;"': "${copy.errorDetailsLabel}: ${errorDetails}"
+              - rtgl-view w=f d=h ah=e g=sm:
+                  - rtgl-button#closeButton v=se: ${copy.closeButton}
+                  - $if canRetry:
+                      - rtgl-button#retryButton v=pr: ${copy.retryButton}
+                  - $if needsNewCode:
+                      - rtgl-button#differentCodeButton v=pr: ${copy.differentCodeButton}
+          - $if canCancel:
+              - rtgl-view w=f d=h ah=e:
+                  - rtgl-button#cancelButton v=se: ${copy.cancelButton}
+          - $if isChecking:
+              - rtgl-text s=sm c=mu-fg: ${checkingNote}
+              - rtgl-view w=f d=h ah=e:
+                  - rtgl-button#closeButton v=se: ${copy.closeButton}
+          - $if isDone:
+              - rtgl-view d=v g=xs w=f role=status:
+                  - rtgl-text: ${doneTitle}
+                  - rtgl-text s=sm c=mu-fg: ${doneMessage}
+              - rtgl-view w=f d=h ah=e:
+                  - rtgl-button#closeButton v=pr: ${copy.closeButton}

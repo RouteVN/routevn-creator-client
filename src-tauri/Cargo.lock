@@ -4529,6 +4529,7 @@ dependencies = [
  "sentry-types",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "sys-locale",
  "tauri",
