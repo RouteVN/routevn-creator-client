@@ -67,7 +67,7 @@ template:
           - $if isCodeStep:
               - rtgl-view d=v g=sm w=f:
                   - rtgl-text s=sm: ${copy.codeLabel}
-                  - 'rtgl-input#codeInput w=f placeholder="K7QM4XRT" autocomplete=off spellcheck=false aria-label="${copy.codeLabel}" value=${codeInput}': null
+                  - 'rtgl-input#codeInput w=f placeholder="K7QM4XRT" spellcheck=false aria-label="${copy.codeLabel}" value=${codeInput}': null
                   - $if errorMessage:
                       - rtgl-text s=sm c=de role=alert: ${errorMessage}
                     $else:
