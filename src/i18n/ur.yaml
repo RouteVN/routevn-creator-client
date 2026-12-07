@@ -283,7 +283,7 @@ publisherUploadDialog:
   checkingNote: "آپ اسے بند کر سکتے ہیں۔ جانچ کامیاب ہونے پر بلڈ شامل ہو جائے گا۔"
   doneTitle: "اپ لوڈ کامیاب رہا"
   doneMessage: "{publication} {version} میں بلڈ شامل ہو گیا ہے۔ RouteVN Publisher میں ڈرافٹ کو جائزے کے لیے جمع کرائیں۔"
-  errorDetailsLabel: "تفصیلات"
+  errorDetailsLabel: "تفصیلات:"
   codeFormatError: "RouteVN Publisher سے ملا آٹھ حروف کا کوڈ درج کریں۔"
   codeNotFoundError: "یہ کوڈ کام نہیں کر رہا۔ ہو سکتا ہے یہ غلط لکھا گیا ہو، بدل دیا گیا ہو یا پہلے ہی استعمال ہو چکا ہو۔ RouteVN Publisher میں ڈرافٹ ورژن سے نیا کوڈ حاصل کریں۔"
   codeExpiredError: "اس کوڈ کی میعاد ختم ہو گئی ہے۔ RouteVN Publisher میں ڈرافٹ ورژن سے نیا کوڈ حاصل کریں۔"
@@ -299,7 +299,7 @@ publisherUploadDialog:
   uploadReplacedError: "یہ کوڈ RouteVN Publisher میں بدل دیا گیا یا ہٹا دیا گیا ہے۔ نیا کوڈ حاصل کریں اور یہاں پیسٹ کریں۔"
   fileIncompleteError: "فائل مکمل نہیں پہنچی۔ دوبارہ کوشش کریں۔"
   checkUnavailableError: "ابھی فائل کی جانچ نہیں ہو سکی۔ چند منٹ بعد دوبارہ کوشش کریں۔"
-  buildUnplayableError: "RouteVN یہ بلڈ نہیں چلا سکتا۔ تصدیق کریں کہ کہانی پیش منظر میں چلتی ہے، پھر دوبارہ کوشش کریں۔"
+  buildUnplayableError: "RouteVN یہ بلڈ نہیں چلا سکتا۔ تصدیق کریں کہ کہانی پیش منظر میں چلتی ہے، پھر نیا ورژن بنائیں اور وہی اپ لوڈ کریں۔"
   checkFailedError: "یہ بلڈ RouteVN کی جانچ میں کامیاب نہیں ہوا۔"
 projectPage:
   backToProjects: "پروجیکٹس پر واپس جائیں"

@@ -48,14 +48,19 @@ disk, so a build of up to 2 GB never passes through the webview.
 - A prepared form is signed for ten minutes. If less than a minute is left
   when the upload starts, as after a long build, Creator prepares again.
 - Try Again, after a dropped upload or a rejected check, prepares a new upload
-  and sends the same build again.
+  and sends the same build again. A Visual Novel Store build RouteVN can't
+  play offers no Try Again: the version is a fixed snapshot, so the member
+  creates a new version and uploads that.
+- Use a Different Code drops the build, since another code may be for a
+  listing that takes the other file.
 - A code that was mistyped, replaced, used or expired, or that was replaced
   during the upload, asks for a new code.
 - A rejection is named as Publisher names it: a file that didn't arrive
   complete, a check that couldn't run, or a Visual Novel Store build that
   can't be played.
 - A call that fails to reach RouteVN during the check is made again, since the
-  check goes on without it.
+  check goes on without it, until about a minute of calls in a row have
+  failed.
 
 ## Calls
 

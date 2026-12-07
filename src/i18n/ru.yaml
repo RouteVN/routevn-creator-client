@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "Это окно можно закрыть. Сборка будет добавлена, когда пройдёт проверку."
   doneTitle: "Загрузка завершена"
   doneMessage: "Сборка добавлена в {publication} {version}. Отправьте черновик на проверку в RouteVN Publisher."
-  errorDetailsLabel: "Подробности"
+  errorDetailsLabel: "Подробности:"
   codeFormatError: "Введите восьмизначный код из RouteVN Publisher."
   codeNotFoundError: "Этот код не подходит. Возможно, он введён с ошибкой, заменён или уже использован. Получите новый код в черновике версии в RouteVN Publisher."
   codeExpiredError: "Срок действия этого кода истёк. Получите новый код в черновике версии в RouteVN Publisher."
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "Этот код был заменён или удалён в RouteVN Publisher. Получите новый код и вставьте его сюда."
   fileIncompleteError: "Файл пришёл не полностью. Повторите попытку."
   checkUnavailableError: "Сейчас не удаётся проверить файл. Повторите попытку через несколько минут."
-  buildUnplayableError: "RouteVN не может воспроизвести эту сборку. Убедитесь, что история запускается в предпросмотре, и повторите попытку."
+  buildUnplayableError: "RouteVN не может воспроизвести эту сборку. Убедитесь, что история запускается в предпросмотре, создайте новую версию и загрузите её."
   checkFailedError: "Сборка не прошла проверку RouteVN."
 projectPage:
   backToProjects: "Назад к проектам"

@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "Vous pouvez fermer cette fenêtre. L’export sera ajouté une fois la vérification réussie."
   doneTitle: "Envoi réussi"
   doneMessage: "{publication} {version} a maintenant son export. Soumettez le brouillon pour examen dans RouteVN Publisher."
-  errorDetailsLabel: "Détails"
+  errorDetailsLabel: "Détails :"
   codeFormatError: "Saisissez le code à huit caractères fourni par RouteVN Publisher."
   codeNotFoundError: "Ce code ne fonctionne pas. Il est peut-être mal saisi, remplacé ou déjà utilisé. Obtenez un nouveau code depuis la version brouillon dans RouteVN Publisher."
   codeExpiredError: "Ce code a expiré. Obtenez un nouveau code depuis la version brouillon dans RouteVN Publisher."
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "Ce code a été remplacé ou supprimé dans RouteVN Publisher. Obtenez un nouveau code et collez-le ici."
   fileIncompleteError: "Le fichier n’est pas arrivé complet. Réessayez."
   checkUnavailableError: "Le fichier ne peut pas être vérifié pour le moment. Réessayez dans quelques minutes."
-  buildUnplayableError: "RouteVN ne peut pas lire cet export. Vérifiez que l’histoire fonctionne dans l’aperçu, puis réessayez."
+  buildUnplayableError: "RouteVN ne peut pas lire cet export. Vérifiez que l’histoire fonctionne dans l’aperçu, créez une nouvelle version, puis envoyez celle-ci."
   checkFailedError: "Cet export n’a pas passé la vérification de RouteVN."
 projectPage:
   backToProjects: "Retour aux projets"

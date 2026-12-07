@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "Jendela ini boleh ditutup. Build akan ditambahkan setelah lolos pemeriksaan."
   doneTitle: "Berhasil diunggah"
   doneMessage: "{publication} {version} sudah memiliki build. Kirim draf untuk ditinjau di RouteVN Publisher."
-  errorDetailsLabel: "Detail"
+  errorDetailsLabel: "Detail:"
   codeFormatError: "Masukkan kode delapan karakter dari RouteVN Publisher."
   codeNotFoundError: "Kode ini tidak bisa digunakan. Mungkin salah ketik, sudah diganti, atau sudah dipakai. Dapatkan kode baru dari versi draf di RouteVN Publisher."
   codeExpiredError: "Kode ini sudah kedaluwarsa. Dapatkan kode baru dari versi draf di RouteVN Publisher."
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "Kode ini sudah diganti atau dihapus di RouteVN Publisher. Dapatkan kode baru dan tempel di sini."
   fileIncompleteError: "File tidak diterima secara lengkap. Coba lagi."
   checkUnavailableError: "File belum bisa diperiksa saat ini. Coba lagi dalam beberapa menit."
-  buildUnplayableError: "RouteVN tidak dapat memutar build ini. Pastikan cerita bisa diputar di Pratinjau, lalu coba lagi."
+  buildUnplayableError: "RouteVN tidak dapat memutar build ini. Pastikan cerita bisa diputar di Pratinjau, buat versi baru, lalu unggah versi tersebut."
   checkFailedError: "Build ini tidak lolos pemeriksaan RouteVN."
 projectPage:
   backToProjects: "Kembali ke daftar proyek"

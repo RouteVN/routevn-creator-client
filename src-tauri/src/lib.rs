@@ -70,16 +70,21 @@ mod publisher_upload;
 mod publisher_upload {
     use serde_json::Value;
 
-    const UNAVAILABLE: &str = "uploadFailed: uploads are unavailable on this platform";
+    const UNAVAILABLE: &str = "uploads are unavailable on this platform";
 
+    #[allow(clippy::too_many_arguments)]
     #[tauri::command]
     pub async fn create_publisher_build(
         _kind: Value,
         _assets: Vec<Value>,
         _instructions_json: String,
+        _index_html: Option<String>,
+        _main_js: Option<String>,
+        _manifest_json: Option<String>,
+        _web_icon_file_id: Option<String>,
         _on_progress: tauri::ipc::Channel<Value>,
     ) -> Result<Value, String> {
-        Err(UNAVAILABLE.to_string())
+        Err(format!("buildFailed: {UNAVAILABLE}"))
     }
 
     #[tauri::command]
@@ -89,7 +94,7 @@ mod publisher_upload {
         _fields: Vec<(String, String)>,
         _on_progress: tauri::ipc::Channel<Value>,
     ) -> Result<(), String> {
-        Err(UNAVAILABLE.to_string())
+        Err(format!("uploadFailed: {UNAVAILABLE}"))
     }
 
     #[tauri::command]

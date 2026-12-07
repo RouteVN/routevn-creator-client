@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "ปิดหน้าต่างนี้ได้ บิลด์จะถูกเพิ่มเมื่อผ่านการตรวจสอบ"
   doneTitle: "อัปโหลดสำเร็จ"
   doneMessage: "{publication} {version} มีบิลด์แล้ว ส่งฉบับร่างเพื่อรับการตรวจทานใน RouteVN Publisher"
-  errorDetailsLabel: "รายละเอียด"
+  errorDetailsLabel: "รายละเอียด:"
   codeFormatError: "ป้อนรหัส 8 ตัวอักษรจาก RouteVN Publisher"
   codeNotFoundError: "รหัสนี้ใช้ไม่ได้ อาจพิมพ์ผิด ถูกแทนที่ หรือถูกใช้ไปแล้ว ขอรหัสใหม่จากเวอร์ชันฉบับร่างใน RouteVN Publisher"
   codeExpiredError: "รหัสนี้หมดอายุแล้ว ขอรหัสใหม่จากเวอร์ชันฉบับร่างใน RouteVN Publisher"
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "รหัสนี้ถูกแทนที่หรือถูกลบใน RouteVN Publisher ขอรหัสใหม่แล้ววางที่นี่"
   fileIncompleteError: "ได้รับไฟล์ไม่ครบ ลองอีกครั้ง"
   checkUnavailableError: "ตรวจสอบไฟล์ไม่ได้ในขณะนี้ ลองอีกครั้งในอีกสองสามนาที"
-  buildUnplayableError: "RouteVN เล่นบิลด์นี้ไม่ได้ ตรวจสอบว่าเรื่องเล่นได้ใน “ดูตัวอย่าง” แล้วลองอีกครั้ง"
+  buildUnplayableError: "RouteVN เล่นบิลด์นี้ไม่ได้ ตรวจสอบว่าเรื่องเล่นได้ใน “ดูตัวอย่าง” แล้วสร้างเวอร์ชันใหม่และอัปโหลดเวอร์ชันนั้น"
   checkFailedError: "บิลด์นี้ไม่ผ่านการตรวจสอบของ RouteVN"
 projectPage:
   backToProjects: "กลับไปหน้าโปรเจกต์"

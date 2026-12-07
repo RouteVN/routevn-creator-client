@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "Puedes cerrar esto. La exportación se añade cuando supera la comprobación."
   doneTitle: "Subida completada"
   doneMessage: "{publication} {version} ya tiene su exportación. Envía el borrador a revisión en RouteVN Publisher."
-  errorDetailsLabel: "Detalles"
+  errorDetailsLabel: "Detalles:"
   codeFormatError: "Introduce el código de ocho caracteres de RouteVN Publisher."
   codeNotFoundError: "Este código no funciona. Puede que esté mal escrito, se haya reemplazado o ya se haya usado. Obtén un código nuevo en la versión en borrador de RouteVN Publisher."
   codeExpiredError: "Este código ha caducado. Obtén un código nuevo en la versión en borrador de RouteVN Publisher."
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "Este código se reemplazó o se eliminó en RouteVN Publisher. Obtén un código nuevo y pégalo aquí."
   fileIncompleteError: "El archivo no llegó completo. Inténtalo de nuevo."
   checkUnavailableError: "No se pudo comprobar el archivo en este momento. Inténtalo de nuevo en unos minutos."
-  buildUnplayableError: "RouteVN no puede reproducir esta exportación. Comprueba que la historia funciona en Vista previa e inténtalo de nuevo."
+  buildUnplayableError: "RouteVN no puede reproducir esta exportación. Comprueba que la historia funciona en Vista previa, crea una nueva versión y sube esa."
   checkFailedError: "Esta exportación no superó la comprobación de RouteVN."
 projectPage:
   backToProjects: "Volver a proyectos"

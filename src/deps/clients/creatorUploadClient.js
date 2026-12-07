@@ -8,6 +8,9 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 // While the server checks an uploaded file, it is asked again this often.
 export const BUILD_CHECK_INTERVAL_MS = 3000;
+// Calls in a row that may fail to reach RouteVN during a check, about a
+// minute of them, before the wait gives up.
+const MAX_FAILED_CHECK_CALLS = 20;
 
 const PUBLICATION_TYPES = [
   "VISUAL_NOVEL_STORE",
@@ -168,7 +171,8 @@ export const createCreatorUploadClient = ({
     // Reports the uploaded file, then asks again every 3 seconds while the
     // server checks it, until it is the version's build (`{ status: "DONE" }`)
     // or refused (`{ status: "REJECTED", rejectionCode }`). A call that fails
-    // to reach RouteVN is asked again, since the check goes on without it.
+    // to reach RouteVN is asked again, since the check goes on without it,
+    // until about a minute of calls in a row have failed.
     // Resolves to undefined once `isCancelled()` is true, as when the dialog
     // waiting for it closes.
     async waitForBuildCheck({
@@ -178,6 +182,7 @@ export const createCreatorUploadClient = ({
       sha256,
       isCancelled = () => false,
     }) {
+      let failedCalls = 0;
       while (!isCancelled()) {
         let result;
         try {
@@ -188,10 +193,15 @@ export const createCreatorUploadClient = ({
             sha256,
           });
         } catch (error) {
-          if (!["unavailable", "rateLimited"].includes(error.reason)) {
+          failedCalls += 1;
+          if (
+            !["unavailable", "rateLimited"].includes(error.reason) ||
+            failedCalls >= MAX_FAILED_CHECK_CALLS
+          ) {
             throw error;
           }
         }
+        if (result) failedCalls = 0;
         if (isCancelled()) return undefined;
         if (result && result.status !== "CHECKING") {
           return result.status === "REJECTED"

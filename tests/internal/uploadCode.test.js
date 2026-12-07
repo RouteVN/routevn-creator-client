@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { normalizeUploadCode } from "../../src/internal/uploadCode.js";
+import {
+  isUploadFormExpiring,
+  normalizeUploadCode,
+} from "../../src/internal/uploadCode.js";
 
 describe("normalizeUploadCode", () => {
   it("uppercases a pasted code and drops its spaces and dashes", () => {
@@ -19,5 +22,13 @@ describe("normalizeUploadCode", () => {
     expect(normalizeUploadCode("K7QM4XRI")).toBeUndefined();
     expect(normalizeUploadCode("K7QM_XRT")).toBeUndefined();
     expect(normalizeUploadCode("K7QM4XRÉ")).toBeUndefined();
+  });
+});
+
+describe("isUploadFormExpiring", () => {
+  it("prepares a form again once under a minute of its ten is left", () => {
+    const expiresAt = Date.UTC(2026, 11, 7, 12, 10);
+    expect(isUploadFormExpiring({ expiresAt }, expiresAt - 61_000)).toBe(false);
+    expect(isUploadFormExpiring({ expiresAt }, expiresAt - 59_000)).toBe(true);
   });
 });

@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "Możesz zamknąć to okno. Kompilacja zostanie dodana po pomyślnej weryfikacji."
   doneTitle: "Przesłano"
   doneMessage: "{publication} {version} ma już swoją kompilację. Wyślij wersję roboczą do sprawdzenia w RouteVN Publisher."
-  errorDetailsLabel: "Szczegóły"
+  errorDetailsLabel: "Szczegóły:"
   codeFormatError: "Wpisz ośmioznakowy kod z RouteVN Publisher."
   codeNotFoundError: "Ten kod nie działa. Mógł zostać błędnie wpisany, zastąpiony lub już użyty. Pobierz nowy kod z wersji roboczej w RouteVN Publisher."
   codeExpiredError: "Ten kod wygasł. Pobierz nowy kod z wersji roboczej w RouteVN Publisher."
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "Ten kod został zastąpiony lub usunięty w RouteVN Publisher. Pobierz nowy kod i wklej go tutaj."
   fileIncompleteError: "Plik nie dotarł w całości. Spróbuj ponownie."
   checkUnavailableError: "Nie można teraz zweryfikować pliku. Spróbuj ponownie za kilka minut."
-  buildUnplayableError: "RouteVN nie może odtworzyć tej kompilacji. Sprawdź, czy historia działa w podglądzie, i spróbuj ponownie."
+  buildUnplayableError: "RouteVN nie może odtworzyć tej kompilacji. Sprawdź, czy historia działa w podglądzie, utwórz nową wersję i prześlij właśnie ją."
   checkFailedError: "Ta kompilacja nie przeszła weryfikacji RouteVN."
 projectPage:
   backToProjects: "Wróć do projektów"

@@ -31,7 +31,7 @@ describe("publisherUploadDialog store", () => {
     const { store } = createStore();
     const view = store.selectViewData();
     expect(view.isCodeStep).toBe(true);
-    expect(view.dialogTitle).toBe("Upload to RouteVN Publisher");
+    expect(view.copy.title).toBe("Upload to RouteVN Publisher");
     expect(view.errorMessage).toBeUndefined();
   });
 
@@ -116,7 +116,7 @@ describe("publisherUploadDialog store", () => {
     ]);
     expect(view.canCancel).toBe(false);
     expect(view.isChecking).toBe(true);
-    expect(view.checkingNote).toBe(
+    expect(view.copy.checkingNote).toBe(
       "You can close this. The build attaches when the check passes.",
     );
   });
@@ -129,7 +129,7 @@ describe("publisherUploadDialog store", () => {
 
     const view = store.selectViewData();
     expect(view.isDone).toBe(true);
-    expect(view.doneTitle).toBe("Upload successful");
+    expect(view.copy.doneTitle).toBe("Upload successful");
     expect(view.canCancel).toBe(false);
     expect(view.isChecking).toBe(false);
   });
@@ -161,7 +161,10 @@ describe("publisherUploadDialog store", () => {
     store.startRun({ runId: "run-1" });
     store.failRun({ reason: "rejected", rejectionCode: "CONTENT_INVALID" });
 
-    expect(store.selectViewData().errorMessage).toMatch(/can't play/);
+    const view = store.selectViewData();
+    expect(view.errorMessage).toMatch(/can't play/);
+    // The version's build stays the same, so sending it again can't pass.
+    expect(view.canRetry).toBe(false);
   });
 
   it("asks for a new code when the code stops working during an upload", () => {
@@ -194,7 +197,7 @@ describe("publisherUploadDialog store", () => {
 
   it("has its copy in other locales", () => {
     const { store } = createStore(JA_I18N);
-    expect(store.selectViewData().dialogTitle).not.toBe(
+    expect(store.selectViewData().copy.title).not.toBe(
       "Upload to RouteVN Publisher",
     );
   });

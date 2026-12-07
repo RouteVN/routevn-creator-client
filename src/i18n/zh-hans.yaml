@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "你可以关闭此窗口。检查通过后，构建包会自动添加。"
   doneTitle: "上传成功"
   doneMessage: "{publication} {version} 已添加构建包。请在 RouteVN Publisher 中提交草稿以供审核。"
-  errorDetailsLabel: "详细信息"
+  errorDetailsLabel: "详细信息："
   codeFormatError: "请输入 RouteVN Publisher 提供的 8 位上传码。"
   codeNotFoundError: "此上传码无效。可能输入有误、已被替换或已使用。请在 RouteVN Publisher 的草稿版本中获取新的上传码。"
   codeExpiredError: "此上传码已过期。请在 RouteVN Publisher 的草稿版本中获取新的上传码。"
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "此上传码已在 RouteVN Publisher 中被替换或移除。请获取新的上传码并粘贴到这里。"
   fileIncompleteError: "文件未完整送达。请重试。"
   checkUnavailableError: "暂时无法检查文件。请几分钟后重试。"
-  buildUnplayableError: "RouteVN 无法运行此构建包。请确认故事能在“预览”中正常播放，然后重试。"
+  buildUnplayableError: "RouteVN 无法运行此构建包。请确认故事能在“预览”中正常播放，然后新建版本并上传新版本。"
   checkFailedError: "此构建包未通过 RouteVN 的检查。"
 projectPage:
   backToProjects: "返回项目列表"

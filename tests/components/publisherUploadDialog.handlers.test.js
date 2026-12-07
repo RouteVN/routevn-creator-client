@@ -29,6 +29,10 @@ const applicationInfo = {
   applicationName: "Story One",
 };
 
+// As the desktop app's build and upload reject.
+const nativeError = (code, message) =>
+  Object.assign(new Error(message), { name: "PublisherUploadError", code });
+
 const deferred = () => {
   let resolve;
   let reject;
@@ -109,6 +113,24 @@ describe("publisherUploadDialog handlers", () => {
     );
   });
 
+  it("prepares once when Enter and Continue both ask while it runs", async () => {
+    const pending = deferred();
+    const deps = createDeps({
+      appService: { prepareBuildUpload: vi.fn(() => pending.promise) },
+    });
+    typeCode(deps, "K7QM4XRT");
+
+    const first = handlers.handleCodeKeyDown(deps, {
+      _event: { key: "Enter" },
+    });
+    await handlers.handleContinueClick(deps);
+    pending.resolve(prepared());
+    await first;
+
+    expect(deps.appService.prepareBuildUpload).toHaveBeenCalledTimes(1);
+    expect(deps.store.selectViewData().isConfirmStep).toBe(true);
+  });
+
   it("prepares once with the normalized code and shows where it goes", async () => {
     const deps = createDeps();
 
@@ -164,7 +186,7 @@ describe("publisherUploadDialog handlers", () => {
     expect(deps.appService.prepareBuildUpload).toHaveBeenCalledTimes(1);
     const view = deps.store.selectViewData();
     expect(view.isDone).toBe(true);
-    expect(view.doneTitle).toBe("Upload successful");
+    expect(view.copy.doneTitle).toBe("Upload successful");
     expect(deps.projectService.discardPublisherBuild).toHaveBeenCalledWith({
       path: build.path,
     });
@@ -253,7 +275,7 @@ describe("publisherUploadDialog handlers", () => {
     const deps = createDeps({
       projectService: {
         uploadPublisherBuild: vi.fn(async () => {
-          throw "uploadFailed: connection reset";
+          throw nativeError("uploadFailed", "connection reset");
         }),
       },
     });
@@ -275,7 +297,7 @@ describe("publisherUploadDialog handlers", () => {
     const deps = createDeps({
       projectService: {
         createPublisherBuild: vi.fn(async () => {
-          throw "buildFailed: Failed to create package file";
+          throw nativeError("buildFailed", "Failed to create package file");
         }),
       },
     });
@@ -296,7 +318,7 @@ describe("publisherUploadDialog handlers", () => {
       projectService: {
         uploadPublisherBuild: vi.fn(() => upload.promise),
         cancelPublisherUpload: vi.fn(async () => {
-          upload.reject("cancelled: the upload was cancelled");
+          upload.reject(nativeError("cancelled", "the upload was cancelled"));
         }),
       },
     });
@@ -355,7 +377,41 @@ describe("publisherUploadDialog handlers", () => {
     await handlers.handleUploadClick(deps);
     expect(deps.store.selectViewData().needsNewCode).toBe(true);
 
-    handlers.handleDifferentCodeClick(deps);
+    await handlers.handleDifferentCodeClick(deps);
     expect(deps.store.selectViewData().isCodeStep).toBe(true);
+    // A new code may be for a Direct Link, which takes another file.
+    expect(deps.projectService.discardPublisherBuild).toHaveBeenCalledWith({
+      path: build.path,
+    });
+    expect(deps.store.selectBuild()).toBeUndefined();
+  });
+
+  it("doesn't upload once closed while a fresh form is prepared", async () => {
+    const fresh = deferred();
+    const deps = createDeps({
+      appService: {
+        prepareBuildUpload: vi
+          .fn()
+          .mockResolvedValueOnce(prepared())
+          .mockImplementationOnce(() => fresh.promise),
+      },
+      projectService: {
+        createPublisherBuild: vi.fn(async () => {
+          vi.setSystemTime(NOW + 600_000);
+          return build;
+        }),
+      },
+    });
+    await continueWith(deps, "K7QM4XRT");
+    const running = handlers.handleUploadClick(deps);
+    await vi.waitFor(() =>
+      expect(deps.appService.prepareBuildUpload).toHaveBeenCalledTimes(2),
+    );
+
+    await handlers.handleCloseClick(deps);
+    fresh.resolve(prepared({ storageKey: "Fresh0Upload0Key" }));
+    await running;
+
+    expect(deps.projectService.uploadPublisherBuild).not.toHaveBeenCalled();
   });
 });

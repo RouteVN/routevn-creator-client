@@ -29,8 +29,10 @@ const ELSEWHERE_ERRORS = {
 
 // A failure the code itself caused: a new code is needed, not a retry.
 const NEW_CODE_REASONS = ["codeNotFound", "codeExpired", "uploadNotFound"];
-// A failure no retry fixes.
-const FINAL_REASONS = ["tooLarge"];
+// A failure no retry fixes: the version's build stays the same.
+const isFinal = ({ reason, rejectionCode }) =>
+  reason === "tooLarge" ||
+  (reason === "rejected" && rejectionCode === "CONTENT_INVALID");
 
 // Why the check refused a build, as Publisher names it.
 const REJECTION_KEYS = {
@@ -173,6 +175,7 @@ export const endRun = ({ state }) => {
 };
 
 export const selectCodeInput = ({ state }) => state.codeInput;
+export const selectPreparing = ({ state }) => state.preparing;
 export const selectCode = ({ state }) => state.code;
 export const selectPrepared = ({ state }) => state.prepared;
 export const selectRunId = ({ state }) => state.runId;
@@ -234,7 +237,6 @@ export const selectViewData = ({ state, i18n }) => {
   return {
     open: state.open,
     copy,
-    dialogTitle: copy.title,
     isCodeStep: step === "code",
     isConfirmStep: step === "confirm",
     isUploadStep: step === "upload",
@@ -257,7 +259,6 @@ export const selectViewData = ({ state, i18n }) => {
         : [],
     canCancel: running && state.stage !== "check",
     isChecking: running && state.stage === "check",
-    checkingNote: copy.checkingNote,
     errorMessage: error
       ? copy[errorKey(error, prepared?.publicationType)]
       : undefined,
@@ -266,10 +267,9 @@ export const selectViewData = ({ state, i18n }) => {
     canRetry:
       error !== undefined &&
       !NEW_CODE_REASONS.includes(error.reason) &&
-      !FINAL_REASONS.includes(error.reason),
+      !isFinal(error),
     needsNewCode:
       error !== undefined && NEW_CODE_REASONS.includes(error.reason),
-    doneTitle: copy.doneTitle,
     doneMessage: formatI18nCopy(copy.doneMessage, destinationNames),
   };
 };

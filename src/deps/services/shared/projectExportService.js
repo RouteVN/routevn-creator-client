@@ -1597,14 +1597,13 @@ export const createProjectExportService = ({
       getCurrentReference,
     });
 
-  service.uploadPublisherBuild = async ({ path, upload, onProgress }) =>
+  service.uploadPublisherBuild = ({ path, upload, onProgress }) =>
     fileAdapter.uploadPublisherBuild({ path, upload, onProgress });
 
   // Stops the running upload, which then rejects with `cancelled`.
-  service.cancelPublisherUpload = async () =>
-    fileAdapter.cancelPublisherUpload();
+  service.cancelPublisherUpload = () => fileAdapter.cancelPublisherUpload();
 
-  service.discardPublisherBuild = async ({ path }) =>
+  service.discardPublisherBuild = ({ path }) =>
     fileAdapter.discardPublisherBuild({ path });
 
   service.promptWindowsExecutablePath = async (exeName, options = {}) => {

@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "你可以關閉這個視窗。檢查通過後，建置檔就會加入。"
   doneTitle: "上傳成功"
   doneMessage: "{publication} {version} 已加入建置檔。請在 RouteVN Publisher 中送出草稿以供審核。"
-  errorDetailsLabel: "詳細資訊"
+  errorDetailsLabel: "詳細資訊："
   codeFormatError: "請輸入 RouteVN Publisher 提供的 8 字元上傳碼。"
   codeNotFoundError: "這個上傳碼無法使用。可能是輸入錯誤、已被取代或已使用過。請在 RouteVN Publisher 的草稿版本中取得新的上傳碼。"
   codeExpiredError: "這個上傳碼已過期。請在 RouteVN Publisher 的草稿版本中取得新的上傳碼。"
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "這個上傳碼已在 RouteVN Publisher 中被取代或移除。請取得新的上傳碼並貼到這裡。"
   fileIncompleteError: "檔案未完整送達。請再試一次。"
   checkUnavailableError: "目前無法檢查檔案。請幾分鐘後再試一次。"
-  buildUnplayableError: "RouteVN 無法播放這個建置檔。請確認故事能在「預覽」中正常播放，然後再試一次。"
+  buildUnplayableError: "RouteVN 無法播放這個建置檔。請確認故事能在「預覽」中正常播放，然後新增版本並上傳新的版本。"
   checkFailedError: "這個建置檔未通過 RouteVN 的檢查。"
 projectPage:
   backToProjects: "返回專案清單"

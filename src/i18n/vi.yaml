@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "Bạn có thể đóng hộp thoại này. Bản xuất sẽ được thêm khi vượt qua bước kiểm tra."
   doneTitle: "Tải lên thành công"
   doneMessage: "{publication} {version} đã có bản xuất. Hãy gửi bản nháp để xét duyệt trong RouteVN Publisher."
-  errorDetailsLabel: "Chi tiết"
+  errorDetailsLabel: "Chi tiết:"
   codeFormatError: "Nhập mã gồm tám ký tự từ RouteVN Publisher."
   codeNotFoundError: "Mã này không dùng được. Có thể mã bị nhập sai, đã được thay thế hoặc đã được dùng. Hãy lấy mã mới từ phiên bản nháp trong RouteVN Publisher."
   codeExpiredError: "Mã này đã hết hạn. Hãy lấy mã mới từ phiên bản nháp trong RouteVN Publisher."
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "Mã này đã được thay thế hoặc bị xóa trong RouteVN Publisher. Hãy lấy mã mới và dán vào đây."
   fileIncompleteError: "Tệp nhận được chưa đầy đủ. Hãy thử lại."
   checkUnavailableError: "Hiện chưa kiểm tra được tệp. Hãy thử lại sau vài phút."
-  buildUnplayableError: "RouteVN không chạy được bản xuất này. Hãy kiểm tra xem truyện có chạy được trong Xem trước không rồi thử lại."
+  buildUnplayableError: "RouteVN không chạy được bản xuất này. Hãy kiểm tra xem truyện có chạy được trong Xem trước không, tạo phiên bản mới rồi tải phiên bản đó lên."
   checkFailedError: "Bản xuất này không vượt qua bước kiểm tra của RouteVN."
 projectPage:
   backToProjects: "Quay lại danh sách dự án"

@@ -27,6 +27,8 @@ pub const BUILD_FAILED: &str = "buildFailed";
 pub const TOO_LARGE: &str = "tooLarge";
 pub const UPLOAD_FAILED: &str = "uploadFailed";
 pub const CANCELLED: &str = "cancelled";
+pub const NOT_A_BUILD: &str = "notABuild";
+pub const DISCARD_FAILED: &str = "discardFailed";
 
 /// The largest build the server takes.
 const MAX_BUILD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -63,7 +65,7 @@ fn owned_build(folder: &Path, path: &str) -> Result<PathBuf, String> {
     let parent = path.parent().and_then(|parent| parent.canonicalize().ok());
     let folder = folder.canonicalize().ok();
     if parent.is_none() || parent != folder {
-        return Err(err(UPLOAD_FAILED, "not a build this app made"));
+        return Err(err(NOT_A_BUILD, "not a build this app made"));
     }
     Ok(path)
 }
@@ -289,7 +291,7 @@ pub async fn upload_build(
 ) -> Result<(), String> {
     let path = owned_build(folder, path)?;
     let url = Url::parse(url).map_err(|error| err(UPLOAD_FAILED, error))?;
-    download::validate_url(&url).map_err(|error| err(UPLOAD_FAILED, error))?;
+    download::validate_url(&url)?;
     let client = download::build_http_client().map_err(|error| err(UPLOAD_FAILED, error))?;
     send_form(&client, url, fields, &path, progress).await
 }
@@ -351,7 +353,7 @@ pub fn discard_publisher_build(path: String) -> Result<(), String> {
     let path = owned_build(&builds_folder(), &path)?;
     match fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(err(UPLOAD_FAILED, error))
+            Err(err(DISCARD_FAILED, error))
         }
         _ => Ok(()),
     }
@@ -376,9 +378,9 @@ mod tests {
 
     fn fields() -> Vec<(String, String)> {
         vec![
-            ("key".to_string(), "incoming/Xk4bP9sLq2Wm7TzA".to_string()),
+            ("key".to_string(), "uploads/one".to_string()),
             ("Content-Type".to_string(), "application/zip".to_string()),
-            ("policy".to_string(), "c2lnbmVk".to_string()),
+            ("signature".to_string(), "c2lnbmVk".to_string()),
         ]
     }
 
@@ -417,7 +419,7 @@ mod tests {
             stream.write_all(reply.as_bytes()).unwrap();
             tx.send((head, request[head_end..].to_vec())).unwrap();
         });
-        (format!("http://{addr}/local-storage/incoming"), rx)
+        (format!("http://{addr}/upload"), rx)
     }
 
     fn run_upload(folder: &Path, path: &str, url: &str) -> (Result<(), String>, Vec<(u64, u64)>) {
@@ -439,7 +441,7 @@ mod tests {
 
         assert_eq!(result, Ok(()));
         let (head, body) = requests.recv().unwrap();
-        assert!(head.starts_with("POST /local-storage/incoming HTTP/1.1"));
+        assert!(head.starts_with("POST /upload HTTP/1.1"));
         assert!(!head.to_ascii_lowercase().contains("transfer-encoding"));
         let boundary = "routevn-build-one";
         assert!(head.contains(&format!("multipart/form-data; boundary={boundary}")));
@@ -449,7 +451,7 @@ mod tests {
         assert_eq!(body, expected);
         let text = String::from_utf8_lossy(&body);
         assert!(text.starts_with(
-            "--routevn-build-one\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\nincoming/Xk4bP9sLq2Wm7TzA\r\n"
+            "--routevn-build-one\r\nContent-Disposition: form-data; name=\"key\"\r\n\r\nuploads/one\r\n"
         ));
         assert_eq!(events.first(), Some(&(0, 700_000)));
         assert_eq!(events.last(), Some(&(700_000, 700_000)));
@@ -474,7 +476,7 @@ mod tests {
 
         let (result, _) = run_upload(folder.path(), &path, "http://127.0.0.1:9/");
 
-        assert!(result.unwrap_err().starts_with("uploadFailed: not a build"));
+        assert!(result.unwrap_err().starts_with("notABuild: "));
     }
 
     #[test]
@@ -484,7 +486,7 @@ mod tests {
 
         let (result, _) = run_upload(folder.path(), &path, "http://files.example/");
 
-        assert!(result.unwrap_err().starts_with("uploadFailed: invalidUrl"));
+        assert!(result.unwrap_err().starts_with("invalidUrl: "));
     }
 
     #[test]

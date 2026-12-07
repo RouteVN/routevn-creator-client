@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "이 창을 닫아도 돼요. 검사를 통과하면 빌드가 추가돼요."
   doneTitle: "업로드 완료"
   doneMessage: "{publication} {version}에 빌드가 추가됐어요. RouteVN Publisher에서 초안을 검토용으로 제출해 주세요."
-  errorDetailsLabel: "세부 정보"
+  errorDetailsLabel: "세부 정보:"
   codeFormatError: "RouteVN Publisher에서 받은 8자리 코드를 입력해 주세요."
   codeNotFoundError: "이 코드는 사용할 수 없어요. 잘못 입력했거나, 다른 코드로 바뀌었거나, 이미 사용된 코드일 수 있어요. RouteVN Publisher의 초안 버전에서 새 코드를 받으세요."
   codeExpiredError: "이 코드는 만료됐어요. RouteVN Publisher의 초안 버전에서 새 코드를 받으세요."
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "이 코드는 RouteVN Publisher에서 다른 코드로 바뀌었거나 삭제됐어요. 새 코드를 받아 여기에 붙여 넣으세요."
   fileIncompleteError: "파일이 완전히 도착하지 않았어요. 다시 시도해 주세요."
   checkUnavailableError: "지금은 파일을 검사할 수 없어요. 몇 분 후에 다시 시도해 주세요."
-  buildUnplayableError: "RouteVN에서 이 빌드를 재생할 수 없어요. 미리 보기에서 스토리가 재생되는지 확인한 후 다시 시도해 주세요."
+  buildUnplayableError: "RouteVN에서 이 빌드를 재생할 수 없어요. 미리 보기에서 스토리가 재생되는지 확인하고, 새 버전을 만들어 그 버전을 업로드하세요."
   checkFailedError: "이 빌드는 RouteVN 검사를 통과하지 못했어요."
 projectPage:
   backToProjects: "프로젝트 목록으로"

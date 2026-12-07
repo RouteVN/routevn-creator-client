@@ -283,7 +283,7 @@ publisherUploadDialog:
   checkingNote: "يمكنك إغلاق هذه النافذة. ستُضاف البنية عند اجتياز الفحص."
   doneTitle: "تم الرفع بنجاح"
   doneMessage: "أُضيفت البنية إلى {publication} {version}. أرسل المسودة للمراجعة في RouteVN Publisher."
-  errorDetailsLabel: "التفاصيل"
+  errorDetailsLabel: "التفاصيل:"
   codeFormatError: "أدخل الرمز المكوّن من ثمانية أحرف من RouteVN Publisher."
   codeNotFoundError: "هذا الرمز لا يعمل. ربما كُتب بشكل خاطئ أو استُبدل أو استُخدم من قبل. احصل على رمز جديد من مسودة الإصدار في RouteVN Publisher."
   codeExpiredError: "انتهت صلاحية هذا الرمز. احصل على رمز جديد من مسودة الإصدار في RouteVN Publisher."
@@ -299,7 +299,7 @@ publisherUploadDialog:
   uploadReplacedError: "تم استبدال هذا الرمز أو إزالته في RouteVN Publisher. احصل على رمز جديد والصقه هنا."
   fileIncompleteError: "لم يصل الملف كاملاً. حاول مرة أخرى."
   checkUnavailableError: "تعذّر فحص الملف الآن. حاول مرة أخرى بعد بضع دقائق."
-  buildUnplayableError: "لا يستطيع RouteVN تشغيل هذه البنية. تأكد من أن القصة تعمل في المعاينة، ثم حاول مرة أخرى."
+  buildUnplayableError: "لا يستطيع RouteVN تشغيل هذه البنية. تأكد من أن القصة تعمل في المعاينة، ثم أنشئ إصدارًا جديدًا وارفعه."
   checkFailedError: "لم تجتز هذه البنية فحص RouteVN."
 projectPage:
   backToProjects: "الرجوع إلى المشاريع"

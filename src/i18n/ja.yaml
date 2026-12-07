@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "このダイアログは閉じてもかまいません。チェックに通るとビルドが追加されます。"
   doneTitle: "アップロードが完了しました"
   doneMessage: "{publication} {version}にビルドが追加されました。RouteVN Publisherで下書きを審査に提出してください。"
-  errorDetailsLabel: "詳細"
+  errorDetailsLabel: "詳細:"
   codeFormatError: "RouteVN Publisherで取得した8文字のコードを入力してください。"
   codeNotFoundError: "このコードは使えません。入力ミスか、置き換えられたか、すでに使用された可能性があります。RouteVN Publisherの下書きバージョンで新しいコードを取得してください。"
   codeExpiredError: "このコードは期限切れです。RouteVN Publisherの下書きバージョンで新しいコードを取得してください。"
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "このコードはRouteVN Publisherで置き換えられたか、削除されました。新しいコードを取得して、ここに貼り付けてください。"
   fileIncompleteError: "ファイルが完全に届きませんでした。もう一度お試しください。"
   checkUnavailableError: "現在ファイルをチェックできません。数分後にもう一度お試しください。"
-  buildUnplayableError: "RouteVNでこのビルドを再生できません。「プレビュー」でストーリーが再生できることを確認してから、もう一度お試しください。"
+  buildUnplayableError: "RouteVNでこのビルドを再生できません。「プレビュー」でストーリーが再生できることを確認し、新しいバージョンを作成して、そのバージョンをアップロードしてください。"
   checkFailedError: "このビルドはRouteVNのチェックに通りませんでした。"
 projectPage:
   backToProjects: "プロジェクト一覧へ戻る"

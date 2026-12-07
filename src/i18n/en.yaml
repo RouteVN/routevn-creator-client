@@ -287,7 +287,7 @@ publisherUploadDialog:
   checkingNote: "You can close this. The build attaches when the check passes."
   doneTitle: "Upload successful"
   doneMessage: "{publication} {version} has its build. Submit the draft for review in RouteVN Publisher."
-  errorDetailsLabel: "Details"
+  errorDetailsLabel: "Details:"
   codeFormatError: "Enter the eight-character code from RouteVN Publisher."
   codeNotFoundError: "This code doesn't work. It may be mistyped, replaced or already used. Get a new code from the draft version in RouteVN Publisher."
   codeExpiredError: "This code has expired. Get a new code from the draft version in RouteVN Publisher."
@@ -303,7 +303,7 @@ publisherUploadDialog:
   uploadReplacedError: "This code was replaced or removed in RouteVN Publisher. Get a new code and paste it here."
   fileIncompleteError: "The file didn't arrive complete. Try again."
   checkUnavailableError: "The file couldn't be checked just now. Try again in a few minutes."
-  buildUnplayableError: "RouteVN can't play this build. Check that the story plays in Preview, then try again."
+  buildUnplayableError: "RouteVN can't play this build. Check that the story plays in Preview, create a new version, and upload that one."
   checkFailedError: "This build didn't pass RouteVN's check."
 projectPage:
   backToProjects: "Back to Projects"

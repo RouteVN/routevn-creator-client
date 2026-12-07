@@ -1,21 +1,16 @@
 import { describeError } from "../../internal/errorDetails.js";
 import { generateId } from "../../internal/id.js";
-import { normalizeUploadCode } from "../../internal/uploadCode.js";
+import {
+  isUploadFormExpiring,
+  normalizeUploadCode,
+} from "../../internal/uploadCode.js";
 import { createVersionExportData } from "../../internal/ui/versionExportData.js";
 
-// A prepared upload's form is signed for ten minutes. One with less than
-// this left is prepared again before its upload starts.
-const FORM_MARGIN_MS = 60_000;
-
-// What the native build and upload commands reject with: `<code>: <detail>`.
-const nativeErrorCode = (error) =>
-  typeof error === "string" ? error.split(":")[0] : undefined;
-
-// Why a run failed, as the store names it.
+// Why a run failed, as the store names it. The build and upload reject with
+// a `code` from the desktop app.
 const failureFor = (error, stage) => {
   if (error?.name === "CreatorUploadError") return { reason: error.reason };
-  const code = nativeErrorCode(error);
-  if (code === "tooLarge") return { reason: "tooLarge" };
+  if (error?.code === "tooLarge") return { reason: "tooLarge" };
   if (stage === "upload") return { reason: "uploadDropped" };
   return { reason: "buildFailed", details: describeError(error) };
 };
@@ -87,8 +82,9 @@ const runUpload = async (deps, { retry = false } = {}) => {
       store.setBuild({ build });
     }
     if (!isCurrent()) return;
-    if (Date.now() > prepared.expiresAt - FORM_MARGIN_MS) {
+    if (isUploadFormExpiring(prepared, Date.now())) {
       prepared = await prepareAgain(deps);
+      if (!isCurrent()) return;
     }
     store.setStage({ stage: "upload" });
     render();
@@ -163,6 +159,8 @@ export const handleCodeInput = (deps, payload) => {
 
 export const handleContinueClick = async (deps) => {
   const { appService, store, render } = deps;
+  // Enter and Continue both land here; a code is prepared once.
+  if (store.selectPreparing()) return;
   const code = normalizeUploadCode(store.selectCodeInput());
   if (!code) {
     store.showCodeError({ reason: "codeFormat" });
@@ -189,8 +187,10 @@ export const handleUploadClick = (deps) => runUpload(deps);
 
 export const handleRetryClick = (deps) => runUpload(deps, { retry: true });
 
-export const handleDifferentCodeClick = (deps) => {
+// A new code may be for another listing, which takes another file.
+export const handleDifferentCodeClick = async (deps) => {
   const { store, render } = deps;
+  await discardBuild(deps);
   store.backToCode();
   render();
 };

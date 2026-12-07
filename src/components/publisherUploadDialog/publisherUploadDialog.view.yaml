@@ -55,10 +55,10 @@ styles:
     to:
       transform: rotate(360deg)
 template:
-  - 'rtgl-dialog#dialog ?open=${open} s=md aria-label="${dialogTitle}"':
+  - 'rtgl-dialog#dialog ?open=${open} s=md aria-label="${copy.title}"':
       - rtgl-view slot=content w=f p=lg g=lg:
           - rtgl-view d=v g=xs w=f:
-              - rtgl-text s=lg: ${dialogTitle}
+              - rtgl-text s=lg: ${copy.title}
               - $if isCodeStep:
                   - rtgl-text c=mu-fg: ${copy.codeIntro}
               - $if isUploadStep:
@@ -112,7 +112,7 @@ template:
               - rtgl-view d=v g=xs w=f:
                   - rtgl-text c=de role=alert: ${errorMessage}
                   - $if errorDetails:
-                      - 'rtgl-text s=xs c=mu-fg style="white-space: pre-wrap; overflow-wrap: anywhere;"': "${copy.errorDetailsLabel}: ${errorDetails}"
+                      - 'rtgl-text s=xs c=mu-fg style="white-space: pre-wrap; overflow-wrap: anywhere;"': "${copy.errorDetailsLabel} ${errorDetails}"
               - rtgl-view w=f d=h ah=e g=sm:
                   - rtgl-button#closeButton v=se: ${copy.closeButton}
                   - $if canRetry:
@@ -123,12 +123,12 @@ template:
               - rtgl-view w=f d=h ah=e:
                   - rtgl-button#cancelButton v=se: ${copy.cancelButton}
           - $if isChecking:
-              - rtgl-text s=sm c=mu-fg: ${checkingNote}
+              - rtgl-text s=sm c=mu-fg: ${copy.checkingNote}
               - rtgl-view w=f d=h ah=e:
                   - rtgl-button#closeButton v=se: ${copy.closeButton}
           - $if isDone:
               - rtgl-view d=v g=xs w=f role=status:
-                  - rtgl-text: ${doneTitle}
+                  - rtgl-text: ${copy.doneTitle}
                   - rtgl-text s=sm c=mu-fg: ${doneMessage}
               - rtgl-view w=f d=h ah=e:
                   - rtgl-button#closeButton v=pr: ${copy.closeButton}

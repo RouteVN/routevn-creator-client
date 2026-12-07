@@ -170,6 +170,19 @@ describe("waitForBuildCheck", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
+  it("gives up after about a minute of calls in a row that fail to reach RouteVN", async () => {
+    const dropped = Array.from(
+      { length: 20 },
+      () => new TypeError("Failed to fetch"),
+    );
+    const { client, fetchImpl } = createClient(dropped);
+
+    await expect(client.waitForBuildCheck(upload)).rejects.toMatchObject({
+      reason: "unavailable",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(20);
+  });
+
   it.each([
     [rpcError("UPLOAD_EXPIRED", { expiresAt: 1796644800000 }), "uploadExpired"],
     [rpcError("UPLOAD_NOT_FOUND", {}), "uploadNotFound"],
