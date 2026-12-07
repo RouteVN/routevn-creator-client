@@ -12,16 +12,22 @@ const prepared = (overrides = {}) => ({
   ...overrides,
 });
 
-const createStore = (i18n = EN_I18N) => {
+const createStore = (
+  i18n = EN_I18N,
+  props = { open: true, version: { id: "v1" } },
+) => {
   const state = dialogStore.createInitialState();
   const store = Object.fromEntries(
     Object.entries(dialogStore)
       .filter(([name]) => name !== "createInitialState")
       .map(([name, fn]) => [name, (payload) => fn({ state, i18n }, payload)]),
   );
-  store.syncFromProps({ props: { open: true, version: { id: "v1" } } });
+  store.syncFromProps({ props });
   return { state, store };
 };
+
+const createAssetPackStore = () =>
+  createStore(EN_I18N, { open: true, assetPackId: "pack-1" });
 
 const stepStates = (view) =>
   view.steps.map(({ label, state, detail }) => ({ label, state, detail }));
@@ -193,6 +199,72 @@ describe("publisherUploadDialog store", () => {
 
     expect(store.selectViewData().isCodeStep).toBe(true);
     expect(store.selectPrepared()).toBeUndefined();
+  });
+
+  describe("opened from an asset pack", () => {
+    it("shows where the asset pack goes, and that its ZIP is sent", () => {
+      const { store } = createAssetPackStore();
+      store.setPrepared({
+        code: "K7QM4XRT",
+        prepared: prepared({
+          publicationType: "ASSET_PACK",
+          publicationName: "Pack One",
+          versionName: "1.0.0",
+        }),
+      });
+
+      const view = store.selectViewData();
+      expect(view.isConfirmStep).toBe(true);
+      expect(view.destinationRows).toEqual([
+        { label: "Publication", value: "Pack One" },
+        { label: "Version", value: "1.0.0" },
+        { label: "Listing", value: "Asset pack" },
+        { label: "Creator sends", value: "The asset pack ZIP" },
+      ]);
+      expect(store.selectBuildKind()).toBe("assetPack");
+      expect(store.selectAssetPackId()).toBe("pack-1");
+    });
+
+    it.each([
+      ["VISUAL_NOVEL_STORE", /Versions/],
+      ["VISUAL_NOVEL_DIRECT", /Versions/],
+      ["PROJECT_TEMPLATE", /Export as template/],
+    ])(
+      "stops a %s code before building, pointing to where it goes",
+      (type, message) => {
+        const { store } = createAssetPackStore();
+        store.setPrepared({
+          code: "K7QM4XRT",
+          prepared: prepared({ publicationType: type }),
+        });
+
+        const view = store.selectViewData();
+        expect(view.isCodeStep).toBe(true);
+        expect(view.errorMessage).toMatch(message);
+      },
+    );
+
+    it.each([
+      ["CONTENT_INVALID", /can't import this asset pack/],
+      ["POLICY_VIOLATION", /over the limits/],
+    ])(
+      "names a %s rejection as Publisher does, with no Try again",
+      (rejectionCode, message) => {
+        const { store } = createAssetPackStore();
+        store.setPrepared({
+          code: "K7QM4XRT",
+          prepared: prepared({ publicationType: "ASSET_PACK" }),
+        });
+        store.startRun({ runId: "run-1" });
+        store.setStage({ stage: "check" });
+        store.failRun({ reason: "rejected", rejectionCode });
+
+        const view = store.selectViewData();
+        expect(view.errorMessage).toMatch(message);
+        // The pack's saved picks build the same ZIP again.
+        expect(view.canRetry).toBe(false);
+      },
+    );
   });
 
   it("has its copy in other locales", () => {

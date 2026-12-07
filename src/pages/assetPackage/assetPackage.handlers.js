@@ -16,6 +16,7 @@ export const handleBeforeMount = (deps) => {
     resourceDataByType[resourceType] = repositoryState?.[resourceType];
   }
   store.setUiConfig({ uiConfig });
+  store.setPlatform({ platform: appService.getPlatform() });
   store.setFilesData({ filesData: repositoryState?.files });
   store.setScenesData({ scenesData: repositoryState?.scenes });
   store.setTagsData({ tagsData: repositoryState?.tags });
@@ -220,4 +221,17 @@ export const handleDownloadAssetPackageButtonClick = async (deps) => {
     getContents: () => store.selectAssetPackageData(),
     name: store.selectAssetPackName(),
   });
+};
+
+// The dialog uploads the asset pack as it is saved, as Download exports it.
+export const handlePublisherUploadButtonClick = (deps) => {
+  const { render, store } = deps;
+  store.openPublisherUpload();
+  render();
+};
+
+export const handlePublisherUploadClose = (deps) => {
+  const { render, store } = deps;
+  store.closePublisherUpload();
+  render();
 };

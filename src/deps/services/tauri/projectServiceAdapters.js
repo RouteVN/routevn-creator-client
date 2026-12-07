@@ -837,6 +837,14 @@ export const createTauriProjectServiceAdapters = ({
     });
   };
 
+  // Saves a ZIP Creator made itself, an asset pack's, as a build in the app's
+  // temporary folder. The bytes go as the command's raw body. Resolves to
+  // `{ path, sizeBytes, sha256 }`.
+  const savePublisherBuild = async ({ bytes }) =>
+    invoke("save_publisher_build", bytes).catch((rejection) => {
+      throw publisherUploadError(rejection);
+    });
+
   // POSTs a build to a prepared upload's signed form, from disk. Progress
   // is `{ current, total }` in bytes of the build sent.
   const uploadPublisherBuild = async ({ path, upload, onProgress }) => {
@@ -1793,6 +1801,7 @@ export const createTauriProjectServiceAdapters = ({
     promptDistributionZipPath,
     createDistributionZipStreamedToPath,
     createPublisherBuild,
+    savePublisherBuild,
     uploadPublisherBuild,
     cancelPublisherUpload,
     discardPublisherBuild,

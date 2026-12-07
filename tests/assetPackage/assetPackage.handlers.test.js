@@ -7,6 +7,8 @@ import {
   handleBeforeMount,
   handleDownloadAssetPackageButtonClick,
   handlePickerFolderClick,
+  handlePublisherUploadButtonClick,
+  handlePublisherUploadClose,
   handlePickerClose,
   handlePickerDoneClick,
   handlePickerTypeClick,
@@ -84,6 +86,7 @@ const createDeps = () => ({
   appService: {
     getAppCopy: vi.fn(() => EN_I18N.appPage),
     getPayload: vi.fn(() => ({ p: "project-1", ap: "pack-1" })),
+    getPlatform: vi.fn(() => "tauri"),
     navigate: vi.fn(),
     reportError: vi.fn(),
     saveFilePicker: vi.fn(async () => "/tmp/asset-package.zip"),
@@ -126,6 +129,9 @@ const createDeps = () => ({
     setAssetPackage: vi.fn(),
     setResourceData: vi.fn(),
     setUiConfig: vi.fn(),
+    setPlatform: vi.fn(),
+    openPublisherUpload: vi.fn(),
+    closePublisherUpload: vi.fn(),
     closePicker: vi.fn(),
     openPicker: vi.fn(),
     toggleFolder: vi.fn(),
@@ -643,5 +649,26 @@ describe("asset package handlers", () => {
       message: "Could not download the asset pack. Please try again.",
       status: "error",
     });
+  });
+});
+
+describe("assetPackage publisher upload", () => {
+  it("knows which app it runs in, so desktop offers RouteVN Publisher", () => {
+    const deps = createDeps();
+
+    handleBeforeMount(deps);
+
+    expect(deps.store.setPlatform).toHaveBeenCalledWith({ platform: "tauri" });
+  });
+
+  it("opens and closes the upload dialog", () => {
+    const deps = createDeps();
+
+    handlePublisherUploadButtonClick(deps);
+    expect(deps.store.openPublisherUpload).toHaveBeenCalledOnce();
+
+    handlePublisherUploadClose(deps);
+    expect(deps.store.closePublisherUpload).toHaveBeenCalledOnce();
+    expect(deps.render).toHaveBeenCalledTimes(2);
   });
 });

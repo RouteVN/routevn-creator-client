@@ -43,7 +43,43 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
-const createDeps = ({ appService = {}, projectService = {} } = {}) => {
+// A project with one asset pack, which picks a folder of one image.
+const assetPackRepository = {
+  files: {
+    items: {
+      "file-image-1": { id: "file-image-1", mimeType: "image/png" },
+    },
+  },
+  images: {
+    items: {
+      "image-folder-1": { id: "image-folder-1", type: "folder", name: "Art" },
+      "image-1": {
+        id: "image-1",
+        type: "image",
+        name: "City",
+        fileId: "file-image-1",
+      },
+    },
+    tree: [{ id: "image-folder-1", children: [{ id: "image-1" }] }],
+  },
+  assetPacks: {
+    items: {
+      "pack-1": {
+        id: "pack-1",
+        type: "assetPack",
+        name: "Pack One",
+        resources: [{ resourceType: "images", folderIds: ["image-folder-1"] }],
+      },
+    },
+    tree: [{ id: "pack-1" }],
+  },
+};
+
+const createDeps = ({
+  appService = {},
+  projectService = {},
+  props = { open: true, version, applicationInfo },
+} = {}) => {
   const state = dialogStore.createInitialState();
   const store = Object.fromEntries(
     Object.entries(dialogStore)
@@ -53,7 +89,7 @@ const createDeps = ({ appService = {}, projectService = {} } = {}) => {
         (payload) => fn({ state, i18n: EN_I18N }, payload),
       ]),
   );
-  store.syncFromProps({ props: { open: true, version, applicationInfo } });
+  store.syncFromProps({ props });
   const deps = {
     state,
     store,
@@ -72,6 +108,11 @@ const createDeps = ({ appService = {}, projectService = {} } = {}) => {
       uploadPublisherBuild: vi.fn(async () => {}),
       cancelPublisherUpload: vi.fn(async () => {}),
       discardPublisherBuild: vi.fn(async () => {}),
+      getRepositoryState: vi.fn(() => assetPackRepository),
+      createAssetPackageBundle: vi.fn(
+        async () => new Blob([new Uint8Array([80, 75, 3, 4])]),
+      ),
+      savePublisherBuild: vi.fn(async () => build),
       ...projectService,
     },
   };
@@ -413,5 +454,34 @@ describe("publisherUploadDialog handlers", () => {
     await running;
 
     expect(deps.projectService.uploadPublisherBuild).not.toHaveBeenCalled();
+  });
+  it("uploads an asset pack's ZIP, made from its saved picks", async () => {
+    const deps = createDeps({
+      appService: {
+        prepareBuildUpload: vi.fn(async () =>
+          prepared({ publicationType: "ASSET_PACK" }),
+        ),
+      },
+      props: { open: true, assetPackId: "pack-1" },
+    });
+    await continueWith(deps, "K7QM4XRT");
+
+    await handlers.handleUploadClick(deps);
+
+    const [{ manifest }] =
+      deps.projectService.createAssetPackageBundle.mock.calls[0];
+    expect(manifest.package.kind).toBe("routevn.creator.asset-package");
+    expect(Object.keys(manifest.repository.images.items).sort()).toEqual([
+      "image-1",
+      "image-folder-1",
+    ]);
+    expect(deps.projectService.savePublisherBuild).toHaveBeenCalledWith({
+      bytes: new Uint8Array([80, 75, 3, 4]),
+    });
+    expect(deps.projectService.createPublisherBuild).not.toHaveBeenCalled();
+    expect(deps.projectService.uploadPublisherBuild).toHaveBeenCalledWith(
+      expect.objectContaining({ path: build.path }),
+    );
+    expect(deps.store.selectViewData().isDone).toBe(true);
   });
 });

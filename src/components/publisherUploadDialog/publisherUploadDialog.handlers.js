@@ -1,3 +1,7 @@
+import {
+  createAssetPackageManifest,
+  createSavedAssetPackContents,
+} from "../../internal/assetPackageManifest.js";
 import { describeError } from "../../internal/errorDetails.js";
 import { generateId } from "../../internal/id.js";
 import {
@@ -61,7 +65,27 @@ const buildVersion = async (deps, { isCurrent }) => {
   });
 };
 
-// Builds the version (or reuses the build a failed run left), uploads it and
+// The asset pack's ZIP, made from its saved picks as its Download makes it,
+// then saved as the build to upload.
+const buildAssetPack = async ({ projectService, store }) => {
+  const manifest = createAssetPackageManifest(
+    createSavedAssetPackContents({
+      repositoryState: projectService.getRepositoryState(),
+      assetPackId: store.selectAssetPackId(),
+    }),
+  );
+  const bundle = await projectService.createAssetPackageBundle({ manifest });
+  return projectService.savePublisherBuild({
+    bytes: new Uint8Array(await bundle.arrayBuffer()),
+  });
+};
+
+const createBuild = (deps, { isCurrent }) =>
+  deps.store.selectBuildKind() === "assetPack"
+    ? buildAssetPack(deps)
+    : buildVersion(deps, { isCurrent });
+
+// Builds the version or asset pack (or reuses the build a failed run left), uploads it and
 // waits for RouteVN's check. A retry prepares a new upload first (`retry`).
 // Cancelling or closing ends the run, and its late results are dropped.
 const runUpload = async (deps, { retry = false } = {}) => {
@@ -74,7 +98,7 @@ const runUpload = async (deps, { retry = false } = {}) => {
     let prepared = retry ? await prepareAgain(deps) : store.selectPrepared();
     let build = store.selectBuild();
     if (!build) {
-      build = await buildVersion(deps, { isCurrent });
+      build = await createBuild(deps, { isCurrent });
       if (!isCurrent()) {
         await projectService.discardPublisherBuild({ path: build.path });
         return;
