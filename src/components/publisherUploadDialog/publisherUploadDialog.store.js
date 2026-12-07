@@ -1,40 +1,64 @@
 import { formatFileSize } from "../../internal/files.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 
-// Uploading a version to RouteVN Publisher with an upload code, in steps:
-// `code` takes the code; `confirm` shows where the build goes; `upload`
-// builds, uploads and waits for RouteVN's check; `done` says it worked.
+// Uploading a version or an asset pack to RouteVN Publisher with an upload
+// code, in steps: `code` takes the code; `confirm` shows where the build
+// goes; `upload` builds, uploads and waits for RouteVN's check; `done` says it
+// worked.
 
 const STAGES = ["build", "upload", "check"];
 
-// What each visual novel listing takes, and how the dialog names it.
-const VISUAL_NOVEL_TYPES = {
-  VISUAL_NOVEL_STORE: {
-    buildKind: "package",
-    listingKey: "visualNovelStoreListing",
-    sendsKey: "sendsPackage",
+// What each source can upload, by publication type, and how the dialog names
+// it. A version is opened from Versions, an asset pack from its page.
+const UPLOADS = {
+  version: {
+    VISUAL_NOVEL_STORE: {
+      buildKind: "package",
+      listingKey: "visualNovelStoreListing",
+      sendsKey: "sendsPackage",
+    },
+    VISUAL_NOVEL_DIRECT: {
+      buildKind: "zip",
+      listingKey: "directLinkListing",
+      sendsKey: "sendsZip",
+    },
   },
-  VISUAL_NOVEL_DIRECT: {
-    buildKind: "zip",
-    listingKey: "directLinkListing",
-    sendsKey: "sendsZip",
+  assetPack: {
+    ASSET_PACK: {
+      buildKind: "assetPack",
+      listingKey: "assetPackListing",
+      sendsKey: "sendsAssetPack",
+    },
   },
 };
 
-// Codes for other kinds of publication are uploaded from elsewhere.
+// A code for a publication the source can't build is uploaded from
+// elsewhere.
 const ELSEWHERE_ERRORS = {
+  VISUAL_NOVEL_STORE: "visualNovelCode",
+  VISUAL_NOVEL_DIRECT: "visualNovelCode",
   ASSET_PACK: "assetPackCode",
   PROJECT_TEMPLATE: "projectTemplateCode",
 };
 
 // A failure the code itself caused: a new code is needed, not a retry.
 const NEW_CODE_REASONS = ["codeNotFound", "codeExpired", "uploadNotFound"];
-// A failure no retry fixes: the version's build stays the same.
+// A failure no retry fixes: the same version or saved picks build the same
+// file again.
+const FINAL_REJECTIONS = ["CONTENT_INVALID", "POLICY_VIOLATION"];
 const isFinal = ({ reason, rejectionCode }) =>
   reason === "tooLarge" ||
-  (reason === "rejected" && rejectionCode === "CONTENT_INVALID");
+  (reason === "rejected" && FINAL_REJECTIONS.includes(rejectionCode));
 
-// Why the check refused a build, as Publisher names it.
+// Why the check refused a build, as Publisher names it: first for the
+// publication's kind of file, then for any.
+const REJECTION_KEYS_FOR = {
+  VISUAL_NOVEL_STORE: { CONTENT_INVALID: "buildUnplayableError" },
+  ASSET_PACK: {
+    CONTENT_INVALID: "assetPackInvalidError",
+    POLICY_VIOLATION: "assetPackOverLimitError",
+  },
+};
 const REJECTION_KEYS = {
   OBJECT_MISSING: "fileIncompleteError",
   SIZE_MISMATCH: "fileIncompleteError",
@@ -48,19 +72,24 @@ const errorKey = ({ reason, rejectionCode }, publicationType) => {
       ? "uploadReplacedError"
       : `${reason}Error`;
   }
-  if (
-    rejectionCode === "CONTENT_INVALID" &&
-    publicationType === "VISUAL_NOVEL_STORE"
-  ) {
-    return "buildUnplayableError";
-  }
-  return REJECTION_KEYS[rejectionCode] ?? "checkFailedError";
+  return (
+    REJECTION_KEYS_FOR[publicationType]?.[rejectionCode] ??
+    REJECTION_KEYS[rejectionCode] ??
+    "checkFailedError"
+  );
 };
+
+// Versions opens the dialog with a version, an asset pack's page with the
+// pack's id.
+const sourceOf = (state) => (state.assetPackId ? "assetPack" : "version");
+const uploadFor = (state) =>
+  UPLOADS[sourceOf(state)][state.prepared?.publicationType];
 
 export const createInitialState = () => ({
   open: false,
   version: undefined,
   applicationInfo: undefined,
+  assetPackId: undefined,
   step: "code",
   codeInput: "",
   code: undefined,
@@ -81,11 +110,13 @@ export const syncFromProps = ({ state }, { props }) => {
   state.open = props.open ?? false;
   state.version = props.version;
   state.applicationInfo = props.applicationInfo;
+  state.assetPackId = props.assetPackId;
   if (!opening) return;
   Object.assign(state, createInitialState(), {
     open: true,
     version: props.version,
     applicationInfo: props.applicationInfo,
+    assetPackId: props.assetPackId,
   });
 };
 
@@ -104,13 +135,12 @@ export const showCodeError = ({ state }, { reason }) => {
   state.error = { reason };
 };
 
-// The code's destination. A visual novel's goes to the confirm step; any
-// other kind of publication stays on the code step with where to go instead.
+// The code's destination. A publication the source can build goes to the
+// confirm step; any other stays on the code step with where to go instead.
 export const setPrepared = ({ state }, { code, prepared }) => {
   state.preparing = false;
-  const elsewhere = ELSEWHERE_ERRORS[prepared.publicationType];
-  if (elsewhere) {
-    state.error = { reason: elsewhere };
+  if (!UPLOADS[sourceOf(state)][prepared.publicationType]) {
+    state.error = { reason: ELSEWHERE_ERRORS[prepared.publicationType] };
     return;
   }
   state.code = code;
@@ -183,8 +213,8 @@ export const selectStage = ({ state }) => state.stage;
 export const selectBuild = ({ state }) => state.build;
 export const selectVersion = ({ state }) => state.version;
 export const selectApplicationInfo = ({ state }) => state.applicationInfo;
-export const selectBuildKind = ({ state }) =>
-  VISUAL_NOVEL_TYPES[state.prepared?.publicationType]?.buildKind;
+export const selectAssetPackId = ({ state }) => state.assetPackId;
+export const selectBuildKind = ({ state }) => uploadFor(state)?.buildKind;
 
 const formatProgress = ({ state, i18n }, copy) => {
   const { progress, stage } = state;
@@ -228,7 +258,7 @@ const createSteps = ({ state, i18n }, copy) => {
 export const selectViewData = ({ state, i18n }) => {
   const copy = i18n.publisherUploadDialog;
   const { prepared, error, step } = state;
-  const type = VISUAL_NOVEL_TYPES[prepared?.publicationType];
+  const type = uploadFor(state);
   const running = step === "upload" && !error;
   const destinationNames = {
     publication: prepared?.publicationName,

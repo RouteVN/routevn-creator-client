@@ -37,6 +37,14 @@ refs:
     eventListeners:
       click:
         handler: handleDownloadAssetPackageButtonClick
+  publisherUploadButton:
+    eventListeners:
+      click:
+        handler: handlePublisherUploadButtonClick
+  publisherUploadDialog:
+    eventListeners:
+      close:
+        handler: handlePublisherUploadClose
 styles:
   # A folder's resources as small tiles, as many to a row as fit.
   ".assetPackageFolderGrid":
@@ -68,6 +76,8 @@ template:
                       - rtgl-view w=f d=h av=c g=md:
                           - 'rtgl-button#backButton sq pre=chevronLeft v=ol aria-label="${backLabel}" title="${backLabel}"': null
                           - rtgl-text w=1fg ellipsis: ${assetPackName}
+                          - $if showPublisherUpload:
+                              - rtgl-button#publisherUploadButton v=se pre=upload ?disabled=${exportDisabled}: ${publisherUploadLabel}
                           - rtgl-button#downloadAssetPackageButton v=pr pre=download ?disabled=${exportDisabled}: ${i18n.assetPackagePage.downloadAssetPackageButton}
                   - 'rtgl-view h=1fg w=f sv style="min-width: 0;"':
                       - 'rtgl-view d=v g=md w=f ph=md pt=md style="min-width: 0; padding-bottom: 32vh; box-sizing: border-box;"':
@@ -211,3 +221,4 @@ template:
               - rtgl-button#pickerDoneButton v=pr ?disabled=${pickerDoneDisabled}: ${pickerDoneLabel}
   # Moves a type up or down among the pack's types.
   - rtgl-dropdown-menu#typeMenu :items=${typeMenu.items} x=${typeMenu.x} y=${typeMenu.y} ?open=${typeMenu.isOpen}: null
+  - rvn-publisher-upload-dialog#publisherUploadDialog :open=${isPublisherUploadOpen} :assetPackId=${assetPackId}: null

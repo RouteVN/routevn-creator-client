@@ -1338,6 +1338,7 @@ export const createProjectServiceCore = ({
     createDistributionZipStreamedToPath:
       exportService.createDistributionZipStreamedToPath,
     createPublisherBuild: exportService.createPublisherBuild,
+    savePublisherBuild: exportService.savePublisherBuild,
     uploadPublisherBuild: exportService.uploadPublisherBuild,
     cancelPublisherUpload: exportService.cancelPublisherUpload,
     discardPublisherBuild: exportService.discardPublisherBuild,
