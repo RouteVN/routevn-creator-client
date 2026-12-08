@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /**
  * Streams one URL to a new file; it knows nothing about what is downloaded.
- * Only https is allowed (http for loopback hosts), without credentials;
+ * Only https is allowed (http for loopback hosts in a debug build), without credentials;
  * redirects are followed by hand so every hop passes the same check, at most
  * five times. The bytes are saved as the server sends them, the body is never
  * held in memory and the partial file is removed on any failure. Errors are
@@ -165,8 +165,15 @@ final class FileDownloader {
         return new CodedException("tooLarge", "Download exceeds " + maxBytes + " bytes.");
     }
 
-    /** Returns the parsed URI, or throws invalidUrl for anything but https or loopback http. */
+    /**
+     * Returns the parsed URI, or throws invalidUrl for anything but https, or
+     * loopback http in a debug build, where a locally running API is used.
+     */
     static URI validateUrl(String url) throws CodedException {
+        return validateUrl(url, BuildConfig.DEBUG);
+    }
+
+    static URI validateUrl(String url, boolean allowLoopbackHttp) throws CodedException {
         URI uri;
         try {
             uri = new URI(url == null ? "" : url.trim());
@@ -182,10 +189,12 @@ final class FileDownloader {
             host = host.substring(1, host.length() - 1);
         }
         boolean loopback = host.equals("localhost") || host.equals("127.0.0.1") || host.equals("::1");
-        if (!scheme.equals("https") && !(scheme.equals("http") && loopback)) {
+        if (!scheme.equals("https") && !(allowLoopbackHttp && scheme.equals("http") && loopback)) {
             throw new CodedException(
                 "invalidUrl",
-                "Only https URLs or loopback http URLs are allowed."
+                allowLoopbackHttp
+                    ? "Only https URLs or loopback http URLs are allowed."
+                    : "Only https URLs are allowed."
             );
         }
         if (host.isEmpty()) {

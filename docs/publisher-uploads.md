@@ -122,7 +122,7 @@ Development builds call `http://127.0.0.1:3100/creator/rpc`. Set
 `VITE_ROUTEVN_ASSET_STORE_RPC_URL` to another API's asset store endpoint when
 starting the watch server, and the upload calls go to the same host. A locally
 running API signs forms that post back to itself over loopback HTTP, which the
-desktop and Android apps accept for loopback hosts only, and the iOS app only
+desktop app accepts for loopback hosts only, and the Android and iOS apps only
 in a debug build. On Android, the debug dev page `/android/dev.html` that
 `watch:android` writes adds the API's origin to its Content Security Policy,
 and `adb reverse tcp:3100 tcp:3100` lets the device reach it; the packaged page
