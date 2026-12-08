@@ -308,7 +308,6 @@ publisherUploadDialog:
   uploadReplacedError: "此上传码已在 RouteVN Publisher 中被替换或移除。请获取新的上传码并粘贴到这里。"
   fileIncompleteError: "文件未完整送达。请重试。"
   checkUnavailableError: "暂时无法检查文件。请几分钟后重试。"
-  buildUnplayableError: "RouteVN 无法运行此构建包。请确认故事能在“预览”中正常播放，然后新建版本并上传新版本。"
   assetPackInvalidError: "RouteVN 无法导入此素材包。请下载该素材包，并确认它能导入项目。"
   assetPackOverLimitError: "此素材包超出了 RouteVN Publisher 的上限：最多 2,000 个文件，每个文件不超过 50 MB，总计不超过 2 GB。请减少素材，然后重新上传。"
   projectTemplateInvalidError: "RouteVN 无法打开此项目模板。请将它导出为 ZIP 文件，并确认能用它新建项目。"

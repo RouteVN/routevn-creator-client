@@ -40,7 +40,10 @@ What is built depends on the listing:
 | Direct Link        | The whole Web export ZIP       |
 
 A code for an asset pack or a project template doesn't get past the code step:
-the dialog says where to upload it instead.
+the dialog says where to upload it instead. The dialog sends the publication
+types it can build with the code, and RouteVN refuses a code for any other
+before it reserves an upload, so a code pasted in the wrong place doesn't hold
+up the publisher's other uploads.
 
 Only the desktop app offers the upload. It builds and sends a version's file
 from disk, so a build of up to 2 GB never passes through the webview.

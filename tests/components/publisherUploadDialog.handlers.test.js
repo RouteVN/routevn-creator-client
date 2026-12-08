@@ -143,9 +143,32 @@ describe("publisherUploadDialog handlers", () => {
     await continueWith(deps, " k7qm-4xrt ");
 
     expect(deps.appService.prepareBuildUpload.mock.calls).toEqual([
-      [{ code: "K7QM4XRT" }],
+      [
+        {
+          code: "K7QM4XRT",
+          publicationTypes: ["VISUAL_NOVEL_STORE", "VISUAL_NOVEL_DIRECT"],
+        },
+      ],
     ]);
     expect(deps.store.selectViewData().isConfirmStep).toBe(true);
+  });
+
+  it("says where a code goes when RouteVN refuses it for this source", async () => {
+    const deps = createDeps({
+      appService: {
+        prepareBuildUpload: vi.fn(async () => {
+          const error = new CreatorUploadError("wrongType", "wrong type");
+          error.publicationType = "ASSET_PACK";
+          throw error;
+        }),
+      },
+    });
+
+    await continueWith(deps, "K7QM4XRT");
+
+    const view = deps.store.selectViewData();
+    expect(view.isCodeStep).toBe(true);
+    expect(view.errorMessage).toMatch(/asset pack/);
   });
 
   it("names why a code can't be used", async () => {

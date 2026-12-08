@@ -308,7 +308,6 @@ publisherUploadDialog:
   uploadReplacedError: "Ten kod został zastąpiony lub usunięty w RouteVN Publisher. Pobierz nowy kod i wklej go tutaj."
   fileIncompleteError: "Plik nie dotarł w całości. Spróbuj ponownie."
   checkUnavailableError: "Nie można teraz zweryfikować pliku. Spróbuj ponownie za kilka minut."
-  buildUnplayableError: "RouteVN nie może odtworzyć tej kompilacji. Sprawdź, czy historia działa w podglądzie, utwórz nową wersję i prześlij właśnie ją."
   assetPackInvalidError: "RouteVN nie może zaimportować tego pakietu zasobów. Pobierz go i sprawdź, czy importuje się do projektu."
   assetPackOverLimitError: "Ten pakiet zasobów przekracza limity RouteVN Publisher: do 2000 plików, każdy do 50 MB, i łącznie 2 GB. Wybierz mniej zasobów, a potem prześlij go ponownie."
   projectTemplateInvalidError: "RouteVN nie może otworzyć tego szablonu projektu. Wyeksportuj go jako plik ZIP i sprawdź, czy można z niego utworzyć nowy projekt."

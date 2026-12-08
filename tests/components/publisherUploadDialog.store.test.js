@@ -33,6 +33,24 @@ const stepStates = (view) =>
   view.steps.map(({ label, state, detail }) => ({ label, state, detail }));
 
 describe("publisherUploadDialog store", () => {
+  it.each([
+    [
+      { open: true, version: { id: "v1" } },
+      ["VISUAL_NOVEL_STORE", "VISUAL_NOVEL_DIRECT"],
+    ],
+    [{ open: true, assetPackId: "pack-1" }, ["ASSET_PACK"]],
+    [
+      { open: true, projectTemplate: { name: "Project One", description: "" } },
+      ["PROJECT_TEMPLATE"],
+    ],
+  ])(
+    "prepares a code for only the publications its source can build: %#",
+    (props, types) => {
+      const { store } = createStore(EN_I18N, props);
+      expect(store.selectPublicationTypes()).toEqual(types);
+    },
+  );
+
   it("opens on the code step", () => {
     const { store } = createStore();
     const view = store.selectViewData();
@@ -74,13 +92,10 @@ describe("publisherUploadDialog store", () => {
     ["ASSET_PACK", /asset pack/],
     ["PROJECT_TEMPLATE", /Export as template/],
   ])(
-    "stops a %s code before building, pointing to where it goes",
+    "names where a %s code goes when RouteVN refuses it for this source",
     (type, message) => {
       const { store } = createStore();
-      store.setPrepared({
-        code: "K7QM4XRT",
-        prepared: prepared({ publicationType: type }),
-      });
+      store.showCodeError({ reason: "wrongType", publicationType: type });
 
       const view = store.selectViewData();
       expect(view.isCodeStep).toBe(true);
@@ -161,18 +176,6 @@ describe("publisherUploadDialog store", () => {
     expect(store.selectRunId()).toBeUndefined();
   });
 
-  it("explains an unplayable Visual Novel Store build", () => {
-    const { store } = createStore();
-    store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
-    store.startRun({ runId: "run-1" });
-    store.failRun({ reason: "rejected", rejectionCode: "CONTENT_INVALID" });
-
-    const view = store.selectViewData();
-    expect(view.errorMessage).toMatch(/can't play/);
-    // The version's build stays the same, so sending it again can't pass.
-    expect(view.canRetry).toBe(false);
-  });
-
   it("asks for a new code when the code stops working during an upload", () => {
     const { store } = createStore();
     store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
@@ -230,13 +233,10 @@ describe("publisherUploadDialog store", () => {
       ["VISUAL_NOVEL_DIRECT", /Versions/],
       ["PROJECT_TEMPLATE", /Export as template/],
     ])(
-      "stops a %s code before building, pointing to where it goes",
+      "names where a %s code goes when RouteVN refuses it for this source",
       (type, message) => {
         const { store } = createAssetPackStore();
-        store.setPrepared({
-          code: "K7QM4XRT",
-          prepared: prepared({ publicationType: type }),
-        });
+        store.showCodeError({ reason: "wrongType", publicationType: type });
 
         const view = store.selectViewData();
         expect(view.isCodeStep).toBe(true);
@@ -303,13 +303,10 @@ describe("publisherUploadDialog store", () => {
       ["VISUAL_NOVEL_DIRECT", /Versions/],
       ["ASSET_PACK", /asset pack/],
     ])(
-      "stops a %s code before building, pointing to where it goes",
+      "names where a %s code goes when RouteVN refuses it for this source",
       (type, message) => {
         const { store } = createTemplateStore();
-        store.setPrepared({
-          code: "K7QM4XRT",
-          prepared: prepared({ publicationType: type }),
-        });
+        store.showCodeError({ reason: "wrongType", publicationType: type });
 
         const view = store.selectViewData();
         expect(view.isCodeStep).toBe(true);

@@ -29,6 +29,7 @@ const discardBuild = async ({ projectService, store }) => {
 const prepareAgain = async ({ appService, store }) => {
   const prepared = await appService.prepareBuildUpload({
     code: store.selectCode(),
+    publicationTypes: store.selectPublicationTypes(),
   });
   store.replacePrepared({ prepared });
   return prepared;
@@ -200,10 +201,16 @@ export const handleContinueClick = async (deps) => {
   store.startPrepare();
   render();
   try {
-    const prepared = await appService.prepareBuildUpload({ code });
+    const prepared = await appService.prepareBuildUpload({
+      code,
+      publicationTypes: store.selectPublicationTypes(),
+    });
     store.setPrepared({ code, prepared });
   } catch (error) {
-    store.showCodeError({ reason: error.reason ?? "unavailable" });
+    store.showCodeError({
+      reason: error.reason ?? "unavailable",
+      publicationType: error.publicationType,
+    });
   }
   render();
 };

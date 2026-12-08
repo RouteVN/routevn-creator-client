@@ -41,7 +41,7 @@ const UPLOADS = {
 };
 
 // A code for a publication the source can't build is uploaded from
-// elsewhere.
+// elsewhere. RouteVN refuses it on prepare, before reserving an upload.
 const ELSEWHERE_ERRORS = {
   VISUAL_NOVEL_STORE: "visualNovelCode",
   VISUAL_NOVEL_DIRECT: "visualNovelCode",
@@ -61,7 +61,6 @@ const isFinal = ({ reason, rejectionCode }) =>
 // Why the check refused a build, as Publisher names it: first for the
 // publication's kind of file, then for any.
 const REJECTION_KEYS_FOR = {
-  VISUAL_NOVEL_STORE: { CONTENT_INVALID: "buildUnplayableError" },
   ASSET_PACK: {
     CONTENT_INVALID: "assetPackInvalidError",
     POLICY_VIOLATION: "assetPackOverLimitError",
@@ -149,19 +148,17 @@ export const startPrepare = ({ state }) => {
   state.error = undefined;
 };
 
-export const showCodeError = ({ state }, { reason }) => {
+// A code for another source's publication says where to upload it instead.
+export const showCodeError = ({ state }, { reason, publicationType }) => {
   state.preparing = false;
-  state.error = { reason };
+  state.error = {
+    reason: reason === "wrongType" ? ELSEWHERE_ERRORS[publicationType] : reason,
+  };
 };
 
-// The code's destination. A publication the source can build goes to the
-// confirm step; any other stays on the code step with where to go instead.
+// The code's destination, a publication the source can build.
 export const setPrepared = ({ state }, { code, prepared }) => {
   state.preparing = false;
-  if (!UPLOADS[sourceOf(state)][prepared.publicationType]) {
-    state.error = { reason: ELSEWHERE_ERRORS[prepared.publicationType] };
-    return;
-  }
   state.code = code;
   state.prepared = prepared;
   state.step = "confirm";
@@ -234,6 +231,10 @@ export const selectVersion = ({ state }) => state.version;
 export const selectApplicationInfo = ({ state }) => state.applicationInfo;
 export const selectAssetPackId = ({ state }) => state.assetPackId;
 export const selectProjectTemplate = ({ state }) => state.projectTemplate;
+// The publications a code may be for, opened from this source.
+export const selectPublicationTypes = ({ state }) =>
+  Object.keys(UPLOADS[sourceOf(state)]);
+
 export const selectBuildKind = ({ state }) => uploadFor(state)?.buildKind;
 
 const formatProgress = ({ state, i18n }, copy) => {
