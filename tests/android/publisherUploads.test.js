@@ -277,15 +277,45 @@ describe("Android publisher uploads", () => {
     ).rejects.toMatchObject({ code: "cancelled" });
   });
 
-  it("cancels the running upload and discards a build", async () => {
-    mocked.callAndroidBridge.mockResolvedValue(true);
+  it("cancels the running upload by its exportId, even before native code starts it", async () => {
+    let finishUpload;
+    mocked.callAndroidBridge.mockImplementation((method) =>
+      method === "uploadPublisherBuild"
+        ? new Promise((resolve) => {
+            finishUpload = resolve;
+          })
+        : Promise.resolve(true),
+    );
     const fileAdapter = createFileAdapter();
 
+    const upload = fileAdapter.uploadPublisherBuild({
+      path: BUILD.path,
+      upload: { url: "http://127.0.0.1:3100/upload", fields: { key: "one" } },
+    });
     await fileAdapter.cancelPublisherUpload();
-    await fileAdapter.discardPublisherBuild({ path: BUILD.path });
+    finishUpload();
+    await upload;
+
+    const [[, uploadPayload], cancelCall] = mocked.callAndroidBridge.mock.calls;
+    expect(cancelCall).toEqual([
+      "cancelPublisherUpload",
+      { exportId: uploadPayload.exportId },
+      NO_TIMEOUT,
+    ]);
+  });
+
+  it("asks native code for nothing when Cancel comes with no upload running", async () => {
+    await createFileAdapter().cancelPublisherUpload();
+
+    expect(mocked.callAndroidBridge).not.toHaveBeenCalled();
+  });
+
+  it("discards a build natively", async () => {
+    mocked.callAndroidBridge.mockResolvedValue(true);
+
+    await createFileAdapter().discardPublisherBuild({ path: BUILD.path });
 
     expect(mocked.callAndroidBridge.mock.calls).toEqual([
-      ["cancelPublisherUpload", {}, NO_TIMEOUT],
       ["discardPublisherBuild", { path: BUILD.path }, NO_TIMEOUT],
     ]);
   });

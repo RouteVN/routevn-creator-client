@@ -1,10 +1,9 @@
 import { generateId } from "../../../internal/id.js";
-import { normalizeExportFileEntries } from "../shared/projectExportService.js";
+import { normalizeExportFileEntries } from "./projectExportService.js";
 
-// A failed native call's message is `<code>: <detail>`; the code
-// (`buildFailed`, `tooLarge`, `uploadFailed`, `cancelled`) goes on the error,
-// as the desktop app's does.
-const publisherUploadError = (rejection) => {
+// A failed native build or upload rejects with `<code>: <detail>`; the code
+// (`buildFailed`, `tooLarge`, `uploadFailed`, `cancelled`) goes on the error.
+export const publisherUploadError = (rejection) => {
   const text = String(rejection?.message ?? rejection);
   const separator = text.indexOf(": ");
   const error = new Error(separator === -1 ? text : text.slice(separator + 2));
@@ -13,23 +12,33 @@ const publisherUploadError = (rejection) => {
   return error;
 };
 
-// Building and uploading a build for RouteVN Publisher on the Android app.
-// Native code writes the build to the app's cache folder, copying each
+const STATIC_FILE_KEYS = ["indexHtml", "mainJs", "manifestJson"];
+
+// Building and uploading a build for RouteVN Publisher on the Android and iOS
+// apps. Native code writes the build to the app's own folder, copying each
 // project file from disk, reads its size and SHA-256, and POSTs it from disk,
-// so a build of up to 2 GB never passes through the webview. Progress comes
-// through `progressClient`, tagged with the call's exportId.
-export const createAndroidPublisherUploads = ({
+// so a build of up to 2 GB never passes through the webview. Only file IDs,
+// paths and the small bytes Creator makes cross the bridge.
+//
+// Each call carries an `exportId`, which tags its progress events. An
+// upload's `exportId` is also what Cancel names, so a Cancel that reaches
+// native code before the upload has started still stops it.
+export const createNativePublisherUploads = ({
   callBridge,
   progressClient,
   resolveProjectId,
   assertSafeFileId,
   encodeBase64,
 }) => {
+  let runningUploadId;
+
   const callWithProgress = async (method, payload, onProgress) => {
-    const exportId = generateId();
-    const unsubscribe = progressClient.subscribe({ exportId, onProgress });
+    const unsubscribe = progressClient.subscribe({
+      exportId: payload.exportId,
+      onProgress,
+    });
     try {
-      return await callBridge(method, { exportId, ...payload });
+      return await callBridge(method, payload);
     } catch (rejection) {
       throw publisherUploadError(rejection);
     } finally {
@@ -39,15 +48,16 @@ export const createAndroidPublisherUploads = ({
 
   // The Web export's package.bin (`kind: "package"`) or its whole ZIP
   // (`kind: "zip"`). Resolves to `{ path, sizeBytes, sha256 }`.
-  const createPublisherBuild = ({
+  const createPublisherBuild = async ({
     kind,
     projectData,
     fileEntries,
     staticFiles,
-    options = {},
+    options,
     getCurrentReference,
   }) => {
     const payload = {
+      exportId: generateId(),
       kind,
       projectId: resolveProjectId(getCurrentReference()),
       fileEntries: normalizeExportFileEntries(fileEntries).map((fileEntry) => {
@@ -59,24 +69,23 @@ export const createAndroidPublisherUploads = ({
       }),
       instructionsJson: JSON.stringify(projectData),
     };
-    for (const key of [
-      "indexHtml",
-      "mainJs",
-      "manifestJson",
-      "webIconFileId",
-    ]) {
-      if (staticFiles?.[key]) {
+    // Only the Direct Link ZIP carries the player's static files.
+    if (staticFiles) {
+      for (const key of STATIC_FILE_KEYS) {
         payload[key] = staticFiles[key];
+      }
+      if (staticFiles.webIconFileId) {
+        payload.webIconFileId = assertSafeFileId(staticFiles.webIconFileId);
       }
     }
     return callWithProgress(
       "createPublisherBuild",
       payload,
-      options.onProgress,
+      options?.onProgress,
     );
   };
 
-  // A ZIP entry as native code writes it: a project file by its id, bytes
+  // A ZIP entry as native code writes it: a project file by its ID, bytes
   // made in memory as base64, or a folder.
   const toNativeZipEntry = (entry) => {
     if (entry.fileId !== undefined) {
@@ -103,13 +112,16 @@ export const createAndroidPublisherUploads = ({
     entries,
     onProgress,
     getCurrentReference,
-  }) => {
-    const payload = {
-      projectId: resolveProjectId(getCurrentReference()),
-      entries: entries.map(toNativeZipEntry),
-    };
-    return callWithProgress("createPublisherZipBuild", payload, onProgress);
-  };
+  }) =>
+    callWithProgress(
+      "createPublisherZipBuild",
+      {
+        exportId: generateId(),
+        projectId: resolveProjectId(getCurrentReference()),
+        entries: entries.map(toNativeZipEntry),
+      },
+      onProgress,
+    );
 
   // The size and SHA-256 of each project file in `fileIds`. Progress is
   // `{ current, total }` in bytes read. Resolves to `[{ sizeBytes, sha256 }]`.
@@ -117,26 +129,45 @@ export const createAndroidPublisherUploads = ({
     fileIds,
     onProgress,
     getCurrentReference,
-  }) => {
-    const payload = {
-      projectId: resolveProjectId(getCurrentReference()),
-      fileIds: fileIds.map(assertSafeFileId),
-    };
-    return callWithProgress("digestPublisherBuildFiles", payload, onProgress);
-  };
-
-  // POSTs a build to a prepared upload's signed form. Progress is
-  // `{ current, total }` in bytes of the build sent.
-  const uploadPublisherBuild = async ({ path, upload, onProgress }) => {
-    await callWithProgress(
-      "uploadPublisherBuild",
-      { path, url: upload.url, fields: Object.entries(upload.fields) },
+  }) =>
+    callWithProgress(
+      "digestPublisherBuildFiles",
+      {
+        exportId: generateId(),
+        projectId: resolveProjectId(getCurrentReference()),
+        fileIds: fileIds.map(assertSafeFileId),
+      },
       onProgress,
     );
+
+  // POSTs a build to a prepared upload's signed form, from disk: the fields
+  // in order, then the file. Progress is `{ current, total }` in bytes of the
+  // build sent.
+  const uploadPublisherBuild = async ({ path, upload, onProgress }) => {
+    const exportId = generateId();
+    runningUploadId = exportId;
+    try {
+      await callWithProgress(
+        "uploadPublisherBuild",
+        {
+          exportId,
+          path,
+          url: upload.url,
+          fields: Object.entries(upload.fields),
+        },
+        onProgress,
+      );
+    } finally {
+      if (runningUploadId === exportId) {
+        runningUploadId = undefined;
+      }
+    }
   };
 
+  // Stops the running upload, which then rejects with `cancelled`.
   const cancelPublisherUpload = async () => {
-    await callBridge("cancelPublisherUpload", {});
+    if (runningUploadId === undefined) return;
+    await callBridge("cancelPublisherUpload", { exportId: runningUploadId });
   };
 
   const discardPublisherBuild = async ({ path }) => {

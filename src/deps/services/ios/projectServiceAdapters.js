@@ -14,7 +14,7 @@ import { createApkExportProgressClient } from "../../clients/apkExportProgress.j
 import { createMobileAndroidApkExport } from "../shared/mobileAndroidApkExport.js";
 import { createMobileWindowsExport } from "../shared/mobileWindowsExport.js";
 import { getIOSProjectFileUrl } from "./projectFileUrls.js";
-import { createIOSPublisherUpload } from "./publisherUpload.js";
+import { createNativePublisherUploads } from "../shared/nativePublisherUploads.js";
 import {
   createPersistedIOSProjectStore,
   evictPersistedIOSProjectStoreCache,
@@ -43,6 +43,11 @@ import { createWebIconAssets } from "../../clients/web/webIconAssets.js";
 const PROJECT_INFO_KEY = "projectInfo";
 const CREATOR_VERSION_KEY = "creatorVersion";
 const apkExportProgressClient = createApkExportProgressClient();
+// Native code reports each publisher build or upload call's progress here,
+// tagged with the call's exportId.
+const publisherUploadProgressClient = createApkExportProgressClient({
+  callbackName: "__routeVNPublisherUploadProgress",
+});
 
 const normalizeProjectInfo = (projectInfo = {}) => ({
   id: projectInfo.id ?? "",
@@ -654,7 +659,11 @@ export const createIOSProjectServiceAdapters = ({
       encodeBase64: uint8ArrayToBase64,
     }),
     ...createMobileWindowsExport(nativeExportOptions),
-    ...createIOSPublisherUpload(),
+    ...createNativePublisherUploads({
+      ...nativeExportOptions,
+      progressClient: publisherUploadProgressClient,
+      encodeBase64: uint8ArrayToBase64,
+    }),
     continueOnUploadError: false,
     prepareVideoThumbnail: prepareIOSVideoForThumbnail,
     requiresFileMetadata: true,

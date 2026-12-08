@@ -34,6 +34,8 @@ import {
   saveProjectionGap,
 } from "../shared/collab/projectionGapState.js";
 import { commandToSyncEvent } from "../shared/collab/mappers.js";
+import { publisherUploadError } from "../shared/nativePublisherUploads.js";
+import { generateId } from "../../../internal/id.js";
 import {
   createCommittedCommandProjectionTracker,
   createProjectionGap,
@@ -801,20 +803,6 @@ export const createTauriProjectServiceAdapters = ({
     return outputPath;
   };
 
-  // The publisher build and upload commands reject with `<code>: <detail>`;
-  // the code (`buildFailed`, `tooLarge`, `uploadFailed`, `cancelled`) goes
-  // on the error.
-  const publisherUploadError = (rejection) => {
-    const text = String(rejection);
-    const separator = text.indexOf(": ");
-    const error = new Error(
-      separator === -1 ? text : text.slice(separator + 2),
-    );
-    error.name = "PublisherUploadError";
-    error.code = separator === -1 ? undefined : text.slice(0, separator);
-    return error;
-  };
-
   // A build for RouteVN Publisher, written to the app's temporary folder:
   // the Web export's package.bin (`kind: "package"`) or its whole ZIP
   // (`kind: "zip"`). Resolves to `{ path, sizeBytes, sha256 }`.
@@ -920,6 +908,10 @@ export const createTauriProjectServiceAdapters = ({
     });
   };
 
+  // The running upload's ID, which Cancel names, so a Cancel that reaches
+  // the app before the upload has started still stops it.
+  let runningUploadId;
+
   // POSTs a build to a prepared upload's signed form, from disk. Progress
   // is `{ current, total }` in bytes of the build sent.
   const uploadPublisherBuild = async ({ path, upload, onProgress }) => {
@@ -927,18 +919,28 @@ export const createTauriProjectServiceAdapters = ({
     if (onProgress) {
       progressChannel.onmessage = onProgress;
     }
-    await invoke("upload_publisher_build", {
-      path,
-      url: upload.url,
-      fields: Object.entries(upload.fields),
-      onProgress: progressChannel,
-    }).catch((rejection) => {
+    const uploadId = generateId();
+    runningUploadId = uploadId;
+    try {
+      await invoke("upload_publisher_build", {
+        uploadId,
+        path,
+        url: upload.url,
+        fields: Object.entries(upload.fields),
+        onProgress: progressChannel,
+      });
+    } catch (rejection) {
       throw publisherUploadError(rejection);
-    });
+    } finally {
+      if (runningUploadId === uploadId) {
+        runningUploadId = undefined;
+      }
+    }
   };
 
   const cancelPublisherUpload = async () => {
-    await invoke("cancel_publisher_upload");
+    if (runningUploadId === undefined) return;
+    await invoke("cancel_publisher_upload", { uploadId: runningUploadId });
   };
 
   const discardPublisherBuild = async ({ path }) => {

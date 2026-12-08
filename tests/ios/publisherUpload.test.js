@@ -40,7 +40,7 @@ const answerWithProgress = (method, value, events = []) => {
     });
     for (const event of events) {
       globalThis[PROGRESS_CALLBACK]?.({
-        exportId: payload.progressId,
+        exportId: payload.exportId,
         elapsedMs: 0,
         ...event,
       });
@@ -98,7 +98,7 @@ describe("iOS publisher build and upload", () => {
         { id: "sound-1" },
       ],
       instructionsJson: JSON.stringify({ story: "One" }),
-      progressId: expect.any(String),
+      exportId: expect.any(String),
     });
     expect(onProgress.mock.calls).toEqual([
       [{ phase: "writePackage", current: 4, total: 12, elapsedMs: 0 }],
@@ -168,7 +168,7 @@ describe("iOS publisher build and upload", () => {
         { kind: "folder", name: "files/" },
         { kind: "file", name: "files/image-1", fileId: "image-1" },
       ],
-      progressId: expect.any(String),
+      exportId: expect.any(String),
     });
     expect(onProgress).toHaveBeenCalledWith(
       expect.objectContaining({ current: 3, total: 6 }),
@@ -193,7 +193,7 @@ describe("iOS publisher build and upload", () => {
     expect(mocked.callIOSBridge.mock.calls[0][1]).toEqual({
       projectId: "project-1",
       fileIds: ["image-1"],
-      progressId: expect.any(String),
+      exportId: expect.any(String),
     });
     expect(onProgress).toHaveBeenCalledWith(
       expect.objectContaining({ current: 3, total: 3 }),
@@ -225,7 +225,7 @@ describe("iOS publisher build and upload", () => {
           ["key", "builds/one"],
           ["policy", "signed"],
         ],
-        progressId: expect.any(String),
+        exportId: expect.any(String),
       },
     ]);
     expect(onProgress.mock.calls.map(([event]) => event.current)).toEqual([
@@ -259,15 +259,44 @@ describe("iOS publisher build and upload", () => {
     ).rejects.toMatchObject({ code: "tooLarge" });
   });
 
-  it("stops the running upload and deletes a build natively", async () => {
-    mocked.callIOSBridge.mockResolvedValue(true);
+  it("cancels the running upload by its exportId, even before native code starts it", async () => {
+    let finishUpload;
+    mocked.callIOSBridge.mockImplementation((method) =>
+      method === "uploadPublisherBuild"
+        ? new Promise((resolve) => {
+            finishUpload = resolve;
+          })
+        : Promise.resolve(true),
+    );
     const fileAdapter = createFileAdapter();
 
+    const upload = fileAdapter.uploadPublisherBuild({
+      path: build.path,
+      upload: { url: "http://127.0.0.1:3100/upload", fields: { key: "one" } },
+    });
     await fileAdapter.cancelPublisherUpload();
-    await fileAdapter.discardPublisherBuild({ path: build.path });
+    finishUpload();
+    await upload;
+
+    const [[, uploadPayload], cancelCall] = mocked.callIOSBridge.mock.calls;
+    expect(cancelCall).toEqual([
+      "cancelPublisherUpload",
+      { exportId: uploadPayload.exportId },
+    ]);
+  });
+
+  it("asks native code for nothing when Cancel comes with no upload running", async () => {
+    await createFileAdapter().cancelPublisherUpload();
+
+    expect(mocked.callIOSBridge).not.toHaveBeenCalled();
+  });
+
+  it("deletes a build natively", async () => {
+    mocked.callIOSBridge.mockResolvedValue(true);
+
+    await createFileAdapter().discardPublisherBuild({ path: build.path });
 
     expect(mocked.callIOSBridge.mock.calls).toEqual([
-      ["cancelPublisherUpload", {}],
       ["discardPublisherBuild", { path: build.path }],
     ]);
   });

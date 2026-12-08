@@ -880,8 +880,8 @@ export const selectViewData = ({ state, i18n }) => {
     pickerSection,
     comesWith,
     exportDisabled,
-    // Desktop uploads the asset pack's ZIP to a draft in RouteVN Publisher
-    // with an upload code; it sends the file from disk.
+    // The asset pack's ZIP can go to a draft in RouteVN Publisher with an
+    // upload code, on the platforms that send it from disk.
     showPublisherUpload: canUploadToPublisher(state.platform),
     publisherUploadLabel: copy.publisherUploadButton,
     // The upload makes the ZIP from the picks as saved, so it waits for a
