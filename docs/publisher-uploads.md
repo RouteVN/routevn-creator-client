@@ -45,8 +45,10 @@ types it can build with the code, and RouteVN refuses a code for any other
 before it reserves an upload, so a code pasted in the wrong place doesn't hold
 up the publisher's other uploads.
 
-Only the desktop app offers the upload. It builds and sends a version's file
-from disk, so a build of up to 2 GB never passes through the webview.
+The desktop app and the Android app offer the upload. Each builds and sends a
+version's file from disk, so a build of up to 2 GB never passes through the
+webview. On Android, the build is written to the app's cache folder and
+deleted once the upload ends or is dropped.
 
 ## Uploading an asset pack
 
@@ -57,7 +59,7 @@ A code for a visual novel or a project template doesn't get past the code
 step: the dialog says where to upload it instead.
 
 The ZIP has the entries Export's has. Creator makes the manifest and the
-previews, then the desktop app writes the ZIP to its temporary folder, copying
+previews, then the app writes the ZIP to its temporary folder, copying
 each of the pack's files from disk, and reads its size and SHA-256. Upload and
 Check then run as for a version, from disk.
 
@@ -71,7 +73,7 @@ that ZIP File saves, named by the project's name and description. A code for
 a visual novel or an asset pack doesn't get past the code step: the dialog
 says where to upload it instead.
 
-The desktop app reads each of the template's files from disk for its size and
+The app reads each of the template's files from disk for its size and
 SHA-256, which the manifest lists, then writes the ZIP as for an asset pack,
 copying the files from disk, so they never pass through the webview. Build
 follows the reading, then the writing. Upload and Check then run as for a
@@ -120,4 +122,7 @@ Development builds call `http://127.0.0.1:3100/creator/rpc`. Set
 `VITE_ROUTEVN_ASSET_STORE_RPC_URL` to another API's asset store endpoint when
 starting the watch server, and the upload calls go to the same host. A locally
 running API signs forms that post back to itself over loopback HTTP, which the
-desktop app accepts for loopback hosts only.
+desktop and Android apps accept for loopback hosts only. On Android, the debug
+dev page `/android/dev.html` that `watch:android` writes adds the API's origin
+to its Content Security Policy, and `adb reverse tcp:3100 tcp:3100` lets the
+device reach it; the packaged page is unchanged.
