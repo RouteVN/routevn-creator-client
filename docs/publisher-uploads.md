@@ -56,9 +56,10 @@ sends the asset pack ZIP that Export saves, made from the pack as it is saved.
 A code for a visual novel or a project template doesn't get past the code
 step: the dialog says where to upload it instead.
 
-Creator makes the ZIP in memory, as Export does, then the desktop app saves it
-to its temporary folder and reads its size and SHA-256. Upload and Check then
-run as for a version, from disk.
+The ZIP has the entries Export's has. Creator makes the manifest and the
+previews, then the desktop app writes the ZIP to its temporary folder, copying
+each of the pack's files from disk, and reads its size and SHA-256. Upload and
+Check then run as for a version, from disk.
 
 ## Uploading a project template
 
@@ -66,12 +67,15 @@ On the Project page, the actions menu's **Export as template** offers **ZIP
 File**, which saves the template, and **RouteVN Publisher**, which opens the
 same dialog. A project a template can't hold is refused first, with the
 message ZIP File gives, before a code is asked for. The dialog sends the ZIP
-that ZIP File saves, named by the project's name and description; Build
-follows the files read. A code for a visual novel or an asset pack doesn't get
-past the code step: the dialog says where to upload it instead.
+that ZIP File saves, named by the project's name and description. A code for
+a visual novel or an asset pack doesn't get past the code step: the dialog
+says where to upload it instead.
 
-As for an asset pack, Creator makes the ZIP in memory, then the desktop app
-saves it and it is uploaded and checked from disk.
+The desktop app reads each of the template's files from disk for its size and
+SHA-256, which the manifest lists, then writes the ZIP as for an asset pack,
+copying the files from disk, so they never pass through the webview. Build
+follows the reading, then the writing. Upload and Check then run as for a
+version.
 
 ## Retries and errors
 

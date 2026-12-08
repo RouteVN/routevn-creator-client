@@ -1,6 +1,10 @@
 import JSZip from "jszip";
 import { describe, expect, it, vi } from "vitest";
 import { createAssetPackageExportService } from "../../src/deps/services/shared/assetPackageExportService.js";
+import {
+  createAssetPackageManifest,
+  createSavedAssetPackContents,
+} from "../../src/internal/assetPackageManifest.js";
 import { createRendererStartError } from "../../src/internal/rendererStartError.js";
 
 const createManifest = () => ({
@@ -28,6 +32,26 @@ const createManifest = () => ({
     },
   },
 });
+
+// A ZIP's entries in order, a folder's as no bytes.
+const readZipEntries = async (bundle) => {
+  const zip = await JSZip.loadAsync(await bundle.arrayBuffer());
+  return Promise.all(
+    Object.values(zip.files).map(async (entry) => ({
+      name: entry.name,
+      bytes: entry.dir ? new Uint8Array() : await entry.async("uint8array"),
+    })),
+  );
+};
+
+// Listed entries with their bytes, each project file's from `readFile`.
+const readListedEntries = (entries, readFile) =>
+  entries.map((entry) => {
+    let bytes = new Uint8Array();
+    if (entry.fileId !== undefined) bytes = readFile(entry.fileId);
+    if (entry.bytes !== undefined) bytes = entry.bytes;
+    return { name: entry.name, bytes: new Uint8Array(bytes) };
+  });
 
 describe("asset package export service", () => {
   it("creates a ZIP containing asset-package.json and the referenced file bytes", async () => {
@@ -71,7 +95,7 @@ describe("asset package export service", () => {
     expect(revokeByFileId.get("file-sound")).toHaveBeenCalledOnce();
   });
 
-  it("makes a saved asset pack's ZIP from its picks, as Export does", async () => {
+  it("lists a saved asset pack's entries from its picks, as Export zips them", async () => {
     const repositoryState = {
       files: {
         items: { "file-1": { id: "file-1", mimeType: "image/png" } },
@@ -100,12 +124,13 @@ describe("asset package export service", () => {
         tree: [{ id: "pack-1" }],
       },
     };
+    const getFileContent = vi.fn(async (fileId) => ({
+      url: `project-file://${fileId}`,
+      revoke: vi.fn(),
+    }));
     const service = createAssetPackageExportService({
       getRepositoryState: () => repositoryState,
-      getFileContent: vi.fn(async (fileId) => ({
-        url: `project-file://${fileId}`,
-        revoke: vi.fn(),
-      })),
+      getFileContent,
       fetchImpl: vi.fn(async () => ({
         ok: true,
         arrayBuffer: async () => new TextEncoder().encode("png").buffer,
@@ -113,20 +138,102 @@ describe("asset package export service", () => {
       renderSpritesheetPreview: vi.fn(),
     });
 
-    const bundle = await service.createSavedAssetPackBundle({
+    const entries = await service.createSavedAssetPackEntries({
       assetPackId: "pack-1",
     });
 
-    const zip = await JSZip.loadAsync(await bundle.arrayBuffer());
-    const manifest = JSON.parse(
-      await zip.file("asset-package.json").async("string"),
-    );
+    // The project file is listed by ID, for the desktop app to read from
+    // disk, and isn't read here.
+    expect(getFileContent).not.toHaveBeenCalled();
+    expect(entries.map((entry) => entry.name)).toEqual([
+      "asset-package.json",
+      "files/",
+      "files/file-1",
+    ]);
+    expect(entries[2]).toEqual({ name: "files/file-1", fileId: "file-1" });
+    const manifest = JSON.parse(new TextDecoder().decode(entries[0].bytes));
     expect(manifest.package.kind).toBe("routevn.creator.asset-package");
     expect(Object.keys(manifest.repository.images.items).sort()).toEqual([
       "folder-1",
       "image-1",
     ]);
-    expect(await zip.file("files/file-1").async("string")).toBe("png");
+    const exported = await service.createAssetPackageBundle({
+      manifest: createAssetPackageManifest(
+        createSavedAssetPackContents({
+          repositoryState,
+          assetPackId: "pack-1",
+        }),
+      ),
+    });
+    expect(
+      readListedEntries(entries, () => new TextEncoder().encode("png")),
+    ).toEqual(await readZipEntries(exported));
+  });
+
+  it("lists the entries of the ZIP Export saves, previews made in memory", async () => {
+    const manifest = createManifest();
+    manifest.repository.files.items["file-waveform"] = {
+      id: "file-waveform",
+      mimeType: "application/json",
+      source: { url: "./files/file-waveform" },
+    };
+    manifest.repository.sounds = {
+      items: {
+        "sound.theme": {
+          id: "sound.theme",
+          type: "sound",
+          name: "Theme",
+          fileId: "file-sound",
+          waveformDataFileId: "file-waveform",
+        },
+      },
+      tree: [{ id: "sound.theme" }],
+    };
+    const readFile = (fileId) =>
+      new TextEncoder().encode(
+        fileId === "file-waveform"
+          ? JSON.stringify({ amplitudes: [0, 64, 255], duration: 1.5 })
+          : `bytes:${fileId}`,
+      );
+    const getFileContent = vi.fn(async (fileId) => ({
+      url: `project-file://${fileId}`,
+      revoke: vi.fn(),
+    }));
+    const service = createAssetPackageExportService({
+      getFileContent,
+      fetchImpl: vi.fn(async (url) => ({
+        ok: true,
+        arrayBuffer: async () =>
+          readFile(url.replace("project-file://", "")).buffer,
+      })),
+      renderWaveformThumbnail: vi.fn(
+        async () => new Blob(["waveform-png"], { type: "image/png" }),
+      ),
+    });
+
+    const entries = await service.createAssetPackageEntries({ manifest });
+
+    // Only the file a preview is made from is read.
+    expect(getFileContent.mock.calls.map(([fileId]) => fileId)).toEqual([
+      "file-waveform",
+    ]);
+    expect(entries.map((entry) => entry.name)).toEqual([
+      "asset-package.json",
+      "files/",
+      "files/file%20image",
+      "files/file-sound",
+      "files/file-waveform",
+      "files/waveform-preview.sound.theme.png",
+    ]);
+    expect(entries.slice(2, 5).map((entry) => entry.fileId)).toEqual([
+      "file image",
+      "file-sound",
+      "file-waveform",
+    ]);
+    const bundle = await service.createAssetPackageBundle({ manifest });
+    expect(readListedEntries(entries, readFile)).toEqual(
+      await readZipEntries(bundle),
+    );
   });
 
   it("releases file content when a file cannot be read", async () => {

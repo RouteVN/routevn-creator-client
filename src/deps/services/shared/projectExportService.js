@@ -1597,8 +1597,25 @@ export const createProjectExportService = ({
       getCurrentReference,
     });
 
-  service.savePublisherBuild = ({ bytes }) =>
-    fileAdapter.savePublisherBuild({ bytes });
+  // A ZIP Creator lists, such as an asset pack's or a project template's,
+  // written as a build to upload: each project file is copied from disk.
+  // `entries` are as `createZipBundle` takes them. Resolves to
+  // `{ path, sizeBytes, sha256 }`.
+  service.createPublisherZipBuild = ({ entries, onProgress }) =>
+    fileAdapter.createPublisherZipBuild({
+      entries,
+      onProgress,
+      getCurrentReference,
+    });
+
+  // The size and SHA-256 of each project file in `fileIds`, read from disk:
+  // `[{ sizeBytes, sha256 }]`.
+  service.digestProjectFiles = ({ fileIds, onProgress }) =>
+    fileAdapter.digestProjectFiles({
+      fileIds,
+      onProgress,
+      getCurrentReference,
+    });
 
   service.uploadPublisherBuild = ({ path, upload, onProgress }) =>
     fileAdapter.uploadPublisherBuild({ path, upload, onProgress });

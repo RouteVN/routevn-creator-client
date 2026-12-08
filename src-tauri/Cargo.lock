@@ -4511,6 +4511,7 @@ dependencies = [
 name = "routevn-creator"
 version = "1.25.0"
 dependencies = [
+ "base64 0.22.1",
  "cc",
  "dirs",
  "discord-rich-presence",

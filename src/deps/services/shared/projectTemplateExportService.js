@@ -1,4 +1,3 @@
-import JSZip from "jszip";
 import { SCHEMA_VERSION } from "@routevn/creator-model";
 import { computeSha256 } from "../../clients/sha256.js";
 import {
@@ -11,8 +10,10 @@ import {
   PROJECT_TEMPLATE_MANIFEST_ENTRY,
 } from "../../../internal/projectTemplatePackage.js";
 import {
+  createZipBundle,
   getPackageFilePath,
   readProjectFile,
+  withFolderEntries,
 } from "./assetPackageExportService.js";
 
 // Exports the open project as a project template package: its current state
@@ -20,13 +21,49 @@ import {
 // `projectTemplatePackage.js` for the package and its limits.
 
 // A file's record as the package lists it: what its bytes are, read from them.
-const createFileRecord = (record, bytes, sha256) => {
+const createFileRecord = (record, { size, sha256 }) => {
   const fileRecord = { id: record.id };
   if (record.type !== undefined) fileRecord.type = record.type;
   fileRecord.mimeType = record.mimeType;
-  fileRecord.size = bytes.byteLength;
+  fileRecord.size = size;
   fileRecord.sha256 = sha256;
   return fileRecord;
+};
+
+// The package's entries: the manifest, listing each file of `repository` as
+// `digests` (`{ size, sha256 }` by ID) describe its bytes, then each file as
+// `files/<id>`, its entry from `createFileEntry(name, fileId)`.
+const createPackageEntries = ({
+  repository,
+  creatorModelSchema,
+  name,
+  description,
+  digests,
+  createFileEntry,
+}) => {
+  const exported = structuredClone(repository);
+  const fileIds = Object.keys(repository.files.items);
+  for (const fileId of fileIds) {
+    exported.files.items[fileId] = createFileRecord(
+      repository.files.items[fileId],
+      digests.get(fileId),
+    );
+  }
+  const manifestBytes = encodeProjectTemplateManifest(
+    createProjectTemplateManifest({
+      repository: exported,
+      creatorModelSchema,
+      name,
+      description,
+    }),
+  );
+  const entries = [
+    { name: PROJECT_TEMPLATE_MANIFEST_ENTRY, bytes: manifestBytes },
+  ];
+  for (const fileId of fileIds) {
+    entries.push(createFileEntry(getPackageFilePath(fileId), fileId));
+  }
+  return withFolderEntries(entries);
 };
 
 /**
@@ -46,6 +83,7 @@ export const readProjectStateWithAllScenes = async (repository) => {
 export const createProjectTemplateExportService = ({
   getFileContent,
   getRepository,
+  digestProjectFiles,
   fetchImpl = globalThis.fetch,
   cryptoImpl = globalThis.crypto,
   creatorModelSchema = SCHEMA_VERSION,
@@ -87,7 +125,7 @@ export const createProjectTemplateExportService = ({
     }) {
       const records = Object.values(repository.files.items);
       const total = records.reduce((sum, record) => sum + record.size, 0);
-      const files = [];
+      const bytesById = new Map();
       // A file's bytes can differ from what the project recorded of them, so
       // the limits are checked again as they are read.
       let current = 0;
@@ -103,55 +141,63 @@ export const createProjectTemplateExportService = ({
         checkProjectTemplateFileSize(bytes.byteLength);
         current += bytes.byteLength;
         checkProjectTemplateTotalSize(current);
-        files.push({ record, bytes });
+        bytesById.set(record.id, bytes);
         onProgress?.({ current: Math.min(current, total), total });
       }
 
-      const exported = structuredClone(repository);
-      for (const { record, bytes } of files) {
-        exported.files.items[record.id] = createFileRecord(
-          record,
-          bytes,
-          await computeSha256(bytes, cryptoImpl),
-        );
+      const digests = new Map();
+      for (const [fileId, bytes] of bytesById) {
+        digests.set(fileId, {
+          size: bytes.byteLength,
+          sha256: await computeSha256(bytes, cryptoImpl),
+        });
       }
-      const manifestBytes = encodeProjectTemplateManifest(
-        createProjectTemplateManifest({
-          repository: exported,
+      return createZipBundle({
+        entries: createPackageEntries({
+          repository,
           creatorModelSchema,
           name,
           description,
+          digests,
+          createFileEntry: (name, fileId) => ({
+            name,
+            bytes: bytesById.get(fileId),
+          }),
         }),
-      );
-
-      // The manifest, then each file as `files/<id>`, all stored.
-      const zip = new JSZip();
-      zip.file(PROJECT_TEMPLATE_MANIFEST_ENTRY, manifestBytes);
-      for (const { record, bytes } of files) {
-        zip.file(getPackageFilePath(record.id), bytes);
-      }
-      return zip.generateAsync({
-        type: "blob",
-        mimeType: "application/zip",
-        compression: "STORE",
       });
     },
 
     /**
-     * The open project's template ZIP, as Export as template saves it:
-     * `prepareProjectTemplate`, then `createProjectTemplateBundle`. Throws a
-     * `ProjectTemplateExportError` as they do.
+     * The entries of the open project's template ZIP, as Export as template
+     * saves it, for a ZIP written elsewhere: each file is listed by ID, and
+     * its size and SHA-256 come from `digestProjectFiles`, which reads it
+     * from disk. `onProgress` goes to `digestProjectFiles`. Throws a
+     * `ProjectTemplateExportError` as `prepareProjectTemplate` does, or for a
+     * file whose bytes break the limits.
      */
-    async createOpenProjectTemplateBundle({ name, description, onProgress }) {
+    async createOpenProjectTemplateEntries({ name, description, onProgress }) {
       const { repository } = await service.prepareProjectTemplate({
         name,
         description,
       });
-      return service.createProjectTemplateBundle({
+      const fileIds = Object.keys(repository.files.items);
+      const fileDigests = await digestProjectFiles({ fileIds, onProgress });
+      const digests = new Map();
+      let total = 0;
+      fileIds.forEach((fileId, index) => {
+        const { sizeBytes, sha256 } = fileDigests[index];
+        checkProjectTemplateFileSize(sizeBytes);
+        total += sizeBytes;
+        checkProjectTemplateTotalSize(total);
+        digests.set(fileId, { size: sizeBytes, sha256 });
+      });
+      return createPackageEntries({
         repository,
+        creatorModelSchema,
         name,
         description,
-        onProgress,
+        digests,
+        createFileEntry: (name, fileId) => ({ name, fileId }),
       });
     },
   };

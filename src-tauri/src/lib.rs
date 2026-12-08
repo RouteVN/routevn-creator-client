@@ -88,7 +88,18 @@ mod publisher_upload {
     }
 
     #[tauri::command]
-    pub async fn save_publisher_build(_request: tauri::ipc::Request<'_>) -> Result<Value, String> {
+    pub async fn create_publisher_zip_build(
+        _entries: Vec<Value>,
+        _on_progress: tauri::ipc::Channel<Value>,
+    ) -> Result<Value, String> {
+        Err(format!("buildFailed: {UNAVAILABLE}"))
+    }
+
+    #[tauri::command]
+    pub async fn digest_publisher_build_files(
+        _paths: Vec<String>,
+        _on_progress: tauri::ipc::Channel<Value>,
+    ) -> Result<Value, String> {
         Err(format!("buildFailed: {UNAVAILABLE}"))
     }
 
@@ -207,8 +218,9 @@ pub fn run() {
             project_media_server::get_project_media_server_origin,
             publisher_upload::cancel_publisher_upload,
             publisher_upload::create_publisher_build,
+            publisher_upload::create_publisher_zip_build,
+            publisher_upload::digest_publisher_build_files,
             publisher_upload::discard_publisher_build,
-            publisher_upload::save_publisher_build,
             publisher_upload::upload_publisher_build,
             discord_presence::set_discord_presence_details,
             static_web_server::start_static_web_server,

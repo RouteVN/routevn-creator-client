@@ -5,12 +5,14 @@
 //! discarded.
 
 use std::fs::{self, File};
-use std::io::{BufReader, Read};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use futures_util::future::{Either, select};
 use futures_util::{StreamExt, stream};
 use routevn_exporter::{ZipAssetInput, ZipExportProgress};
@@ -19,6 +21,8 @@ use sha2::{Digest, Sha256};
 use tauri::ipc::Channel;
 use tokio::io::AsyncReadExt;
 use url::Url;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
 
 use crate::download::{self, ProgressSink, channel_sink, err};
 use crate::export_progress::throttled_progress;
@@ -70,11 +74,14 @@ fn owned_build(folder: &Path, path: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn sha256_hex(path: &Path) -> Result<String, String> {
+// A file's size and SHA-256, read a chunk at a time. `on_read` gets the
+// bytes read so far.
+fn digest_file(path: &Path, on_read: &mut dyn FnMut(u64)) -> Result<FileDigest, String> {
     let file = File::open(path).map_err(|error| err(BUILD_FAILED, error))?;
     let mut reader = BufReader::with_capacity(CHUNK_BYTES, file);
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; CHUNK_BYTES];
+    let mut size_bytes = 0u64;
     loop {
         let read = reader
             .read(&mut buffer)
@@ -83,12 +90,65 @@ fn sha256_hex(path: &Path) -> Result<String, String> {
             break;
         }
         hasher.update(&buffer[..read]);
+        size_bytes += read as u64;
+        on_read(size_bytes);
     }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(FileDigest {
+        size_bytes,
+        sha256: hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+    })
+}
+
+fn sha256_hex(path: &Path) -> Result<String, String> {
+    Ok(digest_file(path, &mut |_| {})?.sha256)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDigest {
+    pub size_bytes: u64,
+    pub sha256: String,
+}
+
+fn file_size(path: &Path) -> Result<u64, String> {
+    Ok(fs::metadata(path)
+        .map_err(|error| err(BUILD_FAILED, error))?
+        .len())
+}
+
+/// The size and SHA-256 of each file in `paths`, such as the project files a
+/// template's manifest lists, read in the order given. Progress counts the
+/// bytes read.
+pub fn digest_files(
+    paths: &[String],
+    on_progress: &(dyn Fn(ZipExportProgress) + Send + Sync),
+) -> Result<Vec<FileDigest>, String> {
+    let mut total = 0u64;
+    for path in paths {
+        total += file_size(Path::new(path))?;
+    }
+    let report = |current: u64| {
+        on_progress(ZipExportProgress {
+            phase: "readFiles".to_string(),
+            current,
+            total,
+            elapsed_ms: 0,
+        });
+    };
+    report(0);
+    let mut done = 0u64;
+    let mut digests = Vec::with_capacity(paths.len());
+    for path in paths {
+        let digest = digest_file(Path::new(path), &mut |read| report(done + read))?;
+        done += digest.size_bytes;
+        digests.push(digest);
+    }
+    report(done);
+    Ok(digests)
 }
 
 pub struct BuildSource {
@@ -113,8 +173,23 @@ fn new_build_file(folder: &Path, suffix: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Writes the build to a new file in `folder` and reads its size and SHA-256.
-/// A build over 2 GiB, or one that fails, leaves no file behind.
+// Writes a build to a new file in `folder` with `write`, then reads its size
+// and SHA-256. A build over 2 GiB, or one that fails, leaves no file behind.
+fn build_in(
+    folder: &Path,
+    suffix: &str,
+    write: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<Build, String> {
+    let path = new_build_file(folder, suffix)?;
+    let result = write(&path).and_then(|_| read_build(&path));
+    if result.is_err() {
+        let _ = fs::remove_file(&path);
+    }
+    result
+}
+
+/// Writes a version's build to a new file in `folder` and reads its size and
+/// SHA-256, as `build_in` does.
 pub fn create_build(
     folder: &Path,
     source: BuildSource,
@@ -124,25 +199,117 @@ pub fn create_build(
         BuildKind::Package => ".bin",
         BuildKind::Zip => ".zip",
     };
-    let path = new_build_file(folder, suffix)?;
-    let result = write_build(&path, source, on_progress).and_then(|_| read_build(&path));
-    if result.is_err() {
-        let _ = fs::remove_file(&path);
-    }
-    result
+    build_in(folder, suffix, |path| {
+        write_build(path, source, on_progress)
+    })
 }
 
-/// Saves a ZIP Creator made itself, such as an asset pack's, as a build in
-/// `folder`, as `create_build` does.
-pub fn save_build(folder: &Path, bytes: &[u8]) -> Result<Build, String> {
-    let path = new_build_file(folder, ".zip")?;
-    let result = fs::write(&path, bytes)
-        .map_err(|error| err(BUILD_FAILED, error))
-        .and_then(|_| read_build(&path));
-    if result.is_err() {
-        let _ = fs::remove_file(&path);
+/// An entry of a ZIP Creator lists itself, such as an asset pack's or a
+/// project template's: a file on disk, bytes it made such as a manifest, or a
+/// folder.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ZipEntry {
+    File { name: String, path: String },
+    Bytes { name: String, base64: String },
+    Folder { name: String },
+}
+
+/// Writes a ZIP of `entries`, in order and stored, as a build in `folder`, as
+/// `create_build` does. Each file is copied from disk a chunk at a time.
+/// Progress counts the bytes written of the entries.
+pub fn create_zip_build(
+    folder: &Path,
+    entries: Vec<ZipEntry>,
+    on_progress: &(dyn Fn(ZipExportProgress) + Send + Sync),
+) -> Result<Build, String> {
+    // Every file's size is read first, so a missing file or a build over the
+    // limit fails before anything is written.
+    let mut total = 0u64;
+    for entry in &entries {
+        total += match entry {
+            ZipEntry::File { path, .. } => file_size(Path::new(path))?,
+            ZipEntry::Bytes { base64, .. } => decoded_len(base64),
+            ZipEntry::Folder { .. } => 0,
+        };
     }
-    result
+    if total > MAX_BUILD_BYTES {
+        return Err(err(
+            TOO_LARGE,
+            format!("the entries are {total} bytes, the limit is {MAX_BUILD_BYTES}"),
+        ));
+    }
+    build_in(folder, ".zip", |path| {
+        write_zip(path, entries, total, on_progress)
+    })
+}
+
+// The number of bytes padded base64 text decodes to.
+fn decoded_len(base64: &str) -> u64 {
+    let padding = base64
+        .bytes()
+        .rev()
+        .take_while(|byte| *byte == b'=')
+        .count();
+    (base64.len() / 4 * 3).saturating_sub(padding) as u64
+}
+
+fn write_zip(
+    path: &Path,
+    entries: Vec<ZipEntry>,
+    total: u64,
+    on_progress: &(dyn Fn(ZipExportProgress) + Send + Sync),
+) -> Result<(), String> {
+    let failed = |error: &dyn std::fmt::Display| err(BUILD_FAILED, error);
+    let file = File::create(path).map_err(|error| failed(&error))?;
+    let mut zip = ZipWriter::new(BufWriter::with_capacity(CHUNK_BYTES, file));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let report = |current: u64| {
+        on_progress(ZipExportProgress {
+            phase: "writeZip".to_string(),
+            current,
+            total,
+            elapsed_ms: 0,
+        });
+    };
+    report(0);
+    let mut written = 0u64;
+    let mut buffer = vec![0u8; CHUNK_BYTES];
+    for entry in entries {
+        match entry {
+            ZipEntry::Folder { name } => {
+                zip.add_directory(name, options)
+                    .map_err(|error| failed(&error))?;
+            }
+            ZipEntry::Bytes { name, base64 } => {
+                let bytes = BASE64.decode(base64).map_err(|error| failed(&error))?;
+                zip.start_file(name, options)
+                    .map_err(|error| failed(&error))?;
+                zip.write_all(&bytes).map_err(|error| failed(&error))?;
+                written += bytes.len() as u64;
+                report(written);
+            }
+            ZipEntry::File { name, path } => {
+                let mut source = File::open(&path).map_err(|error| failed(&error))?;
+                zip.start_file(name, options)
+                    .map_err(|error| failed(&error))?;
+                loop {
+                    let read = source.read(&mut buffer).map_err(|error| failed(&error))?;
+                    if read == 0 {
+                        break;
+                    }
+                    zip.write_all(&buffer[..read])
+                        .map_err(|error| failed(&error))?;
+                    written += read as u64;
+                    report(written);
+                }
+            }
+        }
+    }
+    zip.finish()
+        .map_err(|error| failed(&error))?
+        .flush()
+        .map_err(|error| failed(&error))
 }
 
 fn write_build(
@@ -349,21 +516,36 @@ pub async fn create_publisher_build(
     .map_err(|error| err(BUILD_FAILED, error))?
 }
 
-/// Saves a ZIP Creator made itself, an asset pack's, sent as the request's
-/// raw body, and returns its path, size and SHA-256.
+/// Writes a ZIP of `entries` that Creator lists, such as an asset pack's or a
+/// project template's, as a build, and returns its path, size and SHA-256.
 #[tauri::command]
-pub async fn save_publisher_build(request: tauri::ipc::Request<'_>) -> Result<Build, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(err(BUILD_FAILED, "the build's bytes were not sent"));
-    };
-    let bytes = bytes.clone();
-    tauri::async_runtime::spawn_blocking(move || save_build(&builds_folder(), &bytes))
-        .await
-        .map_err(|error| err(BUILD_FAILED, error))?
+pub async fn create_publisher_zip_build(
+    entries: Vec<ZipEntry>,
+    on_progress: Channel<ZipExportProgress>,
+) -> Result<Build, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        create_zip_build(&builds_folder(), entries, &throttled_progress(on_progress))
+    })
+    .await
+    .map_err(|error| err(BUILD_FAILED, error))?
 }
 
-/// POSTs a build from `create_publisher_build` or `save_publisher_build` to a
-/// signed form: every field in order, then the file. Progress counts the
+/// The size and SHA-256 of each file in `paths`, for a ZIP's manifest that
+/// lists them. Progress counts the bytes read.
+#[tauri::command]
+pub async fn digest_publisher_build_files(
+    paths: Vec<String>,
+    on_progress: Channel<ZipExportProgress>,
+) -> Result<Vec<FileDigest>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        digest_files(&paths, &throttled_progress(on_progress))
+    })
+    .await
+    .map_err(|error| err(BUILD_FAILED, error))?
+}
+
+/// POSTs a build from `create_publisher_build` or `create_publisher_zip_build`
+/// to a signed form: every field in order, then the file. Progress counts the
 /// file's bytes sent.
 #[tauri::command]
 pub async fn upload_publisher_build(
@@ -383,8 +565,9 @@ pub fn cancel_publisher_upload() {
     CANCEL_REQUESTED.store(true, Ordering::SeqCst);
 }
 
-/// Removes a build from `create_publisher_build` or `save_publisher_build`. A
-/// path outside the builds folder is left alone.
+/// Removes a build from `create_publisher_build` or
+/// `create_publisher_zip_build`. A path outside the builds folder is left
+/// alone.
 #[tauri::command]
 pub fn discard_publisher_build(path: String) -> Result<(), String> {
     let path = owned_build(&builds_folder(), &path)?;
@@ -467,20 +650,170 @@ mod tests {
         (result, events)
     }
 
+    fn source_file(folder: &Path, name: &str, bytes: &[u8]) -> String {
+        let path = folder.join(name);
+        fs::write(&path, bytes).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    // Entries as the webview sends them.
+    fn zip_entries(value: serde_json::Value) -> Vec<ZipEntry> {
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn files_in(folder: &Path) -> usize {
+        fs::read_dir(folder)
+            .map(|entries| entries.count())
+            .unwrap_or(0)
+    }
+
     #[test]
-    fn a_saved_build_is_a_new_file_in_the_folder_with_its_size_and_sha256() {
-        let folder = folder();
+    fn a_zip_build_has_the_given_entries_with_files_streamed_from_disk() {
+        let builds = folder();
+        let sources = folder();
+        let large: Vec<u8> = (0..700_000u32).map(|i| (i % 251) as u8).collect();
+        let large_path = source_file(sources.path(), "file-one", &large);
+        let small_path = source_file(sources.path(), "file-two", b"Project One");
+        let entries = zip_entries(serde_json::json!([
+            { "kind": "bytes", "name": "manifest.json",
+              "base64": "eyJuYW1lIjoiUHJvamVjdCBPbmUifQ==" },
+            { "kind": "folder", "name": "files/" },
+            { "kind": "file", "name": "files/file-one", "path": large_path },
+            { "kind": "file", "name": "files/file-two", "path": small_path },
+        ]));
+        let events = std::sync::Mutex::new(Vec::new());
 
-        let build = save_build(folder.path(), b"abc").unwrap();
+        let build = create_zip_build(builds.path(), entries, &|progress| {
+            events
+                .lock()
+                .unwrap()
+                .push((progress.phase, progress.current, progress.total));
+        })
+        .unwrap();
 
-        assert_eq!(build.size_bytes, 3);
-        assert_eq!(
-            build.sha256,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        assert_eq!(fs::read(&build.path).unwrap(), b"abc");
+        let bytes = fs::read(&build.path).unwrap();
+        assert_eq!(build.size_bytes, bytes.len() as u64);
+        assert_eq!(build.sha256, format!("{:x}", Sha256::digest(&bytes)));
         assert!(build.path.ends_with(".zip"));
-        assert!(owned_build(folder.path(), &build.path).is_ok());
+        assert!(owned_build(builds.path(), &build.path).is_ok());
+
+        let mut archive = zip::ZipArchive::new(File::open(&build.path).unwrap()).unwrap();
+        let expected: [(&str, &[u8]); 4] = [
+            ("manifest.json", br#"{"name":"Project One"}"#),
+            ("files/", b""),
+            ("files/file-one", &large),
+            ("files/file-two", b"Project One"),
+        ];
+        assert_eq!(archive.len(), expected.len());
+        for (index, (name, content)) in expected.iter().enumerate() {
+            let mut entry = archive.by_index(index).unwrap();
+            assert_eq!(entry.name(), *name);
+            assert_eq!(entry.compression(), zip::CompressionMethod::Stored);
+            let mut read = Vec::new();
+            entry.read_to_end(&mut read).unwrap();
+            assert_eq!(read, *content);
+        }
+        assert!(archive.by_index(1).unwrap().is_dir());
+
+        // The large file is written a chunk at a time, never read whole.
+        let events = events.into_inner().unwrap();
+        let total = 22 + 700_000 + 11;
+        assert!(events.len() > 4);
+        assert!(
+            events
+                .iter()
+                .all(|(phase, _, all)| phase == "writeZip" && *all == total)
+        );
+        assert!(events.windows(2).all(|pair| pair[0].1 <= pair[1].1));
+        assert!(
+            events
+                .iter()
+                .any(|(_, current, _)| *current > 22 && *current < 22 + 700_000)
+        );
+        assert_eq!(events.last().map(|event| event.1), Some(total));
+    }
+
+    #[test]
+    fn a_zip_build_with_a_missing_file_fails_and_leaves_nothing() {
+        let builds = folder();
+        let sources = folder();
+        let missing = sources
+            .path()
+            .join("file-lost")
+            .to_string_lossy()
+            .into_owned();
+        let entries = zip_entries(serde_json::json!([
+            { "kind": "bytes", "name": "manifest.json", "base64": "e30=" },
+            { "kind": "file", "name": "files/file-lost", "path": missing },
+        ]));
+
+        let result = create_zip_build(builds.path(), entries, &|_| {});
+
+        assert!(result.unwrap_err().starts_with("buildFailed: "));
+        assert_eq!(files_in(builds.path()), 0);
+    }
+
+    #[test]
+    fn a_zip_build_over_the_limit_is_refused_before_it_is_written() {
+        let builds = folder();
+        let sources = folder();
+        let path = sources.path().join("file-large");
+        File::create(&path)
+            .unwrap()
+            .set_len(MAX_BUILD_BYTES + 1)
+            .unwrap();
+        let entries = zip_entries(serde_json::json!([
+            { "kind": "file", "name": "files/file-large",
+              "path": path.to_string_lossy() },
+        ]));
+
+        let result = create_zip_build(builds.path(), entries, &|_| {});
+
+        assert!(result.unwrap_err().starts_with("tooLarge: "));
+        assert_eq!(files_in(builds.path()), 0);
+    }
+
+    #[test]
+    fn files_are_digested_as_their_size_and_sha256() {
+        let sources = folder();
+        let abc = source_file(sources.path(), "file-one", b"abc");
+        let empty = source_file(sources.path(), "file-two", b"");
+        let events = std::sync::Mutex::new(Vec::new());
+
+        let digests = digest_files(&[abc, empty], &|progress| {
+            events
+                .lock()
+                .unwrap()
+                .push((progress.phase, progress.current, progress.total));
+        })
+        .unwrap();
+
+        assert_eq!(
+            serde_json::to_value(&digests).unwrap(),
+            serde_json::json!([
+                { "sizeBytes": 3,
+                  "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" },
+                { "sizeBytes": 0,
+                  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
+            ])
+        );
+        let events = events.into_inner().unwrap();
+        assert_eq!(events.first(), Some(&("readFiles".to_string(), 0, 3)));
+        assert_eq!(events.last(), Some(&("readFiles".to_string(), 3, 3)));
+    }
+
+    #[test]
+    fn a_missing_file_fails_its_digest() {
+        let sources = folder();
+        let missing = sources
+            .path()
+            .join("file-lost")
+            .to_string_lossy()
+            .into_owned();
+
+        let result = digest_files(&[missing], &|_| {});
+
+        assert!(result.unwrap_err().starts_with("buildFailed: "));
     }
 
     #[test]
