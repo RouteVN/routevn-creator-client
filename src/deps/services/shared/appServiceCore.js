@@ -178,8 +178,8 @@ export const createAppServiceCore = ({
 
     // Where an upload code's build goes in RouteVN Publisher, and a signed
     // form to upload it with. Each call replaces the code's previous upload.
-    prepareBuildUpload({ code }) {
-      return creatorUploadClient.prepareBuildUpload({ code });
+    prepareBuildUpload({ code, publicationTypes }) {
+      return creatorUploadClient.prepareBuildUpload({ code, publicationTypes });
     },
 
     // Reports an uploaded build and waits for RouteVN's check of it: DONE or
