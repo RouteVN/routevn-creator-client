@@ -187,6 +187,17 @@ const getMediaServerVideoUrl = ({ projectMediaOrigin, filePath, mimeType }) => {
   )}`;
 };
 
+// Bytes as base64, encoded a chunk at a time so a large entry doesn't
+// overflow the call stack.
+const bytesToBase64 = (bytes) => {
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + chunkSize));
+  }
+  return btoa(binary);
+};
+
 const parseStoredAppValue = (value) => {
   if (typeof value !== "string" || value.length === 0) {
     return undefined;
@@ -837,13 +848,77 @@ export const createTauriProjectServiceAdapters = ({
     });
   };
 
-  // Saves a ZIP Creator made itself, an asset pack's, as a build in the app's
-  // temporary folder. The bytes go as the command's raw body. Resolves to
+  // A ZIP entry as the desktop app writes it: a project file by its path on
+  // disk, bytes made in memory as base64, or a folder.
+  const toNativeZipEntry = async (entry, reference) => {
+    if (entry.fileId !== undefined) {
+      const { filePath } = await resolveReferenceFilePath(
+        reference,
+        entry.fileId,
+      );
+      return { kind: "file", name: entry.name, path: filePath };
+    }
+    if (entry.bytes !== undefined) {
+      return {
+        kind: "bytes",
+        name: entry.name,
+        base64: bytesToBase64(entry.bytes),
+      };
+    }
+    return { kind: "folder", name: entry.name };
+  };
+
+  // Writes a ZIP Creator lists, such as an asset pack's, as a build in the
+  // app's temporary folder, each project file copied from disk. Progress is
+  // `{ current, total }` in bytes written. Resolves to
   // `{ path, sizeBytes, sha256 }`.
-  const savePublisherBuild = async ({ bytes }) =>
-    invoke("save_publisher_build", bytes).catch((rejection) => {
+  const createPublisherZipBuild = async ({
+    entries,
+    onProgress,
+    getCurrentReference,
+  }) => {
+    const reference = getCurrentReference();
+    const nativeEntries = [];
+    for (const entry of entries) {
+      nativeEntries.push(await toNativeZipEntry(entry, reference));
+    }
+    const progressChannel = new Channel();
+    if (onProgress) {
+      progressChannel.onmessage = onProgress;
+    }
+    return invoke("create_publisher_zip_build", {
+      entries: nativeEntries,
+      onProgress: progressChannel,
+    }).catch((rejection) => {
       throw publisherUploadError(rejection);
     });
+  };
+
+  // The size and SHA-256 of each project file in `fileIds`, read from disk.
+  // Progress is `{ current, total }` in bytes read. Resolves to
+  // `[{ sizeBytes, sha256 }]`.
+  const digestProjectFiles = async ({
+    fileIds,
+    onProgress,
+    getCurrentReference,
+  }) => {
+    const reference = getCurrentReference();
+    const paths = [];
+    for (const fileId of fileIds) {
+      const { filePath } = await resolveReferenceFilePath(reference, fileId);
+      paths.push(filePath);
+    }
+    const progressChannel = new Channel();
+    if (onProgress) {
+      progressChannel.onmessage = onProgress;
+    }
+    return invoke("digest_publisher_build_files", {
+      paths,
+      onProgress: progressChannel,
+    }).catch((rejection) => {
+      throw publisherUploadError(rejection);
+    });
+  };
 
   // POSTs a build to a prepared upload's signed form, from disk. Progress
   // is `{ current, total }` in bytes of the build sent.
@@ -1801,7 +1876,8 @@ export const createTauriProjectServiceAdapters = ({
     promptDistributionZipPath,
     createDistributionZipStreamedToPath,
     createPublisherBuild,
-    savePublisherBuild,
+    createPublisherZipBuild,
+    digestProjectFiles,
     uploadPublisherBuild,
     cancelPublisherUpload,
     discardPublisherBuild,

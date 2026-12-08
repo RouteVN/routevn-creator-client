@@ -86,8 +86,16 @@ const createService = ({ state = createProjectState(), readFile } = {}) => {
     const bytes = (readFile ?? readStoredFile)(fileId);
     return { ok: true, arrayBuffer: async () => bytes.slice().buffer };
   });
+  // What the desktop app reads of each file on disk.
+  const digestProjectFiles = vi.fn(async ({ fileIds }) =>
+    fileIds.map((fileId) => {
+      const bytes = (readFile ?? readStoredFile)(fileId);
+      return { sizeBytes: bytes.byteLength, sha256: sha256(bytes) };
+    }),
+  );
   return {
     getFileContent,
+    digestProjectFiles,
     service: createProjectTemplateExportService({
       getFileContent,
       // The state holds no scene's lines; asking for every scene gives them.
@@ -99,9 +107,30 @@ const createService = ({ state = createProjectState(), readFile } = {}) => {
         },
       }),
       fetchImpl,
+      digestProjectFiles,
     }),
   };
 };
+
+// A ZIP's entries in order, a folder's as no bytes.
+const readZipEntries = async (bundle) => {
+  const zip = await JSZip.loadAsync(await bundle.arrayBuffer());
+  return Promise.all(
+    Object.values(zip.files).map(async (entry) => ({
+      name: entry.name,
+      bytes: entry.dir ? new Uint8Array() : await entry.async("uint8array"),
+    })),
+  );
+};
+
+// Listed entries with their bytes, each project file's as stored.
+const readListedEntries = (entries, readFile = readStoredFile) =>
+  entries.map((entry) => {
+    let bytes = new Uint8Array();
+    if (entry.fileId !== undefined) bytes = readFile(entry.fileId);
+    if (entry.bytes !== undefined) bytes = entry.bytes;
+    return { name: entry.name, bytes: new Uint8Array(bytes) };
+  });
 
 // The ZIP's entries as its central directory lists them: name, compression
 // method and where its local header is.
@@ -296,29 +325,35 @@ describe("project template export", () => {
     expect(progress.at(-1)).toEqual({ current: total, total });
   });
 
-  // RouteVN Publisher gets the ZIP Export as template saves.
-  describe("the open project's template ZIP, in one call", () => {
-    const readZip = async (bundle) => {
-      const zip = await JSZip.loadAsync(await bundle.arrayBuffer());
-      const names = Object.keys(zip.files);
-      const contents = await Promise.all(
-        names.map((name) =>
-          zip.files[name].dir ? "" : zip.files[name].async("string"),
-        ),
-      );
-      return { names, contents };
-    };
+  // RouteVN Publisher gets the same ZIP, which the desktop app writes from
+  // the entries listed, each project file streamed from disk.
+  describe("the open project's template entries", () => {
+    it("are the entries of the ZIP Export as template saves, its files by ID", async () => {
+      const { service, getFileContent, digestProjectFiles } = createService();
+      const onProgress = vi.fn();
 
-    it("is the ZIP Export as template makes, following the bytes it reads", async () => {
-      const { service } = createService();
-      const progress = [];
-
-      const bundle = await service.createOpenProjectTemplateBundle({
+      const entries = await service.createOpenProjectTemplateEntries({
         name: "Project One",
         description: "A starter story.",
-        onProgress: (event) => progress.push(event),
+        onProgress,
       });
 
+      expect(getFileContent).not.toHaveBeenCalled();
+      const fileEntries = entries.filter(
+        (entry) => entry.name.startsWith("files/") && entry.name !== "files/",
+      );
+      expect(fileEntries.length).toBeGreaterThan(30);
+      for (const entry of fileEntries) {
+        expect(entry).toEqual({
+          name: `files/${entry.fileId}`,
+          fileId: entry.fileId,
+        });
+      }
+      expect(digestProjectFiles).toHaveBeenCalledOnce();
+      expect(digestProjectFiles).toHaveBeenCalledWith({
+        fileIds: fileEntries.map((entry) => entry.fileId),
+        onProgress,
+      });
       const { repository } = await service.prepareProjectTemplate({
         name: "Project One",
         description: "A starter story.",
@@ -328,24 +363,38 @@ describe("project template export", () => {
         name: "Project One",
         description: "A starter story.",
       });
-      expect(bundle.type).toBe("application/zip");
-      expect(await readZip(bundle)).toEqual(await readZip(exported));
-      expect(progress[0].current).toBe(0);
-      expect(progress.at(-1).current).toBe(progress.at(-1).total);
+      expect(readListedEntries(entries)).toEqual(
+        await readZipEntries(exported),
+      );
+    });
+
+    it("refuses a file whose bytes on disk are over the limit", async () => {
+      const state = createProjectState();
+      const [fileId] = Object.keys(state.files.items);
+      const { service } = createService({
+        state,
+        readFile: (id) =>
+          id === fileId
+            ? new Uint8Array(PROJECT_TEMPLATE_LIMITS.fileBytes + 1)
+            : readStoredFile(id),
+      });
+
+      await expect(
+        service.createOpenProjectTemplateEntries({ name: "Big" }),
+      ).rejects.toMatchObject({ code: "project_template_file_too_large" });
     });
 
     it("refuses a project a template can't hold before reading its files", async () => {
       const state = createProjectState();
       state.project.resolution = { width: 20000, height: 720 };
-      const { service, getFileContent } = createService({ state });
+      const { service, digestProjectFiles } = createService({ state });
 
       await expect(
-        service.createOpenProjectTemplateBundle({ name: "Project One" }),
+        service.createOpenProjectTemplateEntries({ name: "Project One" }),
       ).rejects.toMatchObject({
-        name: "ProjectTemplateExportError",
         code: "project_template_unsupported_resolution",
       });
-      expect(getFileContent).not.toHaveBeenCalled();
+      expect(digestProjectFiles).not.toHaveBeenCalled();
     });
   });
 });
