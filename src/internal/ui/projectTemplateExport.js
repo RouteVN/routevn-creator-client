@@ -78,6 +78,32 @@ const showFailure = (appService, error, { copy, dateTime }) => {
 };
 
 /**
+ * Checks that the open project can be a template, as Export as template does
+ * before it asks anything, and as RouteVN Publisher does before it opens the
+ * upload dialog, which makes the template again when it uploads. Resolves to
+ * `{ repository }`, the state the template carries, or to nothing once a
+ * refusal has been shown. `name` and `description` are the project's, which
+ * name the template.
+ */
+export const checkProjectTemplate = async ({
+  appService,
+  projectService,
+  i18n,
+  name,
+  description,
+}) => {
+  try {
+    return await projectService.prepareProjectTemplate({ name, description });
+  } catch (error) {
+    showFailure(appService, error, {
+      copy: i18n.projectPage,
+      dateTime: i18n.dateTime,
+    });
+    return undefined;
+  }
+};
+
+/**
  * Exports the open project as a template file: its current state and the
  * files it uses, without its history. A project a template cannot hold is
  * refused before anything is asked; otherwise it asks where to save the ZIP,
@@ -93,16 +119,15 @@ export const exportProjectTemplate = async ({
 }) => {
   const copy = i18n.projectPage;
   const dateTime = i18n.dateTime;
-  let repository;
-  try {
-    ({ repository } = await projectService.prepareProjectTemplate({
-      name,
-      description,
-    }));
-  } catch (error) {
-    showFailure(appService, error, { copy, dateTime });
-    return;
-  }
+  const template = await checkProjectTemplate({
+    appService,
+    projectService,
+    i18n,
+    name,
+    description,
+  });
+  if (!template) return;
+  const { repository } = template;
 
   let outputPath;
   try {

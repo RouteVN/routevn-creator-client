@@ -31,6 +31,10 @@ refs:
         handler: handleProjectActionMenuClose
       item-click:
         handler: handleProjectActionMenuClickItem
+  publisherUploadDialog:
+    eventListeners:
+      close:
+        handler: handlePublisherUploadClose
   editDialog:
     eventListeners:
       close:
@@ -164,6 +168,7 @@ template:
                       - rtgl-text c=mu-fg s=sm ta=c: ${i18n.projectPage.clickToUpload}
   - rtgl-dropdown-menu#projectActionMenu :items=${projectActionMenu.items} x=${projectActionMenu.x} y=${projectActionMenu.y} ?open=${projectActionMenu.isOpen}: null
   - rvn-square-image-crop-dialog#editIconCropDialog :open=${isEditIconCropDialogOpen} :file=${editIconCropFile} :outputSize=${512}: null
+  - rvn-publisher-upload-dialog#publisherUploadDialog :open=${isPublisherUploadOpen} :projectTemplate=${publisherUploadTemplate}: null
   - $if isProjectExportLoading:
       # The system Back taps this overlay, which does nothing, so Back cannot
       # leave the project while it exports.
