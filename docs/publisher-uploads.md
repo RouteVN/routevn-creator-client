@@ -138,11 +138,13 @@ file bytes; only the manifest and previews Creator makes cross the bridge.
   with the writer the Web export uses. An asset pack's or template's ZIP is
   written stored, each project file copied from disk.
 - Builds go to `tmp/routevn-publisher-builds/` in the app container. Only a
-  file directly in that folder can be uploaded or discarded.
+  regular file directly in that folder can be uploaded or discarded, never
+  the folder itself or another folder in it.
 - The upload is a `URLSession` POST with a Content-Length, its multipart body
   streamed from the build file through a bound stream pair, so only a chunk
-  is in memory at a time. Cancel stops the task, and the upload rejects with
-  `cancelled`.
+  is in memory at a time. Cancel names the upload by its `exportId` and stops
+  its task, and the upload rejects with `cancelled`. A Cancel that arrives
+  before its upload starts stops it before anything is sent.
 - To test against a locally running API, run the app in the Simulator with
   the watch server, as in [iOS Development](ios.md); a page from the watch
   server calls the local API.
