@@ -304,6 +304,7 @@ publisherUploadDialog:
   uploadReplacedError: "تم استبدال هذا الرمز أو إزالته في RouteVN Publisher. احصل على رمز جديد والصقه هنا."
   fileIncompleteError: "لم يصل الملف كاملاً. حاول مرة أخرى."
   checkUnavailableError: "تعذّر فحص الملف الآن. حاول مرة أخرى بعد بضع دقائق."
+  buildUnplayableError: "لا يستطيع RouteVN تشغيل هذه البنية. تأكد من أن القصة تعمل في المعاينة، ثم أنشئ إصدارًا جديدًا وارفعه."
   assetPackInvalidError: "لا يستطيع RouteVN استيراد حزمة الموارد هذه. نزّلها وتأكد من أنها تُستورد في مشروع."
   assetPackOverLimitError: "تتجاوز حزمة الموارد هذه الحدود التي يقبلها RouteVN Publisher: حتى 2,000 ملف، بحد أقصى 50 ميغابايت لكل ملف، و2 غيغابايت إجمالاً. اختر موارد أقل، ثم ارفعها مرة أخرى."
   projectTemplateInvalidError: "لا يستطيع RouteVN فتح قالب المشروع هذا. صدّره كملف ZIP وتأكد من إمكانية إنشاء مشروع جديد منه."

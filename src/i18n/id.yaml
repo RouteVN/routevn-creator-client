@@ -308,6 +308,7 @@ publisherUploadDialog:
   uploadReplacedError: "Kode ini sudah diganti atau dihapus di RouteVN Publisher. Dapatkan kode baru dan tempel di sini."
   fileIncompleteError: "File tidak diterima secara lengkap. Coba lagi."
   checkUnavailableError: "File belum bisa diperiksa saat ini. Coba lagi dalam beberapa menit."
+  buildUnplayableError: "RouteVN tidak dapat memutar build ini. Pastikan cerita bisa diputar di Pratinjau, buat versi baru, lalu unggah versi tersebut."
   assetPackInvalidError: "RouteVN tidak dapat mengimpor paket aset ini. Unduh paket tersebut dan pastikan paket bisa diimpor ke proyek."
   assetPackOverLimitError: "Paket aset ini melebihi batas yang diterima RouteVN Publisher: hingga 2.000 file, masing-masing hingga 50 MB, dan total 2 GB. Pilih lebih sedikit aset, lalu unggah lagi."
   projectTemplateInvalidError: "RouteVN tidak dapat membuka template proyek ini. Ekspor template sebagai file ZIP dan pastikan proyek baru bisa dibuat darinya."

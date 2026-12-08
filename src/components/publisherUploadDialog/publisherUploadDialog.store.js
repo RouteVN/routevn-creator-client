@@ -61,6 +61,7 @@ const isFinal = ({ reason, rejectionCode }) =>
 // Why the check refused a build, as Publisher names it: first for the
 // publication's kind of file, then for any.
 const REJECTION_KEYS_FOR = {
+  VISUAL_NOVEL_STORE: { CONTENT_INVALID: "buildUnplayableError" },
   ASSET_PACK: {
     CONTENT_INVALID: "assetPackInvalidError",
     POLICY_VIOLATION: "assetPackOverLimitError",
