@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canUploadToPublisher,
   isUploadFormExpiring,
   normalizeUploadCode,
 } from "../../src/internal/uploadCode.js";
@@ -30,5 +31,13 @@ describe("isUploadFormExpiring", () => {
     const expiresAt = Date.UTC(2026, 11, 7, 12, 10);
     expect(isUploadFormExpiring({ expiresAt }, expiresAt - 61_000)).toBe(false);
     expect(isUploadFormExpiring({ expiresAt }, expiresAt - 59_000)).toBe(true);
+  });
+});
+
+describe("canUploadToPublisher", () => {
+  it("offers the upload where a build is made and sent from disk", () => {
+    expect(canUploadToPublisher("tauri")).toBe(true);
+    expect(canUploadToPublisher("ios")).toBe(true);
+    expect(canUploadToPublisher("web")).toBe(false);
   });
 });
