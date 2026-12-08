@@ -669,7 +669,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         case "uploadPublisherBuild":
             return try uploadPublisherBuild(payload)
         case "cancelPublisherUpload":
-            PublisherUploader.cancelCurrent()
+            PublisherUploader.cancel(exportId: try requiredString(payload, "exportId"))
             return true
         case "discardPublisherBuild":
             try PublisherBuilds.discard(requiredString(payload, "path"))
@@ -1680,13 +1680,13 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
 
     // MARK: RouteVN Publisher builds
 
-    /// Progress of a publisher build or upload, sent to JavaScript by the
-    /// call's progress ID.
+    /// Progress of a publisher build or upload, sent to JavaScript tagged
+    /// with the call's export ID.
     private func publisherProgress(_ payload: [String: Any], phase: String) -> TransferProgress {
-        let progressId = stringValue(payload["progressId"])
+        let exportId = stringValue(payload["exportId"])
         return TransferProgress { [weak self] current, total in
             self?.evaluateJavaScriptCallback(name: "__routeVNPublisherUploadProgress", result: [
-                "exportId": progressId,
+                "exportId": exportId,
                 "phase": phase,
                 "current": NSNumber(value: current),
                 "total": NSNumber(value: total)
@@ -1813,7 +1813,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             requiredString(payload, "url"),
             allowLoopbackHttp: allowLoopbackHttp
         )
-        try PublisherUploader().upload(
+        try PublisherUploader(exportId: requiredString(payload, "exportId")).upload(
             fileURL: fileURL,
             to: url,
             fields: fields,

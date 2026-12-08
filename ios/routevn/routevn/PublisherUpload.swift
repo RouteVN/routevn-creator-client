@@ -144,13 +144,20 @@ enum PublisherBuilds {
         }
     }
 
-    /// A path the app gave out for a build: a file directly in the builds
-    /// folder.
+    /// A path the app gave out for a build: a regular file directly in the
+    /// builds folder, never the folder itself or another folder. A build that
+    /// is already gone still counts, so discarding it twice is fine.
     static func ownedBuild(_ path: String, folder: URL = folder) throws -> URL {
-        let url = URL(fileURLWithPath: path)
-        let parent = url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        let name = url.lastPathComponent
+        let parent = url.deletingLastPathComponent().resolvingSymlinksInPath()
         let owner = folder.standardizedFileURL.resolvingSymlinksInPath()
-        guard !url.lastPathComponent.isEmpty, url.lastPathComponent != "..", parent.path == owner.path else {
+        guard !["", ".", "..", "/"].contains(name), parent.path == owner.path else {
+            throw CodedError("notABuild", "not a build this app made")
+        }
+        // The item's own type, not what a symlink points to.
+        if let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+           attributes[.type] as? FileAttributeType != .typeRegular {
             throw CodedError("notABuild", "not a build this app made")
         }
         return url
@@ -203,14 +210,19 @@ enum PublisherBuilds {
  order, then the file last, streamed from disk with a Content-Length. Only
  https URLs are accepted, and http to a loopback host in debug builds. The
  session follows no redirects; any status but 2xx fails. One upload runs at a
- time, and `cancelCurrent` stops it.
+ time. Each upload has an export ID, and `cancel(exportId:)` stops the upload
+ with that ID, whether it is running or has yet to start.
  */
 final class PublisherUploader: NSObject, URLSessionDataDelegate {
     private static let chunkSize = 256 * 1024
     private static let idleTimeout: TimeInterval = 60
     private static let currentLock = NSLock()
     private static var current: PublisherUploader?
+    /// The export ID last cancelled. A Cancel can reach native code before
+    /// its upload starts; the upload then stops before sending anything.
+    private static var cancelledExportId: String?
 
+    private let exportId: String
     private let lock = NSLock()
     private let finished = DispatchSemaphore(value: 0)
     private var task: URLSessionTask?
@@ -222,10 +234,16 @@ final class PublisherUploader: NSObject, URLSessionDataDelegate {
     private var size: UInt64 = 0
     private var progress: TransferProgress?
 
-    /// Stops the running upload, which then fails with `cancelled`.
-    static func cancelCurrent() {
+    init(exportId: String) {
+        self.exportId = exportId
+    }
+
+    /// Stops the upload `exportId`, which then fails with `cancelled`, whether
+    /// it is running or has yet to start.
+    static func cancel(exportId: String) {
         currentLock.lock()
-        let uploader = current
+        cancelledExportId = exportId
+        let uploader = current?.exportId == exportId ? current : nil
         currentLock.unlock()
         uploader?.cancel()
     }
@@ -303,8 +321,14 @@ final class PublisherUploader: NSObject, URLSessionDataDelegate {
         self.task = task
         lock.unlock()
         Self.currentLock.lock()
-        Self.current = self
+        let cancelledBeforeStart = Self.cancelledExportId == exportId
+        if !cancelledBeforeStart {
+            Self.current = self
+        }
         Self.currentLock.unlock()
+        if cancelledBeforeStart {
+            throw CodedError("cancelled", "the upload was cancelled")
+        }
         defer {
             Self.currentLock.lock()
             if Self.current === self {
@@ -336,7 +360,7 @@ final class PublisherUploader: NSObject, URLSessionDataDelegate {
         progress?.finish(current: size)
     }
 
-    func cancel() {
+    private func cancel() {
         lock.lock()
         cancelled = true
         let task = task
