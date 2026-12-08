@@ -1,3 +1,4 @@
+import { canUploadToPublisher } from "../../internal/uploadCode.js";
 import { formatList } from "../../internal/dates.js";
 import {
   ASSET_PACKAGE_RESOURCE_CONFIGS,
@@ -881,7 +882,7 @@ export const selectViewData = ({ state, i18n }) => {
     exportDisabled,
     // Desktop uploads the asset pack's ZIP to a draft in RouteVN Publisher
     // with an upload code; it sends the file from disk.
-    showPublisherUpload: state.platform === "tauri",
+    showPublisherUpload: canUploadToPublisher(state.platform),
     publisherUploadLabel: copy.publisherUploadButton,
     // The upload makes the ZIP from the picks as saved, so it waits for a
     // save in flight.
