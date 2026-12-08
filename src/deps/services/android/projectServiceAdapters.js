@@ -12,6 +12,7 @@ import {
 import { createApkExportProgressClient } from "../../clients/apkExportProgress.js";
 import { createMobileAndroidApkExport } from "../shared/mobileAndroidApkExport.js";
 import { createMobileWindowsExport } from "../shared/mobileWindowsExport.js";
+import { createAndroidPublisherUploads } from "./publisherUploads.js";
 import { assertSafeAndroidStorageSegment } from "../../clients/android/storagePaths.js";
 import { getAndroidProjectFileUrl } from "./projectFileUrls.js";
 import {
@@ -532,6 +533,11 @@ const androidApkExport = createMobileAndroidApkExport({
 
 const windowsExport = createMobileWindowsExport(nativeExportOptions);
 
+const publisherUploads = createAndroidPublisherUploads({
+  ...nativeExportOptions,
+  encodeBase64: uint8ArrayToBase64,
+});
+
 const createNativeDistributionZipStreamedToPath = async ({
   projectData,
   fileEntries,
@@ -845,6 +851,7 @@ export const createAndroidProjectServiceAdapters = ({
 
     ...androidApkExport,
     ...windowsExport,
+    ...publisherUploads,
 
     promptDistributionZipPath: async ({
       zipName,
