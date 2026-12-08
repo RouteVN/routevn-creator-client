@@ -146,6 +146,7 @@ public class PublisherBuildsTest {
         List<long[]> progress = new ArrayList<>();
 
         builds.upload(
+            "upload-1",
             build.file.getPath(),
             server.url(),
             fields(),
@@ -175,7 +176,7 @@ public class PublisherBuildsTest {
         server = new FormServer("403 Forbidden", false);
 
         CodedException error = assertThrows(CodedException.class, () ->
-            builds.upload(build.file.getPath(), server.url(), fields(), (phase, current, total) -> {})
+            builds.upload("upload-1", build.file.getPath(), server.url(), fields(), (phase, current, total) -> {})
         );
 
         assertCode("uploadFailed", error);
@@ -190,7 +191,7 @@ public class PublisherBuildsTest {
         server = new FormServer("204 No Content", true);
         CompletableFuture<CodedException> failure = CompletableFuture.supplyAsync(() -> {
             try {
-                builds.upload(build.file.getPath(), server.url(), fields(), (phase, current, total) -> {});
+                builds.upload("upload-1", build.file.getPath(), server.url(), fields(), (phase, current, total) -> {});
                 return null;
             } catch (CodedException error) {
                 return error;
@@ -199,7 +200,52 @@ public class PublisherBuildsTest {
         server.headersRead.get(5, TimeUnit.SECONDS);
         Thread.sleep(300);
 
-        builds.cancel();
+        builds.cancel("upload-1");
+
+        CodedException error = failure.get(5, TimeUnit.SECONDS);
+        assertNotNull(error);
+        assertCode("cancelled", error);
+    }
+
+    @Test public void aCancelThatArrivesBeforeTheUploadStartsStopsIt() throws Exception {
+        PublisherBuilds.Build build = build(bytes("Project One build"));
+        server = new FormServer("204 No Content", false);
+
+        builds.cancel("upload-1");
+
+        assertCode("cancelled", assertThrows(CodedException.class, () ->
+            builds.upload("upload-1", build.file.getPath(), server.url(), fields(), (phase, current, total) -> {})
+        ));
+        Thread.sleep(200);
+        assertFalse("nothing was sent", server.headersRead.isDone());
+    }
+
+    @Test public void aCancelForAnotherUploadLeavesThisOneRunning() throws Exception {
+        PublisherBuilds.Build build = build(bytes("Project One build"));
+        server = new FormServer("204 No Content", false);
+
+        builds.cancel("upload-0");
+        builds.upload("upload-1", build.file.getPath(), server.url(), fields(), (phase, current, total) -> {});
+
+        assertTrue(new String(server.request.get(5, TimeUnit.SECONDS).body, StandardCharsets.UTF_8)
+            .contains("Project One build"));
+    }
+
+    @Test public void cancellingTheRunningUploadStopsAStalledOne() throws Exception {
+        PublisherBuilds.Build build = build(new byte[32 * 1024 * 1024]);
+        server = new FormServer("204 No Content", true);
+        CompletableFuture<CodedException> failure = CompletableFuture.supplyAsync(() -> {
+            try {
+                builds.upload("upload-1", build.file.getPath(), server.url(), fields(), (phase, current, total) -> {});
+                return null;
+            } catch (CodedException error) {
+                return error;
+            }
+        });
+        server.headersRead.get(5, TimeUnit.SECONDS);
+        Thread.sleep(300);
+
+        builds.cancelRunning();
 
         CodedException error = failure.get(5, TimeUnit.SECONDS);
         assertNotNull(error);
@@ -211,7 +257,7 @@ public class PublisherBuildsTest {
         server = new FormServer("204 No Content", false);
 
         assertCode("notABuild", assertThrows(CodedException.class, () ->
-            builds.upload(outside.getPath(), server.url(), fields(), (phase, current, total) -> {})
+            builds.upload("upload-1", outside.getPath(), server.url(), fields(), (phase, current, total) -> {})
         ));
         assertCode("notABuild", assertThrows(CodedException.class, () ->
             builds.discard(new File(folder, "../project.db").getPath())
@@ -224,7 +270,7 @@ public class PublisherBuildsTest {
         List<String[]> fields = Collections.singletonList(new String[] { "key", "one\r\n--x" });
 
         assertCode("uploadFailed", assertThrows(CodedException.class, () ->
-            builds.upload(build.file.getPath(), "http://127.0.0.1:1/form", fields, (phase, current, total) -> {})
+            builds.upload("upload-1", build.file.getPath(), "http://127.0.0.1:1/form", fields, (phase, current, total) -> {})
         ));
     }
 

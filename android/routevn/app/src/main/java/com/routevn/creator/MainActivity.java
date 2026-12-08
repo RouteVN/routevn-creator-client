@@ -949,7 +949,7 @@ public class MainActivity extends Activity {
         backupScheduler.detach(backupHost);
         importExecutor.shutdownNow();
         apkExportExecutor.shutdownNow();
-        publisherBuilds.cancel();
+        publisherBuilds.cancelRunning();
         publisherExecutor.shutdownNow();
         // Cancellation is immediate; cleanup must wait behind storage work on
         // its own thread, not hold Activity destruction on media copies/hashes.
@@ -1500,7 +1500,9 @@ public class MainActivity extends Activity {
             case "createDistributionZipStreamedToUri":
                 return bridge.createDistributionZipStreamedToUri(payloadJson);
             case "cancelPublisherUpload":
-                publisherBuilds.cancel();
+                // Names the upload to stop, so one that hasn't started yet
+                // stops as it starts.
+                publisherBuilds.cancel(payload.getString("exportId"));
                 return bridgeSuccess(true);
             case "discardPublisherBuild":
                 try {
@@ -4207,6 +4209,7 @@ public class MainActivity extends Activity {
                         fields.add(new String[] { pair.getString(0), pair.getString(1) });
                     }
                     publisherBuilds.upload(
+                        payload.getString("exportId"),
                         payload.getString("path"),
                         payload.getString("url"),
                         fields,

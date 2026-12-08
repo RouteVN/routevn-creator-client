@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Objects;
 
 /**
  * Builds for RouteVN Publisher: files in one cache folder that are written
@@ -58,8 +58,13 @@ final class PublisherBuilds {
     private final File folder;
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
-    private final AtomicBoolean cancelRequested = new AtomicBoolean();
-    private volatile HttpURLConnection activeConnection;
+    private final Object uploadLock = new Object();
+    // The upload Cancel last named, the one running and its connection; all
+    // guarded by uploadLock. A Cancel can reach native code before the upload
+    // it names has started, so it is kept until another Cancel replaces it.
+    private String cancelledUploadId;
+    private String activeUploadId;
+    private HttpURLConnection activeConnection;
 
     PublisherBuilds(File folder) {
         this(folder, 15_000, 60_000);
@@ -159,11 +164,16 @@ final class PublisherBuilds {
     /**
      * POSTs a build to a signed form: every field in order, then the file,
      * streamed from disk. Progress counts the file's bytes sent, as the phase
-     * upload. {@link #cancel} stops it with the code cancelled.
+     * upload. {@link #cancel} with its {@code uploadId}, before it starts or
+     * while it runs, stops it with the code cancelled.
      */
-    void upload(String path, String url, List<String[]> fields, NativeExporter.ProgressListener progress)
-        throws CodedException {
-        cancelRequested.set(false);
+    void upload(
+        String uploadId,
+        String path,
+        String url,
+        List<String[]> fields,
+        NativeExporter.ProgressListener progress
+    ) throws CodedException {
         File file = owned(path);
         URI uri;
         try {
@@ -188,7 +198,13 @@ final class PublisherBuilds {
         } catch (IOException error) {
             throw new CodedException("uploadFailed", "Cannot open the URL.");
         }
-        activeConnection = connection;
+        synchronized (uploadLock) {
+            if (Objects.equals(cancelledUploadId, uploadId)) {
+                throw cancelled();
+            }
+            activeUploadId = uploadId;
+            activeConnection = connection;
+        }
         try {
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
@@ -208,7 +224,7 @@ final class PublisherBuilds {
                 long sent = 0;
                 int read;
                 while ((read = input.read(buffer)) != -1) {
-                    if (cancelRequested.get()) {
+                    if (isCancelled(uploadId)) {
                         throw cancelled();
                     }
                     output.write(buffer, 0, read);
@@ -223,23 +239,55 @@ final class PublisherBuilds {
             }
             progress.onProgress("upload", size, size);
         } catch (IOException error) {
-            if (cancelRequested.get()) {
+            if (isCancelled(uploadId)) {
                 throw cancelled();
             }
             throw new CodedException("uploadFailed", detail(error));
         } finally {
-            activeConnection = null;
+            synchronized (uploadLock) {
+                activeUploadId = null;
+                activeConnection = null;
+            }
             connection.disconnect();
         }
     }
 
-    /** Stops the running upload, which then fails with the code cancelled. */
-    void cancel() {
-        cancelRequested.set(true);
-        HttpURLConnection connection = activeConnection;
+    /**
+     * Stops the upload {@code uploadId}, which then fails with the code
+     * cancelled; one that hasn't started yet fails as it starts.
+     */
+    void cancel(String uploadId) {
+        HttpURLConnection connection;
+        synchronized (uploadLock) {
+            cancelledUploadId = uploadId;
+            connection = Objects.equals(activeUploadId, uploadId) ? activeConnection : null;
+        }
+        disconnect(connection);
+    }
+
+    /** Stops whichever upload is running, as when the app is closed. */
+    void cancelRunning() {
+        HttpURLConnection connection;
+        synchronized (uploadLock) {
+            if (activeUploadId == null) {
+                return;
+            }
+            cancelledUploadId = activeUploadId;
+            connection = activeConnection;
+        }
+        disconnect(connection);
+    }
+
+    private boolean isCancelled(String uploadId) {
+        synchronized (uploadLock) {
+            return Objects.equals(cancelledUploadId, uploadId);
+        }
+    }
+
+    // Closes the connection, so a write or a wait for the response that has
+    // stalled stops too.
+    private static void disconnect(HttpURLConnection connection) {
         if (connection != null) {
-            // Closes the connection, so a write or a wait for the response
-            // that has stalled stops too.
             connection.disconnect();
         }
     }
