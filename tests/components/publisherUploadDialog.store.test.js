@@ -176,6 +176,18 @@ describe("publisherUploadDialog store", () => {
     expect(store.selectRunId()).toBeUndefined();
   });
 
+  it("explains an unplayable Visual Novel Store build", () => {
+    const { store } = createStore();
+    store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
+    store.startRun({ runId: "run-1" });
+    store.failRun({ reason: "rejected", rejectionCode: "CONTENT_INVALID" });
+
+    const view = store.selectViewData();
+    expect(view.errorMessage).toMatch(/can't play/);
+    // The version's build stays the same, so sending it again can't pass.
+    expect(view.canRetry).toBe(false);
+  });
+
   it("asks for a new code when the code stops working during an upload", () => {
     const { store } = createStore();
     store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });

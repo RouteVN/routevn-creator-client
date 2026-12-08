@@ -308,6 +308,7 @@ publisherUploadDialog:
   uploadReplacedError: "Mã này đã được thay thế hoặc bị xóa trong RouteVN Publisher. Hãy lấy mã mới và dán vào đây."
   fileIncompleteError: "Tệp nhận được chưa đầy đủ. Hãy thử lại."
   checkUnavailableError: "Hiện chưa kiểm tra được tệp. Hãy thử lại sau vài phút."
+  buildUnplayableError: "RouteVN không chạy được bản xuất này. Hãy kiểm tra xem truyện có chạy được trong Xem trước không, tạo phiên bản mới rồi tải phiên bản đó lên."
   assetPackInvalidError: "RouteVN không nhập được gói tài nguyên này. Hãy tải gói xuống và kiểm tra xem gói có nhập được vào một dự án không."
   assetPackOverLimitError: "Gói tài nguyên này vượt quá giới hạn mà RouteVN Publisher chấp nhận: tối đa 2.000 tệp, mỗi tệp tối đa 50 MB và tổng cộng 2 GB. Hãy chọn ít tài nguyên hơn rồi tải lên lại."
   projectTemplateInvalidError: "RouteVN không mở được mẫu dự án này. Hãy xuất mẫu thành tệp ZIP và kiểm tra xem có tạo được dự án mới từ mẫu đó không."

@@ -308,6 +308,7 @@ publisherUploadDialog:
   uploadReplacedError: "このコードはRouteVN Publisherで置き換えられたか、削除されました。新しいコードを取得して、ここに貼り付けてください。"
   fileIncompleteError: "ファイルが完全に届きませんでした。もう一度お試しください。"
   checkUnavailableError: "現在ファイルをチェックできません。数分後にもう一度お試しください。"
+  buildUnplayableError: "RouteVNでこのビルドを再生できません。「プレビュー」でストーリーが再生できることを確認し、新しいバージョンを作成して、そのバージョンをアップロードしてください。"
   assetPackInvalidError: "RouteVNでこの素材パッケージを取り込めません。ダウンロードして、プロジェクトに取り込めるか確認してください。"
   assetPackOverLimitError: "この素材パッケージはRouteVN Publisherの上限を超えています。上限はファイル2,000個まで、1ファイル50 MBまで、合計2 GBまでです。素材を減らしてから、もう一度アップロードしてください。"
   projectTemplateInvalidError: "RouteVNでこのプロジェクトテンプレートを開けません。ZIPファイルとして出力し、そこから新しいプロジェクトを作成できるか確認してください。"
