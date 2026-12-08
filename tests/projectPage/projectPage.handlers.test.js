@@ -901,7 +901,7 @@ describe("project page handlers", () => {
     ["web", "local", ["exportTemplate"]],
     ["android", "cloud", [templateChoices]],
     ["android", "local", ["export", templateChoices]],
-    ["ios", "local", ["export", "exportTemplate"]],
+    ["ios", "local", ["export", templateChoices]],
   ])(
     "offers Export as template on %s for a %s project",
     (platform, source, values) => {

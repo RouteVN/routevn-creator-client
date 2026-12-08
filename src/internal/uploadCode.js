@@ -18,7 +18,7 @@ export const normalizeUploadCode = (input) => {
 
 // The platforms that build and send an upload from disk, so a build of up to
 // 2 GB never passes through the webview.
-const PUBLISHER_UPLOAD_PLATFORMS = new Set(["tauri", "android"]);
+const PUBLISHER_UPLOAD_PLATFORMS = new Set(["tauri", "android", "ios"]);
 
 export const canUploadToPublisher = (platform) =>
   PUBLISHER_UPLOAD_PLATFORMS.has(platform);

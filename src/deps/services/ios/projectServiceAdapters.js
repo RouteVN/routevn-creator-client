@@ -14,6 +14,7 @@ import { createApkExportProgressClient } from "../../clients/apkExportProgress.j
 import { createMobileAndroidApkExport } from "../shared/mobileAndroidApkExport.js";
 import { createMobileWindowsExport } from "../shared/mobileWindowsExport.js";
 import { getIOSProjectFileUrl } from "./projectFileUrls.js";
+import { createIOSPublisherUpload } from "./publisherUpload.js";
 import {
   createPersistedIOSProjectStore,
   evictPersistedIOSProjectStoreCache,
@@ -653,6 +654,7 @@ export const createIOSProjectServiceAdapters = ({
       encodeBase64: uint8ArrayToBase64,
     }),
     ...createMobileWindowsExport(nativeExportOptions),
+    ...createIOSPublisherUpload(),
     continueOnUploadError: false,
     prepareVideoThumbnail: prepareIOSVideoForThumbnail,
     requiresFileMetadata: true,

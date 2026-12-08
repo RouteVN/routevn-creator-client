@@ -38,6 +38,7 @@ describe("canUploadToPublisher", () => {
   it("offers the upload on the apps that build and send it from disk", () => {
     expect(canUploadToPublisher("tauri")).toBe(true);
     expect(canUploadToPublisher("android")).toBe(true);
+    expect(canUploadToPublisher("ios")).toBe(true);
     expect(canUploadToPublisher("web")).toBe(false);
   });
 });
