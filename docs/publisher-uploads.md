@@ -45,8 +45,9 @@ types it can build with the code, and RouteVN refuses a code for any other
 before it reserves an upload, so a code pasted in the wrong place doesn't hold
 up the publisher's other uploads.
 
-Only the desktop app offers the upload. It builds and sends a version's file
-from disk, so a build of up to 2 GB never passes through the webview.
+The desktop app and the iOS app offer the upload. They build and send a
+version's file from disk, so a build of up to 2 GB never passes through the
+webview.
 
 ## Uploading an asset pack
 
@@ -57,8 +58,8 @@ A code for a visual novel or a project template doesn't get past the code
 step: the dialog says where to upload it instead.
 
 The ZIP has the entries Export's has. Creator makes the manifest and the
-previews, then the desktop app writes the ZIP to its temporary folder, copying
-each of the pack's files from disk, and reads its size and SHA-256. Upload and
+previews, then the app writes the ZIP to its temporary folder, copying each of
+the pack's files from disk, and reads its size and SHA-256. Upload and
 Check then run as for a version, from disk.
 
 ## Uploading a project template
@@ -71,7 +72,7 @@ that ZIP File saves, named by the project's name and description. A code for
 a visual novel or an asset pack doesn't get past the code step: the dialog
 says where to upload it instead.
 
-The desktop app reads each of the template's files from disk for its size and
+The app reads each of the template's files from disk for its size and
 SHA-256, which the manifest lists, then writes the ZIP as for an asset pack,
 copying the files from disk, so they never pass through the webview. Build
 follows the reading, then the writing. Upload and Check then run as for a
@@ -120,4 +121,24 @@ Development builds call `http://127.0.0.1:3100/creator/rpc`. Set
 `VITE_ROUTEVN_ASSET_STORE_RPC_URL` to another API's asset store endpoint when
 starting the watch server, and the upload calls go to the same host. A locally
 running API signs forms that post back to itself over loopback HTTP, which the
-desktop app accepts for loopback hosts only.
+desktop app accepts for loopback hosts only, and the iOS app only in a debug
+build.
+
+## iOS
+
+The iOS app's native code does what the desktop app's does, with the same
+progress and error codes. JavaScript passes project file IDs, never paths or
+file bytes; only the manifest and previews Creator makes cross the bridge.
+
+- A version's `package.bin` is written on its own, and the Direct Link ZIP
+  with the writer the Web export uses. An asset pack's or template's ZIP is
+  written stored, each project file copied from disk.
+- Builds go to `tmp/routevn-publisher-builds/` in the app container. Only a
+  file directly in that folder can be uploaded or discarded.
+- The upload is a `URLSession` POST with a Content-Length, its multipart body
+  streamed from the build file through a bound stream pair, so only a chunk
+  is in memory at a time. Cancel stops the task, and the upload rejects with
+  `cancelled`.
+- To test against a locally running API, run the app in the Simulator with
+  the watch server, as in [iOS Development](ios.md); a page from the watch
+  server calls the local API.

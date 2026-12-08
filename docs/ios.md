@@ -720,6 +720,8 @@ swiftc -module-cache-path /tmp/routevn-device-id-swift-cache ios/routevn/routevn
 /tmp/routevn-device-id-tests
 swiftc -module-cache-path /tmp/routevn-renderer-loss-swift-cache ios/routevn/routevn/RendererLossGuard.swift tests/ios/rendererLossGuardNative.swift -o /tmp/routevn-renderer-loss-tests
 /tmp/routevn-renderer-loss-tests
+swiftc -module-cache-path /tmp/routevn-publisher-swift-cache ios/routevn/routevn/PublisherUpload.swift ios/routevn/routevn/ZipStreamWriter.swift ios/routevn/routevn/TransferProgress.swift ios/routevn/routevn/CodedError.swift tests/ios/publisherUploadNative.swift -o /tmp/routevn-publisher-upload-tests
+/tmp/routevn-publisher-upload-tests
 ```
 
 The project zip check needs ZIPFoundation, built here from the package checkout
