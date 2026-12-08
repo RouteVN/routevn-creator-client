@@ -898,7 +898,6 @@ describe("project page handlers", () => {
     ["web", "local", ["exportTemplate"]],
     ["android", "cloud", ["exportTemplate"]],
     ["android", "local", ["export", "exportTemplate"]],
-    ["ios", "local", ["export", "exportTemplate"]],
   ])(
     "offers Export as template on %s for a %s project",
     (platform, source, values) => {
@@ -961,6 +960,37 @@ describe("project page handlers", () => {
           },
         ],
       },
+    ]);
+  });
+
+  it("offers Export as template as a ZIP file or to RouteVN Publisher on iOS", () => {
+    const deps = {
+      appService: {
+        getPlatform: vi.fn(() => "ios"),
+        getCurrentProjectEntry: vi.fn(() => ({
+          id: "project-1",
+          source: "local",
+        })),
+      },
+      store: { openProjectActionMenu: vi.fn() },
+      render: vi.fn(),
+      i18n: EN_I18N,
+    };
+    const _event = {
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      currentTarget: {
+        getBoundingClientRect: () => ({ left: 0, right: 40, bottom: 40 }),
+      },
+    };
+
+    handleProjectActionsClick(deps, { _event });
+
+    const { items } = deps.store.openProjectActionMenu.mock.calls[0][0];
+    expect(items.map((item) => item.value)).toEqual(["export", undefined]);
+    expect(items[1].items.map((item) => item.value)).toEqual([
+      "exportTemplate",
+      "exportTemplatePublisher",
     ]);
   });
 
