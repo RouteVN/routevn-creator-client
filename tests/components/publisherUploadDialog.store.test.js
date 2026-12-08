@@ -267,6 +267,79 @@ describe("publisherUploadDialog store", () => {
     );
   });
 
+  describe("opened from Export as template", () => {
+    const projectTemplate = {
+      name: "Project One",
+      description: "A starter story.",
+    };
+    const createTemplateStore = () =>
+      createStore(EN_I18N, { open: true, projectTemplate });
+
+    it("shows where the template goes, and that its ZIP is sent", () => {
+      const { store } = createTemplateStore();
+      store.setPrepared({
+        code: "K7QM4XRT",
+        prepared: prepared({
+          publicationType: "PROJECT_TEMPLATE",
+          publicationName: "Template One",
+          versionName: "1.0.0",
+        }),
+      });
+
+      const view = store.selectViewData();
+      expect(view.isConfirmStep).toBe(true);
+      expect(view.destinationRows).toEqual([
+        { label: "Publication", value: "Template One" },
+        { label: "Version", value: "1.0.0" },
+        { label: "Listing", value: "Project template" },
+        { label: "Creator sends", value: "The project template ZIP" },
+      ]);
+      expect(store.selectBuildKind()).toBe("projectTemplate");
+      expect(store.selectProjectTemplate()).toEqual(projectTemplate);
+    });
+
+    it.each([
+      ["VISUAL_NOVEL_STORE", /Versions/],
+      ["VISUAL_NOVEL_DIRECT", /Versions/],
+      ["ASSET_PACK", /asset pack/],
+    ])(
+      "stops a %s code before building, pointing to where it goes",
+      (type, message) => {
+        const { store } = createTemplateStore();
+        store.setPrepared({
+          code: "K7QM4XRT",
+          prepared: prepared({ publicationType: type }),
+        });
+
+        const view = store.selectViewData();
+        expect(view.isCodeStep).toBe(true);
+        expect(view.errorMessage).toMatch(message);
+      },
+    );
+
+    it.each([
+      ["CONTENT_INVALID", /can't open this project template/],
+      ["POLICY_VIOLATION", /over the limits/],
+    ])(
+      "names a %s rejection as Publisher does, with no Try again",
+      (rejectionCode, message) => {
+        const { store } = createTemplateStore();
+        store.setPrepared({
+          code: "K7QM4XRT",
+          prepared: prepared({ publicationType: "PROJECT_TEMPLATE" }),
+        });
+        store.startRun({ runId: "run-1" });
+        store.setStage({ stage: "check" });
+        store.failRun({ reason: "rejected", rejectionCode });
+
+        const view = store.selectViewData();
+        expect(view.errorMessage).toMatch(message);
+        // The same project makes the same ZIP again.
+        expect(view.canRetry).toBe(false);
+      },
+    );
+  });
+
   it("has its copy in other locales", () => {
     const { store } = createStore(JA_I18N);
     expect(store.selectViewData().copy.title).not.toBe(

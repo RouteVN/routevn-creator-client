@@ -61,19 +61,39 @@ const buildVersion = async (deps, { isCurrent }) => {
   });
 };
 
+const buildProjectTemplate = (deps, { isCurrent }) => {
+  const { projectService, store, render } = deps;
+  const { name, description } = store.selectProjectTemplate();
+  return projectService.createProjectTemplatePublisherBuild({
+    name,
+    description,
+    // Reading the project's files is the long part of a template.
+    onProgress: ({ current, total }) => {
+      if (!isCurrent()) return;
+      store.setProgress({ current, total });
+      render();
+    },
+  });
+};
+
 const createBuild = (deps, { isCurrent }) => {
   const { projectService, store } = deps;
-  if (store.selectBuildKind() === "assetPack") {
+  const buildKind = store.selectBuildKind();
+  if (buildKind === "assetPack") {
     return projectService.createAssetPackPublisherBuild({
       assetPackId: store.selectAssetPackId(),
     });
   }
+  if (buildKind === "projectTemplate") {
+    return buildProjectTemplate(deps, { isCurrent });
+  }
   return buildVersion(deps, { isCurrent });
 };
 
-// Builds the version or asset pack (or reuses the build a failed run left), uploads it and
-// waits for RouteVN's check. A retry prepares a new upload first (`retry`).
-// Cancelling or closing ends the run, and its late results are dropped.
+// Builds the version, asset pack or project template (or reuses the build a
+// failed run left), uploads it and waits for RouteVN's check. A retry
+// prepares a new upload first (`retry`). Cancelling or closing ends the run,
+// and its late results are dropped.
 const runUpload = async (deps, { retry = false } = {}) => {
   const { appService, projectService, store, render } = deps;
   const runId = generateId();

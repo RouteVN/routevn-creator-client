@@ -2,7 +2,10 @@ import { mountMobileResourceWindowLayout } from "../../internal/ui/resourcePages
 import { requireProjectResolution } from "../../internal/projectResolution.js";
 import { requireProjectLanguage } from "../../internal/projectLanguage.js";
 import { withErrorDetails } from "../../internal/errorDetails.js";
-import { exportProjectTemplate } from "../../internal/ui/projectTemplateExport.js";
+import {
+  checkProjectTemplate,
+  exportProjectTemplate,
+} from "../../internal/ui/projectTemplateExport.js";
 import { createProjectStateStream } from "../../deps/services/shared/projectStateStream.js";
 import {
   catchError,
@@ -323,11 +326,26 @@ export const handleProjectActionsClick = (deps, payload) => {
   if (canExportNativeProject(appService)) {
     items.push({ label: copy.exportProject, type: "item", value: "export" });
   }
-  items.push({
-    label: copy.exportTemplate,
-    type: "item",
-    value: "exportTemplate",
-  });
+  const exportTemplateItem = { label: copy.exportTemplate, type: "item" };
+  // The desktop app also uploads the template to a draft in RouteVN Publisher
+  // with an upload code; it sends the file from disk.
+  if (appService.getPlatform() === "tauri") {
+    exportTemplateItem.items = [
+      {
+        label: copy.exportTemplateZipFile,
+        type: "item",
+        value: "exportTemplate",
+      },
+      {
+        label: copy.exportTemplatePublisher,
+        type: "item",
+        value: "exportTemplatePublisher",
+      },
+    ];
+  } else {
+    exportTemplateItem.value = "exportTemplate";
+  }
+  items.push(exportTemplateItem);
   store.openProjectActionMenu({ ...getActionMenuPosition(event), items });
   render();
 };
@@ -339,6 +357,23 @@ export const handleProjectActionMenuClose = (deps) => {
   }
 
   store.closeProjectActionMenu();
+  render();
+};
+
+// A project a template can't hold is refused, as Export as template refuses
+// it, before the upload dialog asks for a code.
+const openTemplatePublisherUpload = async (deps) => {
+  const { appService, projectService, store, render, i18n } = deps;
+  const { name, description } = store.selectCurrentProject();
+  const template = await checkProjectTemplate({
+    appService,
+    projectService,
+    i18n,
+    name,
+    description,
+  });
+  if (!template) return;
+  store.openPublisherUpload();
   render();
 };
 
@@ -363,6 +398,15 @@ export const handleProjectActionMenuClickItem = async (deps, payload) => {
       description: project.description,
     });
   }
+  if (item?.value === "exportTemplatePublisher") {
+    await openTemplatePublisherUpload(deps);
+  }
+};
+
+export const handlePublisherUploadClose = (deps) => {
+  const { store, render } = deps;
+  store.closePublisherUpload();
+  render();
 };
 
 export const handleEditButtonClick = (deps) => {

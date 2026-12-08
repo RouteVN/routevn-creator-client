@@ -143,6 +143,13 @@ export const createProjectServiceCore = ({
     getRepository: () => repositoryService.getCachedRepository(),
   });
 
+  // A ZIP Creator made in memory, saved as a build to upload to RouteVN
+  // Publisher: `{ path, sizeBytes, sha256 }`.
+  const savePublisherBundle = async (bundle) =>
+    exportService.savePublisherBuild({
+      bytes: new Uint8Array(await bundle.arrayBuffer()),
+    });
+
   const getCurrentProjectId = () =>
     repositoryService.getEnsuredProjectId() || router.getPayload()?.p;
 
@@ -1346,9 +1353,23 @@ export const createProjectServiceCore = ({
           assetPackId,
         },
       );
-      return exportService.savePublisherBuild({
-        bytes: new Uint8Array(await bundle.arrayBuffer()),
-      });
+      return savePublisherBundle(bundle);
+    },
+    // The open project's template ZIP, as Export as template makes it, saved
+    // as a build to upload: `{ path, sizeBytes, sha256 }`. `onProgress`
+    // follows the files read.
+    async createProjectTemplatePublisherBuild({
+      name,
+      description,
+      onProgress,
+    }) {
+      const bundle =
+        await projectTemplateExportService.createOpenProjectTemplateBundle({
+          name,
+          description,
+          onProgress,
+        });
+      return savePublisherBundle(bundle);
     },
     uploadPublisherBuild: exportService.uploadPublisherBuild,
     cancelPublisherUpload: exportService.cancelPublisherUpload,

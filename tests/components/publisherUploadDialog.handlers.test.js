@@ -77,6 +77,7 @@ const createDeps = ({
       cancelPublisherUpload: vi.fn(async () => {}),
       discardPublisherBuild: vi.fn(async () => {}),
       createAssetPackPublisherBuild: vi.fn(async () => build),
+      createProjectTemplatePublisherBuild: vi.fn(async () => build),
       ...projectService,
     },
   };
@@ -435,6 +436,49 @@ describe("publisherUploadDialog handlers", () => {
     expect(
       deps.projectService.createAssetPackPublisherBuild,
     ).toHaveBeenCalledWith({ assetPackId: "pack-1" });
+    expect(deps.projectService.createPublisherBuild).not.toHaveBeenCalled();
+    expect(deps.projectService.uploadPublisherBuild).toHaveBeenCalledWith(
+      expect.objectContaining({ path: build.path }),
+    );
+    expect(deps.appService.waitForBuildCheck).toHaveBeenCalledWith(
+      expect.objectContaining({ sizeBytes: build.sizeBytes, sha256: SHA256 }),
+    );
+    expect(deps.store.selectViewData().isDone).toBe(true);
+  });
+
+  it("uploads the project template's ZIP when opened from Export as template", async () => {
+    const deps = createDeps({
+      appService: {
+        prepareBuildUpload: vi.fn(async () =>
+          prepared({ publicationType: "PROJECT_TEMPLATE" }),
+        ),
+      },
+      props: {
+        open: true,
+        projectTemplate: {
+          name: "Project One",
+          description: "A starter story.",
+        },
+      },
+    });
+    deps.projectService.createProjectTemplatePublisherBuild = vi.fn(
+      async ({ onProgress }) => {
+        onProgress({ current: 50, total: 200 });
+        expect(deps.store.selectViewData().steps[0].detail).toBe("25%");
+        return build;
+      },
+    );
+    await continueWith(deps, "K7QM4XRT");
+
+    await handlers.handleUploadClick(deps);
+
+    expect(
+      deps.projectService.createProjectTemplatePublisherBuild,
+    ).toHaveBeenCalledWith({
+      name: "Project One",
+      description: "A starter story.",
+      onProgress: expect.any(Function),
+    });
     expect(deps.projectService.createPublisherBuild).not.toHaveBeenCalled();
     expect(deps.projectService.uploadPublisherBuild).toHaveBeenCalledWith(
       expect.objectContaining({ path: build.path }),

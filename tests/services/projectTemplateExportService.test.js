@@ -295,4 +295,57 @@ describe("project template export", () => {
     expect(progress[0]).toEqual({ current: 0, total });
     expect(progress.at(-1)).toEqual({ current: total, total });
   });
+
+  // RouteVN Publisher gets the ZIP Export as template saves.
+  describe("the open project's template ZIP, in one call", () => {
+    const readZip = async (bundle) => {
+      const zip = await JSZip.loadAsync(await bundle.arrayBuffer());
+      const names = Object.keys(zip.files);
+      const contents = await Promise.all(
+        names.map((name) =>
+          zip.files[name].dir ? "" : zip.files[name].async("string"),
+        ),
+      );
+      return { names, contents };
+    };
+
+    it("is the ZIP Export as template makes, following the bytes it reads", async () => {
+      const { service } = createService();
+      const progress = [];
+
+      const bundle = await service.createOpenProjectTemplateBundle({
+        name: "Project One",
+        description: "A starter story.",
+        onProgress: (event) => progress.push(event),
+      });
+
+      const { repository } = await service.prepareProjectTemplate({
+        name: "Project One",
+        description: "A starter story.",
+      });
+      const exported = await service.createProjectTemplateBundle({
+        repository,
+        name: "Project One",
+        description: "A starter story.",
+      });
+      expect(bundle.type).toBe("application/zip");
+      expect(await readZip(bundle)).toEqual(await readZip(exported));
+      expect(progress[0].current).toBe(0);
+      expect(progress.at(-1).current).toBe(progress.at(-1).total);
+    });
+
+    it("refuses a project a template can't hold before reading its files", async () => {
+      const state = createProjectState();
+      state.project.resolution = { width: 20000, height: 720 };
+      const { service, getFileContent } = createService({ state });
+
+      await expect(
+        service.createOpenProjectTemplateBundle({ name: "Project One" }),
+      ).rejects.toMatchObject({
+        name: "ProjectTemplateExportError",
+        code: "project_template_unsupported_resolution",
+      });
+      expect(getFileContent).not.toHaveBeenCalled();
+    });
+  });
 });
