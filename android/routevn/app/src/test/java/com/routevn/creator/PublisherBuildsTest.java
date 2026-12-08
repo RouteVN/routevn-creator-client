@@ -265,6 +265,52 @@ public class PublisherBuildsTest {
         assertTrue(outside.exists());
     }
 
+    @Test public void onlyARegularFileDirectlyInTheFolderIsABuild() throws Exception {
+        PublisherBuilds.Build build = build(bytes("Project One build"));
+        File subfolder = new File(folder, "subfolder");
+        assertTrue(subfolder.mkdir());
+        File nested = new File(subfolder, "build-nested.zip");
+        Files.write(nested.toPath(), bytes("nested"));
+        File outside = temporary.newFile("outside.zip");
+
+        assertEquals(build.file.getCanonicalFile(), builds.owned(build.file.getPath()));
+        assertEquals(
+            new File(folder, "build-gone.zip").getCanonicalFile(),
+            builds.owned(new File(folder, "build-gone.zip").getPath())
+        );
+        for (String path : new String[] {
+            folder.getPath(),
+            new File(folder, ".").getPath(),
+            new File(folder, "..").getPath(),
+            new File(folder, "subfolder/..").getPath(),
+            subfolder.getPath(),
+            nested.getPath(),
+            new File(subfolder, "../../outside.zip").getPath(),
+            outside.getPath(),
+            "",
+            null,
+        }) {
+            assertCode("notABuild", assertThrows("accepted: " + path, CodedException.class, () ->
+                builds.owned(path)
+            ));
+        }
+        assertCode("notABuild", assertThrows(CodedException.class, () ->
+            builds.discard(subfolder.getPath())
+        ));
+        assertTrue(subfolder.isDirectory());
+    }
+
+    @Test public void aLinkInTheFolderToAFileOutsideIsNotABuild() throws Exception {
+        build(bytes("Project One build"));
+        File outside = temporary.newFile("project.db");
+        File link = new File(folder, "build-link.zip");
+        Files.createSymbolicLink(link.toPath(), outside.toPath());
+
+        assertCode("notABuild", assertThrows(CodedException.class, () -> builds.owned(link.getPath())));
+        assertCode("notABuild", assertThrows(CodedException.class, () -> builds.discard(link.getPath())));
+        assertTrue(outside.exists());
+    }
+
     @Test public void refusesAFieldThatCouldEndItsPart() throws Exception {
         PublisherBuilds.Build build = build(bytes("Project One build"));
         List<String[]> fields = Collections.singletonList(new String[] { "key", "one\r\n--x" });

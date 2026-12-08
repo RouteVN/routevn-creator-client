@@ -300,12 +300,18 @@ final class PublisherBuilds {
         }
     }
 
-    // A path this class gave out for a build: a file directly in the folder.
+    // A path this class gave out for a build: a regular file, or one already
+    // gone, directly in the folder. The path itself is resolved, so "." and
+    // "..", a link out of the folder and a folder in it are all refused.
     File owned(String path) throws CodedException {
         try {
-            File file = new File(path == null ? "" : path);
+            File file = new File(path == null ? "" : path).getCanonicalFile();
             File parent = file.getParentFile();
-            if (parent != null && parent.getCanonicalFile().equals(folder.getCanonicalFile())) {
+            if (
+                parent != null &&
+                parent.equals(folder.getCanonicalFile()) &&
+                (file.isFile() || !file.exists())
+            ) {
                 return file;
             }
         } catch (IOException ignored) {
