@@ -894,10 +894,13 @@ describe("project page handlers", () => {
     });
   });
 
+  // Where Publisher uploads are offered, Export as template opens ZIP File
+  // and RouteVN Publisher.
+  const templateChoices = ["exportTemplate", "exportTemplatePublisher"];
   it.each([
     ["web", "local", ["exportTemplate"]],
-    ["android", "cloud", ["exportTemplate"]],
-    ["android", "local", ["export", "exportTemplate"]],
+    ["android", "cloud", [templateChoices]],
+    ["android", "local", ["export", templateChoices]],
     ["ios", "local", ["export", "exportTemplate"]],
   ])(
     "offers Export as template on %s for a %s project",
@@ -922,7 +925,11 @@ describe("project page handlers", () => {
       handleProjectActionsClick(deps, { _event });
 
       const { items } = deps.store.openProjectActionMenu.mock.calls[0][0];
-      expect(items.map((item) => item.value)).toEqual(values);
+      expect(
+        items.map(
+          (item) => item.value ?? item.items.map((choice) => choice.value),
+        ),
+      ).toEqual(values);
       expect(items.at(-1).label).toBe(EN_I18N.projectPage.exportTemplate);
     },
   );
