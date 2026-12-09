@@ -1,6 +1,6 @@
 ---
 title: Variable Scope Hints
-description: Shows the Playthrough, Device, and Account scope options with the hint under the Scope field for each one, and the Playthrough and Account labels in the variable list.
+description: Shows the Scope field with its hint icon, the hint that explains Playthrough, Device, and Account while hovering the icon, and the Playthrough and Account labels in the variable list.
 url: /projects
 skipInitialScreenshot: true
 viewport:
@@ -58,7 +58,8 @@ steps:
     timeoutMs: 10000
   - action: wait
     ms: 450
-  # A new variable starts as Playthrough, and the hint explains it.
+  # A new variable starts as Playthrough. Nothing is written under the
+  # Scope field: an info icon next to its label opens the hint.
   - action: select
     selector: "#addVariableButtonRef0"
     steps:
@@ -76,7 +77,19 @@ steps:
     state: visible
     timeoutMs: 5000
   - action: waitFor
-    selector: "#variableDialog rtgl-text:has-text('Starts at its default in each new playthrough.')"
+    selector: "#variableDialog rtgl-form#variableForm rtgl-svg[data-field-name='scope'] svg"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  # The hint explains all three scopes.
+  - action: select
+    selector: "#variableDialog rtgl-form#variableForm rtgl-svg[data-field-name='scope'] svg"
+    steps:
+      - action: hover
+  - action: waitFor
+    selector: "#variableDialog rtgl-form#variableForm rtgl-tooltip[open] rtgl-text:has-text('Account: Shared by every playthrough for this player.')"
     state: visible
     timeoutMs: 5000
   - action: wait
@@ -85,6 +98,7 @@ steps:
   - action: select
     selector: "#variableDialog rtgl-input[data-field-name='name'] input"
     steps:
+      - action: click
       - action: clear
       - action: write
         value: affection
@@ -103,7 +117,7 @@ steps:
   - action: wait
     ms: 250
   - action: screenshot
-  # Choosing Device, then Account, swaps the hint under the field.
+  # An Account variable shows Account in the list.
   - action: select
     selector: "#addVariableButtonRef0"
     steps:
@@ -125,25 +139,6 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#variableDialog rtgl-select[data-field-name='scope'] [id^='option']:has-text('Device')"
-    state: visible
-    timeoutMs: 5000
-  - action: select
-    selector: "#variableDialog rtgl-select[data-field-name='scope'] [id^='option']:has-text('Device')"
-    steps:
-      - action: click
-  - action: waitFor
-    selector: "#variableDialog rtgl-text:has-text('Shared by every playthrough on this device.')"
-    state: visible
-    timeoutMs: 5000
-  - action: wait
-    ms: 250
-  - action: screenshot
-  - action: select
-    selector: "#variableDialog rtgl-select[data-field-name='scope'] [data-testid='select-button']"
-    steps:
-      - action: click
-  - action: waitFor
     selector: "#variableDialog rtgl-select[data-field-name='scope'] [id^='option']:has-text('Account')"
     state: visible
     timeoutMs: 5000
@@ -152,12 +147,9 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#variableDialog rtgl-text:has-text('Shared by every playthrough for this player.')"
+    selector: "#variableDialog rtgl-select[data-field-name='scope'] [data-testid='select-button']:has-text('Account')"
     state: visible
     timeoutMs: 5000
-  - action: wait
-    ms: 250
-  - action: screenshot
   - action: select
     selector: "#variableDialog rtgl-input[data-field-name='name'] input"
     steps:

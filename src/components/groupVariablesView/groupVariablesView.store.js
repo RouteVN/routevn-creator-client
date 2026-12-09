@@ -93,25 +93,6 @@ const getScopeLabel = (scope, copy = {}) => {
   return copy.scopeContextLabel ?? "Playthrough";
 };
 
-const getScopeDescription = (scope, copy = {}) => {
-  if (scope === "device") {
-    return (
-      copy.scopeDeviceDescription ??
-      "Shared by every playthrough on this device. Loading a save doesn't change it. Use it for settings, like text speed or volume."
-    );
-  }
-  if (scope === "account") {
-    return (
-      copy.scopeAccountDescription ??
-      "Shared by every playthrough for this player. Loading a save doesn't change it. Use it for progress that carries over, like endings reached."
-    );
-  }
-  return (
-    copy.scopeContextDescription ??
-    "Starts at its default in each new playthrough. Loading a save brings back the value from that save. Use it for story progress, like affection or choices made."
-  );
-};
-
 const getVariableTypeLabel = (variableType, copy = {}) => {
   if (variableType === "object") {
     return copy.variableTypeObjectLabel ?? "Object";
@@ -359,7 +340,11 @@ const createVariableForm = (copy = {}) => ({
       name: "scope",
       type: "select",
       label: copy.scopeLabel ?? "Scope",
-      description: "${scopeDescription}",
+      tooltip: {
+        content:
+          copy.scopeTooltip ??
+          "Playthrough: Starts at its default in each new playthrough. Loading a save brings back the value from that save. Use it for story progress, like affection or choices made. Device: Shared by every playthrough on this device. Use it for settings, like text speed or volume. Account: Shared by every playthrough for this player. Use it for progress that carries over, like endings reached.",
+      },
       required: true,
       placeholder: copy.selectOptionPlaceholder ?? "Select an option",
       options: [
@@ -2174,7 +2159,6 @@ export const selectViewData = ({ state, props, i18n }) => {
     saveButton: copy.saveButton ?? "Save",
     context: {
       values: defaultValues,
-      scopeDescription: getScopeDescription(defaultValues.scope, copy),
       enumValueOptions,
       variableTypeOptions,
     },

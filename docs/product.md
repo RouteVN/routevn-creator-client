@@ -152,8 +152,8 @@ Systems:
 #### Variable Scope
 
 A variable's scope decides when its value starts over and whether saves change
-it. The Scope field in the variable dialog explains the selected scope under
-its label.
+it. In the variable dialog, the info icon next to the Scope label opens one hint
+that explains all three scopes.
 
 | Scope (stored as)       | Value                                                                                 | Loading a save          | Use for                                     |
 | ----------------------- | ------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------- |

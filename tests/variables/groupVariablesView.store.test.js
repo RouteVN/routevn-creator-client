@@ -154,39 +154,44 @@ describe("groupVariablesView.store", () => {
   });
 
   it.each([EN_I18N, JA_I18N])(
-    "explains the selected scope under the Scope field",
+    "explains every scope in one hint on the Scope field",
     (i18n) => {
       const copy = i18n.variablesPage;
-      expect(copy.scopeContextDescription).toEqual(expect.any(String));
+      expect(copy.scopeTooltip).toEqual(expect.any(String));
       const state = createInitialState();
       openAddDialog(
         { state },
         { groupId: "folder-1", valueSource: "variable" },
       );
 
-      expect(renderScopeField(state, i18n)).toMatchObject({
+      const scopeField = renderScopeField(state, i18n);
+      expect(scopeField).toMatchObject({
         label: copy.scopeLabel,
-        description: copy.scopeContextDescription,
+        tooltip: { content: copy.scopeTooltip },
         options: [
           { value: "context", label: copy.scopeContextLabel },
           { value: "device", label: copy.scopeDeviceLabel },
           { value: "account", label: copy.scopeAccountLabel },
         ],
       });
+      expect(scopeField.description).toBeUndefined();
+      for (const label of [
+        copy.scopeContextLabel,
+        copy.scopeDeviceLabel,
+        copy.scopeAccountLabel,
+      ]) {
+        expect(copy.scopeTooltip).toContain(label);
+      }
 
       updateFormValues({ state }, { scope: "device" });
-      expect(renderScopeField(state, i18n).description).toBe(
-        copy.scopeDeviceDescription,
-      );
-
-      updateFormValues({ state }, { scope: "account" });
-      expect(renderScopeField(state, i18n).description).toBe(
-        copy.scopeAccountDescription,
-      );
+      expect(renderScopeField(state, i18n)).toMatchObject({
+        tooltip: { content: copy.scopeTooltip },
+      });
+      expect(renderScopeField(state, i18n).description).toBeUndefined();
     },
   );
 
-  it("explains the saved scope when editing a variable", () => {
+  it("shows the scope hint when editing a variable", () => {
     const state = createInitialState();
     openEditDialog(
       { state },
@@ -203,8 +208,10 @@ describe("groupVariablesView.store", () => {
       },
     );
 
-    expect(renderScopeField(state, EN_I18N).description).toBe(
-      "Shared by every playthrough on this device. Loading a save doesn't change it. Use it for settings, like text speed or volume.",
+    const scopeField = renderScopeField(state, EN_I18N);
+    expect(scopeField.description).toBeUndefined();
+    expect(scopeField.tooltip.content).toBe(
+      "Playthrough: Starts at its default in each new playthrough. Loading a save brings back the value from that save. Use it for story progress, like affection or choices made. Device: Shared by every playthrough on this device. Use it for settings, like text speed or volume. Account: Shared by every playthrough for this player. Use it for progress that carries over, like endings reached.",
     );
   });
 
