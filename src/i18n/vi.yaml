@@ -2673,7 +2673,7 @@ variablesPage:
   scopeContextLabel: "Lượt chơi"
   scopeDeviceLabel: "Thiết bị"
   scopeLabel: "Phạm vi"
-  scopeTooltip: "Lượt chơi: bắt đầu từ giá trị mặc định ở mỗi lượt chơi mới. Tải một bản lưu sẽ đưa giá trị trở về như trong bản lưu đó. Dùng cho tiến trình câu chuyện, như độ thiện cảm hoặc các lựa chọn đã đưa ra. Thiết bị: dùng chung một giá trị cho mọi lượt chơi trên thiết bị này. Dùng cho cài đặt, như tốc độ chữ hoặc âm lượng. Tài khoản: dùng chung một giá trị cho mọi lượt chơi của người chơi này. Dùng cho tiến trình được giữ sang lượt chơi sau, như các kết thúc đã đạt được."
+  scopeTooltip: "Lượt chơi: bắt đầu từ giá trị mặc định ở mỗi lượt chơi mới. Tải một bản lưu sẽ đưa giá trị trở về như trong bản lưu đó. Dùng cho tiến trình câu chuyện, như độ thiện cảm hoặc các lựa chọn đã đưa ra.\nThiết bị: dùng chung một giá trị cho mọi lượt chơi trên thiết bị này. Dùng cho cài đặt, như tốc độ chữ hoặc âm lượng.\nTài khoản: dùng chung một giá trị cho mọi lượt chơi của người chơi này. Dùng cho tiến trình được giữ sang lượt chơi sau, như các kết thúc đã đạt được."
   searchVariablesPlaceholder: "Tìm kiếm biến…"
   selectFolderBeforeAddingVariable: "Hãy chọn thư mục trước khi thêm biến."
   title: "Biến"

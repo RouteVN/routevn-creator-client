@@ -2685,7 +2685,7 @@ variablesPage:
   scopeContextLabel: "Rozgrywka"
   scopeDeviceLabel: "Urządzenie"
   scopeLabel: "Zakres"
-  scopeTooltip: "Rozgrywka: zaczyna od wartości domyślnej w każdej nowej rozgrywce. Wczytanie zapisu przywraca wartość z tego zapisu. Używaj jej do postępów w fabule, takich jak sympatia czy dokonane wybory. Urządzenie: ta sama we wszystkich rozgrywkach na tym urządzeniu. Używaj jej do ustawień, takich jak szybkość tekstu czy głośność. Konto: ta sama we wszystkich rozgrywkach tego gracza. Używaj jej do postępów przechodzących do kolejnych rozgrywek, takich jak zdobyte zakończenia."
+  scopeTooltip: "Rozgrywka: zaczyna od wartości domyślnej w każdej nowej rozgrywce. Wczytanie zapisu przywraca wartość z tego zapisu. Używaj jej do postępów w fabule, takich jak sympatia czy dokonane wybory.\nUrządzenie: ta sama we wszystkich rozgrywkach na tym urządzeniu. Używaj jej do ustawień, takich jak szybkość tekstu czy głośność.\nKonto: ta sama we wszystkich rozgrywkach tego gracza. Używaj jej do postępów przechodzących do kolejnych rozgrywek, takich jak zdobyte zakończenia."
   searchVariablesPlaceholder: "Szukaj zmiennych…"
   selectFolderBeforeAddingVariable: "Wybierz folder, zanim dodasz zmienną."
   title: "Zmienne"

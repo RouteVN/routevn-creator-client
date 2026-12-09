@@ -2673,7 +2673,7 @@ variablesPage:
   scopeContextLabel: "Permainan"
   scopeDeviceLabel: "Perangkat"
   scopeLabel: "Cakupan"
-  scopeTooltip: "Permainan: dimulai dari nilai bawaan di setiap permainan baru. Memuat simpanan mengembalikan nilai dari simpanan itu. Gunakan untuk progres cerita, seperti kedekatan atau pilihan yang dibuat. Perangkat: sama di setiap permainan pada perangkat ini. Gunakan untuk pengaturan, seperti kecepatan teks atau volume. Akun: sama di setiap permainan untuk pemain ini. Gunakan untuk progres yang terbawa ke permainan berikutnya, seperti akhir cerita yang sudah dicapai."
+  scopeTooltip: "Permainan: dimulai dari nilai bawaan di setiap permainan baru. Memuat simpanan mengembalikan nilai dari simpanan itu. Gunakan untuk progres cerita, seperti kedekatan atau pilihan yang dibuat.\nPerangkat: sama di setiap permainan pada perangkat ini. Gunakan untuk pengaturan, seperti kecepatan teks atau volume.\nAkun: sama di setiap permainan untuk pemain ini. Gunakan untuk progres yang terbawa ke permainan berikutnya, seperti akhir cerita yang sudah dicapai."
   searchVariablesPlaceholder: "Cari variabel…"
   selectFolderBeforeAddingVariable: "Pilih folder sebelum menambahkan variabel."
   title: "Variabel"

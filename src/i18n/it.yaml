@@ -2673,7 +2673,7 @@ variablesPage:
   scopeContextLabel: "Partita"
   scopeDeviceLabel: "Dispositivo"
   scopeLabel: "Ambito"
-  scopeTooltip: "Partita: parte dal valore predefinito in ogni nuova partita. Caricare un salvataggio riporta il valore di quel salvataggio. Usala per i progressi della storia, come l’affetto o le scelte fatte. Dispositivo: è la stessa in tutte le partite su questo dispositivo. Usala per le impostazioni, come la velocità del testo o il volume. Account: è la stessa in tutte le partite di questo giocatore. Usala per i progressi che restano da una partita all’altra, come i finali raggiunti."
+  scopeTooltip: "Partita: parte dal valore predefinito in ogni nuova partita. Caricare un salvataggio riporta il valore di quel salvataggio. Usala per i progressi della storia, come l’affetto o le scelte fatte.\nDispositivo: è la stessa in tutte le partite su questo dispositivo. Usala per le impostazioni, come la velocità del testo o il volume.\nAccount: è la stessa in tutte le partite di questo giocatore. Usala per i progressi che restano da una partita all’altra, come i finali raggiunti."
   searchVariablesPlaceholder: "Cerca variabili…"
   selectFolderBeforeAddingVariable: "Seleziona una cartella prima di aggiungere una variabile."
   title: "Variabili"

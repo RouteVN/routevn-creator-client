@@ -175,13 +175,15 @@ describe("groupVariablesView.store", () => {
         ],
       });
       expect(scopeField.description).toBeUndefined();
-      for (const label of [
+      const lines = copy.scopeTooltip.split("\n");
+      expect(lines).toHaveLength(3);
+      [
         copy.scopeContextLabel,
         copy.scopeDeviceLabel,
         copy.scopeAccountLabel,
-      ]) {
-        expect(copy.scopeTooltip).toContain(label);
-      }
+      ].forEach((label, index) => {
+        expect(lines[index].startsWith(label)).toBe(true);
+      });
 
       updateFormValues({ state }, { scope: "device" });
       expect(renderScopeField(state, i18n)).toMatchObject({
@@ -211,7 +213,7 @@ describe("groupVariablesView.store", () => {
     const scopeField = renderScopeField(state, EN_I18N);
     expect(scopeField.description).toBeUndefined();
     expect(scopeField.tooltip.content).toBe(
-      "Playthrough: Starts at its default in each new playthrough. Loading a save brings back the value from that save. Use it for story progress, like affection or choices made. Device: Shared by every playthrough on this device. Use it for settings, like text speed or volume. Account: Shared by every playthrough for this player. Use it for progress that carries over, like endings reached.",
+      "Playthrough: Starts at its default in each new playthrough. Loading a save brings back the value from that save. Use it for story progress, like affection or choices made.\nDevice: Shared by every playthrough on this device. Use it for settings, like text speed or volume.\nAccount: Shared by every playthrough for this player. Use it for progress that carries over, like endings reached.",
     );
   });
 
