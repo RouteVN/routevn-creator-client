@@ -82,6 +82,17 @@ It should solve it by keeping the default experience simple while allowing users
 - Use the dialog's standard close affordance for cancellation instead of adding a redundant Cancel button.
 - Add an explicit Cancel action only when closing the dialog is unavailable or cancellation has distinct product behavior.
 
+## Terminology
+
+Use these terms the same way in UI copy, docs, and translations.
+
+- **Playthrough**: one run of the story, from starting a new game until the
+  player starts another one. A save records a point in a playthrough, and
+  loading it continues that playthrough from there. **Reset playthrough** in a
+  section transition, such as Start Game on a title screen, begins a new
+  playthrough. Project data and Route Engine store playthrough variables as
+  `scope: "context"`; the UI always says Playthrough, never Context.
+
 ## Examples
 
 ### 1. No-Code Authoring
@@ -137,6 +148,22 @@ UI:
 Systems:
 
 - variables
+
+#### Variable Scope
+
+A variable's scope decides when its value starts over and whether saves change
+it. The Scope field in the variable dialog explains the selected scope under
+its label.
+
+| Scope (stored as)       | Value                                                                                 | Loading a save          | Use for                                     |
+| ----------------------- | ------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------- |
+| Playthrough (`context`) | Starts at its default in each new playthrough and rewinds when the player rolls back. | Brings back saved value | Affection, choices made                     |
+| Device (`device`)       | One value shared by every playthrough on this device.                                 | Doesn't change it       | Settings: text speed, volume                |
+| Account (`account`)     | One value shared by every playthrough for this player.                                | Doesn't change it       | Progress that carries over: endings reached |
+
+Device and Account differ in purpose. The built-in player stores both on the
+player's device; Account values follow a player to other devices only when the
+app hosting the player provides account storage.
 
 ### Scene Map
 

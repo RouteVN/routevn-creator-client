@@ -29,12 +29,14 @@ import {
   updateOperationVariableOperand,
   updateOperationValueOperand,
 } from "../../src/components/groupVariablesView/groupVariablesView.store.js";
+import { selectForm } from "../../node_modules/@rettangoli/ui/src/components/form/form.store.js";
+import { EN_I18N, JA_I18N } from "../support/i18n.js";
 
 const TEST_I18N = {
   resourcePages: {},
   variablesPage: {
     booleanTrueLabel: "はい",
-    scopeContextLabel: "コンテキスト",
+    scopeContextLabel: "周回ごと",
     variableTypeBooleanLabel: "真偽値",
   },
 };
@@ -57,6 +59,17 @@ const createProps = () => ({
     },
   ],
 });
+
+// Renders the Scope field the way rtgl-form does, with the dialog's current
+// values, so the hint under it follows the selected option.
+const renderScopeField = (state, i18n) => {
+  const view = selectViewData({ state, props: { flatGroups: [] }, i18n });
+  const form = selectForm({
+    state: { formValues: view.defaultValues },
+    props: { form: view.variableForm, context: view.context },
+  });
+  return form.fields.find((field) => field.name === "scope");
+};
 
 const selectComputedVariableType = (state, variableType) => {
   updateFormValues({ state }, { variableType });
@@ -138,6 +151,78 @@ describe("groupVariablesView.store", () => {
       computedView.context.variableTypeOptions.map((option) => option.value),
     ).toEqual(["string", "number", "boolean"]);
     expect(computedView.operationBlock).toBeUndefined();
+  });
+
+  it.each([EN_I18N, JA_I18N])(
+    "explains the selected scope under the Scope field",
+    (i18n) => {
+      const copy = i18n.variablesPage;
+      expect(copy.scopeContextDescription).toEqual(expect.any(String));
+      const state = createInitialState();
+      openAddDialog(
+        { state },
+        { groupId: "folder-1", valueSource: "variable" },
+      );
+
+      expect(renderScopeField(state, i18n)).toMatchObject({
+        label: copy.scopeLabel,
+        description: copy.scopeContextDescription,
+        options: [
+          { value: "context", label: copy.scopeContextLabel },
+          { value: "device", label: copy.scopeDeviceLabel },
+          { value: "account", label: copy.scopeAccountLabel },
+        ],
+      });
+
+      updateFormValues({ state }, { scope: "device" });
+      expect(renderScopeField(state, i18n).description).toBe(
+        copy.scopeDeviceDescription,
+      );
+
+      updateFormValues({ state }, { scope: "account" });
+      expect(renderScopeField(state, i18n).description).toBe(
+        copy.scopeAccountDescription,
+      );
+    },
+  );
+
+  it("explains the saved scope when editing a variable", () => {
+    const state = createInitialState();
+    openEditDialog(
+      { state },
+      {
+        groupId: "folder-1",
+        itemId: "text-speed",
+        defaultValues: {
+          name: "Text Speed",
+          valueSource: "variable",
+          variableType: "number",
+          scope: "device",
+          default: 50,
+        },
+      },
+    );
+
+    expect(renderScopeField(state, EN_I18N).description).toBe(
+      "Shared by every playthrough on this device. Loading a save doesn't change it. Use it for settings, like text speed or volume.",
+    );
+  });
+
+  it("lists and searches context variables as Playthrough", () => {
+    const state = createInitialState();
+
+    setSearchQuery({ state }, { query: "playthrough" });
+
+    const viewData = selectViewData({
+      state,
+      props: createProps(),
+      i18n: EN_I18N,
+    });
+
+    expect(EN_I18N.variablesPage.scopeContextLabel).toBe("Playthrough");
+    expect(viewData.flatGroups[0].children).toMatchObject([
+      { id: "variable-1", scope: "Playthrough" },
+    ]);
   });
 
   it("uses a short update label in both edit dialogs", () => {

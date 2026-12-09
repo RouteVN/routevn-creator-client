@@ -90,7 +90,26 @@ const getScopeLabel = (scope, copy = {}) => {
   if (scope === "account") {
     return copy.scopeAccountLabel ?? "Account";
   }
-  return copy.scopeContextLabel ?? "Context";
+  return copy.scopeContextLabel ?? "Playthrough";
+};
+
+const getScopeDescription = (scope, copy = {}) => {
+  if (scope === "device") {
+    return (
+      copy.scopeDeviceDescription ??
+      "Shared by every playthrough on this device. Loading a save doesn't change it. Use it for settings, like text speed or volume."
+    );
+  }
+  if (scope === "account") {
+    return (
+      copy.scopeAccountDescription ??
+      "Shared by every playthrough for this player. Loading a save doesn't change it. Use it for progress that carries over, like endings reached."
+    );
+  }
+  return (
+    copy.scopeContextDescription ??
+    "Starts at its default in each new playthrough. Loading a save brings back the value from that save. Use it for story progress, like affection or choices made."
+  );
 };
 
 const getVariableTypeLabel = (variableType, copy = {}) => {
@@ -340,10 +359,11 @@ const createVariableForm = (copy = {}) => ({
       name: "scope",
       type: "select",
       label: copy.scopeLabel ?? "Scope",
+      description: "${scopeDescription}",
       required: true,
       placeholder: copy.selectOptionPlaceholder ?? "Select an option",
       options: [
-        { value: "context", label: copy.scopeContextLabel ?? "Context" },
+        { value: "context", label: copy.scopeContextLabel ?? "Playthrough" },
         { value: "device", label: copy.scopeDeviceLabel ?? "Device" },
         { value: "account", label: copy.scopeAccountLabel ?? "Account" },
       ],
@@ -2154,6 +2174,7 @@ export const selectViewData = ({ state, props, i18n }) => {
     saveButton: copy.saveButton ?? "Save",
     context: {
       values: defaultValues,
+      scopeDescription: getScopeDescription(defaultValues.scope, copy),
       enumValueOptions,
       variableTypeOptions,
     },
