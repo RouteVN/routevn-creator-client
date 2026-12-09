@@ -12,6 +12,7 @@ const {
   handleEditFormAction,
   handleProjectActionMenuClickItem,
   handleProjectActionsClick,
+  handlePublisherUploadClose,
   handleSceneTextAnalyticsRetry,
 } = projectPageHandlers;
 
@@ -895,7 +896,6 @@ describe("project page handlers", () => {
 
   it.each([
     ["web", "local", ["exportTemplate"]],
-    ["tauri", "local", ["exportTemplate"]],
     ["android", "cloud", ["exportTemplate"]],
     ["android", "local", ["export", "exportTemplate"]],
     ["ios", "local", ["export", "exportTemplate"]],
@@ -926,6 +926,43 @@ describe("project page handlers", () => {
       expect(items.at(-1).label).toBe(EN_I18N.projectPage.exportTemplate);
     },
   );
+
+  it("offers Export as template as a ZIP file or to RouteVN Publisher in the desktop app", () => {
+    const deps = {
+      appService: {
+        getPlatform: vi.fn(() => "tauri"),
+        getCurrentProjectEntry: vi.fn(() => ({ id: "project-1" })),
+      },
+      store: { openProjectActionMenu: vi.fn() },
+      render: vi.fn(),
+      i18n: EN_I18N,
+    };
+    const _event = {
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      currentTarget: {
+        getBoundingClientRect: () => ({ left: 0, right: 40, bottom: 40 }),
+      },
+    };
+
+    handleProjectActionsClick(deps, { _event });
+
+    const { items } = deps.store.openProjectActionMenu.mock.calls[0][0];
+    expect(items).toEqual([
+      {
+        label: "Export as template",
+        type: "item",
+        items: [
+          { label: "ZIP File", type: "item", value: "exportTemplate" },
+          {
+            label: "RouteVN Publisher",
+            type: "item",
+            value: "exportTemplatePublisher",
+          },
+        ],
+      },
+    ]);
+  });
 
   const createTemplateExportDeps = ({ prepareProjectTemplate } = {}) => {
     const progressDialog = {
@@ -1030,6 +1067,61 @@ describe("project page handlers", () => {
       message:
         "This project uses more than 2000 files, the most a template can hold.",
     });
+  });
+
+  it("opens the upload dialog for the project as a template from RouteVN Publisher", async () => {
+    const { deps } = createTemplateExportDeps();
+    deps.store.openPublisherUpload = vi.fn();
+
+    await handleProjectActionMenuClickItem(deps, {
+      _event: { detail: { item: { value: "exportTemplatePublisher" } } },
+    });
+
+    expect(deps.projectService.prepareProjectTemplate).toHaveBeenCalledWith({
+      name: "Night Train",
+      description: "A starter mystery.",
+    });
+    expect(deps.store.openPublisherUpload).toHaveBeenCalledOnce();
+    expect(deps.appService.saveFilePicker).not.toHaveBeenCalled();
+    expect(deps.render).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a project a template cannot hold before asking for a code", async () => {
+    const { ProjectTemplateExportError } = await import(
+      "../../src/internal/projectTemplatePackage.js"
+    );
+    const { deps } = createTemplateExportDeps({
+      prepareProjectTemplate: vi.fn(async () => {
+        throw new ProjectTemplateExportError(
+          "project_template_too_many_files",
+          "The project uses 2001 files.",
+        );
+      }),
+    });
+    deps.store.openPublisherUpload = vi.fn();
+
+    await handleProjectActionMenuClickItem(deps, {
+      _event: { detail: { item: { value: "exportTemplatePublisher" } } },
+    });
+
+    expect(deps.store.openPublisherUpload).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      title: EN_I18N.projectPage.errorTitle,
+      message:
+        "This project uses more than 2000 files, the most a template can hold.",
+    });
+  });
+
+  it("closes the upload dialog", () => {
+    const deps = {
+      store: { closePublisherUpload: vi.fn() },
+      render: vi.fn(),
+    };
+
+    handlePublisherUploadClose(deps);
+
+    expect(deps.store.closePublisherUpload).toHaveBeenCalledOnce();
+    expect(deps.render).toHaveBeenCalledOnce();
   });
 
   it("leads a failed template export alert with the localized message", async () => {

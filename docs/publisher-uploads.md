@@ -1,7 +1,8 @@
 # Uploading to RouteVN Publisher
 
 A draft version in RouteVN Publisher can get its build from Creator: a visual
-novel's from Versions, an asset pack's from its page. Publisher shows an
+novel's from Versions, an asset pack's from its page, and a project
+template's from the Project page's Export as template. Publisher shows an
 **upload code**, eight characters such as `K7QM4XRT`, and Creator uploads the
 build with it. Creator doesn't sign in: the code is the only
 credential.
@@ -39,7 +40,10 @@ What is built depends on the listing:
 | Direct Link        | The whole Web export ZIP       |
 
 A code for an asset pack or a project template doesn't get past the code step:
-the dialog says where to upload it instead.
+the dialog says where to upload it instead. The dialog sends the publication
+types it can build with the code, and RouteVN refuses a code for any other
+before it reserves an upload, so a code pasted in the wrong place doesn't hold
+up the publisher's other uploads.
 
 Only the desktop app offers the upload. It builds and sends a version's file
 from disk, so a build of up to 2 GB never passes through the webview.
@@ -52,9 +56,26 @@ sends the asset pack ZIP that Export saves, made from the pack as it is saved.
 A code for a visual novel or a project template doesn't get past the code
 step: the dialog says where to upload it instead.
 
-Creator makes the ZIP in memory, as Export does, then the desktop app saves it
-to its temporary folder and reads its size and SHA-256. Upload and Check then
-run as for a version, from disk.
+The ZIP has the entries Export's has. Creator makes the manifest and the
+previews, then the desktop app writes the ZIP to its temporary folder, copying
+each of the pack's files from disk, and reads its size and SHA-256. Upload and
+Check then run as for a version, from disk.
+
+## Uploading a project template
+
+On the Project page, the actions menu's **Export as template** offers **ZIP
+File**, which saves the template, and **RouteVN Publisher**, which opens the
+same dialog. A project a template can't hold is refused first, with the
+message ZIP File gives, before a code is asked for. The dialog sends the ZIP
+that ZIP File saves, named by the project's name and description. A code for
+a visual novel or an asset pack doesn't get past the code step: the dialog
+says where to upload it instead.
+
+The desktop app reads each of the template's files from disk for its size and
+SHA-256, which the manifest lists, then writes the ZIP as for an asset pack,
+copying the files from disk, so they never pass through the webview. Build
+follows the reading, then the writing. Upload and Check then run as for a
+version.
 
 ## Retries and errors
 
@@ -65,14 +86,17 @@ run as for a version, from disk.
   play offers no Try Again: the version is a fixed snapshot, so the member
   creates a new version and uploads that. Nor does an asset pack RouteVN
   can't import, or one over Publisher's limits for an asset pack: the same
-  saved picks make the same ZIP.
+  saved picks make the same ZIP. Nor does a project template RouteVN can't
+  open, or one over the limits: the member changes the project, then
+  uploads it again.
 - Use a Different Code drops the build, since another code may be for a
   listing that takes the other file.
 - A code that was mistyped, replaced, used or expired, or that was replaced
   during the upload, asks for a new code.
 - A rejection is named as Publisher names it: a file that didn't arrive
   complete, a check that couldn't run, a Visual Novel Store build that can't
-  be played, or an asset pack that can't be imported or is over the limits.
+  be played, an asset pack that can't be imported or is over the limits, or
+  a project template that can't be opened or is over the limits.
 - A call that fails to reach RouteVN during the check is made again, since the
   check goes on without it, until about a minute of calls in a row have
   failed.

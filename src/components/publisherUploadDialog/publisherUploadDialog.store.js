@@ -1,15 +1,16 @@
 import { formatFileSize } from "../../internal/files.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 
-// Uploading a version or an asset pack to RouteVN Publisher with an upload
-// code, in steps: `code` takes the code; `confirm` shows where the build
-// goes; `upload` builds, uploads and waits for RouteVN's check; `done` says it
-// worked.
+// Uploading a version, an asset pack or the project as a template to RouteVN
+// Publisher with an upload code, in steps: `code` takes the code; `confirm`
+// shows where the build goes; `upload` builds, uploads and waits for
+// RouteVN's check; `done` says it worked.
 
 const STAGES = ["build", "upload", "check"];
 
 // What each source can upload, by publication type, and how the dialog names
-// it. A version is opened from Versions, an asset pack from its page.
+// it. A version is opened from Versions, an asset pack from its page, and a
+// project template from the Project page's Export as template.
 const UPLOADS = {
   version: {
     VISUAL_NOVEL_STORE: {
@@ -30,10 +31,17 @@ const UPLOADS = {
       sendsKey: "sendsAssetPack",
     },
   },
+  projectTemplate: {
+    PROJECT_TEMPLATE: {
+      buildKind: "projectTemplate",
+      listingKey: "projectTemplateListing",
+      sendsKey: "sendsProjectTemplate",
+    },
+  },
 };
 
 // A code for a publication the source can't build is uploaded from
-// elsewhere.
+// elsewhere. RouteVN refuses it on prepare, before reserving an upload.
 const ELSEWHERE_ERRORS = {
   VISUAL_NOVEL_STORE: "visualNovelCode",
   VISUAL_NOVEL_DIRECT: "visualNovelCode",
@@ -43,8 +51,8 @@ const ELSEWHERE_ERRORS = {
 
 // A failure the code itself caused: a new code is needed, not a retry.
 const NEW_CODE_REASONS = ["codeNotFound", "codeExpired", "uploadNotFound"];
-// A failure no retry fixes: the same version or saved picks build the same
-// file again.
+// A failure no retry fixes: the same version, saved picks or project build
+// the same file again.
 const FINAL_REJECTIONS = ["CONTENT_INVALID", "POLICY_VIOLATION"];
 const isFinal = ({ reason, rejectionCode }) =>
   reason === "tooLarge" ||
@@ -57,6 +65,10 @@ const REJECTION_KEYS_FOR = {
   ASSET_PACK: {
     CONTENT_INVALID: "assetPackInvalidError",
     POLICY_VIOLATION: "assetPackOverLimitError",
+  },
+  PROJECT_TEMPLATE: {
+    CONTENT_INVALID: "projectTemplateInvalidError",
+    POLICY_VIOLATION: "projectTemplateOverLimitError",
   },
 };
 const REJECTION_KEYS = {
@@ -80,8 +92,12 @@ const errorKey = ({ reason, rejectionCode }, publicationType) => {
 };
 
 // Versions opens the dialog with a version, an asset pack's page with the
-// pack's id.
-const sourceOf = (state) => (state.assetPackId ? "assetPack" : "version");
+// pack's id, and Export as template with the project's name and description.
+const sourceOf = (state) => {
+  if (state.assetPackId) return "assetPack";
+  if (state.projectTemplate) return "projectTemplate";
+  return "version";
+};
 const uploadFor = (state) =>
   UPLOADS[sourceOf(state)][state.prepared?.publicationType];
 
@@ -90,6 +106,7 @@ export const createInitialState = () => ({
   version: undefined,
   applicationInfo: undefined,
   assetPackId: undefined,
+  projectTemplate: undefined,
   step: "code",
   codeInput: "",
   code: undefined,
@@ -111,12 +128,14 @@ export const syncFromProps = ({ state }, { props }) => {
   state.version = props.version;
   state.applicationInfo = props.applicationInfo;
   state.assetPackId = props.assetPackId;
+  state.projectTemplate = props.projectTemplate;
   if (!opening) return;
   Object.assign(state, createInitialState(), {
     open: true,
     version: props.version,
     applicationInfo: props.applicationInfo,
     assetPackId: props.assetPackId,
+    projectTemplate: props.projectTemplate,
   });
 };
 
@@ -130,19 +149,17 @@ export const startPrepare = ({ state }) => {
   state.error = undefined;
 };
 
-export const showCodeError = ({ state }, { reason }) => {
+// A code for another source's publication says where to upload it instead.
+export const showCodeError = ({ state }, { reason, publicationType }) => {
   state.preparing = false;
-  state.error = { reason };
+  state.error = {
+    reason: reason === "wrongType" ? ELSEWHERE_ERRORS[publicationType] : reason,
+  };
 };
 
-// The code's destination. A publication the source can build goes to the
-// confirm step; any other stays on the code step with where to go instead.
+// The code's destination, a publication the source can build.
 export const setPrepared = ({ state }, { code, prepared }) => {
   state.preparing = false;
-  if (!UPLOADS[sourceOf(state)][prepared.publicationType]) {
-    state.error = { reason: ELSEWHERE_ERRORS[prepared.publicationType] };
-    return;
-  }
   state.code = code;
   state.prepared = prepared;
   state.step = "confirm";
@@ -214,6 +231,11 @@ export const selectBuild = ({ state }) => state.build;
 export const selectVersion = ({ state }) => state.version;
 export const selectApplicationInfo = ({ state }) => state.applicationInfo;
 export const selectAssetPackId = ({ state }) => state.assetPackId;
+export const selectProjectTemplate = ({ state }) => state.projectTemplate;
+// The publications a code may be for, opened from this source.
+export const selectPublicationTypes = ({ state }) =>
+  Object.keys(UPLOADS[sourceOf(state)]);
+
 export const selectBuildKind = ({ state }) => uploadFor(state)?.buildKind;
 
 const formatProgress = ({ state, i18n }, copy) => {

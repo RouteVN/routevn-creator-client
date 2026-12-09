@@ -43,6 +43,9 @@ export const createInitialState = () => ({
     items: [],
   },
   isProjectExportLoading: false,
+  // Uploading the project as a template to RouteVN Publisher with an upload
+  // code, from Export as template.
+  isPublisherUploadOpen: false,
   isEditDialogOpen: false,
   isEditIconCropDialogOpen: false,
   editDefaultValues: {
@@ -99,6 +102,14 @@ export const selectIsProjectActionMenuOpen = ({ state }) =>
 
 export const setProjectExportLoading = ({ state }, { isLoading } = {}) => {
   state.isProjectExportLoading = !!isLoading;
+};
+
+export const openPublisherUpload = ({ state }) => {
+  state.isPublisherUploadOpen = true;
+};
+
+export const closePublisherUpload = ({ state }) => {
+  state.isPublisherUploadOpen = false;
 };
 
 export const openEditDialog = ({ state }, _payload = {}) => {
@@ -290,6 +301,13 @@ export const selectViewData = ({ state, i18n }) => {
     editForm,
     isProjectExportLoading: state.isProjectExportLoading,
     projectExportLoadingStatusText: copy.exportingProject,
+    isPublisherUploadOpen: state.isPublisherUploadOpen,
+    // The project's name and description name its template, as Export as
+    // template names it.
+    publisherUploadTemplate: {
+      name: state.project.name,
+      description: state.project.description,
+    },
     projectSource: state.project.source,
     projectActionMenu: state.projectActionMenu,
     tabletLandscapeContentStyle: buildTabletLandscapeContentColumnStyle(state),

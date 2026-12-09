@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  closePublisherUpload,
   createInitialState,
   openEditDialog,
+  openPublisherUpload,
   selectProjectAnalyticsRequestId,
   selectViewData,
   setCurrentProject,
@@ -13,6 +15,29 @@ import {
 import { EN_I18N, FR_I18N } from "../support/i18n.js";
 
 describe("project page store", () => {
+  it("opens the upload dialog with the project's name and description, which name its template", () => {
+    const state = createInitialState();
+    setCurrentProject(
+      { state },
+      { project: { name: "Project One", description: "A starter story." } },
+    );
+    expect(selectViewData({ state, i18n: EN_I18N }).isPublisherUploadOpen).toBe(
+      false,
+    );
+
+    openPublisherUpload({ state });
+    let viewData = selectViewData({ state, i18n: EN_I18N });
+    expect(viewData.isPublisherUploadOpen).toBe(true);
+    expect(viewData.publisherUploadTemplate).toEqual({
+      name: "Project One",
+      description: "A starter story.",
+    });
+
+    closePublisherUpload({ state });
+    viewData = selectViewData({ state, i18n: EN_I18N });
+    expect(viewData.isPublisherUploadOpen).toBe(false);
+  });
+
   it("uses two full-width resource columns only in touch mode", () => {
     const state = createInitialState();
 

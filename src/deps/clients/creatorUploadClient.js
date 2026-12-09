@@ -22,6 +22,8 @@ const PUBLICATION_TYPES = [
 // Why a call failed, as `reason`:
 // - `codeNotFound`: no draft has the code, or it was replaced or used.
 // - `codeExpired`: the code's 30 minutes passed.
+// - `wrongType`: the code is for a publication this source can't build;
+//   `publicationType` names it.
 // - `uploadQuota`: the publisher has too many uploads waiting.
 // - `uploadNotFound`: a newer upload with the code replaced this one.
 // - `uploadExpired`: the upload wasn't completed within its hour.
@@ -43,6 +45,11 @@ const unavailable = (cause) =>
 const reasonFor = ({ code, details }) => {
   if (code === "UPLOAD_CODE_UNAVAILABLE") {
     return details?.reason === "EXPIRED" ? "codeExpired" : "codeNotFound";
+  }
+  if (code === "UPLOAD_CODE_WRONG_TYPE") {
+    return PUBLICATION_TYPES.includes(details?.publicationType)
+      ? "wrongType"
+      : "unavailable";
   }
   if (code === "UPLOAD_POLICY_VIOLATION") return "uploadQuota";
   if (code === "UPLOAD_NOT_FOUND") return "uploadNotFound";
@@ -132,7 +139,14 @@ export const createCreatorUploadClient = ({
     }
     if (isObject(body?.error?.data)) {
       const reason = reasonFor(body.error.data);
-      throw new CreatorUploadError(reason, `${method} failed: ${reason}.`);
+      const error = new CreatorUploadError(
+        reason,
+        `${method} failed: ${reason}.`,
+      );
+      if (reason === "wrongType") {
+        error.publicationType = body.error.data.details.publicationType;
+      }
+      throw error;
     }
     if (!isObject(body?.result)) {
       throw unavailable(new Error(`${method} returned no result.`));
@@ -160,8 +174,13 @@ export const createCreatorUploadClient = ({
 
   return {
     // Where the code's build goes, and a signed form to POST it with.
-    async prepareBuildUpload({ code }) {
-      const result = await call("creator.prepareBuildUpload", { code });
+    // RouteVN refuses a code for a publication not in `publicationTypes`
+    // before it reserves an upload for it.
+    async prepareBuildUpload({ code, publicationTypes }) {
+      const result = await call("creator.prepareBuildUpload", {
+        code,
+        publicationTypes,
+      });
       if (!isPreparedUpload(result)) {
         throw unavailable(new Error("Invalid prepared upload."));
       }

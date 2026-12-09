@@ -33,6 +33,24 @@ const stepStates = (view) =>
   view.steps.map(({ label, state, detail }) => ({ label, state, detail }));
 
 describe("publisherUploadDialog store", () => {
+  it.each([
+    [
+      { open: true, version: { id: "v1" } },
+      ["VISUAL_NOVEL_STORE", "VISUAL_NOVEL_DIRECT"],
+    ],
+    [{ open: true, assetPackId: "pack-1" }, ["ASSET_PACK"]],
+    [
+      { open: true, projectTemplate: { name: "Project One", description: "" } },
+      ["PROJECT_TEMPLATE"],
+    ],
+  ])(
+    "prepares a code for only the publications its source can build: %#",
+    (props, types) => {
+      const { store } = createStore(EN_I18N, props);
+      expect(store.selectPublicationTypes()).toEqual(types);
+    },
+  );
+
   it("opens on the code step", () => {
     const { store } = createStore();
     const view = store.selectViewData();
@@ -74,13 +92,10 @@ describe("publisherUploadDialog store", () => {
     ["ASSET_PACK", /asset pack/],
     ["PROJECT_TEMPLATE", /Export as template/],
   ])(
-    "stops a %s code before building, pointing to where it goes",
+    "names where a %s code goes when RouteVN refuses it for this source",
     (type, message) => {
       const { store } = createStore();
-      store.setPrepared({
-        code: "K7QM4XRT",
-        prepared: prepared({ publicationType: type }),
-      });
+      store.showCodeError({ reason: "wrongType", publicationType: type });
 
       const view = store.selectViewData();
       expect(view.isCodeStep).toBe(true);
@@ -230,13 +245,10 @@ describe("publisherUploadDialog store", () => {
       ["VISUAL_NOVEL_DIRECT", /Versions/],
       ["PROJECT_TEMPLATE", /Export as template/],
     ])(
-      "stops a %s code before building, pointing to where it goes",
+      "names where a %s code goes when RouteVN refuses it for this source",
       (type, message) => {
         const { store } = createAssetPackStore();
-        store.setPrepared({
-          code: "K7QM4XRT",
-          prepared: prepared({ publicationType: type }),
-        });
+        store.showCodeError({ reason: "wrongType", publicationType: type });
 
         const view = store.selectViewData();
         expect(view.isCodeStep).toBe(true);
@@ -262,6 +274,76 @@ describe("publisherUploadDialog store", () => {
         const view = store.selectViewData();
         expect(view.errorMessage).toMatch(message);
         // The pack's saved picks build the same ZIP again.
+        expect(view.canRetry).toBe(false);
+      },
+    );
+  });
+
+  describe("opened from Export as template", () => {
+    const projectTemplate = {
+      name: "Project One",
+      description: "A starter story.",
+    };
+    const createTemplateStore = () =>
+      createStore(EN_I18N, { open: true, projectTemplate });
+
+    it("shows where the template goes, and that its ZIP is sent", () => {
+      const { store } = createTemplateStore();
+      store.setPrepared({
+        code: "K7QM4XRT",
+        prepared: prepared({
+          publicationType: "PROJECT_TEMPLATE",
+          publicationName: "Template One",
+          versionName: "1.0.0",
+        }),
+      });
+
+      const view = store.selectViewData();
+      expect(view.isConfirmStep).toBe(true);
+      expect(view.destinationRows).toEqual([
+        { label: "Publication", value: "Template One" },
+        { label: "Version", value: "1.0.0" },
+        { label: "Listing", value: "Project template" },
+        { label: "Creator sends", value: "The project template ZIP" },
+      ]);
+      expect(store.selectBuildKind()).toBe("projectTemplate");
+      expect(store.selectProjectTemplate()).toEqual(projectTemplate);
+    });
+
+    it.each([
+      ["VISUAL_NOVEL_STORE", /Versions/],
+      ["VISUAL_NOVEL_DIRECT", /Versions/],
+      ["ASSET_PACK", /asset pack/],
+    ])(
+      "names where a %s code goes when RouteVN refuses it for this source",
+      (type, message) => {
+        const { store } = createTemplateStore();
+        store.showCodeError({ reason: "wrongType", publicationType: type });
+
+        const view = store.selectViewData();
+        expect(view.isCodeStep).toBe(true);
+        expect(view.errorMessage).toMatch(message);
+      },
+    );
+
+    it.each([
+      ["CONTENT_INVALID", /can't open this project template/],
+      ["POLICY_VIOLATION", /over the limits/],
+    ])(
+      "names a %s rejection as Publisher does, with no Try again",
+      (rejectionCode, message) => {
+        const { store } = createTemplateStore();
+        store.setPrepared({
+          code: "K7QM4XRT",
+          prepared: prepared({ publicationType: "PROJECT_TEMPLATE" }),
+        });
+        store.startRun({ runId: "run-1" });
+        store.setStage({ stage: "check" });
+        store.failRun({ reason: "rejected", rejectionCode });
+
+        const view = store.selectViewData();
+        expect(view.errorMessage).toMatch(message);
+        // The same project makes the same ZIP again.
         expect(view.canRetry).toBe(false);
       },
     );

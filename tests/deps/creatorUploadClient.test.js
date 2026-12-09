@@ -73,11 +73,14 @@ describe("resolveCreatorRpcUrl", () => {
 });
 
 describe("prepareBuildUpload", () => {
-  it("sends the code alone, without credentials, and reads where the build goes", async () => {
+  it("sends the code and the publications it may be for, without credentials, and reads where the build goes", async () => {
     const { client, fetchImpl } = createClient([result(prepared)]);
 
     await expect(
-      client.prepareBuildUpload({ code: "K7QM4XRT" }),
+      client.prepareBuildUpload({
+        code: "K7QM4XRT",
+        publicationTypes: ["ASSET_PACK"],
+      }),
     ).resolves.toEqual(prepared);
 
     const [url, init] = fetchImpl.mock.calls[0];
@@ -86,7 +89,25 @@ describe("prepareBuildUpload", () => {
     expect(init.headers["X-RouteVN-RPC"]).toBe("1");
     expect(sentBody(fetchImpl)).toMatchObject({
       method: "creator.prepareBuildUpload",
-      params: { code: "K7QM4XRT" },
+      params: { code: "K7QM4XRT", publicationTypes: ["ASSET_PACK"] },
+    });
+  });
+
+  it("names the publication a code is for when RouteVN refuses it as another's", async () => {
+    const { client } = createClient([
+      rpcError("UPLOAD_CODE_WRONG_TYPE", {
+        publicationType: "PROJECT_TEMPLATE",
+      }),
+    ]);
+    await expect(
+      client.prepareBuildUpload({
+        code: "K7QM4XRT",
+        publicationTypes: ["ASSET_PACK"],
+      }),
+    ).rejects.toMatchObject({
+      name: "CreatorUploadError",
+      reason: "wrongType",
+      publicationType: "PROJECT_TEMPLATE",
     });
   });
 
