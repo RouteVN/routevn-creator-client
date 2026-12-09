@@ -165,6 +165,38 @@ const readScene = async ({ pictureColor, addressPictureColor, textColor }) => {
   };
 };
 
+// Runs in the page. What a failed check needs to be understood: the state of
+// the graphics context and the colours the canvas does show.
+const describeCanvas = async () => {
+  const canvas = window.graphicsService.getCanvas();
+  const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+  const rendererInfo = context?.getExtension("WEBGL_debug_renderer_info");
+  const frame = await window.graphicsService.extractCanvas();
+  const probe = document.createElement("canvas");
+  probe.width = frame.width;
+  probe.height = frame.height;
+  const probeContext = probe.getContext("2d", { willReadFrequently: true });
+  probeContext.drawImage(frame, 0, 0);
+  const { data } = probeContext.getImageData(0, 0, probe.width, probe.height);
+  const colorCounts = new Map();
+  for (let offset = 0; offset < data.length; offset += 4) {
+    const color = data.slice(offset, offset + 4).join(",");
+    colorCounts.set(color, (colorCounts.get(color) ?? 0) + 1);
+  }
+  return {
+    canvasSize: [canvas.width, canvas.height],
+    frameSize: [frame.width, frame.height],
+    contextLost: context?.isContextLost(),
+    version: context?.getParameter(context.VERSION),
+    renderer: rendererInfo
+      ? context.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL)
+      : undefined,
+    commonColors: [...colorCounts]
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, 4),
+  };
+};
+
 // Runs in the page. Loses the context without a graphics process to kill.
 const loseContextInPage = async () => {
   const canvas = window.graphicsService.getCanvas();
@@ -185,7 +217,7 @@ const loseContextInPage = async () => {
   await restored;
 };
 
-const waitForScene = async (page, colors, description) => {
+const waitForScene = async (page, colors, description, messages) => {
   const deadline = Date.now() + RESTORE_TIMEOUT_MS;
   let scene;
   while (Date.now() < deadline) {
@@ -195,7 +227,10 @@ const waitForScene = async (page, colors, description) => {
     if (scene.picture && scene.addressPicture && scene.text) return scene;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  assert.fail(`${description}: ${JSON.stringify(scene)}`);
+  const canvas = await page.evaluate(describeCanvas).catch((error) => ({
+    error: error.message,
+  }));
+  assert.fail(`${description}: ${JSON.stringify({ scene, canvas, messages })}`);
 };
 
 const runInBrowser = async ({ browserType, fixture }) => {
@@ -207,6 +242,13 @@ const runInBrowser = async ({ browserType, fixture }) => {
     page.setDefaultTimeout(30_000);
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
+    // Warnings and errors the page logged, for the message of a failed check.
+    const messages = [];
+    page.on("console", (message) => {
+      if (message.type() === "warning" || message.type() === "error") {
+        messages.push(message.text().slice(0, 300));
+      }
+    });
     let addressPicture;
     await page.route("https://fixture.test/**", (route) => {
       const { pathname } = new URL(route.request().url());
@@ -246,7 +288,12 @@ const runInBrowser = async ({ browserType, fixture }) => {
       addressPictureUrl: ADDRESS_PICTURE_URL,
       ...colors,
     });
-    const before = await waitForScene(page, colors, `${name}: first drawing`);
+    const before = await waitForScene(
+      page,
+      colors,
+      `${name}: first drawing`,
+      messages,
+    );
 
     const ownGraphicsProcessIds = graphicsProcessIds().filter(
       (id) => !otherGraphicsProcessIds.has(id),
@@ -265,6 +312,7 @@ const runInBrowser = async ({ browserType, fixture }) => {
       page,
       colors,
       `${name}: the pictures and the text did not come back`,
+      messages,
     );
     assert.ok(
       after.decodedPictures > before.decodedPictures,
