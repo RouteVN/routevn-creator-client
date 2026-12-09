@@ -1102,12 +1102,15 @@ dependencies = [
 name = "routevn-exporter-jni"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "jni",
  "routevn-android-export",
  "routevn-exporter",
  "routevn-windows-export",
  "serde",
  "serde_json",
+ "tempfile",
+ "zip 4.6.1",
 ]
 
 [[package]]

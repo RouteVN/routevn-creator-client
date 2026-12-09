@@ -20,6 +20,9 @@ import {
   selectTypeMenuResourceType,
   startSavingPicks,
   setPickerResourceType,
+  setPlatform,
+  openPublisherUpload,
+  closePublisherUpload,
   selectViewData,
   setFilesData,
   setAssetPack,
@@ -227,6 +230,53 @@ const createResourceDataByType = () => {
 };
 
 describe("asset package store", () => {
+  it("offers RouteVN Publisher next to Download in the desktop app only", () => {
+    const state = createInitialState();
+    let viewData = selectViewData({ state, i18n: EN_I18N });
+    expect(viewData.showPublisherUpload).toBe(false);
+
+    setPlatform({ state }, { platform: "tauri" });
+    viewData = selectViewData({ state, i18n: EN_I18N });
+    expect(viewData.showPublisherUpload).toBe(true);
+    expect(viewData.publisherUploadLabel).toBe("RouteVN Publisher");
+  });
+
+  it("disables RouteVN Publisher while the picks save, since it uploads them as saved", () => {
+    const state = createInitialState();
+    setResourceData(
+      { state },
+      { resourceDataByType: createResourceDataByType() },
+    );
+    openPicker({ state });
+    toggleFolder({ state }, { resourceType: "images", folderId: "folder-1" });
+    applyPicker({ state });
+    expect(
+      selectViewData({ state, i18n: EN_I18N }).publisherUploadDisabled,
+    ).toBe(false);
+
+    startSavingPicks({ state });
+    expect(
+      selectViewData({ state, i18n: EN_I18N }).publisherUploadDisabled,
+    ).toBe(true);
+  });
+
+  it("opens the upload dialog for the asset pack being edited", () => {
+    const state = createInitialState();
+    setAssetPack(
+      { state },
+      { assetPackId: "pack-1", name: "Pack One", resources: [] },
+    );
+
+    openPublisherUpload({ state });
+    let viewData = selectViewData({ state, i18n: EN_I18N });
+    expect(viewData.isPublisherUploadOpen).toBe(true);
+    expect(viewData.assetPackId).toBe("pack-1");
+
+    closePublisherUpload({ state });
+    viewData = selectViewData({ state, i18n: EN_I18N });
+    expect(viewData.isPublisherUploadOpen).toBe(false);
+  });
+
   it("lists each type with resources and its folders, and uses the compact touch shell", () => {
     const state = createInitialState();
     expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({

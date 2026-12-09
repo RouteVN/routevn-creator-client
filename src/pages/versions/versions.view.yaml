@@ -43,6 +43,10 @@ refs:
     eventListeners:
       close:
         handler: handleVersionFormClose
+  publisherUploadDialog:
+    eventListeners:
+      close:
+        handler: handlePublisherUploadClose
   platformDetailsDialog:
     eventListeners:
       close:
@@ -192,4 +196,5 @@ template:
                       - $if showWindowsInstallerButton:
                           - rtgl-button#exportConfirmationInstallerButton v=se pre=download: ${exportWindowsInstallerButton}
                       - rtgl-button#exportConfirmationConfirmButton v=pr pre=download: ${exportConfirmationConfirmLabel}
+  - rvn-publisher-upload-dialog#publisherUploadDialog :open=${isPublisherUploadOpen} :version=${publisherUploadVersion} :applicationInfo=${publisherUploadApplicationInfo}: null
   - rtgl-dropdown-menu#dropdownMenu ?open=${dropdownMenu.isOpen} x=${dropdownMenu.x} y=${dropdownMenu.y} :items=${dropdownMenu.items}: null

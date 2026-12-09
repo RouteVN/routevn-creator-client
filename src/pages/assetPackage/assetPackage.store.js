@@ -1,3 +1,4 @@
+import { canUploadToPublisher } from "../../internal/uploadCode.js";
 import { formatList } from "../../internal/dates.js";
 import {
   ASSET_PACKAGE_RESOURCE_CONFIGS,
@@ -101,6 +102,9 @@ export const createInitialState = () => ({
   assetPackId: undefined,
   assetPackName: "",
   isTouchMode: false,
+  platform: undefined,
+  // Uploading the asset pack to RouteVN Publisher with an upload code.
+  isPublisherUploadOpen: false,
   filesData: { items: {} },
   // The project's scenes and sections, which name the story links.
   scenesData: { items: {}, tree: [] },
@@ -133,6 +137,18 @@ export const createInitialState = () => ({
 export const setUiConfig = ({ state }, { uiConfig } = {}) => {
   state.isTouchMode =
     uiConfig?.id === "touch" || uiConfig?.inputMode === "touch";
+};
+
+export const setPlatform = ({ state }, { platform } = {}) => {
+  state.platform = platform;
+};
+
+export const openPublisherUpload = ({ state }) => {
+  state.isPublisherUploadOpen = true;
+};
+
+export const closePublisherUpload = ({ state }) => {
+  state.isPublisherUploadOpen = false;
 };
 
 export const setFilesData = ({ state }, { filesData } = {}) => {
@@ -840,6 +856,7 @@ export const selectViewData = ({ state, i18n }) => {
       ),
     0,
   );
+  const exportDisabled = pickedCount === 0 || comesWith.isInvalid;
 
   return {
     ...state,
@@ -862,6 +879,13 @@ export const selectViewData = ({ state, i18n }) => {
     pickerTypes,
     pickerSection,
     comesWith,
-    exportDisabled: pickedCount === 0 || comesWith.isInvalid,
+    exportDisabled,
+    // The asset pack's ZIP can go to a draft in RouteVN Publisher with an
+    // upload code, on the platforms that send it from disk.
+    showPublisherUpload: canUploadToPublisher(state.platform),
+    publisherUploadLabel: copy.publisherUploadButton,
+    // The upload makes the ZIP from the picks as saved, so it waits for a
+    // save in flight.
+    publisherUploadDisabled: exportDisabled || state.isSavingPicks,
   };
 };

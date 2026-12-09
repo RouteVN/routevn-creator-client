@@ -53,6 +53,12 @@ rm -rf _site
 mkdir -p _site
 cp -rf static/* _site/
 
+# The debug app opens dev.html from the dev server. It is the Android page
+# with the local RouteVN API added to connect-src, so development builds can
+# call it, as for Publisher uploads. Packaged builds keep index.html's policy.
+LOCAL_API_ORIGIN=$(node -e 'console.log(new URL(process.env.VITE_ROUTEVN_ASSET_STORE_RPC_URL || "http://127.0.0.1:3100").origin)')
+sed "s#connect-src #connect-src ${LOCAL_API_ORIGIN} #" static/android/index.html > _site/android/dev.html
+
 # The installed @rettangoli/ui generator; the rtgl CLI can pin an older one.
 bun run build:icons
 mkdir -p _site/public
@@ -82,5 +88,5 @@ else
   echo "adb not found. Install Android platform tools or run adb reverse manually."
 fi
 
-echo "Android debug app URL: http://127.0.0.1:${PORT}/android/index.html"
+echo "Android debug app URL: http://127.0.0.1:${PORT}/android/dev.html"
 exec "${RTGL_BIN}" fe watch -s src/setup.android.js -p "${PORT}"

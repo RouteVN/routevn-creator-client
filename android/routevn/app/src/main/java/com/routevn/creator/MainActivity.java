@@ -99,8 +99,11 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://" + APP_ASSET_HOST + "/web/index.html";
     private static final String DEV_SERVER_HOST = "127.0.0.1";
     private static final int DEV_SERVER_PORT = 3001;
+    // The Android page with the local RouteVN API allowed by its CSP, made by
+    // scripts/watch-android.sh. Packaged builds never load it.
+    private static final String DEV_SERVER_PAGE = "/android/dev.html";
     private static final String DEV_SERVER_URL =
-        "http://" + DEV_SERVER_HOST + ":" + DEV_SERVER_PORT + "/android/index.html";
+        "http://" + DEV_SERVER_HOST + ":" + DEV_SERVER_PORT + DEV_SERVER_PAGE;
     private static final String APP_ORIGIN = "https://" + APP_ASSET_HOST;
     private static final String DEV_SERVER_ORIGIN =
         "http://" + DEV_SERVER_HOST + ":" + DEV_SERVER_PORT;
@@ -212,6 +215,11 @@ public class MainActivity extends Activity {
     // for the same reason.
     private final ExecutorService apkExportExecutor =
         Executors.newSingleThreadExecutor();
+    // Publisher builds and uploads run for minutes too. Cancelling an upload
+    // is answered on the bridge thread while the upload runs here.
+    private final ExecutorService publisherExecutor =
+        Executors.newSingleThreadExecutor();
+    private PublisherBuilds publisherBuilds;
     private final Object androidPlayerTemplateLock = new Object();
     private final Object windowsPlayerTemplateLock = new Object();
     private final Runnable finishSplashRunnable = this::finishSplash;
@@ -232,6 +240,7 @@ public class MainActivity extends Activity {
 
         super.onCreate(savedInstanceState);
         applyPhonePortraitLock();
+        publisherBuilds = new PublisherBuilds(new File(getCacheDir(), "publisher-builds"));
 
         // Backups run on their own thread and only borrow the bridge thread,
         // which owns the project databases, for short snapshot steps. Nothing
@@ -841,7 +850,7 @@ public class MainActivity extends Activity {
             return "/web/index.html".equals(uri.getPath());
         }
         return isDebugDevServerUrl(uri) &&
-            "/android/index.html".equals(uri.getPath());
+            DEV_SERVER_PAGE.equals(uri.getPath());
     }
 
     private boolean openExternalUri(Uri uri) {
@@ -940,6 +949,8 @@ public class MainActivity extends Activity {
         backupScheduler.detach(backupHost);
         importExecutor.shutdownNow();
         apkExportExecutor.shutdownNow();
+        publisherBuilds.cancelRunning();
+        publisherExecutor.shutdownNow();
         // Cancellation is immediate; cleanup must wait behind storage work on
         // its own thread, not hold Activity destruction on media copies/hashes.
         bridgeExecutor.execute(() -> {
@@ -1353,6 +1364,21 @@ public class MainActivity extends Activity {
                 return;
             }
 
+            if (
+                "createPublisherBuild".equals(method) ||
+                "createPublisherZipBuild".equals(method) ||
+                "digestPublisherBuildFiles".equals(method) ||
+                "uploadPublisherBuild".equals(method)
+            ) {
+                String publisherRequestId = requestId;
+                JSONObject publisherPayload = payload;
+                publisherExecutor.execute(() -> reply.accept(attachBridgeResponseMetadata(
+                    publisherRequestId,
+                    runPublisherMethod(method, publisherPayload)
+                )));
+                return;
+            }
+
             switch (method) {
                 case "createTempFolder":
                 case "removeTempFolder":
@@ -1473,6 +1499,18 @@ public class MainActivity extends Activity {
                 return bridge.discardPendingSaveDocument(payloadJson);
             case "createDistributionZipStreamedToUri":
                 return bridge.createDistributionZipStreamedToUri(payloadJson);
+            case "cancelPublisherUpload":
+                // Names the upload to stop, so one that hasn't started yet
+                // stops as it starts.
+                publisherBuilds.cancel(payload.getString("exportId"));
+                return bridgeSuccess(true);
+            case "discardPublisherBuild":
+                try {
+                    publisherBuilds.discard(payload.getString("path"));
+                    return bridgeSuccess(true);
+                } catch (CodedException error) {
+                    return bridgeFailure(error);
+                }
             case "getAndroidExportAvailability":
                 return bridgeSuccess(getAndroidExportAvailability());
             case "getWindowsExportAvailability":
@@ -4130,6 +4168,173 @@ public class MainActivity extends Activity {
 
     private File importRoot() {
         return new File(getCacheDir(), "project-import");
+    }
+
+    /**
+     * Builds and uploads for RouteVN Publisher. JavaScript names project
+     * files by id and builds by the path a build call returned; native code
+     * resolves both, so only project files are read and only builds are sent.
+     * Every failure message is "<code>: <detail>".
+     */
+    private String runPublisherMethod(String method, JSONObject payload) {
+        try {
+            NativeExporter.ProgressListener progress = apkExportProgressListener(
+                payload.getString("exportId"),
+                System.nanoTime()
+            );
+            switch (method) {
+                case "createPublisherBuild":
+                    return bridgeSuccess(publisherBuildJson(createPublisherBuild(payload, progress)));
+                case "createPublisherZipBuild":
+                    return bridgeSuccess(publisherBuildJson(createPublisherZipBuild(payload, progress)));
+                case "digestPublisherBuildFiles": {
+                    JSONArray fileIds = payload.getJSONArray("fileIds");
+                    List<File> files = new ArrayList<>();
+                    for (int index = 0; index < fileIds.length(); index += 1) {
+                        files.add(publisherProjectFile(payload.getString("projectId"), fileIds.getString(index)));
+                    }
+                    JSONArray digests = new JSONArray();
+                    for (PublisherBuilds.Digest digest : PublisherBuilds.digestFiles(files, progress)) {
+                        digests.put(new JSONObject()
+                            .put("sizeBytes", digest.sizeBytes)
+                            .put("sha256", digest.sha256));
+                    }
+                    return bridgeSuccess(digests);
+                }
+                case "uploadPublisherBuild": {
+                    JSONArray fieldPairs = payload.getJSONArray("fields");
+                    List<String[]> fields = new ArrayList<>();
+                    for (int index = 0; index < fieldPairs.length(); index += 1) {
+                        JSONArray pair = fieldPairs.getJSONArray(index);
+                        fields.add(new String[] { pair.getString(0), pair.getString(1) });
+                    }
+                    publisherBuilds.upload(
+                        payload.getString("exportId"),
+                        payload.getString("path"),
+                        payload.getString("url"),
+                        fields,
+                        progress
+                    );
+                    return bridgeSuccess(true);
+                }
+                default:
+                    throw new IllegalArgumentException("Unsupported publisher method.");
+            }
+        } catch (Throwable error) {
+            return bridgeFailure(publisherFailure(error));
+        }
+    }
+
+    // The Web export's package.bin (kind "package") or its whole ZIP (kind
+    // "zip"), made by the exporter from the project's files on disk.
+    private PublisherBuilds.Build createPublisherBuild(
+        JSONObject payload,
+        NativeExporter.ProgressListener progress
+    ) throws Exception {
+        String kind = payload.getString("kind");
+        if (!"package".equals(kind) && !"zip".equals(kind)) {
+            throw new IllegalArgumentException("Unsupported build kind.");
+        }
+        JSONObject nativePayload = new JSONObject();
+        nativePayload.put("kind", kind);
+        nativePayload.put(
+            "assets",
+            buildDistributionZipAssets(
+                safePathSegment(payload.getString("projectId")),
+                payload.optJSONArray("fileEntries")
+            )
+        );
+        nativePayload.put("instructionsJson", payload.getString("instructionsJson"));
+        for (String key : new String[] { "indexHtml", "mainJs", "manifestJson", "webIconFileId" }) {
+            String value = optionalJsonString(payload, key);
+            if (value != null) {
+                nativePayload.put(key, value);
+            }
+        }
+        return publisherBuilds.create("package".equals(kind) ? ".bin" : ".zip", file -> {
+            nativePayload.put("outputPath", file.getAbsolutePath());
+            try {
+                NativeExporter.createPublisherBuild(nativePayload, progress);
+            } catch (NativeExporter.ExportFailure error) {
+                throw publisherFailure(error);
+            }
+            if ("zip".equals(kind)) {
+                validateDistributionZip(file, true);
+            }
+        });
+    }
+
+    // A ZIP Creator lists, such as an asset pack's or a project template's:
+    // project files by id, small bytes made in JavaScript, and folders.
+    private PublisherBuilds.Build createPublisherZipBuild(
+        JSONObject payload,
+        NativeExporter.ProgressListener progress
+    ) throws Exception {
+        String projectId = payload.getString("projectId");
+        JSONArray entries = payload.getJSONArray("entries");
+        JSONArray nativeEntries = new JSONArray();
+        for (int index = 0; index < entries.length(); index += 1) {
+            JSONObject entry = entries.getJSONObject(index);
+            String kind = entry.getString("kind");
+            JSONObject nativeEntry = new JSONObject()
+                .put("kind", kind)
+                .put("name", entry.getString("name"));
+            if ("file".equals(kind)) {
+                nativeEntry.put(
+                    "path",
+                    publisherProjectFile(projectId, entry.getString("fileId")).getAbsolutePath()
+                );
+            } else if ("bytes".equals(kind)) {
+                nativeEntry.put("base64", entry.getString("base64"));
+            } else if (!"folder".equals(kind)) {
+                throw new IllegalArgumentException("Unsupported ZIP entry.");
+            }
+            nativeEntries.put(nativeEntry);
+        }
+        JSONObject nativePayload = new JSONObject().put("entries", nativeEntries);
+        return publisherBuilds.create(".zip", file -> {
+            nativePayload.put("outputPath", file.getAbsolutePath());
+            try {
+                NativeExporter.createPublisherZipBuild(nativePayload, progress);
+            } catch (NativeExporter.ExportFailure error) {
+                throw publisherFailure(error);
+            }
+        });
+    }
+
+    private File publisherProjectFile(String projectId, String fileId) throws Exception {
+        String safeFileId = safePathSegment(fileId);
+        File file = resolveSafeRelativeFile(
+            new File(getProjectRoot(safePathSegment(projectId)), "files"),
+            safeFileId
+        );
+        if (!file.isFile()) {
+            throw new CodedException("buildFailed", "Required project file is missing: " + safeFileId);
+        }
+        return file;
+    }
+
+    private static JSONObject publisherBuildJson(PublisherBuilds.Build build) throws Exception {
+        return new JSONObject()
+            .put("path", build.file.getAbsolutePath())
+            .put("sizeBytes", build.sizeBytes)
+            .put("sha256", build.sha256);
+    }
+
+    // Keeps a coded failure; the exporter's keeps its code (buildFailed or
+    // tooLarge); anything else failed the build.
+    private static CodedException publisherFailure(Throwable error) {
+        if (error instanceof CodedException) {
+            return (CodedException) error;
+        }
+        if (error instanceof NativeExporter.ExportFailure) {
+            return new CodedException(((NativeExporter.ExportFailure) error).code, error.getMessage());
+        }
+        String message = error.getMessage();
+        return new CodedException(
+            "buildFailed",
+            message == null || message.trim().isEmpty() ? error.getClass().getSimpleName() : message
+        );
     }
 
     private TempFolders tempFolders() {

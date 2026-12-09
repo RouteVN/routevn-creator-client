@@ -118,6 +118,25 @@ final class NativeExporter {
         );
     }
 
+    /**
+     * Writes a Publisher build to {outputPath}: the Web export's package.bin
+     * (kind "package") or its whole ZIP (kind "zip").
+     */
+    static void createPublisherBuild(
+        JSONObject payload,
+        ProgressListener listener
+    ) throws Exception {
+        exporterResult(nativeCreatePublisherBuild(payload.toString(), listener));
+    }
+
+    /** Writes a stored ZIP of {entries} to {outputPath} as a Publisher build. */
+    static void createPublisherZipBuild(
+        JSONObject payload,
+        ProgressListener listener
+    ) throws Exception {
+        exporterResult(nativeCreatePublisherZipBuild(payload.toString(), listener));
+    }
+
     /** Makes a signing key for {applicationName, applicationId}. */
     static JSONObject createAndroidSigningKey(JSONObject payload) throws Exception {
         return exporterResult(nativeCreateAndroidSigningKey(payload.toString()));
@@ -160,6 +179,16 @@ final class NativeExporter {
     );
 
     private static native String nativeExportWindowsExecutable(
+        String payloadJson,
+        ProgressListener listener
+    );
+
+    private static native String nativeCreatePublisherBuild(
+        String payloadJson,
+        ProgressListener listener
+    );
+
+    private static native String nativeCreatePublisherZipBuild(
         String payloadJson,
         ProgressListener listener
     );

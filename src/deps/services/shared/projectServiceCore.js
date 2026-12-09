@@ -141,6 +141,7 @@ export const createProjectServiceCore = ({
   const projectTemplateExportService = createProjectTemplateExportService({
     getFileContent: assetService.getFileContent,
     getRepository: () => repositoryService.getCachedRepository(),
+    digestProjectFiles: exportService.digestProjectFiles,
   });
 
   const getCurrentProjectId = () =>
@@ -1337,6 +1338,48 @@ export const createProjectServiceCore = ({
     promptDistributionZipPath: exportService.promptDistributionZipPath,
     createDistributionZipStreamedToPath:
       exportService.createDistributionZipStreamedToPath,
+    createPublisherBuild: exportService.createPublisherBuild,
+    // An asset pack's ZIP, made from its saved picks as its Export makes it,
+    // written from disk as a build to upload: `{ path, sizeBytes, sha256 }`.
+    async createAssetPackPublisherBuild({ assetPackId }) {
+      const entries =
+        await assetPackageExportService.createSavedAssetPackEntries({
+          assetPackId,
+        });
+      return exportService.createPublisherZipBuild({ entries });
+    },
+    // The open project's template ZIP, as Export as template makes it,
+    // written from disk as a build to upload: `{ path, sizeBytes, sha256 }`.
+    // The files are read for their SHA-256, then written: `onProgress`
+    // follows both, as bytes.
+    async createProjectTemplatePublisherBuild({
+      name,
+      description,
+      onProgress,
+    }) {
+      let readTotal = 0;
+      const entries =
+        await projectTemplateExportService.createOpenProjectTemplateEntries({
+          name,
+          description,
+          onProgress: ({ current, total }) => {
+            readTotal = total;
+            onProgress({ current, total: total * 2 });
+          },
+        });
+      return exportService.createPublisherZipBuild({
+        entries,
+        onProgress: ({ current, total }) => {
+          onProgress({
+            current: readTotal + current,
+            total: readTotal + total,
+          });
+        },
+      });
+    },
+    uploadPublisherBuild: exportService.uploadPublisherBuild,
+    cancelPublisherUpload: exportService.cancelPublisherUpload,
+    discardPublisherBuild: exportService.discardPublisherBuild,
     promptWindowsExecutablePath: exportService.promptWindowsExecutablePath,
     promptWindowsInstallerPath: exportService.promptWindowsInstallerPath,
     getWindowsExportAvailability: exportService.getWindowsExportAvailability,

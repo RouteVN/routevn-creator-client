@@ -7,6 +7,8 @@ use routevn_exporter::{
 };
 use serde::{Deserialize, Serialize};
 
+mod publisher_build;
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NativeExportRequest {
@@ -291,6 +293,38 @@ pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeExportWindo
         &payload_json,
         &listener,
         routevn_windows_export::host::export_portable_executable,
+    );
+    new_java_string(&mut env, json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeCreatePublisherBuild(
+    mut env: JNIEnv,
+    _class: JClass,
+    payload_json: JString,
+    listener: JObject,
+) -> jstring {
+    let json = run_export(
+        &mut env,
+        &payload_json,
+        &listener,
+        publisher_build::create_build,
+    );
+    new_java_string(&mut env, json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeCreatePublisherZipBuild(
+    mut env: JNIEnv,
+    _class: JClass,
+    payload_json: JString,
+    listener: JObject,
+) -> jstring {
+    let json = run_export(
+        &mut env,
+        &payload_json,
+        &listener,
+        publisher_build::create_zip_build,
     );
     new_java_string(&mut env, json)
 }

@@ -1,5 +1,9 @@
 import JSZip from "jszip";
 import { createWaveformThumbnail } from "../../clients/web/fileProcessors.js";
+import {
+  createAssetPackageManifest,
+  createSavedAssetPackContents,
+} from "../../../internal/assetPackageManifest.js";
 import { getFontFaceWeightDescriptor } from "../../../internal/fontCapabilities.js";
 import { toFontIds } from "../../../internal/fontIds.js";
 import { createLayoutThumbnailSource } from "../../../internal/layoutPreview.js";
@@ -46,6 +50,51 @@ const packageItems = (manifest, resourceType) => ({
 
 export const getPackageFilePath = (fileId) =>
   `files/${encodeURIComponent(fileId)}`;
+
+// A package ZIP's entries, in order, with each folder they are in listed as
+// an entry of its own, `{ name }`, before the first entry in it, as JSZip
+// writes them.
+export const withFolderEntries = (entries) => {
+  const listed = new Set();
+  const result = [];
+  const addFolders = (name) => {
+    const slash = name.lastIndexOf("/", name.length - 2);
+    if (slash < 0) return;
+    const folder = name.slice(0, slash + 1);
+    if (listed.has(folder)) return;
+    addFolders(folder);
+    listed.add(folder);
+    result.push({ name: folder });
+  };
+  for (const entry of entries) {
+    addFolders(entry.name);
+    result.push(entry);
+  }
+  return result;
+};
+
+/**
+ * A ZIP of `entries`, in order and stored, as Export saves it: bytes made in
+ * memory (`{ name, bytes }`), a project file read with `readFile`
+ * (`{ name, fileId }`), or a folder (`{ name }`).
+ */
+export const createZipBundle = async ({ entries, readFile }) => {
+  const zip = new JSZip();
+  for (const entry of entries) {
+    if (entry.bytes !== undefined) {
+      zip.file(entry.name, entry.bytes);
+    } else if (entry.fileId !== undefined) {
+      zip.file(entry.name, await readFile(entry.fileId));
+    } else {
+      zip.folder(entry.name);
+    }
+  }
+  return zip.generateAsync({
+    type: "blob",
+    mimeType: "application/zip",
+    compression: "STORE",
+  });
+};
 
 export const readProjectFile = async ({
   fileId,
@@ -150,12 +199,9 @@ const addGeneratedVideoPreviews = async ({
   });
 };
 
-const createSourceFileReader = ({
-  fileBytesById,
-  getFileContent,
-  fetchImpl,
-}) => {
-  const sourceFileBytesById = new Map(fileBytesById);
+// Reads a project file once, however many previews are made from it.
+const createSourceFileReader = ({ getFileContent, fetchImpl }) => {
+  const sourceFileBytesById = new Map();
   return async (fileId) => {
     if (!sourceFileBytesById.has(fileId)) {
       sourceFileBytesById.set(
@@ -169,22 +215,24 @@ const createSourceFileReader = ({
 
 const addSoundWaveformPreviews = async ({
   manifest,
+  packageFileIds,
   fileBytesById,
+  readSourceFile,
   renderWaveformThumbnail,
 }) => {
   const files = manifest.repository?.files?.items ?? {};
   const sounds = packageItems(manifest, "sounds");
 
   for (const [soundId, sound] of Object.entries(sounds)) {
-    if (sound.type !== "sound" || !sound.waveformDataFileId) {
+    if (
+      sound.type !== "sound" ||
+      !sound.waveformDataFileId ||
+      !packageFileIds.includes(sound.waveformDataFileId)
+    ) {
       continue;
     }
 
-    const waveformBytes = fileBytesById.get(sound.waveformDataFileId);
-    if (!waveformBytes) {
-      continue;
-    }
-
+    const waveformBytes = await readSourceFile(sound.waveformDataFileId);
     const waveformData = JSON.parse(new TextDecoder().decode(waveformBytes));
     await addGeneratedPreview({
       blob: await renderWaveformThumbnail({ waveformData }),
@@ -668,31 +716,26 @@ export const createAssetPackageExportService = ({
   renderAnimationPreviews = renderDefaultAnimationPreviews,
   renderParticlePreviews = renderDefaultParticlePreviews,
   createLayoutPreviewRenderer = createDefaultLayoutPreviewRenderer,
-}) => ({
-  async createAssetPackageBundle({ manifest } = {}) {
+}) => {
+  // The package's entries: the manifest, each project file by ID, then the
+  // previews made for it. `readSourceFile` reads the files previews are made
+  // from.
+  const createEntries = async ({ manifest, readSourceFile }) => {
     const exportManifest = structuredClone(manifest);
     const sourceRepository = getRepositoryState?.() ?? manifest.repository;
     const files = exportManifest.repository?.files?.items ?? {};
+    const packageFileIds = Object.keys(files);
+    // The previews' bytes, by the file ID each is listed under.
     const fileBytesById = new Map();
-
-    for (const fileId of Object.keys(files)) {
-      fileBytesById.set(
-        fileId,
-        await readProjectFile({ fileId, getFileContent, fetchImpl }),
-      );
-    }
-    const readSourceFile = createSourceFileReader({
-      fileBytesById,
-      getFileContent,
-      fetchImpl,
-    });
 
     await generatePreviewStage({
       label: "sound waveform",
       generate: () =>
         addSoundWaveformPreviews({
           manifest: exportManifest,
+          packageFileIds,
           fileBytesById,
+          readSourceFile,
           renderWaveformThumbnail,
         }),
     });
@@ -763,18 +806,69 @@ export const createAssetPackageExportService = ({
         }),
     });
 
-    const zip = new JSZip();
-    zip.file(
-      "asset-package.json",
-      `${JSON.stringify(exportManifest, undefined, 2)}\n`,
-    );
-    for (const [fileId, bytes] of fileBytesById) {
-      zip.file(getPackageFilePath(fileId), bytes);
+    const entries = [
+      {
+        name: "asset-package.json",
+        bytes: new TextEncoder().encode(
+          `${JSON.stringify(exportManifest, undefined, 2)}\n`,
+        ),
+      },
+    ];
+    for (const fileId of packageFileIds) {
+      entries.push({ name: getPackageFilePath(fileId), fileId });
     }
+    for (const [fileId, bytes] of fileBytesById) {
+      entries.push({
+        name: getPackageFilePath(fileId),
+        bytes: new Uint8Array(bytes),
+      });
+    }
+    return withFolderEntries(entries);
+  };
 
-    return zip.generateAsync({
-      type: "blob",
-      mimeType: "application/zip",
-    });
-  },
-});
+  const service = {
+    /**
+     * The entries of the ZIP Export makes of `manifest`, for a ZIP written
+     * elsewhere: each project file is listed by ID, and only the files
+     * previews are made from are read.
+     */
+    createAssetPackageEntries({ manifest }) {
+      return createEntries({
+        manifest,
+        readSourceFile: createSourceFileReader({ getFileContent, fetchImpl }),
+      });
+    },
+
+    // A saved asset pack's entries, made from its picks in the project's
+    // state as its Export makes them. Throws as the manifest does when the
+    // picks can't be exported.
+    createSavedAssetPackEntries({ assetPackId }) {
+      const manifest = createAssetPackageManifest(
+        createSavedAssetPackContents({
+          repositoryState: getRepositoryState(),
+          assetPackId,
+        }),
+      );
+      return service.createAssetPackageEntries({ manifest });
+    },
+
+    // Every file is read before any preview is made, so a file that can't be
+    // read fails the export first.
+    async createAssetPackageBundle({ manifest } = {}) {
+      const readSourceFile = createSourceFileReader({
+        getFileContent,
+        fetchImpl,
+      });
+      for (const fileId of Object.keys(
+        manifest.repository?.files?.items ?? {},
+      )) {
+        await readSourceFile(fileId);
+      }
+      return createZipBundle({
+        entries: await createEntries({ manifest, readSourceFile }),
+        readFile: readSourceFile,
+      });
+    },
+  };
+  return service;
+};

@@ -63,15 +63,35 @@ public class FileDownloaderTest {
         for (String url : new String[] {
             "https://example.com/one.zip", "http://localhost:3001/one.zip", "http://[::1]:8080/one.zip",
         }) {
-            assertEquals(url, FileDownloader.validateUrl(url).toString());
+            assertEquals(url, FileDownloader.validateUrl(url, true).toString());
         }
         for (String url : new String[] { "http://example.com/one.zip", "file:///tmp/one.zip", "https://", "not a url" }) {
             assertCode("invalidUrl", null, assertThrows(
                 "url accepted: " + url,
                 CodedException.class,
-                () -> FileDownloader.validateUrl(url)
+                () -> FileDownloader.validateUrl(url, true)
             ));
         }
+    }
+
+    @Test public void allowsLoopbackHttpOnlyInADebugBuild() throws Exception {
+        String url = "http://127.0.0.1:3100/one.zip";
+        assertCode("invalidUrl", null, assertThrows(
+            CodedException.class,
+            () -> FileDownloader.validateUrl(url, false)
+        ));
+        assertEquals(
+            "https://example.com/one.zip",
+            FileDownloader.validateUrl("https://example.com/one.zip", false).toString()
+        );
+        boolean allowed;
+        try {
+            FileDownloader.validateUrl(url);
+            allowed = true;
+        } catch (CodedException error) {
+            allowed = false;
+        }
+        assertEquals(BuildConfig.DEBUG, allowed);
     }
 
     @Test public void followsRedirectsToANewFileAndReturnsTheFinalUrlAndContentDisposition() throws Exception {
