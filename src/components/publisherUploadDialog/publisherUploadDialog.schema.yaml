@@ -1,5 +1,5 @@
 componentName: rvn-publisher-upload-dialog
-description: Uploads a version to a draft in RouteVN Publisher with an upload code. The code is pasted, its destination shown, then the version is built, uploaded and checked as a list of steps.
+description: Uploads a version or an asset pack to a draft in RouteVN Publisher with an upload code. The code is pasted, its destination shown, then the build is made, uploaded and checked as a list of steps.
 propsSchema:
   type: object
   properties:
@@ -11,6 +11,9 @@ propsSchema:
     applicationInfo:
       type: object
       description: The project's Web platform details, which name the build.
+    assetPackId:
+      type: string
+      description: The asset pack to upload, as it is saved, when opened from its page instead of Versions.
 events:
   close:
     type: object

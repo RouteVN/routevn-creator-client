@@ -1,8 +1,9 @@
 # Uploading to RouteVN Publisher
 
-A draft version in RouteVN Publisher can get its build from Creator. Publisher
-shows an **upload code**, eight characters such as `K7QM4XRT`, and Creator
-uploads the build with it. Creator doesn't sign in: the code is the only
+A draft version in RouteVN Publisher can get its build from Creator: a visual
+novel's from Versions, an asset pack's from its page. Publisher shows an
+**upload code**, eight characters such as `K7QM4XRT`, and Creator uploads the
+build with it. Creator doesn't sign in: the code is the only
 credential.
 
 ## Uploading a version
@@ -37,11 +38,23 @@ What is built depends on the listing:
 | Visual Novel Store | The Web export's `package.bin` |
 | Direct Link        | The whole Web export ZIP       |
 
-An asset pack's code, or a project template's, stops at the destination step
-with a message saying where to upload it instead.
+A code for an asset pack or a project template doesn't get past the code step:
+the dialog says where to upload it instead.
 
-Only the desktop app offers the upload. It builds and sends the file from
-disk, so a build of up to 2 GB never passes through the webview.
+Only the desktop app offers the upload. It builds and sends a version's file
+from disk, so a build of up to 2 GB never passes through the webview.
+
+## Uploading an asset pack
+
+The asset pack's page has **RouteVN Publisher** next to Export, disabled while
+Export is or while picks are being saved. It opens the same dialog, which
+sends the asset pack ZIP that Export saves, made from the pack as it is saved.
+A code for a visual novel or a project template doesn't get past the code
+step: the dialog says where to upload it instead.
+
+Creator makes the ZIP in memory, as Export does, then the desktop app saves it
+to its temporary folder and reads its size and SHA-256. Upload and Check then
+run as for a version, from disk.
 
 ## Retries and errors
 
@@ -50,14 +63,16 @@ disk, so a build of up to 2 GB never passes through the webview.
 - Try Again, after a dropped upload or a rejected check, prepares a new upload
   and sends the same build again. A Visual Novel Store build RouteVN can't
   play offers no Try Again: the version is a fixed snapshot, so the member
-  creates a new version and uploads that.
+  creates a new version and uploads that. Nor does an asset pack RouteVN
+  can't import, or one over Publisher's limits for an asset pack: the same
+  saved picks make the same ZIP.
 - Use a Different Code drops the build, since another code may be for a
   listing that takes the other file.
 - A code that was mistyped, replaced, used or expired, or that was replaced
   during the upload, asks for a new code.
 - A rejection is named as Publisher names it: a file that didn't arrive
-  complete, a check that couldn't run, or a Visual Novel Store build that
-  can't be played.
+  complete, a check that couldn't run, a Visual Novel Store build that can't
+  be played, or an asset pack that can't be imported or is over the limits.
 - A call that fails to reach RouteVN during the check is made again, since the
   check goes on without it, until about a minute of calls in a row have
   failed.

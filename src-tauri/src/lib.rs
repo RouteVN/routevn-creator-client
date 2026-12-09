@@ -88,6 +88,11 @@ mod publisher_upload {
     }
 
     #[tauri::command]
+    pub async fn save_publisher_build(_request: tauri::ipc::Request<'_>) -> Result<Value, String> {
+        Err(format!("buildFailed: {UNAVAILABLE}"))
+    }
+
+    #[tauri::command]
     pub async fn upload_publisher_build(
         _path: String,
         _url: String,
@@ -203,6 +208,7 @@ pub fn run() {
             publisher_upload::cancel_publisher_upload,
             publisher_upload::create_publisher_build,
             publisher_upload::discard_publisher_build,
+            publisher_upload::save_publisher_build,
             publisher_upload::upload_publisher_build,
             discord_presence::set_discord_presence_details,
             static_web_server::start_static_web_server,

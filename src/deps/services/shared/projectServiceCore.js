@@ -1338,6 +1338,18 @@ export const createProjectServiceCore = ({
     createDistributionZipStreamedToPath:
       exportService.createDistributionZipStreamedToPath,
     createPublisherBuild: exportService.createPublisherBuild,
+    // An asset pack's ZIP, made from its saved picks as its Export makes it,
+    // saved as a build to upload: `{ path, sizeBytes, sha256 }`.
+    async createAssetPackPublisherBuild({ assetPackId }) {
+      const bundle = await assetPackageExportService.createSavedAssetPackBundle(
+        {
+          assetPackId,
+        },
+      );
+      return exportService.savePublisherBuild({
+        bytes: new Uint8Array(await bundle.arrayBuffer()),
+      });
+    },
     uploadPublisherBuild: exportService.uploadPublisherBuild,
     cancelPublisherUpload: exportService.cancelPublisherUpload,
     discardPublisherBuild: exportService.discardPublisherBuild,

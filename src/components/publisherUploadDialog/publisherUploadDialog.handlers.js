@@ -61,7 +61,17 @@ const buildVersion = async (deps, { isCurrent }) => {
   });
 };
 
-// Builds the version (or reuses the build a failed run left), uploads it and
+const createBuild = (deps, { isCurrent }) => {
+  const { projectService, store } = deps;
+  if (store.selectBuildKind() === "assetPack") {
+    return projectService.createAssetPackPublisherBuild({
+      assetPackId: store.selectAssetPackId(),
+    });
+  }
+  return buildVersion(deps, { isCurrent });
+};
+
+// Builds the version or asset pack (or reuses the build a failed run left), uploads it and
 // waits for RouteVN's check. A retry prepares a new upload first (`retry`).
 // Cancelling or closing ends the run, and its late results are dropped.
 const runUpload = async (deps, { retry = false } = {}) => {
@@ -74,7 +84,7 @@ const runUpload = async (deps, { retry = false } = {}) => {
     let prepared = retry ? await prepareAgain(deps) : store.selectPrepared();
     let build = store.selectBuild();
     if (!build) {
-      build = await buildVersion(deps, { isCurrent });
+      build = await createBuild(deps, { isCurrent });
       if (!isCurrent()) {
         await projectService.discardPublisherBuild({ path: build.path });
         return;

@@ -43,7 +43,11 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
-const createDeps = ({ appService = {}, projectService = {} } = {}) => {
+const createDeps = ({
+  appService = {},
+  projectService = {},
+  props = { open: true, version, applicationInfo },
+} = {}) => {
   const state = dialogStore.createInitialState();
   const store = Object.fromEntries(
     Object.entries(dialogStore)
@@ -53,7 +57,7 @@ const createDeps = ({ appService = {}, projectService = {} } = {}) => {
         (payload) => fn({ state, i18n: EN_I18N }, payload),
       ]),
   );
-  store.syncFromProps({ props: { open: true, version, applicationInfo } });
+  store.syncFromProps({ props });
   const deps = {
     state,
     store,
@@ -72,6 +76,7 @@ const createDeps = ({ appService = {}, projectService = {} } = {}) => {
       uploadPublisherBuild: vi.fn(async () => {}),
       cancelPublisherUpload: vi.fn(async () => {}),
       discardPublisherBuild: vi.fn(async () => {}),
+      createAssetPackPublisherBuild: vi.fn(async () => build),
       ...projectService,
     },
   };
@@ -413,5 +418,30 @@ describe("publisherUploadDialog handlers", () => {
     await running;
 
     expect(deps.projectService.uploadPublisherBuild).not.toHaveBeenCalled();
+  });
+  it("uploads the asset pack's ZIP when opened from an asset pack", async () => {
+    const deps = createDeps({
+      appService: {
+        prepareBuildUpload: vi.fn(async () =>
+          prepared({ publicationType: "ASSET_PACK" }),
+        ),
+      },
+      props: { open: true, assetPackId: "pack-1" },
+    });
+    await continueWith(deps, "K7QM4XRT");
+
+    await handlers.handleUploadClick(deps);
+
+    expect(
+      deps.projectService.createAssetPackPublisherBuild,
+    ).toHaveBeenCalledWith({ assetPackId: "pack-1" });
+    expect(deps.projectService.createPublisherBuild).not.toHaveBeenCalled();
+    expect(deps.projectService.uploadPublisherBuild).toHaveBeenCalledWith(
+      expect.objectContaining({ path: build.path }),
+    );
+    expect(deps.appService.waitForBuildCheck).toHaveBeenCalledWith(
+      expect.objectContaining({ sizeBytes: build.sizeBytes, sha256: SHA256 }),
+    );
+    expect(deps.store.selectViewData().isDone).toBe(true);
   });
 });

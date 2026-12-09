@@ -1597,6 +1597,9 @@ export const createProjectExportService = ({
       getCurrentReference,
     });
 
+  service.savePublisherBuild = ({ bytes }) =>
+    fileAdapter.savePublisherBuild({ bytes });
+
   service.uploadPublisherBuild = ({ path, upload, onProgress }) =>
     fileAdapter.uploadPublisherBuild({ path, upload, onProgress });
 

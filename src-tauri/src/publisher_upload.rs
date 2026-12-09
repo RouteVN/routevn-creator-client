@@ -101,6 +101,18 @@ pub struct BuildSource {
     pub web_icon_file_id: Option<String>,
 }
 
+// A new, empty file in `folder` for a build.
+fn new_build_file(folder: &Path, suffix: &str) -> Result<PathBuf, String> {
+    fs::create_dir_all(folder).map_err(|error| err(BUILD_FAILED, error))?;
+    let (_, path) = tempfile::Builder::new()
+        .prefix("build-")
+        .suffix(suffix)
+        .tempfile_in(folder)
+        .and_then(|file| file.keep().map_err(|error| error.error))
+        .map_err(|error| err(BUILD_FAILED, error))?;
+    Ok(path)
+}
+
 /// Writes the build to a new file in `folder` and reads its size and SHA-256.
 /// A build over 2 GiB, or one that fails, leaves no file behind.
 pub fn create_build(
@@ -108,18 +120,25 @@ pub fn create_build(
     source: BuildSource,
     on_progress: &(dyn Fn(ZipExportProgress) + Send + Sync),
 ) -> Result<Build, String> {
-    fs::create_dir_all(folder).map_err(|error| err(BUILD_FAILED, error))?;
     let suffix = match source.kind {
         BuildKind::Package => ".bin",
         BuildKind::Zip => ".zip",
     };
-    let (_, path) = tempfile::Builder::new()
-        .prefix("build-")
-        .suffix(suffix)
-        .tempfile_in(folder)
-        .and_then(|file| file.keep().map_err(|error| error.error))
-        .map_err(|error| err(BUILD_FAILED, error))?;
-    let result = write_build(&path, source, on_progress);
+    let path = new_build_file(folder, suffix)?;
+    let result = write_build(&path, source, on_progress).and_then(|_| read_build(&path));
+    if result.is_err() {
+        let _ = fs::remove_file(&path);
+    }
+    result
+}
+
+/// Saves a ZIP Creator made itself, such as an asset pack's, as a build in
+/// `folder`, as `create_build` does.
+pub fn save_build(folder: &Path, bytes: &[u8]) -> Result<Build, String> {
+    let path = new_build_file(folder, ".zip")?;
+    let result = fs::write(&path, bytes)
+        .map_err(|error| err(BUILD_FAILED, error))
+        .and_then(|_| read_build(&path));
     if result.is_err() {
         let _ = fs::remove_file(&path);
     }
@@ -130,7 +149,7 @@ fn write_build(
     path: &Path,
     source: BuildSource,
     on_progress: &(dyn Fn(ZipExportProgress) + Send + Sync),
-) -> Result<Build, String> {
+) -> Result<(), String> {
     match source.kind {
         BuildKind::Package => routevn_exporter::create_package_bin_file_with_progress(
             path,
@@ -152,7 +171,11 @@ fn write_build(
         )
         .map(|_| ()),
     }
-    .map_err(|error| err(BUILD_FAILED, error))?;
+    .map_err(|error| err(BUILD_FAILED, error))
+}
+
+// A written build's size and SHA-256, refused over 2 GiB.
+fn read_build(path: &Path) -> Result<Build, String> {
     let size_bytes = fs::metadata(path)
         .map_err(|error| err(BUILD_FAILED, error))?
         .len();
@@ -326,8 +349,22 @@ pub async fn create_publisher_build(
     .map_err(|error| err(BUILD_FAILED, error))?
 }
 
-/// POSTs a build from `create_publisher_build` to a signed form: every field
-/// in order, then the file. Progress counts the file's bytes sent.
+/// Saves a ZIP Creator made itself, an asset pack's, sent as the request's
+/// raw body, and returns its path, size and SHA-256.
+#[tauri::command]
+pub async fn save_publisher_build(request: tauri::ipc::Request<'_>) -> Result<Build, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(err(BUILD_FAILED, "the build's bytes were not sent"));
+    };
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || save_build(&builds_folder(), &bytes))
+        .await
+        .map_err(|error| err(BUILD_FAILED, error))?
+}
+
+/// POSTs a build from `create_publisher_build` or `save_publisher_build` to a
+/// signed form: every field in order, then the file. Progress counts the
+/// file's bytes sent.
 #[tauri::command]
 pub async fn upload_publisher_build(
     path: String,
@@ -346,8 +383,8 @@ pub fn cancel_publisher_upload() {
     CANCEL_REQUESTED.store(true, Ordering::SeqCst);
 }
 
-/// Removes a build from `create_publisher_build`. A path outside the builds
-/// folder is left alone.
+/// Removes a build from `create_publisher_build` or `save_publisher_build`. A
+/// path outside the builds folder is left alone.
 #[tauri::command]
 pub fn discard_publisher_build(path: String) -> Result<(), String> {
     let path = owned_build(&builds_folder(), &path)?;
@@ -428,6 +465,22 @@ mod tests {
             tauri::async_runtime::block_on(upload_build(folder, path, url, &fields(), &mut sink));
         let events = events.lock().unwrap().clone();
         (result, events)
+    }
+
+    #[test]
+    fn a_saved_build_is_a_new_file_in_the_folder_with_its_size_and_sha256() {
+        let folder = folder();
+
+        let build = save_build(folder.path(), b"abc").unwrap();
+
+        assert_eq!(build.size_bytes, 3);
+        assert_eq!(
+            build.sha256,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(fs::read(&build.path).unwrap(), b"abc");
+        assert!(build.path.ends_with(".zip"));
+        assert!(owned_build(folder.path(), &build.path).is_ok());
     }
 
     #[test]
