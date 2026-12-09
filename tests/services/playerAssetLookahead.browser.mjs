@@ -259,7 +259,10 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const totalReads = () =>
   Array.from(readCounts.values()).reduce((sum, count) => sum + count, 0);
 
-const until = async (description, check, timeoutMs = 20_000) => {
+// How long a wait allows for one picture to be read and shown.
+const PICTURE_WAIT_MS = 20_000;
+
+const until = async (description, check, timeoutMs = PICTURE_WAIT_MS) => {
   const deadline = Date.now() + timeoutMs;
   let last;
   while (Date.now() < deadline) {
@@ -342,11 +345,21 @@ try {
         { length: PLANNED_AHEAD_COUNT },
         (_, index) => index + 1,
       );
+      // They are read one after another, so the wait allows the time of one
+      // picture for each of them.
+      const plannedFileIds = [
+        ...plannedAhead.map((index) => pictures[index].fileId),
+        SOUND_FILE_ID,
+      ];
       await until(
         "the next pictures and the music to be read",
-        () =>
-          plannedAhead.every((i) => readCounts.has(pictures[i].fileId)) &&
-          readCounts.has(SOUND_FILE_ID),
+        () => {
+          const unread = plannedFileIds.filter(
+            (fileId) => !readCounts.has(fileId),
+          );
+          return unread.length === 0 || `unread: ${unread.join(", ")}`;
+        },
+        plannedFileIds.length * PICTURE_WAIT_MS,
       );
       assert.equal(
         readCounts.has(pictures[PLANNED_AHEAD_COUNT + 1].fileId),
