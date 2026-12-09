@@ -724,6 +724,9 @@ export const createGraphicsService = async ({
   // Pending while the pictures are loaded anew after a lost graphics context.
   let pictureRestore;
   let pictureRestoreRequested = false;
+  // Whether the pictures were already loaded anew for a state that failed on
+  // a released picture, until a state is drawn again.
+  let releasedPicturesReloaded = false;
   // Pictures loaded from bytes handed over by the caller, which the buffer
   // manager does not keep, by key.
   let directPictureSources = new Map();
@@ -1798,6 +1801,7 @@ export const createGraphicsService = async ({
     lastGraphicsRender = undefined;
     pictureRestore = undefined;
     pictureRestoreRequested = false;
+    releasedPicturesReloaded = false;
     directPictureSources = new Map();
 
     const trackedVideoEntries = getTrackedVideoEntries();
@@ -1841,9 +1845,47 @@ export const createGraphicsService = async ({
     if (pictureRestore) {
       return pictureRestore;
     }
-    return options === undefined
-      ? routeGraphics.render(renderState)
-      : routeGraphics.render(renderState, options);
+    let rendered;
+    try {
+      rendered =
+        options === undefined
+          ? routeGraphics.render(renderState)
+          : routeGraphics.render(renderState, options);
+    } catch (error) {
+      return reloadReleasedPictures(error);
+    }
+    releasedPicturesReloaded = false;
+    return rendered;
+  };
+
+  // Route Graphics names the elements of a frame that failed because a
+  // picture they draw was released under them.
+  const isReleasedPictureError = (error) =>
+    Array.isArray(error?.releasedTextureLabels) &&
+    error.releasedTextureLabels.length > 0;
+
+  // A frame that draws a released picture fails, and so does every frame
+  // after it while the picture stays on the stage: the canvas is left black.
+  // The pictures are loaded anew, once, and the state is drawn again. A state
+  // that still fails then goes to the owner, as a failed restore does.
+  const reloadReleasedPictures = (error) => {
+    if (!isReleasedPictureError(error) || releasedPicturesReloaded) {
+      throw error;
+    }
+    releasedPicturesReloaded = true;
+    console.warn(
+      "[graphicsService] A picture was released under the canvas. Loading the pictures again.",
+      error,
+    );
+    // Emptied at once, before the next frame draws the stage again.
+    const { renderState, options } = lastGraphicsRender;
+    const emptyState = { ...renderState, elements: [], animations: [] };
+    if (options === undefined) {
+      routeGraphics.render(emptyState);
+    } else {
+      routeGraphics.render(emptyState, options);
+    }
+    return restoreLostPictures();
   };
 
   const reloadPictures = async (activeRouteGraphics, isCurrent) => {
@@ -1882,7 +1924,8 @@ export const createGraphicsService = async ({
   // decoded before has lost its pixels, and so has every text already drawn:
   // the canvas shows only what is drawn from then on, over black. So the
   // pictures are read again from where they were loaded, and the last state
-  // is drawn again from an empty stage, which makes its texts anew too.
+  // is drawn again from an empty stage, which makes its texts anew too. A
+  // picture released under the canvas is brought back the same way.
   const restoreLostPictures = () => {
     pictureRestoreRequested = true;
     if (pictureRestore) {
@@ -2642,6 +2685,7 @@ export const createGraphicsService = async ({
         lastGraphicsRender = undefined;
         pictureRestore = undefined;
         pictureRestoreRequested = false;
+        releasedPicturesReloaded = false;
         directPictureSources = new Map();
         assetBufferManager = createAssetBufferManager();
         // Media playback can remain pending until the browser produces audio.
