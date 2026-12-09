@@ -64,6 +64,47 @@ mod project_import {
         Err(UNAVAILABLE.to_string())
     }
 }
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+mod publisher_upload;
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+mod publisher_upload {
+    use serde_json::Value;
+
+    const UNAVAILABLE: &str = "uploads are unavailable on this platform";
+
+    #[allow(clippy::too_many_arguments)]
+    #[tauri::command]
+    pub async fn create_publisher_build(
+        _kind: Value,
+        _assets: Vec<Value>,
+        _instructions_json: String,
+        _index_html: Option<String>,
+        _main_js: Option<String>,
+        _manifest_json: Option<String>,
+        _web_icon_file_id: Option<String>,
+        _on_progress: tauri::ipc::Channel<Value>,
+    ) -> Result<Value, String> {
+        Err(format!("buildFailed: {UNAVAILABLE}"))
+    }
+
+    #[tauri::command]
+    pub async fn upload_publisher_build(
+        _path: String,
+        _url: String,
+        _fields: Vec<(String, String)>,
+        _on_progress: tauri::ipc::Channel<Value>,
+    ) -> Result<(), String> {
+        Err(format!("uploadFailed: {UNAVAILABLE}"))
+    }
+
+    #[tauri::command]
+    pub fn cancel_publisher_upload() {}
+
+    #[tauri::command]
+    pub fn discard_publisher_build(_path: String) -> Result<(), String> {
+        Ok(())
+    }
+}
 mod project_file_protocol;
 mod project_media_server;
 mod static_web_server;
@@ -159,6 +200,10 @@ pub fn run() {
             project_import::list_archive,
             project_import::extract_archive,
             project_media_server::get_project_media_server_origin,
+            publisher_upload::cancel_publisher_upload,
+            publisher_upload::create_publisher_build,
+            publisher_upload::discard_publisher_build,
+            publisher_upload::upload_publisher_build,
             discord_presence::set_discord_presence_details,
             static_web_server::start_static_web_server,
             static_web_server::stop_static_web_server,

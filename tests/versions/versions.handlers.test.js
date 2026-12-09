@@ -9,6 +9,7 @@ import {
   handleDownloadMacosApplicationClick,
   handleDownloadWindowsExecutableClick,
   handleDownloadZipClick,
+  handlePublisherUploadClick,
   handleExportConfirmationClose,
   handleExportConfirmationConfirm,
   handleExportConfirmationInstallerClick,
@@ -168,6 +169,7 @@ const createDeps = ({ repository, version, editingVersionId } = {}) => {
       openExportOptions: vi.fn(),
       closeExportOptions: vi.fn(),
       resetMacosNotarization: vi.fn(),
+      openPublisherUpload: vi.fn(),
     },
     progressDialog,
     render: vi.fn(),
@@ -363,6 +365,41 @@ describe("versions.handleMobileDetailSheetClose", () => {
       itemId: undefined,
     });
     expect(deps.render).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("versions.handlePublisherUploadClick", () => {
+  it("opens the upload dialog for the version with its Web platform details", async () => {
+    const deps = createDeps();
+
+    await handlePublisherUploadClick(deps, createVersionClickPayload());
+
+    expect(deps.projectService.getCurrentPlatformDetails).toHaveBeenCalledWith(
+      "web",
+    );
+    expect(deps.store.openPublisherUpload).toHaveBeenCalledWith({
+      version: expect.objectContaining({ id: "version-1" }),
+      applicationInfo: expect.objectContaining({
+        applicationName: expect.any(String),
+      }),
+    });
+    expect(deps.store.openExportConfirmation).not.toHaveBeenCalled();
+  });
+
+  it("asks for the Web platform details first when they haven't been added", async () => {
+    const deps = createDeps();
+    deps.projectService.getCurrentPlatformDetails.mockResolvedValue(undefined);
+
+    await handlePublisherUploadClick(deps, createVersionClickPayload());
+
+    expect(deps.store.openPlatformDetailsDialog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        exportType: "publisher-upload",
+        platform: "web",
+        versionId: "version-1",
+      }),
+    );
+    expect(deps.store.openPublisherUpload).not.toHaveBeenCalled();
   });
 });
 

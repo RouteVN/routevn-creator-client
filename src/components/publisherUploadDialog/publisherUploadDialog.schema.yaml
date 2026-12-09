@@ -1,0 +1,20 @@
+componentName: rvn-publisher-upload-dialog
+description: Uploads a version to a draft in RouteVN Publisher with an upload code. The code is pasted, its destination shown, then the version is built, uploaded and checked as a list of steps.
+propsSchema:
+  type: object
+  properties:
+    open:
+      type: boolean
+    version:
+      type: object
+      description: The version to upload, as the Versions page lists it.
+    applicationInfo:
+      type: object
+      description: The project's Web platform details, which name the build.
+events:
+  close:
+    type: object
+    description: The dialog was closed or cancelled. A check that was running goes on without it.
+methods:
+  type: object
+  properties: {}

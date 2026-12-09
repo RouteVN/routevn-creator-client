@@ -790,6 +790,78 @@ export const createTauriProjectServiceAdapters = ({
     return outputPath;
   };
 
+  // The publisher build and upload commands reject with `<code>: <detail>`;
+  // the code (`buildFailed`, `tooLarge`, `uploadFailed`, `cancelled`) goes
+  // on the error.
+  const publisherUploadError = (rejection) => {
+    const text = String(rejection);
+    const separator = text.indexOf(": ");
+    const error = new Error(
+      separator === -1 ? text : text.slice(separator + 2),
+    );
+    error.name = "PublisherUploadError";
+    error.code = separator === -1 ? undefined : text.slice(0, separator);
+    return error;
+  };
+
+  // A build for RouteVN Publisher, written to the app's temporary folder:
+  // the Web export's package.bin (`kind: "package"`) or its whole ZIP
+  // (`kind: "zip"`). Resolves to `{ path, sizeBytes, sha256 }`.
+  const createPublisherBuild = async ({
+    kind,
+    projectData,
+    fileEntries,
+    staticFiles,
+    options = {},
+    getCurrentReference,
+  }) => {
+    const assets = await collectDistributionAssets({
+      fileEntries,
+      getCurrentReference,
+    });
+    const progressChannel = new Channel();
+    if (options.onProgress) {
+      progressChannel.onmessage = options.onProgress;
+    }
+    return invoke("create_publisher_build", {
+      kind,
+      assets,
+      instructionsJson: JSON.stringify(projectData),
+      indexHtml: staticFiles?.indexHtml ?? null,
+      mainJs: staticFiles?.mainJs ?? null,
+      manifestJson: staticFiles?.manifestJson ?? null,
+      webIconFileId: staticFiles?.webIconFileId ?? null,
+      onProgress: progressChannel,
+    }).catch((rejection) => {
+      throw publisherUploadError(rejection);
+    });
+  };
+
+  // POSTs a build to a prepared upload's signed form, from disk. Progress
+  // is `{ current, total }` in bytes of the build sent.
+  const uploadPublisherBuild = async ({ path, upload, onProgress }) => {
+    const progressChannel = new Channel();
+    if (onProgress) {
+      progressChannel.onmessage = onProgress;
+    }
+    await invoke("upload_publisher_build", {
+      path,
+      url: upload.url,
+      fields: Object.entries(upload.fields),
+      onProgress: progressChannel,
+    }).catch((rejection) => {
+      throw publisherUploadError(rejection);
+    });
+  };
+
+  const cancelPublisherUpload = async () => {
+    await invoke("cancel_publisher_upload");
+  };
+
+  const discardPublisherBuild = async ({ path }) => {
+    await invoke("discard_publisher_build", { path });
+  };
+
   const createWindowsPortableExecutableToPath = async ({
     projectData,
     fileEntries,
@@ -1720,6 +1792,10 @@ export const createTauriProjectServiceAdapters = ({
 
     promptDistributionZipPath,
     createDistributionZipStreamedToPath,
+    createPublisherBuild,
+    uploadPublisherBuild,
+    cancelPublisherUpload,
+    discardPublisherBuild,
     promptWindowsExecutablePath,
     promptWindowsInstallerPath,
     getAndroidExportAvailability,

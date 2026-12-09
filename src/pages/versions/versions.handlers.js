@@ -20,13 +20,10 @@ import { createMacosNotarizationCancelledError } from "../../internal/macosNotar
 import { generateId } from "../../internal/id.js";
 import { formatElapsedSeconds, formatList } from "../../internal/dates.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
-import { normalizeExportFileMimeType } from "../../internal/bundleRuntimeAssets.js";
 import {
-  buildFilteredStateForExport,
-  collectUsedResourcesForExport,
-  constructProjectData,
-} from "../../internal/project/projection.js";
-import { createBundleInstructions } from "../../deps/services/shared/projectExportService.js";
+  createVersionExportData,
+  getProjectExportTitle,
+} from "../../internal/ui/versionExportData.js";
 import { selectVersionsPageCopy } from "./support/versionsPageCopy.js";
 import {
   formatAndroidApkExportProgress,
@@ -249,12 +246,6 @@ const getVersionZipName = ({
 
   return sanitizeArtifactFileName(
     `${projectName}_${version?.name ?? "version"}`,
-  );
-};
-
-const getProjectExportTitle = ({ projectInfo, applicationInfo } = {}) => {
-  return (
-    applicationInfo?.applicationName?.trim() || projectInfo?.name?.trim?.()
   );
 };
 
@@ -589,74 +580,6 @@ const formatReplayFailureMessage = ({ replay, copy = {} } = {}) => {
   );
 };
 
-const createVersionExportData = async ({
-  appService,
-  applicationInfo,
-  platform,
-  projectService,
-  version,
-} = {}) => {
-  const projectInfo = await projectService.getCurrentProjectInfo();
-  const repositoryState = await projectService.loadRepositoryState(
-    version?.actionIndex,
-  );
-  const usage = collectUsedResourcesForExport(repositoryState);
-  const filteredState = buildFilteredStateForExport(repositoryState, usage);
-  const constructedProjectData = constructProjectData(filteredState);
-  const fileEntries = usage.fileIds.map((fileId) => {
-    const fileRecord = filteredState.files?.items?.[fileId];
-    const normalizedMimeType = normalizeExportFileMimeType({
-      mimeType: fileRecord?.mimeType,
-      assetType: fileRecord?.type,
-    });
-    const entry = {
-      fileId,
-    };
-
-    if (normalizedMimeType) {
-      entry.mimeType = normalizedMimeType;
-    }
-
-    return entry;
-  });
-
-  const usesProjectIcon = platform === "web";
-  const iconFileId = usesProjectIcon
-    ? projectInfo.iconFileId
-    : (applicationInfo?.iconFileId ?? projectInfo.iconFileId);
-  if (iconFileId && !fileEntries.some((entry) => entry.fileId === iconFileId)) {
-    fileEntries.push({
-      fileId: iconFileId,
-      mimeType: "image/png",
-    });
-  }
-
-  const projectMetadata = {
-    namespace:
-      platform === "web"
-        ? applicationInfo.applicationIdentifier
-        : projectInfo.namespace,
-    title:
-      platform === "web"
-        ? applicationInfo.applicationName.trim()
-        : getProjectExportTitle({ projectInfo, applicationInfo }),
-    iconFileId,
-  };
-  const transformedData = createBundleInstructions({
-    projectData: constructedProjectData,
-    bundler: {
-      appVersion: appService.getAppVersion(),
-    },
-    project: projectMetadata,
-  });
-
-  return {
-    projectInfo,
-    transformedData,
-    fileEntries,
-  };
-};
-
 export const handleBeforeMount = (deps) => {
   const { appService, projectService, store, uiConfig } = deps;
   store.setUiConfig({ uiConfig });
@@ -920,6 +843,14 @@ const checkAndOpenExportConfirmation = async (
     projectService,
   });
   if (!applicationInfo) {
+    return;
+  }
+  // The upload dialog asks for the code and confirms where the build goes.
+  if (exportType === "publisher-upload") {
+    store.closeDropdownMenu();
+    store.setSelectedItemId({ itemId: versionId });
+    store.openPublisherUpload({ version, applicationInfo });
+    render();
     return;
   }
   if (exportType === "android-apk" && !(await loadAndroidSigningStatus(deps))) {
@@ -1215,6 +1146,20 @@ export const handleDownloadZipClick = (deps, payload) =>
     platform: "web",
   });
 
+// The build is made from the Web export, so it needs the Web platform
+// details.
+export const handlePublisherUploadClick = (deps, payload) =>
+  prepareExportConfirmation(deps, payload, {
+    exportType: "publisher-upload",
+    platform: "web",
+  });
+
+export const handlePublisherUploadClose = (deps) => {
+  const { store, render } = deps;
+  store.closePublisherUpload();
+  render();
+};
+
 export const handleDownloadWindowsExecutableClick = (deps, payload) =>
   prepareExportConfirmation(deps, payload, {
     exportType: "windows-executable",
@@ -1255,6 +1200,7 @@ export const handleExportOptionsClose = (deps) => {
 
 const EXPORT_OPTION_HANDLERS = {
   web: handleDownloadZipClick,
+  publisher: handlePublisherUploadClick,
   windows: handleDownloadWindowsExecutableClick,
   macos: handleDownloadMacosApplicationClick,
   android: handleDownloadAndroidApkClick,
