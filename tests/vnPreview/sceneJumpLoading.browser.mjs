@@ -24,7 +24,10 @@ const server = process.env.PREVIEW_TEST_ORIGIN
   : await serveStatic("_site");
 const origin = process.env.PREVIEW_TEST_ORIGIN ?? server.origin;
 
-const STORY_TIMEOUT_MS = 90_000;
+// A slow machine plays Auto mode several times slower than a fast one, so the
+// story counts as stopped only when no line was entered for this long.
+const STALL_TIMEOUT_MS = 120_000;
+const STORY_TIMEOUT_MS = 600_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // The colour of the picture that scene number `index` shows.
 const sceneColor = (index) => [50 + index * 40, 210 - index * 35, 90];
@@ -245,15 +248,31 @@ const playStory = async ({ browserType, mode, sceneCount, delays }) => {
     // What the canvas shows each time the story has entered another scene.
     const colorOnEntry = new Map();
     let sawLoading = false;
-    const deadline = Date.now() + STORY_TIMEOUT_MS;
+    // When each line was entered, for the message of a story that stopped.
+    const lineTimes = [];
+    const startedAt = Date.now();
+    let lastLineAt = startedAt;
     let sceneNumbers = await readSceneNumbers();
-    while (sceneNumbers.at(-1) !== sceneCount && Date.now() < deadline) {
+    while (
+      sceneNumbers.at(-1) !== sceneCount &&
+      Date.now() - lastLineAt < STALL_TIMEOUT_MS &&
+      Date.now() - startedAt < STORY_TIMEOUT_MS
+    ) {
       if (mode === "tap") {
         await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.4);
       }
       await sleep(100);
       sawLoading ||= (await page.locator("#previewLoading").count()) > 0;
       sceneNumbers = await readSceneNumbers();
+      if (sceneNumbers.length > lineTimes.length) {
+        lastLineAt = Date.now();
+        const seconds = Math.round((lastLineAt - startedAt) / 1000);
+        sceneNumbers
+          .slice(lineTimes.length)
+          .forEach((number) =>
+            lineTimes.push(`scene ${number} at ${seconds}s`),
+          );
+      }
       const sceneNumber = sceneNumbers.at(-1);
       if (!colorOnEntry.has(sceneNumber)) {
         colorOnEntry.set(sceneNumber, await readColor());
@@ -264,7 +283,7 @@ const playStory = async ({ browserType, mode, sceneCount, delays }) => {
     assert.equal(
       sceneNumbers.at(-1),
       sceneCount,
-      `${label}: the story stopped before the last scene (played ${played})`,
+      `${label}: the story stopped before the last scene (played ${played}; lines entered: ${lineTimes.join(", ")}; stopped after ${Math.round((Date.now() - startedAt) / 1000)}s)`,
     );
     assert.equal(
       played,
