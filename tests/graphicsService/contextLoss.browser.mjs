@@ -1,0 +1,307 @@
+// A canvas that loses its graphics context shows its pictures and texts again
+// once the context is back, in Chromium and WebKit, through the app's own
+// graphics service and the real Route Graphics. The page is bundled here, so
+// no app server is needed.
+//
+// WebKit draws in a graphics process of its own. On macOS the test kills that
+// process, as a phone or tablet does when it runs short of memory: the
+// context is restored at once, but every picture decoded before has lost its
+// pixels. Elsewhere the test loses the context through WEBGL_lose_context and
+// closes the decoded pictures, which leaves them without pixels in the same
+// way.
+//
+// One picture is loaded from a blob, as the web app loads them, and one from
+// an address, as the desktop and mobile apps do.
+//
+//   bun run test:graphics-context-loss
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, webkit } from "playwright";
+
+const source = process.cwd();
+const fixtureEntry = `
+import { createGraphicsService } from "${source}/src/deps/services/graphicsService.js";
+window.createGraphicsService = createGraphicsService;
+`;
+
+const WIDTH = 320;
+const HEIGHT = 180;
+const PICTURE_COLOR = [20, 160, 60];
+const ADDRESS_PICTURE_COLOR = [200, 40, 160];
+const ADDRESS_PICTURE_URL = "https://fixture.test/pictures/lower-half.png";
+const TEXT_COLOR = [250, 240, 40];
+const RESTORE_TIMEOUT_MS = 20_000;
+
+const graphicsProcessIds = () => {
+  if (process.platform !== "darwin") return [];
+  try {
+    return execFileSync("pgrep", ["-f", "WebKit.GPU"], { encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+  } catch {
+    // pgrep exits with 1 when nothing matches.
+    return [];
+  }
+};
+
+// Runs in the page. A PNG of one colour, as base64.
+const encodePicture = async ({ width, height, color }) => {
+  const picture = new OffscreenCanvas(width, height);
+  const context = picture.getContext("2d");
+  context.fillStyle = `rgb(${color.join(", ")})`;
+  context.fillRect(0, 0, width, height);
+  const blob = await picture.convertToBlob({ type: "image/png" });
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return btoa(String.fromCharCode(...bytes));
+};
+
+// Runs in the page. Draws a picture, a second one over its lower half, and a
+// line of text over the upper half.
+const drawScene = async ({
+  width,
+  height,
+  pictureColor,
+  addressPictureUrl,
+  textColor,
+}) => {
+  window.decodedPictures = [];
+  const createImageBitmap = window.createImageBitmap;
+  window.createImageBitmap = async (...args) => {
+    const picture = await createImageBitmap(...args);
+    window.decodedPictures.push(picture);
+    return picture;
+  };
+  window.renderErrors = [];
+  const service = await window.createGraphicsService({
+    subject: { dispatch() {} },
+    onRenderError: (error) => window.renderErrors.push(String(error?.message)),
+  });
+  const host = document.createElement("div");
+  host.style.width = `${width}px`;
+  host.style.height = `${height}px`;
+  document.body.append(host);
+  await service.init({ canvas: host, width, height });
+
+  const picture = new OffscreenCanvas(width, height);
+  const context = picture.getContext("2d");
+  context.fillStyle = `rgb(${pictureColor.join(", ")})`;
+  context.fillRect(0, 0, width, height);
+  const blob = await picture.convertToBlob({ type: "image/png" });
+  await service.loadAssets({
+    "picture-1": { url: URL.createObjectURL(blob), type: "image/png" },
+    "picture-2": { url: addressPictureUrl, type: "image/png" },
+  });
+  window.sceneState = {
+    elements: [
+      {
+        id: "picture",
+        type: "sprite",
+        src: "picture-1",
+        x: 0,
+        y: 0,
+        width,
+        height,
+      },
+      {
+        id: "lower-half",
+        type: "sprite",
+        src: "picture-2",
+        x: 0,
+        y: height / 2,
+        width,
+        height: height / 2,
+      },
+      {
+        id: "text",
+        type: "text",
+        content: "MMMMMMMM",
+        x: 0,
+        y: 0,
+        textStyle: {
+          fontSize: 72,
+          fontWeight: "900",
+          fill: `rgb(${textColor.join(", ")})`,
+        },
+      },
+    ],
+    animations: [],
+  };
+  await service.render(window.sceneState);
+  window.graphicsService = service;
+};
+
+// Runs in the page. What the canvas shows: whether the colours of both
+// pictures and of the text are there.
+const readScene = async ({ pictureColor, addressPictureColor, textColor }) => {
+  const frame = await window.graphicsService.extractCanvas();
+  const probe = document.createElement("canvas");
+  probe.width = frame.width;
+  probe.height = frame.height;
+  const context = probe.getContext("2d", { willReadFrequently: true });
+  context.drawImage(frame, 0, 0);
+  const { data } = context.getImageData(0, 0, probe.width, probe.height);
+  const isNear = (offset, color) =>
+    color.every(
+      (value, channel) => Math.abs(data[offset + channel] - value) < 24,
+    );
+  let picturePixels = 0;
+  let addressPicturePixels = 0;
+  let textPixels = 0;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    if (isNear(offset, pictureColor)) picturePixels += 1;
+    if (isNear(offset, addressPictureColor)) addressPicturePixels += 1;
+    if (isNear(offset, textColor)) textPixels += 1;
+  }
+  const pixelCount = probe.width * probe.height;
+  return {
+    picture: picturePixels > pixelCount / 8,
+    addressPicture: addressPicturePixels > pixelCount / 4,
+    text: textPixels > 200,
+    decodedPictures: window.decodedPictures.length,
+    renderErrors: window.renderErrors,
+  };
+};
+
+// Runs in the page. Loses the context without a graphics process to kill.
+const loseContextInPage = async () => {
+  const canvas = window.graphicsService.getCanvas();
+  const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+  const extension = context.getExtension("WEBGL_lose_context");
+  const heard = (eventName) =>
+    new Promise((resolve) =>
+      canvas.addEventListener(eventName, resolve, { once: true }),
+    );
+  const lost = heard("webglcontextlost");
+  extension.loseContext();
+  await lost;
+  for (const picture of window.decodedPictures) picture.close();
+  // A context can only be restored once its loss has been handled.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const restored = heard("webglcontextrestored");
+  extension.restoreContext();
+  await restored;
+};
+
+const waitForScene = async (page, colors, description) => {
+  const deadline = Date.now() + RESTORE_TIMEOUT_MS;
+  let scene;
+  while (Date.now() < deadline) {
+    scene = await page.evaluate(readScene, colors).catch((error) => ({
+      error: error.message,
+    }));
+    if (scene.picture && scene.addressPicture && scene.text) return scene;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.fail(`${description}: ${JSON.stringify(scene)}`);
+};
+
+const runInBrowser = async ({ browserType, fixture }) => {
+  const name = browserType.name();
+  const otherGraphicsProcessIds = new Set(graphicsProcessIds());
+  const browser = await browserType.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(30_000);
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    let addressPicture;
+    await page.route("https://fixture.test/**", (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === "/fixture.js") {
+        return route.fulfill({ contentType: "text/javascript", body: fixture });
+      }
+      if (pathname === new URL(ADDRESS_PICTURE_URL).pathname) {
+        return route.fulfill({
+          contentType: "image/png",
+          body: addressPicture,
+        });
+      }
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<script type="module" src="/fixture.js"></script>',
+      });
+    });
+    await page.goto("https://fixture.test/");
+    await page.waitForFunction(() => window.createGraphicsService);
+    addressPicture = Buffer.from(
+      await page.evaluate(encodePicture, {
+        width: WIDTH,
+        height: HEIGHT / 2,
+        color: ADDRESS_PICTURE_COLOR,
+      }),
+      "base64",
+    );
+
+    const colors = {
+      pictureColor: PICTURE_COLOR,
+      addressPictureColor: ADDRESS_PICTURE_COLOR,
+      textColor: TEXT_COLOR,
+    };
+    await page.evaluate(drawScene, {
+      width: WIDTH,
+      height: HEIGHT,
+      addressPictureUrl: ADDRESS_PICTURE_URL,
+      ...colors,
+    });
+    const before = await waitForScene(page, colors, `${name}: first drawing`);
+
+    const ownGraphicsProcessIds = graphicsProcessIds().filter(
+      (id) => !otherGraphicsProcessIds.has(id),
+    );
+    const killsGraphicsProcess =
+      name === "webkit" && ownGraphicsProcessIds.length > 0;
+    if (killsGraphicsProcess) {
+      for (const id of ownGraphicsProcessIds) {
+        process.kill(Number(id), "SIGKILL");
+      }
+    } else {
+      await page.evaluate(loseContextInPage);
+    }
+
+    const after = await waitForScene(
+      page,
+      colors,
+      `${name}: the pictures and the text did not come back`,
+    );
+    assert.ok(
+      after.decodedPictures > before.decodedPictures,
+      `${name}: the picture was not read again`,
+    );
+    assert.deepEqual(after.renderErrors, [], `${name} render errors`);
+    assert.deepEqual(pageErrors, [], `${name} page errors`);
+    console.log(
+      `ok   ${name}: pictures and text are back after ${
+        killsGraphicsProcess
+          ? "the graphics process was killed"
+          : "the context was lost and restored"
+      }`,
+    );
+  } finally {
+    await browser.close();
+  }
+};
+
+const directory = await mkdtemp(join(tmpdir(), "rvn-graphics-context-loss-"));
+try {
+  const entry = join(directory, "entry.js");
+  const bundle = join(directory, "fixture.js");
+  await writeFile(entry, fixtureEntry);
+  execFileSync("bun", [
+    "build",
+    entry,
+    "--target",
+    "browser",
+    "--outfile",
+    bundle,
+  ]);
+  const fixture = await readFile(bundle, "utf8");
+  for (const browserType of [chromium, webkit]) {
+    await runInBrowser({ browserType, fixture });
+  }
+  console.log("Graphics context loss: PASS");
+} finally {
+  await rm(directory, { recursive: true, force: true });
+}

@@ -83,6 +83,9 @@ jobs:
       - name: Player asset lookahead tests
         run: bun run test:player-lookahead
 
+      - name: Graphics context loss tests
+        run: bun run test:graphics-context-loss
+
       - name: Build Web
         run: bun run build:web
 
