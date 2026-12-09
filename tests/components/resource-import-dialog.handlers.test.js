@@ -6,6 +6,9 @@ import {
   handleBeforeMount,
   handleCatalogRetry,
   handleCharacterBack,
+  handleCharacterExplorerItemClick,
+  handleCharacterGroupKeyDown,
+  handleCharacterGroupToggle,
   handleCharacterSpriteClick,
   handleCharacterSpriteKeyDown,
   handleCreatorBack,
@@ -1388,7 +1391,7 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.render).toHaveBeenCalledTimes(3);
   });
 
-  it("opens a character's page from its card, shows a sprite large from its card, and steps back to the pack where it was", () => {
+  it("opens a character's page from its card, picks sprites from their cards and the explorer, and steps back to the pack where it was", () => {
     const { state, deps } = createStoreDeps();
     const pack = {
       ...storePack("pack-1"),
@@ -1406,14 +1409,22 @@ describe("resource-import-dialog asset store", () => {
             resourceType: "characters",
             type: "character",
             name: "Character One",
-            spriteCount: 2,
+            spriteCount: 3,
             spriteSections: [
               {
+                id: undefined,
+                folderIds: [],
                 folderNames: [],
                 sprites: [
                   { id: "sprite-plain", name: "Plain" },
                   { id: "sprite-happy", name: "Happy" },
                 ],
+              },
+              {
+                id: "folder-faces",
+                folderIds: ["folder-faces"],
+                folderNames: ["Faces"],
+                sprites: [{ id: "sprite-sad", name: "Sad" }],
               },
             ],
           },
@@ -1421,7 +1432,22 @@ describe("resource-import-dialog asset store", () => {
       },
     });
     deps.refs.packScroll.scrollTop = 480;
+    // The page's explorer, and its sprites' cards and groups.
+    const cards = ["sprite-plain", "sprite-happy", "sprite-sad"].map(
+      (spriteId) => ({ dataset: { spriteId }, scrollIntoView: vi.fn() }),
+    );
+    const facesGroup = { scrollIntoView: vi.fn() };
+    deps.refs.characterExplorer = { selectItem: vi.fn() };
+    deps.refs.characterSprites = {
+      querySelector: vi.fn((selector) =>
+        selector === '[data-group-index="1"]' ? facesGroup : null,
+      ),
+      querySelectorAll: vi.fn(() => cards),
+    };
+    const { selectItem } = deps.refs.characterExplorer;
 
+    // The card opens the page on the first sprite, which the explorer marks
+    // once the page is rendered.
     const characterCard = {
       dataset: { assetSourceId: "characters:character-1" },
     };
@@ -1431,12 +1457,16 @@ describe("resource-import-dialog asset store", () => {
     expect(state.step).toBe("character");
     expect(state.previewAssetSourceId).toBeUndefined();
     expect(state.characterSpriteId).toBe("sprite-plain");
+    expect(selectItem).toHaveBeenCalledWith({ itemId: "sprite-plain" });
+    expect(deps.render.mock.invocationCallOrder[0]).toBeLessThan(
+      selectItem.mock.invocationCallOrder[0],
+    );
 
-    const spriteCard = { dataset: { spriteId: "sprite-happy" } };
     handleCharacterSpriteClick(deps, {
-      _event: { composedPath: () => [{}, spriteCard, {}] },
+      _event: { composedPath: () => [{}, cards[1], {}] },
     });
     expect(state.characterSpriteId).toBe("sprite-happy");
+    expect(selectItem).toHaveBeenLastCalledWith({ itemId: "sprite-happy" });
     handleCharacterSpriteClick(deps, { _event: { composedPath: () => [{}] } });
     expect(state.characterSpriteId).toBe("sprite-happy");
 
@@ -1449,13 +1479,40 @@ describe("resource-import-dialog asset store", () => {
       handleCharacterSpriteKeyDown(deps, { _event });
       return _event;
     };
-    const plainCard = { dataset: { spriteId: "sprite-plain" } };
-    expect(press("Tab", plainCard).preventDefault).not.toHaveBeenCalled();
+    expect(press("Tab", cards[0]).preventDefault).not.toHaveBeenCalled();
     expect(state.characterSpriteId).toBe("sprite-happy");
-    expect(press("Enter", plainCard).preventDefault).toHaveBeenCalled();
+    expect(press("Enter", cards[0]).preventDefault).toHaveBeenCalled();
     expect(state.characterSpriteId).toBe("sprite-plain");
-    expect(press(" ", spriteCard).preventDefault).toHaveBeenCalled();
+    expect(press(" ", cards[1]).preventDefault).toHaveBeenCalled();
     expect(state.characterSpriteId).toBe("sprite-happy");
+
+    // A sprite in the explorer is picked and scrolled into view; a folder
+    // scrolls to its group and picks nothing.
+    handleCharacterExplorerItemClick(deps, {
+      _event: { detail: { itemId: "sprite-sad", isFolder: false } },
+    });
+    expect(state.characterSpriteId).toBe("sprite-sad");
+    expect(cards[2].scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    handleCharacterExplorerItemClick(deps, {
+      _event: { detail: { itemId: "folder-faces", isFolder: true } },
+    });
+    expect(facesGroup.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(state.characterSpriteId).toBe("sprite-sad");
+    expect(selectItem).toHaveBeenLastCalledWith({ itemId: "sprite-sad" });
+
+    // A group's header collapses it, by click, Enter or Space.
+    const toggle = { dataset: { groupId: "folder-faces" } };
+    handleCharacterGroupToggle(deps, { _event: { currentTarget: toggle } });
+    expect(state.characterCollapsedGroupIds).toEqual(["folder-faces"]);
+    const pressToggle = (key) => {
+      const _event = { key, currentTarget: toggle, preventDefault: vi.fn() };
+      handleCharacterGroupKeyDown(deps, { _event });
+      return _event;
+    };
+    expect(pressToggle("Tab").preventDefault).not.toHaveBeenCalled();
+    expect(state.characterCollapsedGroupIds).toEqual(["folder-faces"]);
+    expect(pressToggle("Enter").preventDefault).toHaveBeenCalled();
+    expect(state.characterCollapsedGroupIds).toEqual([]);
 
     // The pack page comes back scrolled to where it was, once rendered.
     deps.refs.packScroll.scrollTop = 0;

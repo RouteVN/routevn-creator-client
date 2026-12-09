@@ -827,38 +827,65 @@ const getPreviewData = ({ item, config, files }) => {
   return {};
 };
 
-// A character's sprites, as its page in the asset store lists them: those
-// outside a folder first, then each folder's own under its path, in the
-// character's order. A card shows a sprite's thumbnail, or else its image,
-// and the large view its image.
-const getCharacterSpriteSections = (item) => {
+// A character's sprites, as its page in the asset store shows them, laid out
+// as the images page is. `sections` groups them as the middle of the page
+// does: those outside a folder first, then each folder's own, in the
+// character's order. `explorerItems` is the folder tree on the left, sprites
+// included. A card shows a sprite's thumbnail, or else its image, and the
+// details its image.
+const getCharacterSprites = ({ item, files }) => {
   const spriteItems = item.sprites?.items ?? {};
   const sections = [];
-  const visit = (nodes, folderNames) => {
-    const section = { folderNames, sprites: [] };
+  const explorerItems = [];
+  const visit = (nodes, folders) => {
+    const section = {
+      id: folders.at(-1)?.id,
+      folderIds: folders.map((folder) => folder.id),
+      folderNames: folders.map((folder) => folder.name),
+      sprites: [],
+    };
     sections.push(section);
     for (const node of nodes ?? []) {
       const sprite = spriteItems[node.id];
+      const children = node.children ?? [];
+      explorerItems.push({
+        id: node.id,
+        type: sprite.type,
+        name: sprite.name,
+        _level: folders.length,
+        parentId: folders.at(-1)?.id,
+        hasChildren: children.length > 0,
+      });
       if (sprite.type === "folder") {
-        visit(node.children, [...folderNames, sprite.name]);
+        visit(children, [...folders, { id: node.id, name: sprite.name }]);
         continue;
       }
+      const file = files[sprite.fileId];
       section.sprites.push({
         id: node.id,
         name: sprite.name,
+        description: sprite.description,
         previewSourceId: sprite.thumbnailFileId ?? sprite.fileId,
         largePreviewSourceId: sprite.fileId,
+        fileType: sprite.fileType ?? file.mimeType,
+        fileSize: sprite.fileSize ?? file.size,
+        width: sprite.width,
+        height: sprite.height,
       });
     }
   };
   visit(item.sprites?.tree, []);
-  return sections.filter((section) => section.sprites.length > 0);
+  return {
+    sections: sections.filter((section) => section.sprites.length > 0),
+    explorerItems,
+  };
 };
 
 // A character's card shows its avatar, or else its first sprite. Its page
-// shows the avatar beside its name.
+// shows the avatar when it has no sprites.
 const getCharacterPreviewData = ({ item, config, files }) => {
-  const spriteSections = getCharacterSpriteSections(item);
+  const sprites = getCharacterSprites({ item, files });
+  const spriteSections = sprites.sections;
   const previewData = getPreviewData({ item, config, files });
   const avatarSourceId = previewData.previewSourceId;
   if (avatarSourceId === undefined) {
@@ -874,6 +901,7 @@ const getCharacterPreviewData = ({ item, config, files }) => {
     ...previewData,
     avatarSourceId,
     spriteSections,
+    spriteExplorerItems: sprites.explorerItems,
     spriteCount: spriteSections.reduce(
       (count, section) => count + section.sprites.length,
       0,

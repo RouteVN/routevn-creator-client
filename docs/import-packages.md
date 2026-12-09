@@ -458,16 +458,20 @@ the page loads cancels its requests. Clicking an asset previews it full screen,
 with its whole description, using its full-size preview file when the pack has
 one. A character's card shows its avatar, or its first sprite when it has no
 avatar, and counts its sprites under its name, as it does on Choose Resources.
-Clicking it opens the character's page in place of the pack page: Back and its
-name, which stay at the top while the page scrolls, its description, and its
-sprites, counted beside their title, as cards, those
-outside a folder first, then each folder's under its path, such as Faces > Outfits. A
-sprite's card shows its thumbnail, or else its image. Beside them, the sprite
-picked, at first the first one, shows large with its name and folder and stays
-in view while the sprites scroll; narrower windows show it above them. A
-character without sprites says so and shows its avatar large. Back returns to
-the pack page, scrolled to where it was. The page reads only the files it
-shows, as the pack page does. The pack's creator opens the creator page: avatar, name, bio, profile
+Clicking it opens the character's page in place of the pack page, laid out as
+the Images page is, without its editing. On the left, the explorer lists the
+sprites' folders and sprites. In the middle, under Back and the character's
+name, come its description and its sprites as cards in groups by folder, such
+as Faces > Outfits, with those outside a folder first under Sprites. A group's
+header collapses it. On the right, the details of the picked sprite, at first
+the first one: its image, description, file type, size and dimensions. A
+sprite's card picks it, as does the sprite in the explorer, which also scrolls
+to its card; a folder there scrolls to its group. Below 1024 px the explorer is
+left out, and on phones the picked sprite shows above the sprites in place of
+the details. A sprite's card shows its thumbnail, or else its image, and the
+details its image. A character without sprites says so, and its details show
+its avatar. Back returns to the pack page, scrolled to where it was. The page
+reads only the files it shows, as the pack page does. The pack's creator opens the creator page: avatar, name, bio, profile
 links, which open in the system browser, and the creator's packs, newest first,
 which load with the profile in one request. Import on a pack page continues with
 the import flow below, whose resource choice sits in a centered column up to

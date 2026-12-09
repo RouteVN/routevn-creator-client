@@ -7,7 +7,10 @@ import {
   returnFromCharacterPage,
   selectIsCharacterAsset,
   selectPackScrollTop,
+  selectCharacterGroupIndex,
+  selectCharacterSpriteId,
   showCharacterSprite,
+  toggleCharacterGroup,
   closeSearchPopover,
   openSearchPopover,
   returnFromCreatorPage,
@@ -1137,8 +1140,8 @@ describe("resource-import-dialog.store sources", () => {
 });
 
 describe("resource-import-dialog.store character page", () => {
-  // A pack with a character, as the import plan lists it: its avatar, and
-  // its sprites outside a folder first, then each folder's.
+  // A pack with a character, as the import plan lists it: its avatar, its
+  // sprites outside a folder first, then each folder's, and its folder tree.
   const createCharacter = (overrides = {}) => ({
     sourceId: "characters:character-1",
     resourceType: "characters",
@@ -1150,6 +1153,8 @@ describe("resource-import-dialog.store character page", () => {
     spriteCount: 3,
     spriteSections: [
       {
+        id: undefined,
+        folderIds: [],
         folderNames: [],
         sprites: [
           {
@@ -1157,21 +1162,31 @@ describe("resource-import-dialog.store character page", () => {
             name: "Plain",
             previewSourceId: "file-plain",
             largePreviewSourceId: "file-plain",
+            fileType: "image/png",
           },
         ],
       },
       {
+        id: "folder-faces",
+        folderIds: ["folder-faces"],
         folderNames: ["Faces"],
         sprites: [
           {
             id: "sprite-happy",
             name: "Happy",
+            description: "A smile.",
             previewSourceId: "file-happy-thumbnail",
             largePreviewSourceId: "file-happy",
+            fileType: "image/png",
+            fileSize: 2048,
+            width: 698,
+            height: 945,
           },
         ],
       },
       {
+        id: "folder-outfits",
+        folderIds: ["folder-faces", "folder-outfits"],
         folderNames: ["Faces", "Outfits"],
         sprites: [
           {
@@ -1179,9 +1194,14 @@ describe("resource-import-dialog.store character page", () => {
             name: "Coat",
             previewSourceId: "file-coat",
             largePreviewSourceId: "file-coat",
+            fileType: "image/png",
           },
         ],
       },
+    ],
+    spriteExplorerItems: [
+      { id: "sprite-plain", type: "image", name: "Plain", _level: 0 },
+      { id: "folder-faces", type: "folder", name: "Faces", _level: 0 },
     ],
     ...overrides,
   });
@@ -1219,7 +1239,7 @@ describe("resource-import-dialog.store character page", () => {
     );
   };
 
-  it("opens a character's page on its first sprite, shows the picked one large, and returns to the pack where it was", () => {
+  it("opens a character's page on its first sprite, laid out as the images page, and returns to the pack where it was", () => {
     const state = createInitialState();
     openPackWith(state, [createCharacter()]);
     expect(
@@ -1236,14 +1256,15 @@ describe("resource-import-dialog.store character page", () => {
     expect(view.character).toMatchObject({
       name: "Character One",
       description: "The lead.",
-      spritesTitle: "Sprites",
-      spriteCount: 3,
       hasNoSprites: false,
-      stage: { name: "Plain", folderLabel: "", sourceFileId: "file-plain" },
+      explorerItems: createCharacter().spriteExplorerItems,
     });
+    // Groups by folder, those outside a folder under "Sprites" first.
     expect(
-      view.character.spriteSections.map(({ folderLabel, sprites }) => [
-        folderLabel,
+      view.character.groups.map(({ id, label, isCollapsed, sprites }) => [
+        id,
+        label,
+        isCollapsed,
         sprites.map(({ name, previewSourceId, current }) => [
           name,
           previewSourceId,
@@ -1251,21 +1272,48 @@ describe("resource-import-dialog.store character page", () => {
         ]),
       ]),
     ).toEqual([
-      ["", [["Plain", "file-plain", "true"]]],
-      ["Faces", [["Happy", "file-happy-thumbnail", "false"]]],
-      ["Faces > Outfits", [["Coat", "file-coat", "false"]]],
+      ["_root", "Sprites", false, [["Plain", "file-plain", "true"]]],
+      [
+        "folder-faces",
+        "Faces",
+        false,
+        [["Happy", "file-happy-thumbnail", "false"]],
+      ],
+      [
+        "folder-outfits",
+        "Faces > Outfits",
+        false,
+        [["Coat", "file-coat", "false"]],
+      ],
     ]);
+    expect(view.character.detail).toEqual({
+      id: "sprite-plain",
+      name: "Plain",
+      previewSourceId: "file-plain",
+      fields: [
+        { type: "slot", slot: "sprite-preview", label: "" },
+        { type: "text", label: "File Type", value: "image/png" },
+      ],
+    });
 
-    // The large view shows the sprite's own image, not its thumbnail.
+    // The details show the sprite's own image, not its thumbnail, and what
+    // the pack says of its file.
     showCharacterSprite({ state }, { spriteId: "sprite-happy" });
     view = selectViewData({ state, i18n: EN_I18N });
-    expect(view.character.stage).toEqual({
+    expect(view.character.detail).toEqual({
+      id: "sprite-happy",
       name: "Happy",
-      folderLabel: "Faces",
-      sourceFileId: "file-happy",
+      previewSourceId: "file-happy",
+      fields: [
+        { type: "slot", slot: "sprite-preview", label: "" },
+        { type: "description", value: "A smile." },
+        { type: "text", label: "File Type", value: "image/png" },
+        { type: "text", label: "File Size", value: "2 KB" },
+        { type: "text", label: "Dimensions", value: "698 × 945" },
+      ],
     });
-    expect(view.character.spriteSections[1].sprites[0]).toMatchObject({
-      selected: true,
+    expect(view.character.groups[1].sprites[0]).toMatchObject({
+      current: "true",
       borderColor: "pr",
       previewLabel: "Preview Happy",
     });
@@ -1275,10 +1323,56 @@ describe("resource-import-dialog.store character page", () => {
     expect(selectPackScrollTop({ state })).toBe(320);
   });
 
+  it("collapses a folder's group, and opens it again when its sprite is picked", () => {
+    const state = createInitialState();
+    openPackWith(state, [createCharacter()]);
+    openCharacterPage(
+      { state },
+      { sourceId: "characters:character-1", packScrollTop: 0 },
+    );
+    const groups = () =>
+      selectViewData({ state, i18n: EN_I18N }).character.groups;
+
+    toggleCharacterGroup({ state }, { groupId: "folder-faces" });
+    expect(groups()[1]).toMatchObject({ isCollapsed: true, expanded: "false" });
+    expect(groups()[2].isCollapsed).toBe(false);
+
+    showCharacterSprite({ state }, { spriteId: "sprite-happy" });
+    expect(groups()[1]).toMatchObject({ isCollapsed: false, expanded: "true" });
+    expect(selectCharacterSpriteId({ state })).toBe("sprite-happy");
+  });
+
+  it("finds the group a folder in the explorer scrolls to: its own, or its first subfolder's", () => {
+    const state = createInitialState();
+    const character = createCharacter();
+    character.spriteSections[1].sprites = [];
+    character.spriteSections.splice(1, 1);
+    openPackWith(state, [character]);
+    openCharacterPage(
+      { state },
+      { sourceId: "characters:character-1", packScrollTop: 0 },
+    );
+
+    expect(
+      selectCharacterGroupIndex({ state }, { folderId: "folder-outfits" }),
+    ).toBe(1);
+    // Faces holds no sprite of its own here: it scrolls to Faces > Outfits.
+    expect(
+      selectCharacterGroupIndex({ state }, { folderId: "folder-faces" }),
+    ).toBe(1);
+    expect(
+      selectCharacterGroupIndex({ state }, { folderId: "folder-other" }),
+    ).toBe(-1);
+  });
+
   it("shows a character without sprites by its avatar, and says it has none", () => {
     const state = createInitialState();
     openPackWith(state, [
-      createCharacter({ spriteCount: 0, spriteSections: [] }),
+      createCharacter({
+        spriteCount: 0,
+        spriteSections: [],
+        spriteExplorerItems: [],
+      }),
     ]);
 
     openCharacterPage(
@@ -1288,12 +1382,15 @@ describe("resource-import-dialog.store character page", () => {
     const { character } = selectViewData({ state, i18n: EN_I18N });
     expect(character.hasNoSprites).toBe(true);
     expect(character.noSpritesLabel).toBe("This character has no sprites.");
-    expect(character.spriteCount).toBe(0);
-    expect(character.stage).toEqual({
+    expect(character.groups).toEqual([]);
+    expect(character.explorerItems).toEqual([]);
+    expect(character.detail).toEqual({
+      id: "characters:character-1",
       name: "Character One",
-      folderLabel: "",
-      sourceFileId: "file-avatar",
+      previewSourceId: "file-avatar",
+      fields: [{ type: "slot", slot: "sprite-preview", label: "" }],
     });
+    expect(selectCharacterSpriteId({ state })).toBeUndefined();
   });
 
   it("counts a character's sprites on its card, in the count's plural form", () => {

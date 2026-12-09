@@ -5,9 +5,11 @@ import {
 import { USE_PACK_DEPENDENCY } from "../../internal/assetImportPlan.js";
 import {
   formatCalendarDate,
+  formatDimensions,
   formatList,
   formatPercent,
 } from "../../internal/dates.js";
+import { formatFileSize } from "../../internal/files.js";
 import { generateId } from "../../internal/id.js";
 
 const STORE_STEP = "store";
@@ -427,12 +429,22 @@ const closeLicenseHint = (state) => {
 const closeCharacterPage = (state) => {
   state.characterSourceId = undefined;
   state.characterSpriteId = undefined;
+  state.characterCollapsedGroupIds = [];
   state.packScrollTop = 0;
 };
 
 // A character's sprites, in the order its page lists them.
 const listCharacterSprites = (resource) =>
   (resource?.spriteSections ?? []).flatMap((section) => section.sprites);
+
+// The character page's group of the sprites outside a folder.
+const ROOT_SPRITE_GROUP_ID = "_root";
+const getSpriteGroupId = (section) => section.id ?? ROOT_SPRITE_GROUP_ID;
+
+const findCharacterResource = (state) =>
+  state.plan?.resources.find(
+    (item) => item.sourceId === state.characterSourceId,
+  );
 
 export const createInitialState = () => ({
   // Tells this dialog's search events apart from another mounted dialog's.
@@ -463,6 +475,8 @@ export const createInitialState = () => ({
   // the pack page was scrolled to, which Back returns to.
   characterSourceId: undefined,
   characterSpriteId: undefined,
+  // The character page's folder groups that are collapsed.
+  characterCollapsedGroupIds: [],
   packScrollTop: 0,
   licenseHint: createLicenseHintState(),
   reviewValues: {},
@@ -705,7 +719,7 @@ export const closeAssetPreview = ({ state }) => {
   state.previewAssetSourceId = undefined;
 };
 
-// A character's card opens its page, showing its first sprite large. Back
+// A character's card opens its page, with its first sprite picked. Back
 // returns to the pack page, scrolled to where it was.
 export const openCharacterPage = (
   { state },
@@ -718,13 +732,29 @@ export const openCharacterPage = (
   state.step = CHARACTER_STEP;
   state.characterSourceId = sourceId;
   state.characterSpriteId = listCharacterSprites(resource)[0]?.id;
+  state.characterCollapsedGroupIds = [];
   state.packScrollTop = packScrollTop;
   closeLicenseHint(state);
   state.error = undefined;
 };
 
+// Picks a sprite, opening its folder's group if it was collapsed.
 export const showCharacterSprite = ({ state }, { spriteId } = {}) => {
   state.characterSpriteId = spriteId;
+  const section = findCharacterResource(state).spriteSections.find((item) =>
+    item.sprites.some((sprite) => sprite.id === spriteId),
+  );
+  const groupId = getSpriteGroupId(section);
+  state.characterCollapsedGroupIds = state.characterCollapsedGroupIds.filter(
+    (id) => id !== groupId,
+  );
+};
+
+export const toggleCharacterGroup = ({ state }, { groupId } = {}) => {
+  const collapsed = state.characterCollapsedGroupIds;
+  state.characterCollapsedGroupIds = collapsed.includes(groupId)
+    ? collapsed.filter((id) => id !== groupId)
+    : [...collapsed, groupId];
 };
 
 export const returnFromCharacterPage = ({ state }) => {
@@ -928,6 +958,13 @@ export const selectChoiceFieldValues = ({ state }) => {
 export const selectInstanceId = ({ state }) => state.instanceId;
 export const selectSearchText = ({ state }) => state.searchText;
 export const selectPackScrollTop = ({ state }) => state.packScrollTop;
+export const selectCharacterSpriteId = ({ state }) => state.characterSpriteId;
+// The index of the character page's first group in folder `folderId` or
+// under it, which a folder in the explorer scrolls to.
+export const selectCharacterGroupIndex = ({ state }, { folderId } = {}) =>
+  findCharacterResource(state).spriteSections.findIndex((section) =>
+    section.folderIds.includes(folderId),
+  );
 // Whether the pack's asset `sourceId` is a character, which opens its own
 // page instead of a full-screen preview.
 export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
@@ -969,39 +1006,75 @@ const formatSpriteCount = ({ copy, count, dateTime }) =>
     { count },
   );
 
-// The character page: the character's avatar, name and description, its
-// sprites under their folders, counted beside their title, and the picked
-// one shown large with its name and folder. A character without sprites
-// shows its avatar large.
-const getCharacterViewData = ({ state, copy }) => {
-  const resource = state.plan?.resources.find(
-    (item) => item.sourceId === state.characterSourceId,
-  );
+// The details of the character page's picked sprite, as the images page
+// shows an image's: its image, description, file type, size and dimensions.
+const getSpriteDetailFields = ({ sprite, fileCopy, dateTime }) => {
+  const fields = [{ type: "slot", slot: "sprite-preview", label: "" }];
+  if (sprite.description) {
+    fields.push({ type: "description", value: sprite.description });
+  }
+  fields.push({
+    type: "text",
+    label: fileCopy.fileTypeLabel ?? "File Type",
+    value: sprite.fileType,
+  });
+  if (sprite.fileSize !== undefined) {
+    fields.push({
+      type: "text",
+      label: fileCopy.fileSizeLabel ?? "File Size",
+      value: formatFileSize(sprite.fileSize, dateTime),
+    });
+  }
+  if (sprite.width && sprite.height) {
+    fields.push({
+      type: "text",
+      label: fileCopy.dimensionsLabel ?? "Dimensions",
+      value: formatDimensions(sprite.width, sprite.height, dateTime),
+    });
+  }
+  return fields;
+};
+
+// The character page, laid out as the images page is: the folder tree on
+// the left, the sprites in the middle in groups by folder, those outside a
+// folder first, and the picked sprite's details on the right. A character
+// without sprites shows its avatar there.
+const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
+  const resource = findCharacterResource(state);
   if (!resource) return undefined;
   const spriteCount = resource.spriteCount ?? 0;
-  let stage = {
+  const spritesTitle = copy.characterSpritesTitle ?? "Sprites";
+  let detail = {
+    id: resource.sourceId,
     name: resource.name,
-    folderLabel: "",
-    sourceFileId: resource.avatarSourceId,
+    previewSourceId: resource.avatarSourceId,
+    fields: [{ type: "slot", slot: "sprite-preview", label: "" }],
   };
-  const spriteSections = (resource.spriteSections ?? []).map((section) => {
-    const folderLabel = section.folderNames.join(" > ");
+  const groups = (resource.spriteSections ?? []).map((section) => {
+    const id = getSpriteGroupId(section);
+    const isCollapsed = state.characterCollapsedGroupIds.includes(id);
     return {
-      folderLabel,
+      id,
+      label:
+        section.id === undefined
+          ? spritesTitle
+          : section.folderNames.join(" > "),
+      isCollapsed,
+      expanded: isCollapsed ? "false" : "true",
       sprites: section.sprites.map((sprite) => {
         const selected = sprite.id === state.characterSpriteId;
         if (selected) {
-          stage = {
+          detail = {
+            id: sprite.id,
             name: sprite.name,
-            folderLabel,
-            sourceFileId: sprite.largePreviewSourceId,
+            previewSourceId: sprite.largePreviewSourceId,
+            fields: getSpriteDetailFields({ sprite, fileCopy, dateTime }),
           };
         }
         return {
           id: sprite.id,
           name: sprite.name,
           previewSourceId: sprite.previewSourceId,
-          selected,
           current: selected ? "true" : "false",
           borderColor: selected ? "pr" : "bo",
           hoverBorderColor: selected ? "pr" : "ac",
@@ -1017,12 +1090,11 @@ const getCharacterViewData = ({ state, copy }) => {
     name: resource.name,
     description: resource.description,
     backLabel: copy.backButton ?? "Back",
-    spritesTitle: copy.characterSpritesTitle ?? "Sprites",
-    spriteCount,
     hasNoSprites: spriteCount === 0,
     noSpritesLabel: copy.characterNoSprites ?? "This character has no sprites.",
-    spriteSections,
-    stage,
+    explorerItems: resource.spriteExplorerItems ?? [],
+    groups,
+    detail,
   };
 };
 
@@ -1289,7 +1361,12 @@ export const selectViewData = ({ state, i18n = {} }) => {
     loadingCancelLabel: copy.urlCancelButton ?? "Cancel",
     isPackStep: state.step === PACK_STEP,
     isCharacterStep: state.step === CHARACTER_STEP,
-    character: getCharacterViewData({ state, copy }),
+    character: getCharacterViewData({
+      state,
+      copy,
+      fileCopy: i18n.resourcePages ?? {},
+      dateTime: i18n.dateTime,
+    }),
     isCreatorStep: state.step === CREATOR_STEP,
     creator: getCreatorViewData({ state, copy }),
     isSelectionStep,
