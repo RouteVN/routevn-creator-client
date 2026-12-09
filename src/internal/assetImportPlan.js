@@ -827,6 +827,60 @@ const getPreviewData = ({ item, config, files }) => {
   return {};
 };
 
+// A character's sprites, as its page in the asset store lists them: those
+// outside a folder first, then each folder's own under its path, in the
+// character's order. A card shows a sprite's thumbnail, or else its image,
+// and the large view its image.
+const getCharacterSpriteSections = (item) => {
+  const spriteItems = item.sprites?.items ?? {};
+  const sections = [];
+  const visit = (nodes, folderNames) => {
+    const section = { folderNames, sprites: [] };
+    sections.push(section);
+    for (const node of nodes ?? []) {
+      const sprite = spriteItems[node.id];
+      if (sprite.type === "folder") {
+        visit(node.children, [...folderNames, sprite.name]);
+        continue;
+      }
+      section.sprites.push({
+        id: node.id,
+        name: sprite.name,
+        previewSourceId: sprite.thumbnailFileId ?? sprite.fileId,
+        largePreviewSourceId: sprite.fileId,
+      });
+    }
+  };
+  visit(item.sprites?.tree, []);
+  return sections.filter((section) => section.sprites.length > 0);
+};
+
+// A character's card shows its avatar, or else its first sprite. Its page
+// shows the avatar beside its name.
+const getCharacterPreviewData = ({ item, config, files }) => {
+  const spriteSections = getCharacterSpriteSections(item);
+  const previewData = getPreviewData({ item, config, files });
+  const avatarSourceId = previewData.previewSourceId;
+  if (avatarSourceId === undefined) {
+    const firstSprite = spriteSections[0]?.sprites[0];
+    if (firstSprite) {
+      previewData.previewSourceId = firstSprite.previewSourceId;
+      previewData.previewKind = "image";
+      previewData.previewMimeType =
+        files[firstSprite.previewSourceId].mimeType.toLowerCase();
+    }
+  }
+  return {
+    ...previewData,
+    avatarSourceId,
+    spriteSections,
+    spriteCount: spriteSections.reduce(
+      (count, section) => count + section.sprites.length,
+      0,
+    ),
+  };
+};
+
 const deepFreeze = (value) => {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) {
     return value;
@@ -1314,16 +1368,19 @@ export const createAssetImportPlan = ({
     const item = (
       entry.dependency ? manifest.dependencies : manifest.repository
     )[entry.resourceType].items[entry.packageSourceId];
+    const previewOptions = {
+      item,
+      config,
+      files: manifest.repository.files.items,
+    };
     const resource = {
       ...entry,
       type: config.itemType,
       name: item.name,
       description: item.description ?? "",
-      ...getPreviewData({
-        item,
-        config,
-        files: manifest.repository.files.items,
-      }),
+      ...(item.type === "character"
+        ? getCharacterPreviewData(previewOptions)
+        : getPreviewData(previewOptions)),
     };
     resource.largePreviewSourceId = getLargePreviewSourceId({
       item,
@@ -1376,6 +1433,12 @@ export const createAssetImportPlan = ({
         .flatMap((resource) => [
           resource.previewSourceId,
           resource.largePreviewSourceId,
+          ...(resource.spriteSections ?? []).flatMap((section) =>
+            section.sprites.flatMap((sprite) => [
+              sprite.previewSourceId,
+              sprite.largePreviewSourceId,
+            ]),
+          ),
         ])
         .filter(Boolean),
     ),

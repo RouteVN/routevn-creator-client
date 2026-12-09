@@ -5,6 +5,9 @@ import {
   handleAssetPreviewOverlayClick,
   handleBeforeMount,
   handleCatalogRetry,
+  handleCharacterBack,
+  handleCharacterSpriteClick,
+  handleCharacterSpriteKeyDown,
   handleCreatorBack,
   handleCreatorLinkClick,
   handleCreatorRetry,
@@ -440,6 +443,7 @@ const createStoreDeps = () => {
     store,
     subject: new Subject(),
     props: { open: false },
+    refs: { packScroll: { scrollTop: 0 } },
     appService: {
       getDocumentDirection: () => "ltr",
       listAssetStorePacks: vi.fn(),
@@ -1382,6 +1386,87 @@ describe("resource-import-dialog asset store", () => {
     handlePackAssetClick(deps, { _event: { composedPath: () => [{}] } });
     expect(state.previewAssetSourceId).toBe("images:image-1");
     expect(deps.render).toHaveBeenCalledTimes(3);
+  });
+
+  it("opens a character's page from its card, shows a sprite large from its card, and steps back to the pack where it was", () => {
+    const { state, deps } = createStoreDeps();
+    const pack = {
+      ...storePack("pack-1"),
+      description: [],
+    };
+    deps.store.startOpeningPack({ operationId: "operation-1", pack });
+    deps.store.setPackDetails({ pack });
+    deps.store.setPackPage({
+      plan: {
+        planId: "plan-1",
+        package: {},
+        resources: [
+          {
+            sourceId: "characters:character-1",
+            resourceType: "characters",
+            type: "character",
+            name: "Character One",
+            spriteCount: 2,
+            spriteSections: [
+              {
+                folderNames: [],
+                sprites: [
+                  { id: "sprite-plain", name: "Plain" },
+                  { id: "sprite-happy", name: "Happy" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    deps.refs.packScroll.scrollTop = 480;
+
+    const characterCard = {
+      dataset: { assetSourceId: "characters:character-1" },
+    };
+    handlePackAssetClick(deps, {
+      _event: { composedPath: () => [{}, characterCard, {}] },
+    });
+    expect(state.step).toBe("character");
+    expect(state.previewAssetSourceId).toBeUndefined();
+    expect(state.characterSpriteId).toBe("sprite-plain");
+
+    const spriteCard = { dataset: { spriteId: "sprite-happy" } };
+    handleCharacterSpriteClick(deps, {
+      _event: { composedPath: () => [{}, spriteCard, {}] },
+    });
+    expect(state.characterSpriteId).toBe("sprite-happy");
+    handleCharacterSpriteClick(deps, { _event: { composedPath: () => [{}] } });
+    expect(state.characterSpriteId).toBe("sprite-happy");
+
+    const press = (key, card) => {
+      const _event = {
+        key,
+        composedPath: () => [card],
+        preventDefault: vi.fn(),
+      };
+      handleCharacterSpriteKeyDown(deps, { _event });
+      return _event;
+    };
+    const plainCard = { dataset: { spriteId: "sprite-plain" } };
+    expect(press("Tab", plainCard).preventDefault).not.toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-happy");
+    expect(press("Enter", plainCard).preventDefault).toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-plain");
+    expect(press(" ", spriteCard).preventDefault).toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-happy");
+
+    // The pack page comes back scrolled to where it was, once rendered.
+    deps.refs.packScroll.scrollTop = 0;
+    deps.render.mockClear();
+    deps.render.mockImplementation(() => {
+      expect(deps.refs.packScroll.scrollTop).toBe(0);
+    });
+    handleCharacterBack(deps);
+    expect(state.step).toBe("pack");
+    expect(deps.render).toHaveBeenCalledTimes(1);
+    expect(deps.refs.packScroll.scrollTop).toBe(480);
   });
 
   it("keeps a preview open for clicks on its controls, such as a sound's player", () => {

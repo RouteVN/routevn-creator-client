@@ -575,10 +575,47 @@ const findAssetCard = (_event) =>
     .composedPath()
     .find((target) => target?.dataset?.assetSourceId !== undefined);
 
+// An asset's card previews it full screen; a character's opens its page,
+// which Back leaves for the pack page, scrolled to where it was.
 const openAssetPreview = (deps, card) => {
-  const { store, render } = deps;
-  store.openAssetPreview({ sourceId: card.dataset.assetSourceId });
+  const { store, refs, render } = deps;
+  const { packScroll } = refs;
+  const sourceId = card.dataset.assetSourceId;
+  if (store.selectIsCharacterAsset({ sourceId })) {
+    store.openCharacterPage({ sourceId, packScrollTop: packScroll.scrollTop });
+  } else {
+    store.openAssetPreview({ sourceId });
+  }
   render();
+};
+
+export const handleCharacterBack = (deps) => {
+  const { store, refs, render } = deps;
+  store.returnFromCharacterPage();
+  render();
+  refs.packScroll.scrollTop = store.selectPackScrollTop();
+};
+
+const findSpriteCard = (_event) =>
+  _event
+    .composedPath()
+    .find((target) => target?.dataset?.spriteId !== undefined);
+
+// A sprite's card shows it large.
+export const handleCharacterSpriteClick = (deps, payload) => {
+  const { store, render } = deps;
+  const card = findSpriteCard(payload._event);
+  if (!card) return;
+  store.showCharacterSprite({ spriteId: card.dataset.spriteId });
+  render();
+};
+
+export const handleCharacterSpriteKeyDown = (deps, payload) => {
+  const { _event } = payload;
+  if (_event.key !== "Enter" && _event.key !== " ") return;
+  if (!findSpriteCard(_event)) return;
+  _event.preventDefault();
+  handleCharacterSpriteClick(deps, payload);
 };
 
 export const handlePackAssetClick = (deps, payload) => {

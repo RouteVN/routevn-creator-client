@@ -76,6 +76,19 @@ refs:
         handler: handlePackAssetClick
       keydown:
         handler: handlePackAssetKeyDown
+  # The pack page's scrolling area, scrolled back to where it was when Back
+  # returns from a character's page.
+  packScroll: {}
+  characterBackButton:
+    eventListeners:
+      click:
+        handler: handleCharacterBack
+  characterSprites:
+    eventListeners:
+      click:
+        handler: handleCharacterSpriteClick
+      keydown:
+        handler: handleCharacterSpriteKeyDown
   packGroupToggle*:
     eventListeners:
       click:
@@ -177,6 +190,14 @@ styles:
     '#dialogContent':
       width: 100%
       height: 100%
+  # The sprite shown large stays in view while the sprites scroll: beside
+  # them, as tall as the window allows, or above them in narrower windows.
+  '#characterStage':
+    position: sticky
+    top: var(--spacing-lg)
+  '#characterStageMedia':
+    aspect-ratio: 3 / 4
+    max-height: calc(100vh - 260px)
   '#packInfo':
     position: sticky
     top: var(--spacing-lg)
@@ -184,6 +205,15 @@ styles:
     '#packInfo':
       position: static
       order: -1
+    '#characterStage':
+      top: 0
+      order: -1
+      z-index: 200
+      padding-bottom: var(--spacing-md)
+    '#characterStageMedia':
+      aspect-ratio: auto
+      height: 40vh
+      max-height: none
   # The question mark after a license summary line's label, as the layout
   # editor's section hints have it.
   ".licenseHintTrigger":
@@ -210,7 +240,7 @@ styles:
     outline: "2px solid var(--ring)"
     outline-offset: 2px
   # Back arrows point toward the inline start.
-  "#packBackButton:dir(rtl), #creatorBackButton:dir(rtl), #selectionBackButton:dir(rtl)":
+  "#packBackButton:dir(rtl), #characterBackButton:dir(rtl), #creatorBackButton:dir(rtl), #selectionBackButton:dir(rtl)":
     transform: scaleX(-1)
 template:
   - 'rtgl-dialog#dialog ?open=${open} sm-layout=fixed md-layout=fixed p=none aria-label="${dialogAriaLabel}"':
@@ -296,7 +326,7 @@ template:
               # pointer or focus. It is part of the pack page, so it goes when
               # the page does.
               - rtgl-tooltip ?open=${licenseHint.open} x=${licenseHint.x} y=${licenseHint.y} place=${licenseHint.place} content="${licenseHint.content}": null
-              - 'rtgl-view d=v w=f h=1fg ah=c sv sbv=touch style="min-height: 0;"':
+              - 'rtgl-view#packScroll d=v w=f h=1fg ah=c sv sbv=touch style="min-height: 0;"':
                   - 'rtgl-view d=v g=xl p=lg style="box-sizing: border-box; width: 100%; max-width: 1200px;"':
                       - rtgl-view d=h w=f av=c g=md:
                           - 'rtgl-button#packBackButton sq pre=chevronLeft v=ol aria-label="${pack.backLabel}" title="${pack.backLabel}"': null
@@ -360,6 +390,8 @@ template:
                                                                   - rtgl-text s=xs c=mu-fg ellipsis w=f: ${resource.name}
                                                                   - $if resource.colorHex:
                                                                       - rtgl-text s=xs c=mu-fg: ${resource.colorHex}
+                                                                  - $if resource.spriteCountLabel:
+                                                                      - rtgl-text s=xs c=mu-fg: ${resource.spriteCountLabel}
                           - 'rtgl-view#packInfo d=v lg-d=h sm-d=v w=320 lg-w=f g=lg p=lg bw=xs bc=bo br=md bgc=bg style="flex: 0 0 auto; box-sizing: border-box;"':
                               # Between phone and desktop widths the cover sits beside the details.
                               - 'rtgl-view w=f lg-w=280 sm-w=f av=c ah=c br=md bgc=mu overflow=hidden style="flex: 0 0 auto; aspect-ratio: 16 / 9;"':
@@ -465,6 +497,60 @@ template:
                                                       - $if pack.creatorAvatarUrl:
                                                           - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
                                                       - rtgl-text s=sm c=mu-fg: ${pack.creatorName}
+          # A character's page: its sprites under their folders, and beside
+          # them the one picked, shown large. Back returns to the pack page.
+          - $if isCharacterStep && !isBusy && character:
+              - 'rtgl-view d=v w=f h=1fg ah=c sv sbv=touch style="min-height: 0;"':
+                  - 'rtgl-view d=v g=xl p=lg style="box-sizing: border-box; width: 100%; max-width: 1200px;"':
+                      - rtgl-view d=h w=f av=c g=md:
+                          - 'rtgl-button#characterBackButton sq pre=chevronLeft v=ol aria-label="${character.backLabel}" title="${character.backLabel}"': null
+                          - $if character.avatarSourceId:
+                              - 'rtgl-view#characterAvatar wh=40 br=md overflow=hidden style="flex: 0 0 auto;"':
+                                  - 'rvn-resource-import-preview-media key=avatar-${character.avatarSourceId} planId=${planId} sourceFileId=${character.avatarSourceId} label="${character.name}"': null
+                          - rtgl-text s=h3 w=1fg: ${character.name}
+                      - rtgl-view d=h lg-d=v w=f g=xl av=s:
+                          - 'rtgl-view#characterMain d=v w=1fg lg-w=f g=xl style="min-width: 0;"':
+                              - $if character.description:
+                                  - 'rtgl-text style="white-space: pre-line; overflow-wrap: anywhere;"': ${character.description}
+                              - rtgl-view#characterSprites d=v w=f g=lg:
+                                  - rtgl-view d=h w=f av=c g=sm:
+                                      - rtgl-text s=lg: ${character.spritesTitle}
+                                      - rtgl-text#characterSpriteCount c=mu-fg: ${character.spriteCount}
+                                  - $if character.hasNoSprites:
+                                      - rtgl-text c=mu-fg: ${character.noSpritesLabel}
+                                  # The sprites outside a folder first, then each
+                                  # folder's, under its path, as on the pack page.
+                                  - $for section in character.spriteSections:
+                                      - rtgl-view w=f d=v g=md:
+                                          - $if section.folderLabel:
+                                              - rtgl-view d=h w=f av=c g=md:
+                                                  - rtgl-svg wh=16 svg=folder: null
+                                                  - rtgl-text: ${section.folderLabel}
+                                          - rtgl-grid cols=4 md-cols=3 sm-cols=2 w=f g=md:
+                                              - $for sprite in section.sprites:
+                                                  - 'rtgl-view role=button tabindex=0 data-sprite-id="${sprite.id}" aria-label="${sprite.previewLabel}" aria-current="${sprite.current}" w=f bw=xs bc=${sprite.borderColor} h-bc=${sprite.hoverBorderColor} br=md cur=pointer overflow=hidden':
+                                                      - 'rtgl-view w=f av=c ah=c bgc=mu overflow=hidden style="aspect-ratio: 16 / 9;"':
+                                                          - $if sprite.previewSourceId:
+                                                              - 'rvn-resource-import-preview-media key=sprite-${sprite.previewSourceId} planId=${planId} sourceFileId=${sprite.previewSourceId} label="${sprite.name}" ?lazy=true': null
+                                                            $else:
+                                                              - rtgl-svg svg=image wh=24 c=mu-fg: null
+                                                      - rtgl-view w=f p=md:
+                                                          - rtgl-text s=xs c=mu-fg ellipsis w=f: ${sprite.name}
+                          # The picked sprite, as large as it fits, with its name
+                          # and folder under it (see styles).
+                          - 'rtgl-view#characterStage d=v w=400 lg-w=f g=sm bgc=bg style="flex: 0 0 auto; box-sizing: border-box;"':
+                              - 'rtgl-view#characterStageMedia w=f av=c ah=c br=md bgc=mu overflow=hidden':
+                                  # Keyed by its file through its id, so another sprite's
+                                  # file mounts a new preview that reads it.
+                                  - $if character.stage.sourceFileId:
+                                      - 'rvn-resource-import-preview-media id="characterStagePreview-${character.stage.sourceFileId}" planId=${planId} sourceFileId=${character.stage.sourceFileId} label="${character.stage.name}"': null
+                                    $else:
+                                      - rtgl-svg svg=image wh=32 c=mu-fg: null
+                              - 'rtgl-view#characterStageCaption d=v w=f g=xs style="min-width: 0;"':
+                                  - rtgl-text ellipsis w=f: ${character.stage.name}
+                                  - $if character.stage.folderLabel:
+                                      - rtgl-text s=sm c=mu-fg ellipsis w=f: ${character.stage.folderLabel}
+                      - 'rtgl-view#characterBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
           - $if isPackStep && assetPreview:
               - rtgl-dialog#assetPreviewDialog open layout=fixed bare p=none:
                   - rtgl-view#assetPreviewOverlay slot=content pos=fix edge=f z=3000 cur=pointer:
@@ -547,6 +633,8 @@ template:
                                                               - rtgl-text s=xs c=mu-fg ellipsis w=f: ${resource.name}
                                                               - $if resource.colorHex:
                                                                   - rtgl-text s=xs c=mu-fg: ${resource.colorHex}
+                                                              - $if resource.spriteCountLabel:
+                                                                  - rtgl-text s=xs c=mu-fg: ${resource.spriteCountLabel}
                           # Above the dependency and link selects, which the form adds
                           # after the resources.
                           - rtgl-view slot=dependencies-header d=v w=f g=xs pt=lg:

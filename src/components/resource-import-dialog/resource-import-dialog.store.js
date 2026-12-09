@@ -1,4 +1,7 @@
-import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
+import {
+  formatI18nCopy,
+  selectPluralCopy,
+} from "../../internal/ui/i18nCopy.js";
 import { USE_PACK_DEPENDENCY } from "../../internal/assetImportPlan.js";
 import {
   formatCalendarDate,
@@ -9,6 +12,9 @@ import { generateId } from "../../internal/id.js";
 
 const STORE_STEP = "store";
 const PACK_STEP = "pack";
+// A character's page, opened from its card on the pack page: its sprites,
+// and the one picked shown large.
+const CHARACTER_STEP = "character";
 const CREATOR_STEP = "creator";
 // Asks for a package's URL, for a dialog opened on the "url" source.
 const URL_STEP = "url";
@@ -418,6 +424,16 @@ const closeLicenseHint = (state) => {
   state.licenseHint.open = false;
 };
 
+const closeCharacterPage = (state) => {
+  state.characterSourceId = undefined;
+  state.characterSpriteId = undefined;
+  state.packScrollTop = 0;
+};
+
+// A character's sprites, in the order its page lists them.
+const listCharacterSprites = (resource) =>
+  (resource?.spriteSections ?? []).flatMap((section) => section.sprites);
+
 export const createInitialState = () => ({
   // Tells this dialog's search events apart from another mounted dialog's.
   instanceId: generateId(),
@@ -443,6 +459,11 @@ export const createInitialState = () => ({
   // Folder groups collapsed on the pack page.
   collapsedPackGroupKeys: [],
   previewAssetSourceId: undefined,
+  // The character page's character, the sprite it shows large, and where
+  // the pack page was scrolled to, which Back returns to.
+  characterSourceId: undefined,
+  characterSpriteId: undefined,
+  packScrollTop: 0,
   licenseHint: createLicenseHintState(),
   reviewValues: {},
   plan: undefined,
@@ -478,6 +499,7 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.creator = createCreatorState();
     state.collapsedPackGroupKeys = [];
     state.previewAssetSourceId = undefined;
+    closeCharacterPage(state);
     state.reviewValues = {};
     state.plan = undefined;
     state.projectTargets = createProjectTargets();
@@ -587,6 +609,7 @@ export const startOpeningPack = ({ state }, { operationId, pack } = {}) => {
   state.planPackId = undefined;
   state.reviewValues = {};
   state.previewAssetSourceId = undefined;
+  closeCharacterPage(state);
   state.collapsedPackGroupKeys = [];
   state.error = undefined;
 };
@@ -682,6 +705,32 @@ export const closeAssetPreview = ({ state }) => {
   state.previewAssetSourceId = undefined;
 };
 
+// A character's card opens its page, showing its first sprite large. Back
+// returns to the pack page, scrolled to where it was.
+export const openCharacterPage = (
+  { state },
+  { sourceId, packScrollTop } = {},
+) => {
+  const resource = state.plan.resources.find(
+    (item) => item.sourceId === sourceId,
+  );
+  pushHistory(state);
+  state.step = CHARACTER_STEP;
+  state.characterSourceId = sourceId;
+  state.characterSpriteId = listCharacterSprites(resource)[0]?.id;
+  state.packScrollTop = packScrollTop;
+  closeLicenseHint(state);
+  state.error = undefined;
+};
+
+export const showCharacterSprite = ({ state }, { spriteId } = {}) => {
+  state.characterSpriteId = spriteId;
+};
+
+export const returnFromCharacterPage = ({ state }) => {
+  goBack(state);
+};
+
 export const reopenPackPage = ({ state }) => {
   pushHistory(state);
   state.step = PACK_STEP;
@@ -696,6 +745,7 @@ export const clearPlan = ({ state }) => {
   state.planPackId = undefined;
   state.reviewValues = {};
   state.previewAssetSourceId = undefined;
+  closeCharacterPage(state);
 };
 
 // A pack page left with Back is closed: Back from elsewhere skips it.
@@ -877,6 +927,12 @@ export const selectChoiceFieldValues = ({ state }) => {
 
 export const selectInstanceId = ({ state }) => state.instanceId;
 export const selectSearchText = ({ state }) => state.searchText;
+export const selectPackScrollTop = ({ state }) => state.packScrollTop;
+// Whether the pack's asset `sourceId` is a character, which opens its own
+// page instead of a full-screen preview.
+export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
+  state.plan?.resources.find((resource) => resource.sourceId === sourceId)
+    ?.resourceType === "characters";
 export const selectSearchPopoverFocusPending = ({ state }) =>
   state.searchPopover.isOpen && state.searchPopover.focusPending;
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
@@ -904,6 +960,72 @@ const getPackCardViewData = ({ pack, copy }) => ({
     name: pack.title,
   }),
 });
+
+// "12 sprites", in the count's plural form.
+const formatSpriteCount = ({ copy, count, dateTime }) =>
+  formatI18nCopy(
+    selectPluralCopy(copy, "spriteCount", count, dateTime) ??
+      (count === 1 ? "{count} sprite" : "{count} sprites"),
+    { count },
+  );
+
+// The character page: the character's avatar, name and description, its
+// sprites under their folders, counted beside their title, and the picked
+// one shown large with its name and folder. A character without sprites
+// shows its avatar large.
+const getCharacterViewData = ({ state, copy }) => {
+  const resource = state.plan?.resources.find(
+    (item) => item.sourceId === state.characterSourceId,
+  );
+  if (!resource) return undefined;
+  const spriteCount = resource.spriteCount ?? 0;
+  let stage = {
+    name: resource.name,
+    folderLabel: "",
+    sourceFileId: resource.avatarSourceId,
+  };
+  const spriteSections = (resource.spriteSections ?? []).map((section) => {
+    const folderLabel = section.folderNames.join(" > ");
+    return {
+      folderLabel,
+      sprites: section.sprites.map((sprite) => {
+        const selected = sprite.id === state.characterSpriteId;
+        if (selected) {
+          stage = {
+            name: sprite.name,
+            folderLabel,
+            sourceFileId: sprite.largePreviewSourceId,
+          };
+        }
+        return {
+          id: sprite.id,
+          name: sprite.name,
+          previewSourceId: sprite.previewSourceId,
+          selected,
+          current: selected ? "true" : "false",
+          borderColor: selected ? "pr" : "bo",
+          hoverBorderColor: selected ? "pr" : "ac",
+          previewLabel: formatI18nCopy(
+            copy.previewAssetLabel ?? "Preview {name}",
+            { name: sprite.name },
+          ),
+        };
+      }),
+    };
+  });
+  return {
+    name: resource.name,
+    description: resource.description,
+    avatarSourceId: resource.avatarSourceId,
+    backLabel: copy.backButton ?? "Back",
+    spritesTitle: copy.characterSpritesTitle ?? "Sprites",
+    spriteCount,
+    hasNoSprites: spriteCount === 0,
+    noSpritesLabel: copy.characterNoSprites ?? "This character has no sprites.",
+    spriteSections,
+    stage,
+  };
+};
 
 const getCreatorViewData = ({ state, copy }) => {
   const { creator } = state;
@@ -1106,6 +1228,15 @@ export const selectViewData = ({ state, i18n = {} }) => {
           copy.previewAssetLabel ?? "Preview {name}",
           { name: getResourceLabel(resource, resourceIndex, copy) },
         ),
+        // A character's card counts its sprites under its name.
+        spriteCountLabel:
+          resource.spriteCount > 0
+            ? formatSpriteCount({
+                copy,
+                count: resource.spriteCount,
+                dateTime: i18n.dateTime,
+              })
+            : undefined,
       }))
     : [];
   const previewResource = resources.find(
@@ -1158,6 +1289,8 @@ export const selectViewData = ({ state, i18n = {} }) => {
     loadingLabel: copy.packageLoading ?? "Reading the asset package",
     loadingCancelLabel: copy.urlCancelButton ?? "Cancel",
     isPackStep: state.step === PACK_STEP,
+    isCharacterStep: state.step === CHARACTER_STEP,
+    character: getCharacterViewData({ state, copy }),
     isCreatorStep: state.step === CREATOR_STEP,
     creator: getCreatorViewData({ state, copy }),
     isSelectionStep,

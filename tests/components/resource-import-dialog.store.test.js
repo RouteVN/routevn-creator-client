@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  clearPlan,
   clearSearchPopoverFocusPending,
   closeAssetPreview,
+  openCharacterPage,
+  returnFromCharacterPage,
+  selectIsCharacterAsset,
+  selectPackScrollTop,
+  showCharacterSprite,
   closeSearchPopover,
   openSearchPopover,
   returnFromCreatorPage,
@@ -33,7 +39,7 @@ import {
   openUrlStep,
   syncFromProps,
 } from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
-import { JA_I18N } from "../support/i18n.js";
+import { EN_I18N, JA_I18N, RU_I18N } from "../support/i18n.js";
 
 const createMultiResourcePlan = () => ({
   planId: "plan-1",
@@ -1127,5 +1133,226 @@ describe("resource-import-dialog.store sources", () => {
       packageName: undefined,
       hasPackageMetadata: false,
     });
+  });
+});
+
+describe("resource-import-dialog.store character page", () => {
+  // A pack with a character, as the import plan lists it: its avatar, and
+  // its sprites outside a folder first, then each folder's.
+  const createCharacter = (overrides = {}) => ({
+    sourceId: "characters:character-1",
+    resourceType: "characters",
+    type: "character",
+    name: "Character One",
+    description: "The lead.",
+    previewSourceId: "file-avatar",
+    avatarSourceId: "file-avatar",
+    spriteCount: 3,
+    spriteSections: [
+      {
+        folderNames: [],
+        sprites: [
+          {
+            id: "sprite-plain",
+            name: "Plain",
+            previewSourceId: "file-plain",
+            largePreviewSourceId: "file-plain",
+          },
+        ],
+      },
+      {
+        folderNames: ["Faces"],
+        sprites: [
+          {
+            id: "sprite-happy",
+            name: "Happy",
+            previewSourceId: "file-happy-thumbnail",
+            largePreviewSourceId: "file-happy",
+          },
+        ],
+      },
+      {
+        folderNames: ["Faces", "Outfits"],
+        sprites: [
+          {
+            id: "sprite-coat",
+            name: "Coat",
+            previewSourceId: "file-coat",
+            largePreviewSourceId: "file-coat",
+          },
+        ],
+      },
+    ],
+    ...overrides,
+  });
+  const openPackWith = (state, resources) => {
+    const pack = {
+      id: "pack-1",
+      title: "Pack One",
+      assetCount: resources.length,
+      creator: { id: "creator-1", name: "Creator One" },
+      description: [],
+    };
+    startOpeningPack({ state }, { operationId: "operation-1", pack });
+    setPackDetails({ state }, { pack });
+    setPackPage(
+      { state },
+      {
+        plan: {
+          planId: "plan-1",
+          package: {},
+          warnings: [],
+          resources,
+          reviewSections: [
+            {
+              resourceType: "characters",
+              items: [
+                {
+                  kind: "resources",
+                  sourceIds: resources.map(({ sourceId }) => sourceId),
+                },
+              ],
+            },
+          ],
+        },
+      },
+    );
+  };
+
+  it("opens a character's page on its first sprite, shows the picked one large, and returns to the pack where it was", () => {
+    const state = createInitialState();
+    openPackWith(state, [createCharacter()]);
+    expect(
+      selectIsCharacterAsset({ state }, { sourceId: "characters:character-1" }),
+    ).toBe(true);
+
+    openCharacterPage(
+      { state },
+      { sourceId: "characters:character-1", packScrollTop: 320 },
+    );
+    let view = selectViewData({ state, i18n: EN_I18N });
+    expect(view.isCharacterStep).toBe(true);
+    expect(view.isPackStep).toBe(false);
+    expect(view.character).toMatchObject({
+      name: "Character One",
+      description: "The lead.",
+      avatarSourceId: "file-avatar",
+      spritesTitle: "Sprites",
+      spriteCount: 3,
+      hasNoSprites: false,
+      stage: { name: "Plain", folderLabel: "", sourceFileId: "file-plain" },
+    });
+    expect(
+      view.character.spriteSections.map(({ folderLabel, sprites }) => [
+        folderLabel,
+        sprites.map(({ name, previewSourceId, current }) => [
+          name,
+          previewSourceId,
+          current,
+        ]),
+      ]),
+    ).toEqual([
+      ["", [["Plain", "file-plain", "true"]]],
+      ["Faces", [["Happy", "file-happy-thumbnail", "false"]]],
+      ["Faces > Outfits", [["Coat", "file-coat", "false"]]],
+    ]);
+
+    // The large view shows the sprite's own image, not its thumbnail.
+    showCharacterSprite({ state }, { spriteId: "sprite-happy" });
+    view = selectViewData({ state, i18n: EN_I18N });
+    expect(view.character.stage).toEqual({
+      name: "Happy",
+      folderLabel: "Faces",
+      sourceFileId: "file-happy",
+    });
+    expect(view.character.spriteSections[1].sprites[0]).toMatchObject({
+      selected: true,
+      borderColor: "pr",
+      previewLabel: "Preview Happy",
+    });
+
+    returnFromCharacterPage({ state });
+    expect(selectViewData({ state, i18n: EN_I18N }).isPackStep).toBe(true);
+    expect(selectPackScrollTop({ state })).toBe(320);
+  });
+
+  it("shows a character without sprites by its avatar, and says it has none", () => {
+    const state = createInitialState();
+    openPackWith(state, [
+      createCharacter({ spriteCount: 0, spriteSections: [] }),
+    ]);
+
+    openCharacterPage(
+      { state },
+      { sourceId: "characters:character-1", packScrollTop: 0 },
+    );
+    const { character } = selectViewData({ state, i18n: EN_I18N });
+    expect(character.hasNoSprites).toBe(true);
+    expect(character.noSpritesLabel).toBe("This character has no sprites.");
+    expect(character.spriteCount).toBe(0);
+    expect(character.stage).toEqual({
+      name: "Character One",
+      folderLabel: "",
+      sourceFileId: "file-avatar",
+    });
+  });
+
+  it("counts a character's sprites on its card, in the count's plural form", () => {
+    const state = createInitialState();
+    openPackWith(state, [
+      createCharacter(),
+      createCharacter({ sourceId: "characters:character-2", spriteCount: 1 }),
+      createCharacter({
+        sourceId: "characters:character-3",
+        spriteCount: 0,
+        spriteSections: [],
+      }),
+      {
+        sourceId: "images:image-1",
+        resourceType: "images",
+        type: "image",
+        name: "Image One",
+      },
+    ]);
+
+    const labels = (i18n) =>
+      selectViewData({ state, i18n }).resources.map(
+        ({ spriteCountLabel }) => spriteCountLabel,
+      );
+    expect(labels(EN_I18N)).toEqual([
+      "3 sprites",
+      "1 sprite",
+      undefined,
+      undefined,
+    ]);
+    expect(labels(RU_I18N).slice(0, 2)).toEqual(["3 спрайта", "1 спрайт"]);
+    expect(labels(JA_I18N).slice(0, 2)).toEqual(["立ち絵3枚", "立ち絵1枚"]);
+    expect(
+      selectIsCharacterAsset({ state }, { sourceId: "images:image-1" }),
+    ).toBe(false);
+  });
+
+  it("forgets the character page when the pack is left or another opens", () => {
+    const state = createInitialState();
+    openPackWith(state, [createCharacter()]);
+    openCharacterPage(
+      { state },
+      { sourceId: "characters:character-1", packScrollTop: 320 },
+    );
+
+    clearPlan({ state });
+    expect(state.characterSourceId).toBeUndefined();
+    expect(state.characterSpriteId).toBeUndefined();
+    expect(selectPackScrollTop({ state })).toBe(0);
+    expect(selectViewData({ state, i18n: EN_I18N }).character).toBeUndefined();
+
+    openPackWith(state, [createCharacter()]);
+    openCharacterPage(
+      { state },
+      { sourceId: "characters:character-1", packScrollTop: 320 },
+    );
+    openPackWith(state, [createCharacter()]);
+    expect(state.characterSourceId).toBeUndefined();
+    expect(selectPackScrollTop({ state })).toBe(0);
   });
 });

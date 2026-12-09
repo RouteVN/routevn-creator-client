@@ -1080,6 +1080,225 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
+  it("opens a character's page from its card, with its sprites under their folders and the picked one large", () => {
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    const pack = { ...card("pack-1", "Pack One"), description: [] };
+    dialog.store.startOpeningPack({ operationId: "operation-1", pack });
+    dialog.store.setPackDetails({ pack });
+    dialog.store.setPackPage({
+      plan: {
+        ...createPlan(),
+        resources: [
+          {
+            sourceId: "characters:character-1",
+            resourceType: "characters",
+            type: "character",
+            name: "Character One",
+            description: "The lead.",
+            previewSourceId: "file-avatar",
+            avatarSourceId: "file-avatar",
+            spriteCount: 3,
+            spriteSections: [
+              {
+                folderNames: [],
+                sprites: [
+                  {
+                    id: "sprite-plain",
+                    name: "Plain",
+                    previewSourceId: "file-plain",
+                    largePreviewSourceId: "file-plain",
+                  },
+                ],
+              },
+              {
+                folderNames: ["Faces"],
+                sprites: [
+                  {
+                    id: "sprite-happy",
+                    name: "Happy",
+                    previewSourceId: "file-happy-thumbnail",
+                    largePreviewSourceId: "file-happy",
+                  },
+                  {
+                    id: "sprite-sad",
+                    name: "Sad",
+                    previewSourceId: "file-sad",
+                    largePreviewSourceId: "file-sad",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        reviewSections: [
+          {
+            resourceType: "characters",
+            items: [
+              { kind: "resources", sourceIds: ["characters:character-1"] },
+            ],
+          },
+        ],
+      },
+    });
+    dialog.render();
+    const root = dialog.shadowRoot;
+    const click = (element) =>
+      element.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+
+    // The card shows the avatar and counts the sprites under the name.
+    const characterCard = root.querySelector(
+      '[data-asset-source-id="characters:character-1"]',
+    );
+    expect(
+      characterCard
+        .querySelector("rvn-resource-import-preview-media")
+        .getAttribute("sourceFileId"),
+    ).toBe("file-avatar");
+    expect(characterCard.textContent).toContain("3 sprites");
+
+    // It opens a page of its own, in place of the pack page.
+    click(characterCard);
+    expect(root.querySelector("#packMain")).toBeNull();
+    expect(root.querySelector("#assetPreviewOverlay")).toBeNull();
+    const main = root.querySelector("#characterMain");
+    expect(main.textContent).toContain("The lead.");
+    expect(main.textContent).toContain("Sprites");
+    expect(main.querySelector("#characterSpriteCount").textContent).toBe("3");
+    expect(
+      root.querySelector("#characterBackButton").parentElement.textContent,
+    ).toContain("Character One");
+    expect(
+      root
+        .querySelector("#characterAvatar rvn-resource-import-preview-media")
+        .getAttribute("sourceFileId"),
+    ).toBe("file-avatar");
+    // The sprites outside a folder first, then the folder's under its name.
+    const spriteCards = [...main.querySelectorAll("[data-sprite-id]")];
+    expect(spriteCards.map((sprite) => sprite.textContent.trim())).toEqual([
+      "Plain",
+      "Happy",
+      "Sad",
+    ]);
+    expect(
+      spriteCards.map((sprite) =>
+        sprite
+          .querySelector("rvn-resource-import-preview-media")
+          .getAttribute("sourceFileId"),
+      ),
+    ).toEqual(["file-plain", "file-happy-thumbnail", "file-sad"]);
+    expect(main.textContent.indexOf("Plain")).toBeLessThan(
+      main.textContent.indexOf("Faces"),
+    );
+    expect(main.textContent.indexOf("Faces")).toBeLessThan(
+      main.textContent.indexOf("Happy"),
+    );
+
+    // The first sprite shows large, and a sprite's card shows it instead.
+    const stage = () => root.querySelector("#characterStage");
+    const stageFile = () =>
+      stage()
+        .querySelector("rvn-resource-import-preview-media")
+        .getAttribute("sourceFileId");
+    expect(stageFile()).toBe("file-plain");
+    expect(stage().textContent).toContain("Plain");
+    expect(
+      root
+        .querySelector('[data-sprite-id="sprite-plain"]')
+        .getAttribute("aria-current"),
+    ).toBe("true");
+
+    // Another sprite mounts a new preview, which reads its file.
+    const firstStagePreview = stage().querySelector(
+      "rvn-resource-import-preview-media",
+    );
+    click(root.querySelector('[data-sprite-id="sprite-happy"]'));
+    expect(stage().querySelector("rvn-resource-import-preview-media")).not.toBe(
+      firstStagePreview,
+    );
+    expect(stageFile()).toBe("file-happy");
+    expect(stage().textContent).toContain("Happy");
+    expect(stage().textContent).toContain("Faces");
+    expect(
+      root
+        .querySelector('[data-sprite-id="sprite-happy"]')
+        .getAttribute("aria-current"),
+    ).toBe("true");
+    expect(
+      root
+        .querySelector('[data-sprite-id="sprite-plain"]')
+        .getAttribute("aria-current"),
+    ).toBe("false");
+
+    // Back returns to the pack page.
+    click(root.querySelector("#characterBackButton"));
+    expect(root.querySelector("#characterMain")).toBeNull();
+    expect(root.querySelector("#packMain")).not.toBeNull();
+
+    dialog.remove();
+  });
+
+  it("shows a character card's first sprite when it has no avatar", () => {
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    dialog.store.setPlan({
+      plan: {
+        ...createPlan(),
+        resources: [
+          {
+            sourceId: "characters:character-1",
+            resourceType: "characters",
+            type: "character",
+            name: "Character One",
+            previewSourceId: "file-plain",
+            spriteCount: 1,
+            spriteSections: [
+              {
+                folderNames: [],
+                sprites: [
+                  {
+                    id: "sprite-plain",
+                    name: "Plain",
+                    previewSourceId: "file-plain",
+                    largePreviewSourceId: "file-plain",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        reviewSections: [
+          {
+            resourceType: "characters",
+            items: [
+              { kind: "resources", sourceIds: ["characters:character-1"] },
+            ],
+          },
+        ],
+      },
+    });
+    dialog.render();
+
+    // Choose Resources counts the sprites too.
+    const selectionCard = dialog.shadowRoot.querySelector(
+      '[data-resource-source-id="characters:character-1"]',
+    );
+    expect(
+      selectionCard
+        .querySelector("rvn-resource-import-preview-media")
+        .getAttribute("sourceFileId"),
+    ).toBe("file-plain");
+    expect(selectionCard.textContent).toContain("1 sprite");
+
+    dialog.remove();
+  });
+
   it("renders a creator page's profile and packs from one request", async () => {
     appService.listAssetStorePacks = vi.fn();
     appService.getAssetStoreCreator = vi.fn(async () => ({
