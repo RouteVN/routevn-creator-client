@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+
+import { readFileSync } from "node:fs";
+import { createComponent } from "@rettangoli/fe";
+import yaml from "js-yaml";
+import { parse } from "jempl";
+import { beforeAll, describe, expect, it } from "vitest";
+import * as handlers from "../../src/components/resource-import-dialog/resource-import-dialog.handlers.js";
+import * as store from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
+import Subject from "../../src/deps/subject.js";
+import createText from "../../node_modules/@rettangoli/ui/src/primitives/text.js";
+
+const readYaml = (path) =>
+  yaml.load(readFileSync(new URL(path, import.meta.url), "utf8"));
+
+const view = readYaml(
+  "../../src/components/resource-import-dialog/resource-import-dialog.view.yaml",
+);
+view.template = parse(view.template);
+const schema = readYaml(
+  "../../src/components/resource-import-dialog/resource-import-dialog.schema.yaml",
+);
+
+const creator = {
+  id: "creator-1",
+  name: "Creator One",
+  avatarUrl: "https://files.example/avatar.png",
+};
+
+// A card whose summary runs well past two lines on a phone.
+const longSummary = Array.from(
+  { length: 12 },
+  (_, index) => `Background ${index + 1} in day, sunset and night.`,
+).join(" ");
+
+const pack = {
+  id: "pack-1",
+  title: "Pack One",
+  summary: longSummary,
+  assetCounts: [{ assetType: "IMAGES", count: 2 }],
+  assetCount: 2,
+  coverUrl: "https://files.example/pack-1.png",
+  creator,
+};
+
+// How a card clips its summary: the line clamp and the overflow of the
+// element that clamps it, between the summary text and the card. An element's
+// inline style is read as rtgl-text leaves it once connected; its class's
+// rules come from the view's styles, which jsdom does not apply.
+const summaryClip = (card) => {
+  const summaryText = [...card.querySelectorAll("rtgl-text")].find(
+    (text) => text.textContent.trim() === longSummary,
+  );
+  for (
+    let element = summaryText;
+    element !== card;
+    element = element.parentElement
+  ) {
+    const style = { ...view.styles[`.${element.classList[0]}`] };
+    for (const declaration of (element.getAttribute("style") ?? "").split(
+      ";",
+    )) {
+      const [property, value] = declaration
+        .split(":")
+        .map((part) => part.trim());
+      if (property) style[property] = value;
+    }
+    if (style["-webkit-line-clamp"]) {
+      return {
+        lines: String(style["-webkit-line-clamp"]),
+        overflow: style.overflow ?? "visible",
+      };
+    }
+  }
+  return undefined;
+};
+
+beforeAll(() => {
+  globalThis.CSSStyleSheet = class CSSStyleSheet {
+    replaceSync() {}
+  };
+  // The app's rtgl-text, which resets its own inline overflow when it
+  // connects.
+  customElements.define("rtgl-text", createText({}));
+  const ResourceImportDialog = createComponent(
+    { handlers, schema, store, view },
+    {
+      appService: {},
+      subject: new Subject(),
+      projectService: {
+        cancelResourceImport() {},
+        discardResourceImportPlan() {},
+      },
+    },
+  );
+  customElements.define(
+    "rvn-resource-import-dialog-summary-test",
+    ResourceImportDialog,
+  );
+});
+
+describe("resource-import-dialog card summary", () => {
+  it("keeps a long summary's hidden lines inside its card on the store list", () => {
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-summary-test",
+    );
+    document.body.append(dialog);
+    dialog.store.startCatalogLoad({ requestId: "request-1" });
+    dialog.store.setCatalogPage({ packs: [pack] });
+    dialog.render();
+
+    const card = dialog.shadowRoot.querySelector("#packGrid [data-pack-id]");
+    expect(card.textContent).toContain("Creator One");
+    expect(summaryClip(card)).toEqual({ lines: "2", overflow: "hidden" });
+
+    dialog.remove();
+  });
+
+  it("keeps a long summary's hidden lines inside its card on a creator page", () => {
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-summary-test",
+    );
+    document.body.append(dialog);
+    dialog.store.startCreatorLoad({
+      requestId: "request-1",
+      creatorId: "creator-1",
+    });
+    dialog.store.setCreatorPage({
+      profile: { ...creator, description: [], links: [] },
+      packs: [pack],
+    });
+    dialog.render();
+
+    const card = dialog.shadowRoot.querySelector(
+      "#creatorPackGrid [data-pack-id]",
+    );
+    expect(card.textContent).toContain("Creator One");
+    expect(summaryClip(card)).toEqual({ lines: "2", overflow: "hidden" });
+
+    dialog.remove();
+  });
+});

@@ -182,8 +182,8 @@ describe("resource-import-dialog rendering", () => {
       "Creator One",
     ]);
     expect(
-      [...cards[0].querySelectorAll("rtgl-text")][1].getAttribute("style"),
-    ).toContain("-webkit-line-clamp: 2");
+      [...cards[0].querySelectorAll("rtgl-text")][1].closest(".cardSummary"),
+    ).not.toBeNull();
     expect(texts(cards[1]).slice(0, 2)).toEqual([
       "Coverless Pack",
       "Creator One",

@@ -184,6 +184,22 @@ styles:
     '#packInfo':
       position: static
       order: -1
+  # A card's summary, at most two lines. The clamp is on a wrapper because
+  # rtgl-text resets its own inline overflow when it connects, which lets the
+  # hidden lines show over the creator under them. The wrapper draws the
+  # ellipsis, so it takes the summary's small muted text.
+  '.cardSummary':
+    display: -webkit-box
+    -webkit-box-orient: vertical
+    -webkit-line-clamp: '2'
+    overflow: hidden
+    color: var(--muted-foreground)
+    font-size: var(--sm-font-size)
+    font-weight: var(--sm-font-weight)
+    line-height: var(--sm-line-height)
+    letter-spacing: var(--sm-letter-spacing)
+  '.cardSummaryText':
+    display: inline
   # The question mark after a license summary line's label, as the layout
   # editor's section hints have it.
   ".licenseHintTrigger":
@@ -275,7 +291,8 @@ template:
                                           - rtgl-text s=md: ${pack.title}
                                           # The summary, at most two lines.
                                           - $if pack.summary:
-                                              - 'rtgl-text s=sm c=mu-fg style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;"': ${pack.summary}
+                                              - div.cardSummary:
+                                                  - rtgl-text.cardSummaryText s=sm c=mu-fg: ${pack.summary}
                                           - rtgl-view d=h av=c g=xs:
                                               - $if pack.creatorAvatarUrl:
                                                   - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
@@ -460,7 +477,8 @@ template:
                                               - rtgl-view d=v w=f g=xs p=md:
                                                   - rtgl-text s=md: ${pack.title}
                                                   - $if pack.summary:
-                                                      - 'rtgl-text s=sm c=mu-fg style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;"': ${pack.summary}
+                                                      - div.cardSummary:
+                                                          - rtgl-text.cardSummaryText s=sm c=mu-fg: ${pack.summary}
                                                   - rtgl-view d=h av=c g=xs:
                                                       - $if pack.creatorAvatarUrl:
                                                           - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
