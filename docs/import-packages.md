@@ -433,13 +433,21 @@ view while the page scrolls; narrower windows show the panel above the
 description. The license shows only when the pack has one, as the
 `licenseLabels` the store sends beside the pack describe it: its `name`, which
 opens its `url` in the system browser, and under the name each line of its
-`summary`, a label and a value, as the store wrote them. Only a `url` under
+`summary`, a label and a value, as the store wrote them. A line may carry a
+`hint`, a sentence or two about that line, such as that the pack's publisher
+may claim videos that use its assets. A line with a hint shows a question
+mark after its label, and the hint appears in a tooltip while the pointer is
+over the question mark or it has keyboard focus; on a touch screen a tap on
+it shows the hint and a tap elsewhere hides it. The hint shows as the store
+wrote it, in the language the store answered in; the app does not translate
+it. A line without a hint shows its label and value alone. Only a `url` under
 `https://creativecommons.org/` or `https://routevn.com/` is opened; the name
 of a license with another shows alone. The app never decides what to show by
 the license's `type`. An older store sends no `licenseLabels`: the license then
 shows by the `name` and `url` in its data, or, when it has only its `type`,
 CC0 1.0 and CC BY 4.0 by those names with their Creative Commons page, and
-another license by its `type`, with nothing to open.
+another license by its `type`, with nothing to open, and in each case without
+a summary, and so without hints.
 The page opens at once with what the pack's card carries: title, summary,
 cover, creator and release date. The pack's details then replace what the card
 showed, adding the description, version, release notes, last update and
@@ -468,12 +476,12 @@ packs yet.
 The client calls four JSON-RPC methods at `https://api1.routevn.com/asset-store/rpc`,
 with the `X-RouteVN-RPC: 1` header and no credentials:
 
-| Method                               | Params                                                            | Used for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assetStore.listAssetPacks`          | `{query, pricingType: "FREE", assetTypes, page: {cursor, limit}}` | Pack cards. Each item carries `data`, with the title, `summary` (one line of 0 to 300 characters, trimmed; `""` when missing or not text), cover, pricing, `assetCounts` and listing date, and its `creator`; `files` maps cover and avatar IDs to URLs. `assetTypes` is `null` or a list of asset types, such as `IMAGES`. `assetCounts` maps each asset type the pack has to its count, such as `{"IMAGES": 30, "SOUNDS": 20}`; types the app does not know and counts that are not positive are left out.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `assetStore.getAssetPackById`        | `{assetPackId, language, device}`                                 | The pack page's details: the card fields, including `summary`, the rich-text description, the version, its plain-text `releaseNotes` and last update, and `license`, the stored `{type}`, absent without one; `licenseLabels`, beside `assetPack`, what the License row shows: `null` without a license, else `{name, url, summary}`, where the optional `summary` is up to 10 `{label, value}` lines, each text at most 80 characters (an older store sends no `licenseLabels`, and `license` as `{type, name, url}` or `null`); `manifest`, the package's `asset-package.json`; and `mediaFiles`, `[{id, url}]`, a public URL for each of the package's image, audio and video files, by its ID in the manifest. The description shows as plain paragraphs and its images, each by its `files` URL; a malformed block is left out. The answer may be up to 4 MiB. It also carries `data.package` for older versions of the app, which this one does not read. |
-| `assetStore.getAssetPackDownloadUrl` | `{assetPackId, device}`                                           | Import: `downloadUrl`, a signed URL of the package's ZIP that allows byte ranges and stops working at `expiresAt`; `size`, its byte size; `directoryOffset` and `directorySize`, where its central directory starts and how long it is; and `versionName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `assetStore.getCreatorById`          | `{creatorId}`                                                     | The creator page: the profile and `assetPacks`, up to 100 of the creator's packs, newest first, each with the card fields and no `creator` of its own; `files` maps the avatar and covers to URLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Method                               | Params                                                            | Used for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assetStore.listAssetPacks`          | `{query, pricingType: "FREE", assetTypes, page: {cursor, limit}}` | Pack cards. Each item carries `data`, with the title, `summary` (one line of 0 to 300 characters, trimmed; `""` when missing or not text), cover, pricing, `assetCounts` and listing date, and its `creator`; `files` maps cover and avatar IDs to URLs. `assetTypes` is `null` or a list of asset types, such as `IMAGES`. `assetCounts` maps each asset type the pack has to its count, such as `{"IMAGES": 30, "SOUNDS": 20}`; types the app does not know and counts that are not positive are left out.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `assetStore.getAssetPackById`        | `{assetPackId, language, device}`                                 | The pack page's details: the card fields, including `summary`, the rich-text description, the version, its plain-text `releaseNotes` and last update, and `license`, the stored `{type}`, absent without one; `licenseLabels`, beside `assetPack`, what the License row shows: `null` without a license, else `{name, url, summary}`, where the optional `summary` is up to 10 `{label, value, hint}` lines, `label` and `value` each text at most 80 characters and the optional `hint` text at most 500 characters (an older store sends no `licenseLabels`, and `license` as `{type, name, url}` or `null`); `manifest`, the package's `asset-package.json`; and `mediaFiles`, `[{id, url}]`, a public URL for each of the package's image, audio and video files, by its ID in the manifest. The description shows as plain paragraphs and its images, each by its `files` URL; a malformed block is left out. The answer may be up to 4 MiB. It also carries `data.package` for older versions of the app, which this one does not read. |
+| `assetStore.getAssetPackDownloadUrl` | `{assetPackId, device}`                                           | Import: `downloadUrl`, a signed URL of the package's ZIP that allows byte ranges and stops working at `expiresAt`; `size`, its byte size; `directoryOffset` and `directorySize`, where its central directory starts and how long it is; and `versionName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `assetStore.getCreatorById`          | `{creatorId}`                                                     | The creator page: the profile and `assetPacks`, up to 100 of the creator's packs, newest first, each with the card fields and no `creator` of its own; `files` maps the avatar and covers to URLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 The asset store accepts an optional `language` for what a page shows, such
 as a license's labels. A pack's or template's page sends the app's active
@@ -481,6 +489,45 @@ language as a language tag with an optional script and region, such as `ja`,
 `zh-Hans` or `pt-BR`; the app's `zh-hans` and `zh-hant` are sent as `zh-Hans`
 and `zh-Hant`. A language that is not such a tag is left out, and no other
 method sends one.
+
+`licenseLabels` for a license with five summary lines, the last with a hint:
+
+```json
+{
+  "name": "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+  "url": "https://routevn.com/en/agreement/asset-license/1-0/",
+  "summary": [
+    { "label": "Commercial use", "value": "Not allowed" },
+    { "label": "Modifications", "value": "Not allowed" },
+    { "label": "Credit", "value": "Required" },
+    { "label": "Sexual content", "value": "Not allowed" },
+    {
+      "label": "Content identification",
+      "value": "Claims",
+      "hint": "The publisher may claim videos and streams that use these assets through systems such as YouTube Content ID. A claim may take ad revenue or mute the music. It may not block or take down a video."
+    }
+  ]
+}
+```
+
+The app reads `licenseLabels` as follows and shows what is left as given:
+
+- `name` is required text. Without it, no License row shows.
+- `url` is optional. One that is not under `https://creativecommons.org/` or
+  `https://routevn.com/` is left out, and the name then opens nothing.
+- `summary` is optional. The first 10 lines whose `label` and `value` are both
+  text of 1 to 80 characters show, in the store's order; any other line is
+  left out. The app has no list of labels or values of its own, so a line the
+  store adds later, such as the fifth above, shows without an app release.
+- A line's `hint` is optional: plain text, a sentence or two about that line.
+  One that is text of 1 to 500 characters gives its line the question mark
+  that shows it; any other `hint` is left out, and its line still shows,
+  without a question mark. A hint is shown as text, never as markup. The
+  store leaves `hint` out when it has nothing to add, as for a line that says
+  that no claims are made.
+
+Lengths are counted in characters (Unicode code points), so an emoji counts
+as one.
 
 Each answer lists its images once in `files`, as `{fileId, url}`, and items
 refer to them by ID. An image's entry may also carry `variants`,

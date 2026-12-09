@@ -17,8 +17,10 @@ screenshots, one at a time in a 16:9 frame with previous and next and a row of
 thumbnails (Left and Right move between them while the frame has focus), its
 description, and its summary, creator, resolution, languages, version, dates
 and license. The license shows as on a [pack page](import-packages.md), only
-when the template has one. Use Template returns to the form with that
-template.
+when the template has one: its name and its summary lines, each as the store
+wrote it. A line with a hint has a question mark after its label, and the
+hint appears while the pointer is over the question mark or it has keyboard
+focus. Use Template returns to the form with that template.
 
 Open File, beside the list, picks a [template file](#template-files) instead.
 Its manifest is read and checked at once; the form then shows the package's

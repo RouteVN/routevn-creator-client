@@ -3,6 +3,10 @@ refs:
     eventListeners:
       close:
         handler: handleDialogClose
+  dialogContent:
+    eventListeners:
+      pointerdown:
+        handler: handleDialogContentPointerDown
   dialogCloseButton:
     eventListeners:
       click:
@@ -57,6 +61,18 @@ refs:
         handler: handleLicenseLinkClick
       keydown:
         handler: handleLicenseLinkKeyDown
+  templateLicenseHint*:
+    eventListeners:
+      mouseenter:
+        handler: handleLicenseHintShow
+      mouseleave:
+        handler: handleLicenseHintHide
+      focus:
+        handler: handleLicenseHintShow
+      blur:
+        handler: handleLicenseHintBlur
+      click:
+        handler: handleLicenseHintShow
   useTemplateButton:
     eventListeners:
       click:
@@ -111,6 +127,31 @@ styles:
     overflow: hidden
   '.cardSummaryText':
     display: inline
+  # The question mark after a license summary line's label, as the layout
+  # editor's section hints have it.
+  ".licenseHintTrigger":
+    align-items: center
+    appearance: none
+    background: transparent
+    border: "1px solid var(--muted-foreground)"
+    border-radius: 50%
+    box-sizing: border-box
+    color: var(--muted-foreground)
+    cursor: help
+    display: flex
+    flex: 0 0 auto
+    font-family: inherit
+    font-size: 11px
+    font-weight: 600
+    height: 16px
+    justify-content: center
+    line-height: 1
+    margin: 0
+    padding: 0
+    width: 16px
+  ".licenseHintTrigger:focus-visible":
+    outline: "2px solid var(--ring)"
+    outline-offset: 2px
   # Back and previous point toward the inline start, next toward the end.
   "#detailBackButton:dir(rtl), #previousScreenshotButton:dir(rtl), #nextScreenshotButton:dir(rtl)":
     transform: scaleX(-1)
@@ -178,6 +219,10 @@ template:
                       - rtgl-view w=f ah=c:
                           - rtgl-button#loadMoreTemplatesButton v=se: ${loadMoreLabel}
           - $if isDetailStep:
+              # The hint of the License row's line whose question mark has the
+              # pointer or focus. It is part of the template's page, so it
+              # goes when the page does.
+              - rtgl-tooltip ?open=${licenseHint.open} x=${licenseHint.x} y=${licenseHint.y} place=${licenseHint.place} content="${licenseHint.content}": null
               - 'rtgl-view#templateDetailScroll d=v w=f h=1fg ah=c sv sbv=touch style="min-height: 0;"':
                   - 'rtgl-view d=v g=xl p=lg style="box-sizing: border-box; width: 100%; max-width: 1200px;"':
                       - rtgl-view d=h w=f av=c g=md:
@@ -235,7 +280,9 @@ template:
                                       - rtgl-text: ${detail.updated}
                               # A license opens its page in the browser, so its name
                               # is underlined as a link. Its summary lines follow,
-                              # each label and value as the store sent them.
+                              # each label and value as the store sent them. A line
+                              # with a hint has a question mark after its label,
+                              # which shows the hint in a tooltip.
                               - $if detail.license:
                                   - rtgl-view#templateLicense d=v g=xs w=f ah=s:
                                       - rtgl-text s=sm c=mu-fg: ${licenseLabel}
@@ -246,10 +293,17 @@ template:
                                           - rtgl-text: ${detail.license.name}
                                       - $if detail.license.summary.length > 0:
                                           - rtgl-view#templateLicenseSummary d=v g=xs w=f:
-                                              - $for line in detail.license.summary:
-                                                  - rtgl-view d=h w=f g=sm wrap:
-                                                      - rtgl-text s=sm c=mu-fg w=1fg: ${line.label}
-                                                      - rtgl-text s=sm: ${line.value}
+                                              - $for line, i in detail.license.summary:
+                                                  - $if line.hint:
+                                                      - rtgl-view d=h w=f g=sm wrap:
+                                                          - rtgl-view d=h w=1fg av=c g=sm:
+                                                              - rtgl-text s=sm c=mu-fg: ${line.label}
+                                                              - 'button#templateLicenseHint${i}.licenseHintTrigger type=button aria-label="${line.hint}" data-tooltip="${line.hint}"': "?"
+                                                          - rtgl-text s=sm: ${line.value}
+                                                    $else:
+                                                      - rtgl-view d=h w=f g=sm wrap:
+                                                          - rtgl-text s=sm c=mu-fg w=1fg: ${line.label}
+                                                          - rtgl-text s=sm: ${line.value}
                               - rtgl-button#useTemplateButton v=pr w=f ?disabled=${detail.useDisabled}: ${useTemplateLabel}
                           - rtgl-view#templateAbout d=v w=f g=md:
                               - $if detail.isLoading:

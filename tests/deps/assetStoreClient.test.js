@@ -603,6 +603,122 @@ describe("assetStoreClient", () => {
     expect(await summaryOf(null)).toEqual([]);
   });
 
+  // A license with every code in its name and a summary line for each, the
+  // last with a hint about it.
+  const licenseWithHint = {
+    name: "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+    url: "https://routevn.com/en/agreement/asset-license/1-0/",
+    summary: [
+      { label: "Commercial use", value: "Not allowed" },
+      { label: "Modifications", value: "Not allowed" },
+      { label: "Credit", value: "Required" },
+      { label: "Sexual content", value: "Not allowed" },
+      {
+        label: "Content identification",
+        value: "Claims",
+        hint: "The publisher may claim videos and streams that use these assets through systems such as YouTube Content ID. A claim may take ad revenue or mute the music. It may not block or take down a video.",
+      },
+    ],
+  };
+
+  it("reads a summary line's hint with its line, as the store wrote it", async () => {
+    // Strictly equal: a line without a hint has no `hint` at all.
+    expect(
+      await readLicense({
+        licenseLabels: licenseWithHint,
+        license: { type: "LicenseRef-One" },
+      }),
+    ).toStrictEqual(licenseWithHint);
+    // Any line may have one, and the lines keep the store's order.
+    const lines = [
+      { label: "Credit", value: "Required", hint: "Hint two." },
+      { label: "Commercial use", value: "Allowed" },
+      { label: "Modifications", value: "Allowed", hint: "Hint one." },
+    ];
+    expect(
+      (await readLicense({ licenseLabels: { ...ccBy, summary: lines } }))
+        .summary,
+    ).toStrictEqual(lines);
+  });
+
+  it("keeps a hint of 1 to 500 characters and leaves out any other, keeping its line", async () => {
+    const line = { label: "Content identification", value: "Claims" };
+    const summaryOf = async (summary) =>
+      (await readLicense({ licenseLabels: { ...ccBy, summary } })).summary;
+
+    for (const hint of [
+      "A",
+      "y".repeat(500),
+      // 500 characters, each two UTF-16 units, is short enough.
+      "😀".repeat(500),
+      "Shown as given: <b>not markup</b>, ** not translated **",
+    ]) {
+      expect(await summaryOf([{ ...line, hint }])).toStrictEqual([
+        { ...line, hint },
+      ]);
+    }
+    // Any other hint is left out: the line has no `hint` at all, and still
+    // shows.
+    for (const hint of [
+      undefined,
+      null,
+      1,
+      true,
+      "",
+      { text: "A hint." },
+      ["A hint."],
+      "x".repeat(501),
+      "😀".repeat(501),
+    ]) {
+      expect(await summaryOf([{ ...line, hint }])).toStrictEqual([line]);
+    }
+    // A hint does not keep a line that can't be shown.
+    expect(
+      await summaryOf([
+        { label: "", value: "Claims", hint: "A hint." },
+        { label: "Content identification", hint: "A hint." },
+        { hint: "A hint." },
+        "A hint.",
+      ]),
+    ).toEqual([]);
+    // Lines with hints count as any others: the first 10 show.
+    const lines = Array.from({ length: 12 }, (_, index) => ({
+      label: `${index}`,
+      value: "Allowed",
+      hint: `Hint ${index}.`,
+    }));
+    expect(await summaryOf(lines)).toStrictEqual(lines.slice(0, 10));
+  });
+
+  it("reads a hint from a summary line only, and no notes", async () => {
+    const license = await readLicense({
+      licenseLabels: {
+        ...licenseWithHint,
+        hint: "A hint.",
+        notes: ["A note."],
+      },
+    });
+    expect(license).toStrictEqual(licenseWithHint);
+    expect(license).not.toHaveProperty("notes");
+    expect(
+      await readLicense({ licenseLabels: { ...ccBy, notes: ["A note."] } }),
+    ).toStrictEqual({ ...ccBy, summary: [] });
+  });
+
+  it("reads no summary, and so no hints, for a license from an older store, whatever its data carries", async () => {
+    const more = {
+      summary: licenseWithHint.summary,
+      hint: "A hint.",
+      notes: ["A note."],
+    };
+    expect(
+      await readLicense({ license: { type: "CC-BY-4.0", ...ccBy, ...more } }),
+    ).toStrictEqual({ ...ccBy, summary: [] });
+    expect(
+      await readLicense({ license: { type: "CC-BY-SA-4.0", ...more } }),
+    ).toStrictEqual({ name: "CC-BY-SA-4.0", url: undefined, summary: [] });
+  });
+
   it("links a license's page on Creative Commons or RouteVN only", async () => {
     const urlOf = async (url) =>
       (await readLicense({ licenseLabels: { name: "License One", url } })).url;

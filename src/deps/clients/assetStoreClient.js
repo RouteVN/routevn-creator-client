@@ -296,16 +296,30 @@ const readTemplateCard = (
 // A license's type: its SPDX identifier, such as `CC-BY-4.0`.
 const LICENSE_TYPE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/;
 
-// A license's summary has at most this many lines, and each line's label
-// and value at most this many characters.
+// A license's summary has at most this many lines, each line's label and
+// value at most this many characters, and its hint at most this many.
+// Characters are counted as code points, so an emoji counts as one.
 const MAX_LICENSE_SUMMARY_LINES = 10;
 const MAX_LICENSE_SUMMARY_TEXT_LENGTH = 80;
+const MAX_LICENSE_SUMMARY_HINT_LENGTH = 500;
 
 const isLicenseSummaryText = (value) =>
   isText(value) && [...value].length <= MAX_LICENSE_SUMMARY_TEXT_LENGTH;
 
-// A license's summary lines, `[{ label, value }]`, in the store's order. A
-// line that is not two such texts is left out.
+const isLicenseSummaryHint = (value) =>
+  isText(value) && [...value].length <= MAX_LICENSE_SUMMARY_HINT_LENGTH;
+
+// A summary line as its page shows it: `{ label, value }`, and the line's
+// `hint`, a sentence or two about it, when the store sends one. A hint that
+// is not text, is empty or is too long is left out, and the line still shows.
+const readLicenseSummaryLine = ({ label, value, hint }) => {
+  const line = { label, value };
+  if (isLicenseSummaryHint(hint)) line.hint = hint;
+  return line;
+};
+
+// A license's summary lines, in the store's order. A line whose label and
+// value are not two such texts is left out.
 const readLicenseSummary = (summary) =>
   Array.isArray(summary)
     ? summary
@@ -316,7 +330,7 @@ const readLicenseSummary = (summary) =>
             isLicenseSummaryText(line.value),
         )
         .slice(0, MAX_LICENSE_SUMMARY_LINES)
-        .map(({ label, value }) => ({ label, value }))
+        .map(readLicenseSummaryLine)
     : [];
 
 // The license from `licenseLabels`, what the store sends to show beside a

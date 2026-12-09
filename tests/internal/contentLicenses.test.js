@@ -77,6 +77,25 @@ describe("content licenses", () => {
     });
   });
 
+  it("gives a license from an older store no summary lines, and so no hints", () => {
+    for (const license of [
+      { type: "CC0-1.0" },
+      { type: "CC0-1.0", name: "CC0 1.0" },
+      // Whatever else it carries.
+      {
+        type: "LicenseRef-One",
+        name: "License One",
+        summary: [{ label: "Credit", value: "Required", hint: "Hint one." }],
+        hint: "Hint one.",
+        notes: ["Note one."],
+      },
+    ]) {
+      const described = describeOlderContentLicense(license);
+      expect(Object.keys(described)).toEqual(["name", "url", "summary"]);
+      expect(described.summary).toEqual([]);
+    }
+  });
+
   // The desktop app opens only the pages its opener permission allows.
   it("lets the desktop app open every license page", () => {
     const allowed = defaultCapability.permissions

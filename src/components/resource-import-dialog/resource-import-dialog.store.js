@@ -401,6 +401,23 @@ const createSearchPopoverState = () => ({
   position: { x: 0, y: 0 },
 });
 
+// The hint of a license summary line, in a tooltip by the question mark
+// after the line's label while the pointer is on it or it has focus. It
+// belongs to the pack page it opened on: whatever takes that page off the
+// screen, covers it or closes the dialog closes the hint, so none is left
+// over another page or shows again on the next one.
+const createLicenseHintState = () => ({
+  open: false,
+  x: 0,
+  y: 0,
+  place: "t",
+  content: "",
+});
+
+const closeLicenseHint = (state) => {
+  state.licenseHint.open = false;
+};
+
 export const createInitialState = () => ({
   // Tells this dialog's search events apart from another mounted dialog's.
   instanceId: generateId(),
@@ -426,6 +443,7 @@ export const createInitialState = () => ({
   // Folder groups collapsed on the pack page.
   collapsedPackGroupKeys: [],
   previewAssetSourceId: undefined,
+  licenseHint: createLicenseHintState(),
   reviewValues: {},
   plan: undefined,
   // The project's sections, scenes and layouts a link can go to.
@@ -440,6 +458,7 @@ export const createInitialState = () => ({
 export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
   const wasOpen = state.open;
   state.open = props.open === true;
+  closeLicenseHint(state);
 
   if (reset || (!wasOpen && state.open)) {
     state.source =
@@ -644,6 +663,19 @@ export const togglePackGroup = ({ state }, { key } = {}) => {
 
 export const openAssetPreview = ({ state }, { sourceId } = {}) => {
   state.previewAssetSourceId = sourceId;
+  closeLicenseHint(state);
+};
+
+export const showLicenseHint = ({ state }, { x, y, place, content } = {}) => {
+  state.licenseHint.open = true;
+  state.licenseHint.x = x;
+  state.licenseHint.y = y;
+  state.licenseHint.place = place;
+  state.licenseHint.content = content;
+};
+
+export const hideLicenseHint = ({ state }) => {
+  closeLicenseHint(state);
 };
 
 export const closeAssetPreview = ({ state }) => {
@@ -670,6 +702,7 @@ export const clearPlan = ({ state }) => {
 export const returnFromPackPage = ({ state }) => {
   state.pack = undefined;
   state.packStatus = "idle";
+  closeLicenseHint(state);
   goBack(state);
 };
 
@@ -678,6 +711,7 @@ export const returnFromPackPage = ({ state }) => {
 export const startCreatorLoad = ({ state }, { requestId, creatorId } = {}) => {
   if (state.step !== CREATOR_STEP) pushHistory(state);
   state.step = CREATOR_STEP;
+  closeLicenseHint(state);
   state.error = undefined;
   state.creator = createCreatorState();
   state.creator.status = "loading";
@@ -688,6 +722,7 @@ export const startCreatorLoad = ({ state }, { requestId, creatorId } = {}) => {
 export const reopenCreatorPage = ({ state }) => {
   pushHistory(state);
   state.step = CREATOR_STEP;
+  closeLicenseHint(state);
   state.error = undefined;
 };
 
@@ -722,6 +757,7 @@ export const openPackStep = ({ state }) => {
 export const reopenLoadedPlan = ({ state }) => {
   if (!state.plan) return;
   state.step = SELECTION_STEP;
+  closeLicenseHint(state);
   state.error = undefined;
   state.formKey += 1;
 };
@@ -817,6 +853,7 @@ export const selectSource = ({ state }) => state.source;
 export const selectUrlValue = ({ state }) => state.urlValue;
 export const selectPlanPackId = ({ state }) => state.planPackId;
 export const selectStep = ({ state }) => state.step;
+export const selectIsLicenseHintOpen = ({ state }) => state.licenseHint.open;
 export const selectOperationId = ({ state }) => state.operationId;
 export const selectReviewValues = ({ state }) => state.reviewValues;
 
@@ -1163,6 +1200,7 @@ export const selectViewData = ({ state, i18n = {} }) => {
     catalog: getCatalogViewData({ state, copy }),
     searchPopover: state.searchPopover,
     pack: getPackViewData({ state, copy, dateTime: i18n.dateTime }),
+    licenseHint: state.licenseHint,
     isAssetPreviewOpen: previewResource !== undefined,
     assetPreview: previewResource && {
       name: previewResource.name,

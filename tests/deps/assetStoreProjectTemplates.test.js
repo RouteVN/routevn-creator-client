@@ -256,24 +256,39 @@ describe("asset store project templates", () => {
       url: "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
       summary: [],
     });
+    // With its summary, in order, each line with its hint. A line or a hint
+    // that can't be shown is left out, and the app reads no `notes`.
     expect(
       await readLicense({
         licenseLabels: {
           name: "License Three",
           url: "https://routevn.com/licenses/license-three",
           summary: [
-            { label: "Commercial use", value: "Allowed" },
-            { label: "", value: "Left out" },
-            { label: "Credit", value: "Required" },
+            { label: "Commercial use", value: "Allowed", hint: "Hint one." },
+            { label: "", value: "Left out", hint: "Left out with its line." },
+            { label: "Credit", value: "Required", hint: "x".repeat(501) },
+            { label: "Modifications", value: "Allowed", hint: 1 },
+            {
+              label: "Content identification",
+              value: "Claims",
+              hint: "y".repeat(500),
+            },
           ],
+          notes: ["Note one."],
         },
       }),
-    ).toEqual({
+    ).toStrictEqual({
       name: "License Three",
       url: "https://routevn.com/licenses/license-three",
       summary: [
-        { label: "Commercial use", value: "Allowed" },
+        { label: "Commercial use", value: "Allowed", hint: "Hint one." },
         { label: "Credit", value: "Required" },
+        { label: "Modifications", value: "Allowed" },
+        {
+          label: "Content identification",
+          value: "Claims",
+          hint: "y".repeat(500),
+        },
       ],
     });
     // A page on another site is left out.
@@ -286,7 +301,8 @@ describe("asset store project templates", () => {
     expect(
       await readLicense({ licenseLabels: null, license: { type: "CC0-1.0" } }),
     ).toBeUndefined();
-    // An older store sends no labels: the license shows by its data.
+    // An older store sends no labels: the license shows by its data, with
+    // no summary and so no hints, whatever its data carries.
     expect(await readLicense({ license: { type: "CC0-1.0" } })).toEqual({
       name: "CC0 1.0",
       url: "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -299,9 +315,11 @@ describe("asset store project templates", () => {
           name: "Custom license",
           text: "No NFTs.",
           url: "https://example.com/terms",
+          summary: [{ label: "Credit", value: "Required", hint: "Hint one." }],
+          notes: ["Note one."],
         },
       }),
-    ).toEqual({ name: "Custom license", url: undefined, summary: [] });
+    ).toStrictEqual({ name: "Custom license", url: undefined, summary: [] });
     expect(await readLicense({ license: null })).toBeUndefined();
     expect(await readLicense()).toBeUndefined();
     expect(await readLicense({ license: { type: "CC 0" } })).toBeUndefined();
