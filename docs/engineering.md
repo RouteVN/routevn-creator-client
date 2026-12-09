@@ -2454,6 +2454,7 @@ drawn afterwards. `renderComplete` is ignored meanwhile, so the empty stage does
 not count as a finished line. A failure goes to `onRenderError`.
 
 `bun run test:graphics-context-loss` draws two pictures and a text through the
-real service in Chromium and WebKit, loses the context, and checks that all
-three are back. On macOS it kills WebKit's graphics process, which is the real
-loss. Elsewhere it uses `WEBGL_lose_context` and closes the decoded pictures.
+real service, loses the context, and checks that all three are back. In
+Chromium it uses `WEBGL_lose_context` and closes the decoded pictures. In
+WebKit it kills the graphics process, which is the real loss; that needs macOS,
+so CI runs Chromium only. Run the test on a Mac after changing the recovery.

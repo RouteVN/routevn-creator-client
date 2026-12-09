@@ -3,12 +3,13 @@
 // graphics service and the real Route Graphics. The page is bundled here, so
 // no app server is needed.
 //
-// WebKit draws in a graphics process of its own. On macOS the test kills that
-// process, as a phone or tablet does when it runs short of memory: the
-// context is restored at once, but every picture decoded before has lost its
-// pixels. Elsewhere the test loses the context through WEBGL_lose_context and
-// closes the decoded pictures, which leaves them without pixels in the same
-// way.
+// WebKit draws in a graphics process of its own. The test kills that process,
+// as a phone or tablet does when it runs short of memory: the context is
+// restored at once, but every picture decoded before has lost its pixels.
+// That takes macOS, so WebKit is only run there. On Linux CI its canvas also
+// reads back empty before anything is lost, which leaves nothing to compare.
+// Chromium loses the context through WEBGL_lose_context, and the test closes
+// the decoded pictures, which leaves them without pixels in the same way.
 //
 // One picture is loaded from a blob, as the web app loads them, and one from
 // an address, as the desktop and mobile apps do.
@@ -298,9 +299,12 @@ const runInBrowser = async ({ browserType, fixture }) => {
     const ownGraphicsProcessIds = graphicsProcessIds().filter(
       (id) => !otherGraphicsProcessIds.has(id),
     );
-    const killsGraphicsProcess =
-      name === "webkit" && ownGraphicsProcessIds.length > 0;
+    const killsGraphicsProcess = name === "webkit";
     if (killsGraphicsProcess) {
+      assert.ok(
+        ownGraphicsProcessIds.length > 0,
+        "webkit: found no graphics process to kill",
+      );
       for (const id of ownGraphicsProcessIds) {
         process.kill(Number(id), "SIGKILL");
       }
@@ -346,8 +350,13 @@ try {
     bundle,
   ]);
   const fixture = await readFile(bundle, "utf8");
-  for (const browserType of [chromium, webkit]) {
+  const browserTypes =
+    process.platform === "darwin" ? [chromium, webkit] : [chromium];
+  for (const browserType of browserTypes) {
     await runInBrowser({ browserType, fixture });
+  }
+  if (!browserTypes.includes(webkit)) {
+    console.log("skip webkit: its graphics process is only killed on macOS");
   }
   console.log("Graphics context loss: PASS");
 } finally {
