@@ -45,11 +45,14 @@ vi.mock("../../src/internal/runtime/graphicsEngineRuntime.js", () => ({
 vi.mock(
   "../../src/components/vnPreview/support/vnPreviewProjectData.js",
   () => ({
+    collectPreviewLineTargets: vi.fn(() => ({ sceneIds: [], sectionIds: [] })),
     collectPreviewMissingTargets: collectPreviewMissingTargetsMock,
     collectSceneIdsFromValue: vi.fn(() => []),
     collectSectionIdsFromValue: vi.fn(() => []),
     ensurePreviewProjectDataTargets: ensurePreviewProjectDataTargetsMock,
     resolveSceneIdForSectionId: resolveSceneIdForSectionIdMock,
+    selectPreviewEntryLines: vi.fn(() => []),
+    selectPreviewNextLine: vi.fn(() => undefined),
     withPreviewEntryPoint: withPreviewEntryPointMock,
   }),
 );

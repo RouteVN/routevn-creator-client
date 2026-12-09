@@ -19,11 +19,14 @@ import {
 } from "../../internal/project/layout.js";
 import { prepareRuntimeInteractionExecution } from "../../internal/runtime/graphicsEngineRuntime.js";
 import {
+  collectPreviewLineTargets,
   collectPreviewMissingTargets,
   collectSceneIdsFromValue,
   collectSectionIdsFromValue,
   ensurePreviewProjectDataTargets,
   resolveSceneIdForSectionId,
+  selectPreviewEntryLines,
+  selectPreviewNextLine,
   withPreviewEntryPoint,
 } from "./support/vnPreviewProjectData.js";
 import { remapRotatedPreviewEventCoordinates } from "./support/vnPreviewPointerCoordinates.js";
@@ -451,7 +454,7 @@ const applyHydrationResult = (deps, runtime, hydrationResult) => {
   return true;
 };
 
-const hydratePreviewTargets = async (
+const runPreviewHydration = async (
   deps,
   {
     repository,
@@ -509,6 +512,164 @@ const hydratePreviewTargets = async (
       setAssetLoading(deps, false);
     }
   }
+};
+
+// Each hydration reads the scenes loaded so far again together with the new
+// ones and replaces the project data with the result. Two running at once
+// would each start from the same scenes, and the one that ends last would
+// drop what the other loaded, so they run one after another.
+const hydratePreviewTargets = (deps, options = {}) => {
+  const { runtime } = options;
+  const hydration = runtime.hydrationQueue.then(() =>
+    runPreviewHydration(deps, options),
+  );
+  runtime.hydrationQueue = hydration.catch(() => {});
+  return hydration;
+};
+
+const selectTargetSceneIds = (runtime, { sceneIds = [], sectionIds = [] }) => {
+  const targetSceneIds = new Set(sceneIds);
+  sectionIds.forEach((sectionId) => {
+    const sceneId = resolveSceneIdForSectionId(runtime.projectData, sectionId);
+    if (sceneId) {
+      targetSceneIds.add(sceneId);
+    }
+  });
+  return Array.from(targetSceneIds).filter(
+    (sceneId) => !!runtime.projectData?.story?.scenes?.[sceneId],
+  );
+};
+
+// Scene pictures are loaded one request at a time, so that a request for a
+// scene which is already being loaded waits for it instead of reading its
+// files a second time.
+const loadSceneAssets = (deps, runtime, sceneIds, options) => {
+  const load = runtime.assetLoadQueue.then(async () => {
+    await loadAssetsForSceneIds(deps, runtime.projectData, sceneIds, options);
+    sceneIds.forEach((sceneId) => {
+      // Before its lines are there a scene does not name its pictures yet.
+      if (runtime.loadedSceneIds.has(sceneId)) {
+        runtime.assetLoadedSceneIds.add(sceneId);
+      }
+    });
+  });
+  runtime.assetLoadQueue = load.catch(() => {});
+  return load;
+};
+
+// False while the story could not enter one of these scenes or sections yet:
+// its lines are not in the project data, or its pictures have not been
+// loaded. What has been asked for once is not waited for again: a scene that
+// is still empty then has no lines to wait for, and a picture that failed to
+// load was reported.
+const arePreviewTargetsReady = (runtime, { sceneIds, sectionIds }) => {
+  const targets = {
+    sceneIds: sceneIds.filter(
+      (sceneId) => !runtime.requestedTargetIds.has(sceneId),
+    ),
+    sectionIds: sectionIds.filter(
+      (sectionId) => !runtime.requestedTargetIds.has(sectionId),
+    ),
+  };
+  const { missingSceneIds, missingSectionIds } = collectPreviewMissingTargets({
+    projectData: runtime.projectData,
+    loadedSceneIds: Array.from(runtime.loadedSceneIds),
+    sceneIds: targets.sceneIds,
+    sectionIds: targets.sectionIds,
+  });
+  if (missingSceneIds.length > 0 || missingSectionIds.length > 0) {
+    return false;
+  }
+
+  return selectTargetSceneIds(runtime, targets).every((sceneId) =>
+    runtime.assetLoadedSceneIds.has(sceneId),
+  );
+};
+
+// Loads the lines and the pictures of the scenes and sections the story is
+// about to be able to enter. A jump lands on a first line whose own actions
+// may jump again at once, so the targets of those first lines are loaded too.
+const loadPreviewTargets = async (
+  deps,
+  { repository, runtime, sceneIds = [], sectionIds = [], ...entryPoint } = {},
+) => {
+  const requestedSceneIds = new Set();
+  const requestedSectionIds = new Set();
+  let targets = { sceneIds, sectionIds };
+
+  for (;;) {
+    const nextSceneIds = targets.sceneIds.filter(
+      (sceneId) => sceneId && !requestedSceneIds.has(sceneId),
+    );
+    const nextSectionIds = targets.sectionIds.filter(
+      (sectionId) => sectionId && !requestedSectionIds.has(sectionId),
+    );
+    if (nextSceneIds.length === 0 && nextSectionIds.length === 0) {
+      return;
+    }
+
+    nextSceneIds.forEach((sceneId) => requestedSceneIds.add(sceneId));
+    nextSectionIds.forEach((sectionId) => requestedSectionIds.add(sectionId));
+    const loadedTargets = {
+      sceneIds: nextSceneIds,
+      sectionIds: nextSectionIds,
+    };
+    await hydratePreviewTargets(deps, {
+      repository,
+      runtime,
+      ...loadedTargets,
+      ...entryPoint,
+      showLoading: false,
+    });
+    await loadSceneAssets(
+      deps,
+      runtime,
+      selectTargetSceneIds(runtime, loadedTargets),
+      { showLoading: false },
+    );
+    getPreviewSignal(deps.store)?.throwIfAborted();
+    [...nextSceneIds, ...nextSectionIds].forEach((targetId) =>
+      runtime.requestedTargetIds.add(targetId),
+    );
+    targets = collectPreviewLineTargets(
+      selectPreviewEntryLines(runtime.projectData, loadedTargets),
+    );
+  }
+};
+
+// The scenes and sections named by the line that advancing would enter.
+const selectNextLineTargets = (runtime) => {
+  const nextLine = selectPreviewNextLine(
+    runtime.projectData,
+    runtime.currentPointer,
+  );
+  return collectPreviewLineTargets(nextLine ? [nextLine] : []);
+};
+
+// Called when the story enters a line. Auto and Skip advance without passing
+// through beforeHandleActions, so playback is held until the line after this
+// one can be entered.
+const holdPlaybackForNextLine = (deps, options) => {
+  const { graphicsService } = deps;
+  const { runtime } = options;
+  const targets = selectNextLineTargets(runtime);
+  if (arePreviewTargetsReady(runtime, targets)) {
+    return;
+  }
+
+  runtime.playbackHoldCount += 1;
+  graphicsService.setEnginePlaybackHeld(true);
+  void loadPreviewTargets(deps, { ...options, ...targets })
+    .catch((error) => {
+      if (getPreviewSignal(deps.store)?.aborted) return;
+      console.error("[vnPreview] Failed to load the next scene:", error);
+    })
+    .finally(() => {
+      runtime.playbackHoldCount -= 1;
+      if (runtime.playbackHoldCount > 0) return;
+      if (getPreviewSignal(deps.store)?.aborted) return;
+      graphicsService.setEnginePlaybackHeld(false);
+    });
 };
 
 const selectCurrentPointerSnapshot = (systemState = {}) => {
@@ -570,14 +731,9 @@ const createSceneTargetPrefetcher = (
           initialLineId,
           showLoading: false,
         });
-        await loadAssetsForSceneIds(
-          deps,
-          runtime.projectData,
-          transitionSceneIds,
-          {
-            showLoading: false,
-          },
-        );
+        await loadSceneAssets(deps, runtime, transitionSceneIds, {
+          showLoading: false,
+        });
         await preloadDirectTransitionScenes(
           deps,
           runtime.projectData,
@@ -621,16 +777,30 @@ const createBeforeHandleActionsHook = (
       eventData,
     );
 
-    await hydratePreviewTargets(deps, {
-      repository,
-      runtime,
-      sceneIds: referencedSceneIds,
-      sectionIds: referencedSectionIds,
-      initialSceneId: sceneId,
-      initialSectionId: sectionId,
-      initialLineId: lineId,
-      showLoading: true,
-    });
+    // The actions may advance the story, and the line they enter may jump at
+    // once. The engine drops a jump into a scene whose lines it does not have,
+    // and draws nothing for pictures that have not arrived, so both are
+    // waited for here, before the engine is given the actions.
+    const nextLineTargets = selectNextLineTargets(runtime);
+    const targets = {
+      sceneIds: [...referencedSceneIds, ...nextLineTargets.sceneIds],
+      sectionIds: [...referencedSectionIds, ...nextLineTargets.sectionIds],
+    };
+    if (!arePreviewTargetsReady(runtime, targets)) {
+      setAssetLoading(deps, true);
+      try {
+        await loadPreviewTargets(deps, {
+          repository,
+          runtime,
+          ...targets,
+          initialSceneId: sceneId,
+          initialSectionId: sectionId,
+          initialLineId: lineId,
+        });
+      } finally {
+        setAssetLoading(deps, false);
+      }
+    }
 
     const layoutIds = Array.from(
       new Set([
@@ -941,6 +1111,16 @@ const initializePreview = async (deps, startup, preview) => {
   const runtime = {
     projectData: projectDataWithInitial,
     loadedSceneIds: new Set(loadedSceneIds),
+    // The scenes whose pictures have been asked for. The ones the story
+    // starts with are loaded below, before the engine starts.
+    assetLoadedSceneIds: new Set(loadedSceneIds),
+    // The scenes and sections that a wait has asked for.
+    requestedTargetIds: new Set(),
+    hydrationQueue: Promise.resolve(),
+    assetLoadQueue: Promise.resolve(),
+    // Where the story is, as of the last state the engine drew.
+    currentPointer: undefined,
+    playbackHoldCount: 0,
   };
   preview.runtime = runtime;
   const beforeHandleActions = createBeforeHandleActionsHook(deps, {
@@ -1025,8 +1205,16 @@ const initializePreview = async (deps, startup, preview) => {
             ? `${currentSectionId}:${currentLineId}`
             : undefined;
 
+        runtime.currentPointer = currentPointer;
         if (currentLineKey && currentLineKey !== lastDispatchedLineKey) {
           lastDispatchedLineKey = currentLineKey;
+          holdPlaybackForNextLine(deps, {
+            repository,
+            runtime,
+            initialSceneId: sceneId,
+            initialSectionId: sectionId,
+            initialLineId: lineId,
+          });
           dispatchEvent(
             new CustomEvent("current-line-changed", {
               detail: {

@@ -718,6 +718,8 @@ export const createGraphicsService = async ({
   let suppressedEngineRenderEffects = 0;
   let isEngineAudioMuted = false;
   let runtimeInteractionsEnabled = true;
+  // While true, the engine's Auto and Skip timers stand still.
+  let enginePlaybackHeld = false;
 
   const isBlobUrl = (url) => typeof url === "string" && url.startsWith("blob:");
 
@@ -783,6 +785,14 @@ export const createGraphicsService = async ({
     if (errors.length > 1) {
       throw new AggregateError(errors, "Unable to decode audio assets.");
     }
+  };
+
+  // The owner holds playback while it loads what the next line needs, so that
+  // Auto and Skip cannot enter a line before its scene has arrived. The
+  // timers run on the playback ticker, which callers that pass
+  // onPlaybackError get.
+  const setEnginePlaybackHeld = (value) => {
+    enginePlaybackHeld = value === true;
   };
 
   const setRuntimeInteractionsEnabled = (value) => {
@@ -1784,6 +1794,7 @@ export const createGraphicsService = async ({
     enableGlobalKeyboardBindings = true;
     beforeHandleActions = undefined;
     onPlaybackError = undefined;
+    enginePlaybackHeld = false;
     actionQueue = Promise.resolve();
     assetLoadQueue = Promise.resolve();
 
@@ -2134,6 +2145,8 @@ export const createGraphicsService = async ({
       add: (callback) => {
         const generation = engineGeneration;
         const wrapped = (frame) => {
+          // A held frame is not counted, so the timers resume where they were.
+          if (enginePlaybackHeld) return;
           try {
             callback(frame);
           } catch (error) {
@@ -2517,6 +2530,7 @@ export const createGraphicsService = async ({
           );
         beforeHandleActions = onBeforeHandleActions;
         onPlaybackError = options.onPlaybackError;
+        enginePlaybackHeld = false;
         actionQueue = Promise.resolve();
         assetLoadQueue = Promise.resolve();
         assetLoadRuntimeVersion += 1;
@@ -2776,6 +2790,7 @@ export const createGraphicsService = async ({
       const routeEngineTicker = ensureTicker();
       engineGeneration += 1;
       const currentEngineGeneration = engineGeneration;
+      enginePlaybackHeld = false;
       routeEngineProjectData = projectData;
       engineAudioEffectsMode = options.audioEffectsMode;
       enableGlobalKeyboardBindings =
@@ -2943,6 +2958,7 @@ export const createGraphicsService = async ({
       engine.handleActions(actions, eventContext);
     },
     setEngineAudioMuted,
+    setEnginePlaybackHeld,
     setRuntimeInteractionsEnabled,
 
     setAnimationPlaybackMode: (mode) => {
