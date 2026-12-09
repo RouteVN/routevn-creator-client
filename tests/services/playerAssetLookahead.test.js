@@ -10,6 +10,7 @@ import {
   createSceneStartIndex,
   createSectionLineIndex,
   createStoryPosition,
+  MAX_LOADED_IMAGE_BYTES,
   MAX_LOOKAHEAD_RETRIES,
   selectAssetsToEvict,
   watchLineEntries,
@@ -633,6 +634,36 @@ describe("createPlayerAssetLookahead", () => {
     for (let index = 2; index <= 30; index++) {
       expect(player.show("main", `${index}`)).toEqual([]);
     }
+  });
+
+  // Sizes from a real story: a line with two 3840x2160 pictures, then a line
+  // that adds a 7680x2160 sheet of animation frames.
+  it("loads large pictures ahead with the limit the player uses", () => {
+    const fullScreen4k = 3840 * 2160 * 4;
+    const player = createPlayer({
+      sectionsById: {
+        main: [
+          line("1", ["background", "overlay"]),
+          line("2", ["background", "sheet"]),
+          line("3", ["next-background"]),
+        ],
+      },
+      sizes: {
+        background: fullScreen4k,
+        overlay: fullScreen4k,
+        sheet: 7680 * 2160 * 4,
+        "next-background": fullScreen4k,
+      },
+    });
+
+    expect(player.show("main", "1")).toEqual(["background", "overlay"]);
+    expect(player.show("main", "2")).toEqual([]);
+    expect(player.show("main", "3")).toEqual([]);
+    expect(player.unloadAssets).not.toHaveBeenCalled();
+  });
+
+  it("holds at least fifteen 3840x2160 pictures", () => {
+    expect(MAX_LOADED_IMAGE_BYTES).toBeGreaterThanOrEqual(15 * 3840 * 2160 * 4);
   });
 
   it("frees passed pictures and keeps the previous screen", () => {
