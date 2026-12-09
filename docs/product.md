@@ -159,11 +159,11 @@ that explains all three scopes.
 | ----------------------- | ------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------- |
 | Playthrough (`context`) | Starts at its default in each new playthrough and rewinds when the player rolls back. | Brings back saved value | Affection, choices made                     |
 | Device (`device`)       | One value shared by every playthrough on this device.                                 | Doesn't change it       | Settings: text speed, volume                |
-| Account (`account`)     | One value shared by every playthrough for this player.                                | Doesn't change it       | Progress that carries over: endings reached |
+| Account (`account`)     | One value shared by every playthrough for this user.                                  | Doesn't change it       | Progress that carries over: endings reached |
 
 Device and Account differ in purpose. The built-in player stores both on the
-player's device; Account values follow a player to other devices only when the
-app hosting the player provides account storage.
+user's device; Account values follow a user to other devices only when the app
+hosting the player provides account storage.
 
 ### Scene Map
 

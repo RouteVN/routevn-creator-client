@@ -2673,7 +2673,7 @@ variablesPage:
   scopeContextLabel: "Partie"
   scopeDeviceLabel: "Appareil"
   scopeLabel: "Portée"
-  scopeTooltip: "Partie : commence à sa valeur par défaut à chaque nouvelle partie. Charger une sauvegarde rétablit la valeur de cette sauvegarde. Utilisez-la pour la progression de l’histoire, comme l’affection ou les choix faits.\nAppareil : partagée par toutes les parties sur cet appareil. Utilisez-la pour les réglages, comme la vitesse du texte ou le volume.\nCompte : partagée par toutes les parties de ce joueur. Utilisez-la pour la progression conservée d’une partie à l’autre, comme les fins obtenues."
+  scopeTooltip: "Partie : commence à sa valeur par défaut à chaque nouvelle partie. Charger une sauvegarde rétablit la valeur de cette sauvegarde. Utilisez-la pour la progression de l’histoire, comme l’affection ou les choix faits.\nAppareil : partagée par toutes les parties sur cet appareil. Utilisez-la pour les réglages, comme la vitesse du texte ou le volume.\nCompte : partagée par toutes les parties de cet utilisateur. Utilisez-la pour la progression conservée d’une partie à l’autre, comme les fins obtenues."
   searchVariablesPlaceholder: "Rechercher une variable…"
   selectFolderBeforeAddingVariable: "Sélectionnez un dossier avant d’ajouter une variable."
   title: "Variables"

@@ -213,7 +213,7 @@ describe("groupVariablesView.store", () => {
     const scopeField = renderScopeField(state, EN_I18N);
     expect(scopeField.description).toBeUndefined();
     expect(scopeField.tooltip.content).toBe(
-      "Playthrough: Starts at its default in each new playthrough. Loading a save brings back the value from that save. Use it for story progress, like affection or choices made.\nDevice: Shared by every playthrough on this device. Use it for settings, like text speed or volume.\nAccount: Shared by every playthrough for this player. Use it for progress that carries over, like endings reached.",
+      "Playthrough: Starts at its default in each new playthrough. Loading a save brings back the value from that save. Use it for story progress, like affection or choices made.\nDevice: Shared by every playthrough on this device. Use it for settings, like text speed or volume.\nAccount: Shared by every playthrough for this user. Use it for progress that carries over, like endings reached.",
     );
   });
 

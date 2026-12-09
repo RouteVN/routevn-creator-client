@@ -2673,7 +2673,7 @@ variablesPage:
   scopeContextLabel: "Partida"
   scopeDeviceLabel: "Dispositivo"
   scopeLabel: "Âmbito"
-  scopeTooltip: "Partida: começa no valor predefinido em cada nova partida. Carregar um jogo guardado repõe o valor desse jogo guardado. Use-a para o progresso da história, como a afeição ou as escolhas feitas.\nDispositivo: é a mesma em todas as partidas neste dispositivo. Use-a para definições, como a velocidade do texto ou o volume.\nConta: é a mesma em todas as partidas deste jogador. Use-a para o progresso que passa de uma partida para a outra, como os finais alcançados."
+  scopeTooltip: "Partida: começa no valor predefinido em cada nova partida. Carregar um jogo guardado repõe o valor desse jogo guardado. Use-a para o progresso da história, como a afeição ou as escolhas feitas.\nDispositivo: é a mesma em todas as partidas neste dispositivo. Use-a para definições, como a velocidade do texto ou o volume.\nConta: é a mesma em todas as partidas deste utilizador. Use-a para o progresso que passa de uma partida para a outra, como os finais alcançados."
   searchVariablesPlaceholder: "Pesquisar variáveis…"
   selectFolderBeforeAddingVariable: "Selecione uma pasta antes de adicionar uma variável."
   title: "Variáveis"

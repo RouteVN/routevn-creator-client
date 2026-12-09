@@ -89,7 +89,7 @@ steps:
     steps:
       - action: hover
   - action: waitFor
-    selector: "#variableDialog rtgl-form#variableForm rtgl-tooltip[open] rtgl-text:has-text('Account: Shared by every playthrough for this player.')"
+    selector: "#variableDialog rtgl-form#variableForm rtgl-tooltip[open] rtgl-text:has-text('Account: Shared by every playthrough for this user.')"
     state: visible
     timeoutMs: 5000
   - action: wait
