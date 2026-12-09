@@ -1169,14 +1169,24 @@ describe("resource-import-dialog rendering", () => {
     expect(main.textContent).toContain("The lead.");
     expect(main.textContent).toContain("Sprites");
     expect(main.querySelector("#characterSpriteCount").textContent).toBe("3");
+    // Back and the name stay at the top: outside the part that scrolls,
+    // and without the avatar.
+    const header = root.querySelector("#characterHeader");
+    const scroll = root.querySelector("#characterScroll");
+    expect(header.querySelector("#characterBackButton")).not.toBeNull();
+    expect(header.textContent.trim()).toBe("Character One");
     expect(
-      root.querySelector("#characterBackButton").parentElement.textContent,
-    ).toContain("Character One");
+      header.querySelector("rvn-resource-import-preview-media"),
+    ).toBeNull();
+    expect(scroll.contains(header)).toBe(false);
+    expect(scroll.contains(main)).toBe(true);
+    // The bottom spacer is in the large view's row, so the large view stays
+    // whole in view when the page is scrolled to the end.
     expect(
       root
-        .querySelector("#characterAvatar rvn-resource-import-preview-media")
-        .getAttribute("sourceFileId"),
-    ).toBe("file-avatar");
+        .querySelector("#characterStage")
+        .parentElement.contains(root.querySelector("#characterBottomSpacer")),
+    ).toBe(true);
     // The sprites outside a folder first, then the folder's under its name.
     const spriteCards = [...main.querySelectorAll("[data-sprite-id]")];
     expect(spriteCards.map((sprite) => sprite.textContent.trim())).toEqual([

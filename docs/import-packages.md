@@ -458,8 +458,9 @@ the page loads cancels its requests. Clicking an asset previews it full screen,
 with its whole description, using its full-size preview file when the pack has
 one. A character's card shows its avatar, or its first sprite when it has no
 avatar, and counts its sprites under its name, as it does on Choose Resources.
-Clicking it opens the character's page in place of the pack page: Back beside
-its avatar and name, its description, and its sprites, counted beside their title, as cards, those
+Clicking it opens the character's page in place of the pack page: Back and its
+name, which stay at the top while the page scrolls, its description, and its
+sprites, counted beside their title, as cards, those
 outside a folder first, then each folder's under its path, such as Faces > Outfits. A
 sprite's card shows its thumbnail, or else its image. Beside them, the sprite
 picked, at first the first one, shows large with its name and folder and stays

@@ -1236,7 +1236,6 @@ describe("resource-import-dialog.store character page", () => {
     expect(view.character).toMatchObject({
       name: "Character One",
       description: "The lead.",
-      avatarSourceId: "file-avatar",
       spritesTitle: "Sprites",
       spriteCount: 3,
       hasNoSprites: false,

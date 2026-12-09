@@ -1016,7 +1016,6 @@ const getCharacterViewData = ({ state, copy }) => {
   return {
     name: resource.name,
     description: resource.description,
-    avatarSourceId: resource.avatarSourceId,
     backLabel: copy.backButton ?? "Back",
     spritesTitle: copy.characterSpritesTitle ?? "Sprites",
     spriteCount,
