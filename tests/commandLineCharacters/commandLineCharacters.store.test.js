@@ -27,6 +27,10 @@ import {
 } from "../../src/components/commandLineCharacters/commandLineCharacters.store.js";
 import { COMMAND_LINE_SHADER_ADJUSTMENTS } from "../../src/internal/commandLineShaderAdjustments.js";
 import { EN_I18N, FR_I18N, PT_I18N } from "../support/i18n.js";
+import { renderViewYaml } from "../support/renderView.js";
+
+const COMMAND_LINE_CHARACTERS_VIEW =
+  "src/components/commandLineCharacters/commandLineCharacters.view.yaml";
 
 const createSpriteSelectState = () => {
   const state = createInitialState();
@@ -223,6 +227,58 @@ describe("commandLineCharacters.store sprite group filtering", () => {
     ]);
     expect(viewData.selectedSpriteGroupId).toBe("face");
     expect(viewData.selectedSpriteGroupName).toBe("Face");
+  });
+
+  it("offers None in the sprite picker only for a character with sprite groups", () => {
+    const groupedHtml = renderViewYaml(
+      COMMAND_LINE_CHARACTERS_VIEW,
+      selectViewData({ state: createSpriteSelectState(), i18n: EN_I18N }),
+    );
+    expect(groupedHtml).toContain('id="spriteGroupTabs"');
+    expect(groupedHtml).toContain('id="noneSprite"');
+    expect(groupedHtml).toContain('aria-pressed="true"');
+
+    const plainState = createInitialState();
+    setItems(
+      { state: plainState },
+      {
+        items: {
+          items: {
+            "character-one": {
+              id: "character-one",
+              type: "character",
+              name: "Character One",
+              sprites: {
+                items: {
+                  "sprite-one": {
+                    id: "sprite-one",
+                    type: "image",
+                    name: "Sprite One",
+                    fileId: "file-one",
+                  },
+                },
+                tree: [{ id: "sprite-one" }],
+              },
+            },
+          },
+          tree: [{ id: "character-one" }],
+        },
+      },
+    );
+    setExistingCharacters(
+      { state: plainState },
+      { characters: [{ id: "character-one", sprites: [] }] },
+    );
+    setMode({ state: plainState }, { mode: "sprite-select" });
+    setSelectedCharacterIndex({ state: plainState }, { index: 0 });
+
+    const plainHtml = renderViewYaml(
+      COMMAND_LINE_CHARACTERS_VIEW,
+      selectViewData({ state: plainState, i18n: EN_I18N }),
+    );
+    expect(plainHtml).not.toContain('id="spriteGroupTabs"');
+    expect(plainHtml).not.toContain('id="noneSprite"');
+    expect(plainHtml).toContain('data-sprite-id="sprite-one"');
   });
 
   it("exposes current-mode sprite group boxes for multipart characters", () => {

@@ -287,12 +287,13 @@ template:
                   - rtgl-view.commandLineSelectorExplorer h=f w=1fg sv:
                       - rvn-base-file-explorer#baseFileExplorer :items=${spriteItems}: null
               - rtgl-view#galleryScroll h=f w=2fg sv g=lg:
-                  - 'rtgl-view d=h w=f wrap g=lg style="${resourceSelectorGridStyle}"':
-                      - 'button#noneSprite type=button aria-pressed="${isNoneSpriteSelected}" aria-label="${noneSpriteLabel}" style="${resourceSelectorItemStyle}"':
-                          - 'rtgl-view p=sm g=sm br=md style="${resourceSelectorCardStyle}"':
-                              - 'rtgl-view av=c ah=c bgc=mu br=sm style="${characterSelectorPreviewStyle}"':
-                                  - rtgl-svg svg=circle-slash wh=24 c=mu-fg aria-hidden=true: null
-                              - rtgl-text s=sm c=mu-fg ellipsis w=f: ${noneSpriteLabel}
+                  - $if showNoneSprite:
+                      - 'rtgl-view d=h w=f wrap g=lg style="${resourceSelectorGridStyle}"':
+                          - 'button#noneSprite type=button aria-pressed="${isNoneSpriteSelected}" aria-label="${noneSpriteLabel}" style="${resourceSelectorItemStyle}"':
+                              - 'rtgl-view p=sm g=sm br=md style="${resourceSelectorCardStyle}"':
+                                  - 'rtgl-view av=c ah=c bgc=mu br=sm style="${characterSelectorPreviewStyle}"':
+                                      - rtgl-svg svg=circle-slash wh=24 c=mu-fg aria-hidden=true: null
+                                  - rtgl-text s=sm c=mu-fg ellipsis w=f: ${noneSpriteLabel}
                   - $if spriteSelectorEmptyMessage:
                       - rtgl-view w=f h=1fg av=c ah=c p=md:
                           - rtgl-text s=sm c=mu-fg ta=c: ${spriteSelectorEmptyMessage}
