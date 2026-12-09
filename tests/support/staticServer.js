@@ -23,7 +23,7 @@ export const serveStatic = async (webRoot) => {
       : [pathname, path.posix.join(pathname, "index.html")];
     for (const entryPath of entryPaths) {
       const filename = path.resolve(root, `.${entryPath}`);
-      if (!filename.startsWith(`${root}${path.sep}`)) {
+      if (filename !== root && !filename.startsWith(`${root}${path.sep}`)) {
         response.writeHead(403).end();
         return;
       }
@@ -36,7 +36,7 @@ export const serveStatic = async (webRoot) => {
         response.end(body);
         return;
       } catch {
-        // Not a file: try the next candidate.
+        // A folder or no such file: try the next candidate.
       }
     }
     response.writeHead(404).end();
