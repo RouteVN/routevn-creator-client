@@ -15,3 +15,10 @@ export const normalizeUploadCode = (input) => {
   const code = input.replace(/[\s-]/g, "").toUpperCase();
   return UPLOAD_CODE_PATTERN.test(code) ? code : undefined;
 };
+
+// The platforms that build and send an upload from disk, so a build of up to
+// 2 GB never passes through the webview.
+const PUBLISHER_UPLOAD_PLATFORMS = new Set(["tauri", "android", "ios"]);
+
+export const canUploadToPublisher = (platform) =>
+  PUBLISHER_UPLOAD_PLATFORMS.has(platform);

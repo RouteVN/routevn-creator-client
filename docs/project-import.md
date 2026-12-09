@@ -253,7 +253,7 @@ Every native error message is `<code>: <detail>` using only the seven native cod
 **The download is a general operation.** `download_file` / `downloadFile` is a plain GET of one URL into a new
 file. It knows nothing about projects, zips or Google Drive: link rewriting, the zip's meaning and the Drive
 error hint are JavaScript (`projectImportUrl.js`, `projectImportFlows.js`). Every caller gets the same rules: https
-only (http for loopback hosts), no credentials in the URL, at most 5 redirects with every hop checked again,
+only (http for loopback hosts; on Android only in a debug build), no credentials in the URL, at most 5 redirects with every hop checked again,
 15 s connect and 30 s stalled-read timeouts, `Accept-Encoding: identity` (the bytes are saved as sent), a
 `maxBytes` limit, a destination that must not exist (it is never overwritten) and the partial file removed on
 failure. It returns `{ finalUrl, contentDisposition?, bytes }` and reports `{ current, total }` progress. Its

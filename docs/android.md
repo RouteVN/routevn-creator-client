@@ -151,7 +151,7 @@ Debug Android builds use packaged assets by default, just like release builds.
 The local Android dev server is an explicit launch-time opt-in:
 
 ```text
-http://127.0.0.1:3001/android/index.html
+http://127.0.0.1:3001/android/dev.html
 ```
 
 Install the debug app once after native Android changes:
@@ -168,7 +168,10 @@ bun run watch:android
 
 `watch:android` prepares `_site`, reverses TCP 3001 for the frontend and TCP
 8787 for the local update mock when a device is connected, and starts
-`rtgl fe watch` with `src/setup.android.js`.
+`rtgl fe watch` with `src/setup.android.js`. It writes `_site/android/dev.html`
+from `static/android/index.html`, adding the local API's origin to
+`connect-src`, so the dev page can call a locally running API; the packaged
+`index.html` keeps its Content Security Policy.
 After the server is ready, launch the installed debug app with the explicit
 development extra:
 
@@ -579,7 +582,7 @@ can miss Android-specific parser, layout, asset, and bridge behavior.
 ### Build And Blank Screens
 
 - During Android JS watch mode, JS, YAML view, store, handler, i18n, and setup
-  changes should refresh from `http://127.0.0.1:3001/android/index.html`
+  changes should refresh from `http://127.0.0.1:3001/android/dev.html`
   without reinstalling the APK.
 - For packaged-asset validation, build a release bundle with `bun run
 android:bundle`. A native release build without rebuilding Android web assets

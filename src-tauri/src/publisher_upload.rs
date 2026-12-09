@@ -7,8 +7,8 @@
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine;
@@ -40,8 +40,15 @@ const FOLDER_NAME: &str = "routevn-publisher-builds";
 const CHUNK_BYTES: usize = 256 * 1024;
 const CANCEL_POLL: Duration = Duration::from_millis(200);
 
-/// Set by `cancel_publisher_upload` and cleared when an upload starts.
-static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
+/// The upload `cancel_publisher_upload` last named. The upload with that ID
+/// stops with `cancelled`, even when the request came before it started.
+static CANCELLED_UPLOAD: Mutex<Option<String>> = Mutex::new(None);
+
+fn is_cancelled(upload_id: &str) -> bool {
+    CANCELLED_UPLOAD
+        .lock()
+        .is_ok_and(|cancelled| cancelled.as_deref() == Some(upload_id))
+}
 
 /// What is built: the Web export's `package.bin`, or the whole Web export ZIP.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -68,7 +75,9 @@ fn owned_build(folder: &Path, path: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(path);
     let parent = path.parent().and_then(|parent| parent.canonicalize().ok());
     let folder = folder.canonicalize().ok();
-    if parent.is_none() || parent != folder {
+    // A build is a file directly in the folder, never a folder: `file_name`
+    // is none for a path ending in `..`.
+    if path.file_name().is_none() || path.is_dir() || parent.is_none() || parent != folder {
         return Err(err(NOT_A_BUILD, "not a build this app made"));
     }
     Ok(path)
@@ -395,6 +404,7 @@ fn check_fields(fields: &[(String, String)]) -> Result<(), String> {
 
 async fn send_form(
     client: &reqwest::Client,
+    upload_id: &str,
     url: Url,
     fields: &[(String, String)],
     path: &Path,
@@ -455,7 +465,7 @@ async fn send_form(
         loop {
             tokio::time::sleep(CANCEL_POLL).await;
             progress.report(sent.load(Ordering::Relaxed), size);
-            if CANCEL_REQUESTED.load(Ordering::SeqCst) {
+            if is_cancelled(upload_id) {
                 return;
             }
         }
@@ -474,6 +484,7 @@ async fn send_form(
 
 pub async fn upload_build(
     folder: &Path,
+    upload_id: &str,
     path: &str,
     url: &str,
     fields: &[(String, String)],
@@ -483,7 +494,10 @@ pub async fn upload_build(
     let url = Url::parse(url).map_err(|error| err(UPLOAD_FAILED, error))?;
     download::validate_url(&url)?;
     let client = download::build_http_client().map_err(|error| err(UPLOAD_FAILED, error))?;
-    send_form(&client, url, fields, &path, progress).await
+    if is_cancelled(upload_id) {
+        return Err(err(CANCELLED, "the upload was cancelled"));
+    }
+    send_form(&client, upload_id, url, fields, &path, progress).await
 }
 
 /// Builds the file to upload, `kind` as the publication takes it, and returns
@@ -549,20 +563,31 @@ pub async fn digest_publisher_build_files(
 /// file's bytes sent.
 #[tauri::command]
 pub async fn upload_publisher_build(
+    upload_id: String,
     path: String,
     url: String,
     fields: Vec<(String, String)>,
     on_progress: Channel<download::ProgressEvent>,
 ) -> Result<(), String> {
-    CANCEL_REQUESTED.store(false, Ordering::SeqCst);
     let mut progress = channel_sink(on_progress);
-    upload_build(&builds_folder(), &path, &url, &fields, &mut progress).await
+    upload_build(
+        &builds_folder(),
+        &upload_id,
+        &path,
+        &url,
+        &fields,
+        &mut progress,
+    )
+    .await
 }
 
-/// Stops the running upload, which rejects with the code `cancelled`.
+/// Stops the upload `upload_id`, which rejects with the code `cancelled`,
+/// whether it is running or has yet to start.
 #[tauri::command]
-pub fn cancel_publisher_upload() {
-    CANCEL_REQUESTED.store(true, Ordering::SeqCst);
+pub fn cancel_publisher_upload(upload_id: String) {
+    if let Ok(mut cancelled) = CANCELLED_UPLOAD.lock() {
+        *cancelled = Some(upload_id);
+    }
 }
 
 /// Removes a build from `create_publisher_build` or
@@ -644,8 +669,14 @@ mod tests {
 
     fn run_upload(folder: &Path, path: &str, url: &str) -> (Result<(), String>, Vec<(u64, u64)>) {
         let (mut sink, events) = recording();
-        let result =
-            tauri::async_runtime::block_on(upload_build(folder, path, url, &fields(), &mut sink));
+        let result = tauri::async_runtime::block_on(upload_build(
+            folder,
+            "upload-one",
+            path,
+            url,
+            &fields(),
+            &mut sink,
+        ));
         let events = events.lock().unwrap().clone();
         (result, events)
     }
@@ -852,6 +883,42 @@ mod tests {
         let (result, _) = run_upload(folder.path(), &path, &url);
 
         assert_eq!(result, Err("uploadFailed: HTTP 403 Forbidden".to_string()));
+    }
+
+    #[test]
+    fn a_cancel_that_comes_before_the_upload_starts_stops_it() {
+        let folder = folder();
+        let path = build_file(folder.path(), b"Project One build");
+        let (url, requests) = spawn_form_server("204 No Content");
+        cancel_publisher_upload("upload-early".to_string());
+        let (mut sink, _) = recording();
+
+        let result = tauri::async_runtime::block_on(upload_build(
+            folder.path(),
+            "upload-early",
+            &path,
+            &url,
+            &fields(),
+            &mut sink,
+        ));
+
+        assert_eq!(
+            result,
+            Err("cancelled: the upload was cancelled".to_string())
+        );
+        assert!(requests.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_path_naming_a_folder_is_not_a_build() {
+        let folder = folder();
+        let inner = folder.path().join("inner");
+        fs::create_dir(&inner).unwrap();
+
+        for path in [folder.path().join("."), inner.join(".."), inner.join(".")] {
+            let result = owned_build(folder.path(), &path.to_string_lossy());
+            assert!(result.unwrap_err().starts_with("notABuild: "), "{path:?}");
+        }
     }
 
     #[test]

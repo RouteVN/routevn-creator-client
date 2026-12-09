@@ -1,3 +1,4 @@
+import { canUploadToPublisher } from "../../internal/uploadCode.js";
 import { mountMobileResourceWindowLayout } from "../../internal/ui/resourcePages/mobileResourcePage.js";
 import { requireProjectResolution } from "../../internal/projectResolution.js";
 import { requireProjectLanguage } from "../../internal/projectLanguage.js";
@@ -327,9 +328,9 @@ export const handleProjectActionsClick = (deps, payload) => {
     items.push({ label: copy.exportProject, type: "item", value: "export" });
   }
   const exportTemplateItem = { label: copy.exportTemplate, type: "item" };
-  // The desktop app also uploads the template to a draft in RouteVN Publisher
-  // with an upload code; it sends the file from disk.
-  if (appService.getPlatform() === "tauri") {
+  // The template can also go to a draft in RouteVN Publisher with an upload
+  // code, on the platforms that send it from disk.
+  if (canUploadToPublisher(appService.getPlatform())) {
     exportTemplateItem.items = [
       {
         label: copy.exportTemplateZipFile,

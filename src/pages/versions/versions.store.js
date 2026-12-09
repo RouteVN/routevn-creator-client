@@ -1,3 +1,4 @@
+import { canUploadToPublisher } from "../../internal/uploadCode.js";
 import { ANDROID_EXPORT_RELEASED } from "../../internal/androidExport.js";
 import { formatDate } from "../../internal/dates.js";
 import { IOS_EXPORT_RELEASED } from "../../internal/iosExport.js";
@@ -881,9 +882,9 @@ export const selectViewData = ({ state, i18n }) => {
   const exportOptions = [
     { id: "web", icon: "website", label: platformDetailsCopy.webTabLabel },
   ];
-  // Desktop uploads the Web export to a draft in RouteVN Publisher with an
-  // upload code; it builds and sends the file from disk.
-  if (state.platform === "tauri") {
+  // The Web export can go to a draft in RouteVN Publisher with an upload
+  // code, on the platforms that build and send it from disk.
+  if (canUploadToPublisher(state.platform)) {
     exportOptions.push({
       id: "publisher",
       icon: "upload",
