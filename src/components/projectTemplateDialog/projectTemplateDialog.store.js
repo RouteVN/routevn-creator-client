@@ -20,6 +20,19 @@ const LIST_STEP = "list";
 const DETAIL_STEP = "detail";
 const PLACEHOLDER_CARD_COUNT = 3;
 
+// The hint of a license summary line, in a tooltip by the question mark
+// after the line's label while the pointer is on it or it has focus. It
+// belongs to the template's page it opened on: leaving the page or closing
+// the dialog closes the hint, so none is left over another page or shows
+// again on the next one.
+const createLicenseHintState = () => ({
+  open: false,
+  x: 0,
+  y: 0,
+  place: "t",
+  content: "",
+});
+
 export const createInitialState = () => ({
   open: false,
   step: LIST_STEP,
@@ -40,6 +53,7 @@ export const createInitialState = () => ({
     template: undefined,
     screenshotIndex: 0,
   },
+  licenseHint: createLicenseHintState(),
 });
 
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
@@ -68,6 +82,8 @@ export const selectScreenshotCount = ({ state }) =>
 
 export const selectScreenshotIndex = ({ state }) =>
   state.detail.screenshotIndex;
+
+export const selectIsLicenseHintOpen = ({ state }) => state.licenseHint.open;
 
 const toCardView = (card, copy) => ({
   id: card.id,
@@ -142,7 +158,7 @@ const createDetailView = ({ state, i18n, copy }) => {
       detail.template?.updatedAt === undefined
         ? undefined
         : formatCalendarDate(detail.template.updatedAt, dateTime),
-    // `{ name, url, summary, notes }`, as the store client reads it.
+    // `{ name, url, summary }`, as the store client reads it.
     license: detail.template?.license,
     useDisabled: !isLoaded,
   };
@@ -201,6 +217,7 @@ export const selectViewData = ({ state, i18n }) => {
     releasedLabel: copy.releasedLabel,
     lastUpdatedLabel: copy.lastUpdatedLabel,
     licenseLabel: copy.licenseLabel,
+    licenseHint: state.licenseHint,
     useTemplateLabel: copy.useTemplateButton,
   };
 };
@@ -215,6 +232,7 @@ export const syncFromProps = ({ state }, { props } = {}) => {
     state.detail = initialState.detail;
   }
   state.open = open;
+  state.licenseHint.open = false;
 };
 
 // A first page clears the list; a later page keeps it and shows its loading
@@ -267,6 +285,19 @@ export const setDetailError = ({ state }) => {
 export const returnToList = ({ state }) => {
   state.step = LIST_STEP;
   state.detail.requestId = undefined;
+  state.licenseHint.open = false;
+};
+
+export const showLicenseHint = ({ state }, { x, y, place, content } = {}) => {
+  state.licenseHint.open = true;
+  state.licenseHint.x = x;
+  state.licenseHint.y = y;
+  state.licenseHint.place = place;
+  state.licenseHint.content = content;
+};
+
+export const hideLicenseHint = ({ state }) => {
+  state.licenseHint.open = false;
 };
 
 export const setScreenshotIndex = ({ state }, { index } = {}) => {

@@ -43,12 +43,11 @@ describe("content licenses", () => {
       name: "CC BY-NC 4.0",
       url: "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
       summary: [],
-      notes: [],
     });
     // A name without a page shows alone, even for a license the app knows.
     expect(
       describeOlderContentLicense({ type: "CC0-1.0", name: "CC0 1.0" }),
-    ).toEqual({ name: "CC0 1.0", url: undefined, summary: [], notes: [] });
+    ).toEqual({ name: "CC0 1.0", url: undefined, summary: [] });
   });
 
   it("names the licenses an older store sends by type alone and links their pages", () => {
@@ -56,13 +55,11 @@ describe("content licenses", () => {
       name: "CC0 1.0",
       url: "https://creativecommons.org/publicdomain/zero/1.0/",
       summary: [],
-      notes: [],
     });
     expect(describeOlderContentLicense({ type: "CC-BY-4.0" })).toEqual({
       name: "CC BY 4.0",
       url: "https://creativecommons.org/licenses/by/4.0/",
       summary: [],
-      notes: [],
     });
   });
 
@@ -71,15 +68,32 @@ describe("content licenses", () => {
       name: "CC-BY-SA-4.0",
       url: undefined,
       summary: [],
-      notes: [],
     });
     // Not an object property of the same name.
     expect(describeOlderContentLicense({ type: "constructor" })).toEqual({
       name: "constructor",
       url: undefined,
       summary: [],
-      notes: [],
     });
+  });
+
+  it("gives a license from an older store no summary lines, and so no hints", () => {
+    for (const license of [
+      { type: "CC0-1.0" },
+      { type: "CC0-1.0", name: "CC0 1.0" },
+      // Whatever else it carries.
+      {
+        type: "LicenseRef-One",
+        name: "License One",
+        summary: [{ label: "Credit", value: "Required", hint: "Hint one." }],
+        hint: "Hint one.",
+        notes: ["Note one."],
+      },
+    ]) {
+      const described = describeOlderContentLicense(license);
+      expect(Object.keys(described)).toEqual(["name", "url", "summary"]);
+      expect(described.summary).toEqual([]);
+    }
   });
 
   // The desktop app opens only the pages its opener permission allows.

@@ -493,6 +493,56 @@ export const handleLicenseLinkKeyDown = (deps, payload) => {
   appService.openUrl(_event.currentTarget.dataset.url);
 };
 
+// A license summary line with a hint has a question mark after its label.
+// The hint shows in a tooltip while the pointer is on the question mark or
+// it has focus, and when it is tapped or clicked. The tooltip opens above a
+// question mark in the lower half of the window and below one in the upper
+// half, so a long hint has room and does not cover its question mark.
+export const handleLicenseHintShow = (deps, payload) => {
+  const { render, store } = deps;
+  const target = payload._event.currentTarget;
+  const rect = target.getBoundingClientRect();
+  const isInUpperHalf = rect.top + rect.height / 2 < window.innerHeight / 2;
+
+  store.showLicenseHint({
+    x: rect.left + rect.width / 2,
+    y: isInUpperHalf ? rect.bottom + 8 : rect.top - 8,
+    place: isInUpperHalf ? "b" : "t",
+    content: target.dataset.tooltip,
+  });
+  render();
+};
+
+export const handleLicenseHintHide = (deps) => {
+  const { render, store } = deps;
+  store.hideLicenseHint();
+  render();
+};
+
+// The tooltip is a dialog in the top layer, and a browser moves focus into a
+// dialog as it opens. A question mark that has focus then loses it to its own
+// hint, a moment after a tap or the Tab key opened it. That is not leaving
+// the question mark: it takes focus back and its hint stays open.
+export const handleLicenseHintBlur = (deps, payload) => {
+  const event = payload._event;
+  if (event.relatedTarget?.localName === "rtgl-tooltip") {
+    event.currentTarget.focus({ preventScroll: true });
+    return;
+  }
+  handleLicenseHintHide(deps);
+};
+
+// A press anywhere else in the dialog closes an open hint. A mouse has left
+// the question mark by then, but a touch screen may send neither mouseleave
+// nor blur for a tap outside it.
+export const handleDialogContentPointerDown = (deps, payload) => {
+  const { render, store } = deps;
+  if (!store.selectIsLicenseHintOpen()) return;
+  if (payload._event.target.closest(".licenseHintTrigger")) return;
+  store.hideLicenseHint();
+  render();
+};
+
 export const handleCreatorBack = (deps) => {
   const { store, render } = deps;
   store.returnFromCreatorPage();
