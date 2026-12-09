@@ -142,7 +142,7 @@ const createDetailView = ({ state, i18n, copy }) => {
       detail.template?.updatedAt === undefined
         ? undefined
         : formatCalendarDate(detail.template.updatedAt, dateTime),
-    // `{ name, url, summary }`, as the store client reads it.
+    // `{ name, url, summary, notes }`, as the store client reads it.
     license: detail.template?.license,
     useDisabled: !isLoaded,
   };

@@ -346,7 +346,9 @@ template:
                                           - rtgl-text: ${pack.updated}
                                   # A license opens its page in the browser, so its name
                                   # is underlined as a link. Its summary lines follow,
-                                  # each label and value as the store sent them.
+                                  # each label and value as the store sent them, then
+                                  # its notes, each a paragraph in the color of the
+                                  # values, so they are not passed over as labels are.
                                   - $if pack.license:
                                       - rtgl-view#packLicense d=v g=xs w=f ah=s:
                                           - rtgl-text s=sm c=mu-fg: ${pack.licenseLabel}
@@ -361,6 +363,10 @@ template:
                                                       - rtgl-view d=h w=f g=sm wrap:
                                                           - rtgl-text s=sm c=mu-fg w=1fg: ${line.label}
                                                           - rtgl-text s=sm: ${line.value}
+                                          - $if pack.license.notes.length > 0:
+                                              - rtgl-view#packLicenseNotes role=note d=v g=xs w=f pt=xs:
+                                                  - $for note in pack.license.notes:
+                                                      - 'rtgl-text s=sm w=f style="overflow-wrap: anywhere;"': ${note}
                                   - rtgl-button#packImportButton v=pr w=f ?disabled=${pack.importDisabled}: ${pack.importLabel}
                       - 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
           - $if isCreatorStep && !isBusy:

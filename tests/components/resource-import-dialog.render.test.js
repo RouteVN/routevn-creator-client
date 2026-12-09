@@ -364,8 +364,9 @@ describe("resource-import-dialog rendering", () => {
     const packInfo = dialog.shadowRoot.querySelector("#packInfo");
     const license = packInfo.querySelector("#packLicense");
     expect(licenseTexts(dialog)).toEqual(["License", "CC BY 4.0"]);
-    // Without a summary, nothing follows the name.
+    // Without a summary or notes, nothing follows the name.
     expect(license.querySelector("#packLicenseSummary")).toBeNull();
+    expect(license.querySelector("#packLicenseNotes")).toBeNull();
     // It follows the last update and comes before Import.
     expect(packInfo.textContent.indexOf("Last updated")).toBeLessThan(
       packInfo.textContent.indexOf("License"),
@@ -476,6 +477,160 @@ describe("resource-import-dialog rendering", () => {
     expect(licenseTexts(elsewhere)).toEqual(["License", "License One"]);
     expect(elsewhere.shadowRoot.querySelector("#packLicenseLink")).toBeNull();
     elsewhere.remove();
+  });
+
+  // A license with every code in its name, a summary line for each, and a
+  // note about the last one.
+  const licenseWithNotes = {
+    name: "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+    url: "https://routevn.com/en/agreement/asset-license/1-0/",
+    summary: [
+      { label: "Commercial use", value: "Not allowed" },
+      { label: "Modifications", value: "Not allowed" },
+      { label: "Credit", value: "Required" },
+      { label: "Sexual content", value: "Not allowed" },
+      { label: "Content identification", value: "Claims" },
+    ],
+    notes: [
+      "The publisher may claim videos and streams that use these assets through systems such as YouTube Content ID. A claim may take ad revenue or mute the music. It may not block or take down a video.",
+    ],
+  };
+
+  // The texts of the notes under a License row, in order.
+  const noteTexts = (license) =>
+    [...license.querySelectorAll("#packLicenseNotes > rtgl-text")].map((text) =>
+      text.textContent.trim(),
+    );
+
+  it("shows a license's notes under its five summary lines, each a paragraph as the store wrote it", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const dialog = await openPack({
+      licenseLabels: {
+        ...licenseWithNotes,
+        // A note that is not a text is left out.
+        notes: [...licenseWithNotes.notes, 1, "Second <b>note</b>."],
+      },
+      // Whatever the license's type.
+      license: { type: "CC-BY-4.0" },
+    });
+    const license = dialog.shadowRoot.querySelector("#packLicense");
+    // The whole name, every line, then the notes.
+    expect(licenseTexts(dialog)).toEqual([
+      "License",
+      "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+      "Commercial use",
+      "Not allowed",
+      "Modifications",
+      "Not allowed",
+      "Credit",
+      "Required",
+      "Sexual content",
+      "Not allowed",
+      "Content identification",
+      "Claims",
+      licenseWithNotes.notes[0],
+      "Second <b>note</b>.",
+    ]);
+    const summary = license.querySelector("#packLicenseSummary");
+    expect(summary.querySelectorAll(":scope > rtgl-view")).toHaveLength(5);
+    const notes = license.querySelector("#packLicenseNotes");
+    expect(noteTexts(license)).toEqual([
+      licenseWithNotes.notes[0],
+      "Second <b>note</b>.",
+    ]);
+    // Text, never markup.
+    expect(notes.querySelector("b")).toBeNull();
+    // Under the summary and above Import.
+    expect(summary.nextElementSibling).toBe(notes);
+    expect(
+      notes.compareDocumentPosition(
+        dialog.shadowRoot.querySelector("#packImportButton"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(notes.getAttribute("role")).toBe("note");
+    // Small, in the text color of the values above, not muted and not an
+    // alert color, and a long word wraps inside the panel.
+    for (const text of notes.querySelectorAll("rtgl-text")) {
+      expect(text.getAttribute("s")).toBe("sm");
+      expect(text.getAttribute("c")).toBeNull();
+      expect(text.getAttribute("style")).toContain("overflow-wrap: anywhere");
+    }
+    dialog.remove();
+  });
+
+  it("shows a license's notes directly under its name when it has no summary", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const linked = await openPack({
+      licenseLabels: {
+        name: "License Two",
+        url: "https://routevn.com/licenses/license-two",
+        notes: ["Note one.", "Note two."],
+      },
+    });
+    const linkedLicense = linked.shadowRoot.querySelector("#packLicense");
+    expect(licenseTexts(linked)).toEqual([
+      "License",
+      "License Two",
+      "Note one.",
+      "Note two.",
+    ]);
+    expect(linkedLicense.querySelector("#packLicenseSummary")).toBeNull();
+    expect(
+      linkedLicense.querySelector("#packLicenseNotes").previousElementSibling,
+    ).toBe(linkedLicense.querySelector("#packLicenseLink"));
+    // A note is not part of the link.
+    expect(
+      linkedLicense.querySelector("#packLicenseLink").textContent.trim(),
+    ).toBe("License Two");
+    linked.remove();
+
+    // The same under a name that opens nothing.
+    const plain = await openPack({
+      licenseLabels: { name: "License One", notes: ["Note one."] },
+    });
+    expect(licenseTexts(plain)).toEqual([
+      "License",
+      "License One",
+      "Note one.",
+    ]);
+    expect(noteTexts(plain.shadowRoot.querySelector("#packLicense"))).toEqual([
+      "Note one.",
+    ]);
+    plain.remove();
+  });
+
+  it("shows no notes for a license that has none", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    for (const answer of [
+      // A summary alone.
+      {
+        licenseLabels: {
+          name: "License Two",
+          summary: [{ label: "Content identification", value: "No claims" }],
+        },
+      },
+      // Notes that can't be shown.
+      { licenseLabels: { name: "License Two", notes: ["", 1, null] } },
+      { licenseLabels: { name: "License Two", notes: "Note one." } },
+      // An older store's license, whatever its data carries.
+      { license: { type: "CC-BY-4.0", notes: ["Note one."] } },
+    ]) {
+      const dialog = await openPack(answer);
+      const license = dialog.shadowRoot.querySelector("#packLicense");
+      expect(license).not.toBeNull();
+      expect(license.querySelector("#packLicenseNotes")).toBeNull();
+      expect(license.textContent).not.toContain("Note one.");
+      dialog.remove();
+    }
   });
 
   it("shows no License row when the store's labels say there is none", async () => {

@@ -235,7 +235,9 @@ template:
                                       - rtgl-text: ${detail.updated}
                               # A license opens its page in the browser, so its name
                               # is underlined as a link. Its summary lines follow,
-                              # each label and value as the store sent them.
+                              # each label and value as the store sent them, then
+                              # its notes, each a paragraph in the color of the
+                              # values, so they are not passed over as labels are.
                               - $if detail.license:
                                   - rtgl-view#templateLicense d=v g=xs w=f ah=s:
                                       - rtgl-text s=sm c=mu-fg: ${licenseLabel}
@@ -250,6 +252,10 @@ template:
                                                   - rtgl-view d=h w=f g=sm wrap:
                                                       - rtgl-text s=sm c=mu-fg w=1fg: ${line.label}
                                                       - rtgl-text s=sm: ${line.value}
+                                      - $if detail.license.notes.length > 0:
+                                          - rtgl-view#templateLicenseNotes role=note d=v g=xs w=f pt=xs:
+                                              - $for note in detail.license.notes:
+                                                  - 'rtgl-text s=sm w=f style="overflow-wrap: anywhere;"': ${note}
                               - rtgl-button#useTemplateButton v=pr w=f ?disabled=${detail.useDisabled}: ${useTemplateLabel}
                           - rtgl-view#templateAbout d=v w=f g=md:
                               - $if detail.isLoading:

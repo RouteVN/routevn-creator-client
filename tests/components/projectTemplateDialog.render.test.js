@@ -250,7 +250,9 @@ describe("project template dialog rendering", () => {
     const info = dialog.shadowRoot.querySelector("#templateInfo");
     const license = info.querySelector("#templateLicense");
     expect(texts(license)).toEqual(["License", "CC0 1.0"]);
+    // Without a summary or notes, nothing follows the name.
     expect(license.querySelector("#templateLicenseSummary")).toBeNull();
+    expect(license.querySelector("#templateLicenseNotes")).toBeNull();
     expect(info.textContent.indexOf("Last updated")).toBeLessThan(
       info.textContent.indexOf("License"),
     );
@@ -330,6 +332,120 @@ describe("project template dialog rendering", () => {
     expect(texts(elsewhereLicense)).toEqual(["License", "License One"]);
     expect(elsewhereLicense.querySelector("#templateLicenseLink")).toBeNull();
     elsewhere.remove();
+  });
+
+  it("shows a template license's notes under its five summary lines, each a paragraph as the store wrote it", async () => {
+    const note =
+      "The publisher may claim videos and streams that use these assets through systems such as YouTube Content ID. A claim may take ad revenue or mute the music. It may not block or take down a video.";
+    const dialog = await openDetail({
+      licenseLabels: {
+        name: "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+        url: "https://routevn.com/en/agreement/asset-license/1-0/",
+        summary: [
+          { label: "Commercial use", value: "Not allowed" },
+          { label: "Modifications", value: "Not allowed" },
+          { label: "Credit", value: "Required" },
+          { label: "Sexual content", value: "Not allowed" },
+          { label: "Content identification", value: "Claims" },
+        ],
+        // A note that is not a text of at most 500 characters is left out.
+        notes: [note, "x".repeat(501), "Second <b>note</b>."],
+      },
+      // Whatever the license's type.
+      license: { type: "CC0-1.0" },
+    });
+    const license = dialog.shadowRoot.querySelector("#templateLicense");
+    // The whole name, every line, then the notes.
+    expect(texts(license)).toEqual([
+      "License",
+      "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+      "Commercial use",
+      "Not allowed",
+      "Modifications",
+      "Not allowed",
+      "Credit",
+      "Required",
+      "Sexual content",
+      "Not allowed",
+      "Content identification",
+      "Claims",
+      note,
+      "Second <b>note</b>.",
+    ]);
+    const summary = license.querySelector("#templateLicenseSummary");
+    expect(summary.querySelectorAll(":scope > rtgl-view")).toHaveLength(5);
+    const notes = license.querySelector("#templateLicenseNotes");
+    expect(
+      [...notes.querySelectorAll(":scope > rtgl-text")].map((text) =>
+        text.textContent.trim(),
+      ),
+    ).toEqual([note, "Second <b>note</b>."]);
+    // Text, never markup.
+    expect(notes.querySelector("b")).toBeNull();
+    // Under the summary and above Use Template.
+    expect(summary.nextElementSibling).toBe(notes);
+    expect(
+      notes.compareDocumentPosition(
+        dialog.shadowRoot.querySelector("#useTemplateButton"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(notes.getAttribute("role")).toBe("note");
+    // Small, in the text color of the values above, not muted and not an
+    // alert color, and a long word wraps inside the panel.
+    for (const text of notes.querySelectorAll("rtgl-text")) {
+      expect(text.getAttribute("s")).toBe("sm");
+      expect(text.getAttribute("c")).toBeNull();
+      expect(text.getAttribute("style")).toContain("overflow-wrap: anywhere");
+    }
+    dialog.remove();
+  });
+
+  it("shows a template license's notes directly under its name when it has no summary, and none for a license without them", async () => {
+    const withNotes = await openDetail({
+      licenseLabels: {
+        name: "License Three",
+        url: "https://routevn.com/licenses/license-three",
+        notes: ["Note one.", "Note two."],
+      },
+    });
+    const license = withNotes.shadowRoot.querySelector("#templateLicense");
+    expect(texts(license)).toEqual([
+      "License",
+      "License Three",
+      "Note one.",
+      "Note two.",
+    ]);
+    expect(license.querySelector("#templateLicenseSummary")).toBeNull();
+    expect(
+      license.querySelector("#templateLicenseNotes").previousElementSibling,
+    ).toBe(license.querySelector("#templateLicenseLink"));
+    // A note is not part of the link.
+    expect(
+      license.querySelector("#templateLicenseLink").textContent.trim(),
+    ).toBe("License Three");
+    withNotes.remove();
+
+    for (const answer of [
+      // A summary alone.
+      {
+        licenseLabels: {
+          name: "License Three",
+          summary: [{ label: "Content identification", value: "No claims" }],
+        },
+      },
+      // Notes that can't be shown.
+      { licenseLabels: { name: "License Three", notes: ["", 1, null] } },
+      { licenseLabels: { name: "License Three", notes: "Note one." } },
+      // An older store's license, whatever its data carries.
+      { license: { type: "CC0-1.0", notes: ["Note one."] } },
+    ]) {
+      const none = await openDetail(answer);
+      const noneLicense = none.shadowRoot.querySelector("#templateLicense");
+      expect(noneLicense).not.toBeNull();
+      expect(noneLicense.querySelector("#templateLicenseNotes")).toBeNull();
+      expect(noneLicense.textContent).not.toContain("Note one.");
+      none.remove();
+    }
   });
 
   it("shows no License row when the store's labels say there is none, and an older store's license by its data", async () => {

@@ -988,7 +988,7 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     versionName: pack.versionName,
     released: formatDay(pack.releasedAt),
     updated: formatDay(pack.updatedAt),
-    // `{ name, url, summary }`, as the store client reads it.
+    // `{ name, url, summary, notes }`, as the store client reads it.
     license: pack.license,
     releaseNotes: pack.releaseNotes,
     releaseNotesTitle: copy.releaseNotesTitle ?? "What's new",

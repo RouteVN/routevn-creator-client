@@ -550,7 +550,7 @@ describe("assetStoreClient", () => {
         licenseLabels: ccBy,
         license: { type: "CC-BY-4.0" },
       }),
-    ).toEqual({ ...ccBy, summary: [] });
+    ).toEqual({ ...ccBy, summary: [], notes: [] });
     // With its summary, in order. Fields the app does not know are ignored.
     expect(
       await readLicense({
@@ -572,6 +572,7 @@ describe("assetStoreClient", () => {
         { label: "Commercial use", value: "Allowed" },
         { label: "Credit", value: "Not required" },
       ],
+      notes: [],
     });
   });
 
@@ -603,6 +604,88 @@ describe("assetStoreClient", () => {
     expect(await summaryOf(null)).toEqual([]);
   });
 
+  // A license with every code in its name, a summary line for each, and a
+  // note about the last one.
+  const licenseWithNotes = {
+    name: "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+    url: "https://routevn.com/en/agreement/asset-license/1-0/",
+    summary: [
+      { label: "Commercial use", value: "Not allowed" },
+      { label: "Modifications", value: "Not allowed" },
+      { label: "Credit", value: "Required" },
+      { label: "Sexual content", value: "Not allowed" },
+      { label: "Content identification", value: "Claims" },
+    ],
+    notes: [
+      "The publisher may claim videos and streams that use these assets through systems such as YouTube Content ID. A claim may take ad revenue or mute the music. It may not block or take down a video.",
+    ],
+  };
+
+  it("reads a license's notes beside its five summary lines, as the store wrote them", async () => {
+    expect(
+      await readLicense({
+        licenseLabels: licenseWithNotes,
+        license: { type: "LicenseRef-One" },
+      }),
+    ).toEqual(licenseWithNotes);
+    // In the store's order.
+    expect(
+      (
+        await readLicense({
+          licenseLabels: { ...ccBy, notes: ["Note two.", "Note one."] },
+        })
+      ).notes,
+    ).toEqual(["Note two.", "Note one."]);
+  });
+
+  it("leaves out notes that are not texts of at most 500 characters, and reads at most 5", async () => {
+    const notesOf = async (notes) =>
+      (await readLicense({ licenseLabels: { ...ccBy, notes } })).notes;
+
+    expect(
+      await notesOf([
+        null,
+        1,
+        "",
+        { text: "A note." },
+        ["A note."],
+        "x".repeat(501),
+        "First note.",
+        // 500 characters, each two UTF-16 units, is short enough.
+        "😀".repeat(500),
+        "y".repeat(500),
+        "Shown as given: <b>not markup</b>, ** not translated **",
+      ]),
+    ).toEqual([
+      "First note.",
+      "😀".repeat(500),
+      "y".repeat(500),
+      "Shown as given: <b>not markup</b>, ** not translated **",
+    ]);
+    // The first 5 that can be shown.
+    const notes = Array.from({ length: 7 }, (_, index) => `Note ${index}.`);
+    expect(await notesOf(["", ...notes])).toEqual(notes.slice(0, 5));
+    // Without notes, or with something that is not a list, there are none.
+    for (const missing of [undefined, null, "A note.", { 0: "A note." }, 1]) {
+      expect(await notesOf(missing)).toEqual([]);
+    }
+  });
+
+  it("reads no notes for a license from an older store, whatever its data carries", async () => {
+    expect(
+      await readLicense({
+        license: { type: "CC-BY-4.0", ...ccBy, notes: ["A note."] },
+      }),
+    ).toEqual({ ...ccBy, summary: [], notes: [] });
+    expect(
+      (
+        await readLicense({
+          license: { type: "CC-BY-SA-4.0", notes: ["A note."] },
+        })
+      ).notes,
+    ).toEqual([]);
+  });
+
   it("links a license's page on Creative Commons or RouteVN only", async () => {
     const urlOf = async (url) =>
       (await readLicense({ licenseLabels: { name: "License One", url } })).url;
@@ -628,7 +711,7 @@ describe("assetStoreClient", () => {
       await readLicense({
         licenseLabels: { name: "License One", url: "https://example.com/" },
       }),
-    ).toEqual({ name: "License One", url: undefined, summary: [] });
+    ).toEqual({ name: "License One", url: undefined, summary: [], notes: [] });
   });
 
   it("shows no license when the labels say there is none, whatever its type", async () => {
@@ -660,7 +743,7 @@ describe("assetStoreClient", () => {
     // and terms, are left out.
     expect(
       await readLicense({ license: { type: "CC-BY-4.0", ...ccBy } }),
-    ).toEqual({ ...ccBy, summary: [] });
+    ).toEqual({ ...ccBy, summary: [], notes: [] });
     expect(
       await readLicense({
         license: {
@@ -669,7 +752,7 @@ describe("assetStoreClient", () => {
           url: "https://example.com/license",
         },
       }),
-    ).toEqual({ name: "CC BY 4.0", url: undefined, summary: [] });
+    ).toEqual({ name: "CC BY 4.0", url: undefined, summary: [], notes: [] });
     expect(
       await readLicense({
         license: {
@@ -678,23 +761,31 @@ describe("assetStoreClient", () => {
           text: "You may use these assets in visual novels.",
         },
       }),
-    ).toEqual({ name: "Custom license", url: undefined, summary: [] });
+    ).toEqual({
+      name: "Custom license",
+      url: undefined,
+      summary: [],
+      notes: [],
+    });
     // By type alone: the app's names for the licenses it knows, and another
     // license by its identifier.
     expect(await readLicense({ license: { type: "CC0-1.0" } })).toEqual({
       name: "CC0 1.0",
       url: "https://creativecommons.org/publicdomain/zero/1.0/",
       summary: [],
+      notes: [],
     });
     expect(await readLicense({ license: { type: "CC-BY-4.0" } })).toEqual({
       name: "CC BY 4.0",
       url: "https://creativecommons.org/licenses/by/4.0/",
       summary: [],
+      notes: [],
     });
     expect(await readLicense({ license: { type: "CC-BY-SA-4.0" } })).toEqual({
       name: "CC-BY-SA-4.0",
       url: undefined,
       summary: [],
+      notes: [],
     });
     // The store sends `null` for a pack without one; a pack listed before
     // licenses has no `license` at all.

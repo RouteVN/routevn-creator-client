@@ -319,16 +319,33 @@ const readLicenseSummary = (summary) =>
         .map(({ label, value }) => ({ label, value }))
     : [];
 
+// A license has at most this many notes, each of at most this many
+// characters.
+const MAX_LICENSE_NOTES = 5;
+const MAX_LICENSE_NOTE_LENGTH = 500;
+
+const isLicenseNote = (value) =>
+  isText(value) && [...value].length <= MAX_LICENSE_NOTE_LENGTH;
+
+// A license's notes, in the store's order: plain texts, each a sentence or
+// two to read before using the pack or template. A note that is not such a
+// text is left out.
+const readLicenseNotes = (notes) =>
+  Array.isArray(notes)
+    ? notes.filter(isLicenseNote).slice(0, MAX_LICENSE_NOTES)
+    : [];
+
 // The license from `licenseLabels`, what the store sends to show beside a
-// pack or template: `{ name, url, summary }`, or undefined when it has none
-// (`null`) or the value has no name. The app never decides by the license's
-// type here, and a `url` on another site is left out.
+// pack or template: `{ name, url, summary, notes }`, or undefined when it has
+// none (`null`) or the value has no name. The app never decides by the
+// license's type here, and a `url` on another site is left out.
 const readLicenseLabels = (labels) => {
   if (!isObject(labels) || !isText(labels.name)) return undefined;
   return {
     name: labels.name,
     url: isContentLicenseUrl(labels.url) ? labels.url : undefined,
     summary: readLicenseSummary(labels.summary),
+    notes: readLicenseNotes(labels.notes),
   };
 };
 
@@ -352,7 +369,7 @@ const readOlderLicense = (license) => {
 };
 
 // A pack's or template's license as its page shows it, `{ name, url,
-// summary }`, or undefined when there is none.
+// summary, notes }`, or undefined when there is none.
 const readLicense = (result, data) =>
   result.licenseLabels === undefined
     ? readOlderLicense(data.license)
