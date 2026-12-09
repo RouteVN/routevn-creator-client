@@ -116,6 +116,15 @@ describe("resource-import-dialog.view", () => {
     expect(viewSource).not.toContain(
       "-webkit-line-clamp: 2; overflow: hidden;",
     );
+    // The title and the creator's name keep to one line each.
+    expect(
+      viewSource.match(/- rtgl-text s=md w=f ellipsis: \$\{pack\.title\}/g),
+    ).toHaveLength(2);
+    expect(
+      viewSource.match(
+        /- rtgl-text s=sm c=mu-fg w=1fg ellipsis: \$\{pack\.creatorName\}/g,
+      ),
+    ).toHaveLength(2);
     // The pack page lists no counts by type, nor the download size.
     expect(viewSource).not.toContain("assetCountLabels");
     expect(viewSource).not.toContain("downloadSize");

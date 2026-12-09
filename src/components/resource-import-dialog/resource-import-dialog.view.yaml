@@ -291,16 +291,19 @@ template:
                                               - rtgl-image src=${pack.coverUrl} w=f h=f of=cov: null
                                             $else:
                                               - rtgl-svg svg=image wh=24 c=mu-fg: null
+                                      # One line of title, two of summary and one of
+                                      # creator, so every card puts the creator at the
+                                      # same place.
                                       - rtgl-view d=v w=f g=xs p=md:
-                                          - rtgl-text s=md: ${pack.title}
+                                          - rtgl-text s=md w=f ellipsis: ${pack.title}
                                           # The summary, in two lines' space.
                                           - div.cardSummary:
                                               - $if pack.summary:
                                                   - rtgl-text.cardSummaryText s=sm c=mu-fg: ${pack.summary}
-                                          - rtgl-view d=h av=c g=xs:
+                                          - rtgl-view d=h w=f av=c g=xs:
                                               - $if pack.creatorAvatarUrl:
                                                   - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
-                                              - rtgl-text s=sm c=mu-fg: ${pack.creatorName}
+                                              - rtgl-text s=sm c=mu-fg w=1fg ellipsis: ${pack.creatorName}
                       # In the middle of the panel, with Try Again under it.
                       - $if catalog.isCatalogFailed:
                           - rtgl-view w=f h=1fg d=v av=c ah=c g=md role=alert:
@@ -478,16 +481,18 @@ template:
                                                       - rtgl-image src=${pack.coverUrl} w=f h=f of=cov: null
                                                     $else:
                                                       - rtgl-svg svg=image wh=24 c=mu-fg: null
+                                              # One line of title, two of summary and
+                                              # one of creator, as on the store list.
                                               - rtgl-view d=v w=f g=xs p=md:
-                                                  - rtgl-text s=md: ${pack.title}
+                                                  - rtgl-text s=md w=f ellipsis: ${pack.title}
                                                   # The summary, in two lines' space.
                                                   - div.cardSummary:
                                                       - $if pack.summary:
                                                           - rtgl-text.cardSummaryText s=sm c=mu-fg: ${pack.summary}
-                                                  - rtgl-view d=h av=c g=xs:
+                                                  - rtgl-view d=h w=f av=c g=xs:
                                                       - $if pack.creatorAvatarUrl:
                                                           - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
-                                                      - rtgl-text s=sm c=mu-fg: ${pack.creatorName}
+                                                      - rtgl-text s=sm c=mu-fg w=1fg ellipsis: ${pack.creatorName}
           - $if isPackStep && assetPreview:
               - rtgl-dialog#assetPreviewDialog open layout=fixed bare p=none:
                   - rtgl-view#assetPreviewOverlay slot=content pos=fix edge=f z=3000 cur=pointer:

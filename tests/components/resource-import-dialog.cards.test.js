@@ -94,7 +94,7 @@ beforeAll(() => {
     },
   );
   customElements.define(
-    "rvn-resource-import-dialog-summary-test",
+    "rvn-resource-import-dialog-cards-test",
     ResourceImportDialog,
   );
 });
@@ -108,10 +108,10 @@ const summaryBoxes = (grid) =>
     ]),
   );
 
-describe("resource-import-dialog card summary", () => {
+describe("resource-import-dialog store cards", () => {
   it("gives every card's summary two lines' space, so the creator sits at the same place with one line, two or none", () => {
     const dialog = document.createElement(
-      "rvn-resource-import-dialog-summary-test",
+      "rvn-resource-import-dialog-cards-test",
     );
     document.body.append(dialog);
     const packs = [
@@ -160,9 +160,74 @@ describe("resource-import-dialog card summary", () => {
     dialog.remove();
   });
 
+  it("keeps a long title and a long creator name to one line each, ending in an ellipsis, on the store list and a creator page", () => {
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-cards-test",
+    );
+    document.body.append(dialog);
+    const longCreator = {
+      ...creator,
+      name: "Creator One With A Name Longer Than Any Card",
+    };
+    const longPack = {
+      ...pack,
+      title: "Pack One With A Title Longer Than Any Card",
+      creator: longCreator,
+    };
+    // A title or name as rtgl-text styles it once connected.
+    const lineOf = (text) => ({
+      whiteSpace: text.style.whiteSpace,
+      overflow: text.style.overflow,
+      textOverflow: text.style.textOverflow,
+      minWidth: text.style.minWidth,
+    });
+    const oneLine = {
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      minWidth: "0",
+    };
+    const expectOneLineTitleAndCreator = (card) => {
+      const texts = [...card.querySelectorAll("rtgl-text")];
+      const title = texts[0];
+      const creatorName = texts.at(-1);
+      expect(title.textContent).toBe(longPack.title);
+      expect(lineOf(title)).toMatchObject({
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+      });
+      expect(creatorName.textContent).toBe(longCreator.name);
+      // The name shrinks beside the avatar, so its ellipsis shows.
+      expect(lineOf(creatorName)).toEqual(oneLine);
+    };
+
+    dialog.store.startCatalogLoad({ requestId: "request-1" });
+    dialog.store.setCatalogPage({ packs: [longPack] });
+    dialog.render();
+    expectOneLineTitleAndCreator(
+      dialog.shadowRoot.querySelector("#packGrid [data-pack-id]"),
+    );
+
+    dialog.store.startCreatorLoad({
+      requestId: "request-2",
+      creatorId: "creator-1",
+    });
+    dialog.store.setCreatorPage({
+      profile: { ...longCreator, description: [], links: [] },
+      packs: [longPack],
+    });
+    dialog.render();
+    expectOneLineTitleAndCreator(
+      dialog.shadowRoot.querySelector("#creatorPackGrid [data-pack-id]"),
+    );
+
+    dialog.remove();
+  });
+
   it("keeps a long summary's hidden lines inside its card on the store list", () => {
     const dialog = document.createElement(
-      "rvn-resource-import-dialog-summary-test",
+      "rvn-resource-import-dialog-cards-test",
     );
     document.body.append(dialog);
     dialog.store.startCatalogLoad({ requestId: "request-1" });
@@ -178,7 +243,7 @@ describe("resource-import-dialog card summary", () => {
 
   it("keeps a long summary's hidden lines inside its card on a creator page", () => {
     const dialog = document.createElement(
-      "rvn-resource-import-dialog-summary-test",
+      "rvn-resource-import-dialog-cards-test",
     );
     document.body.append(dialog);
     dialog.store.startCreatorLoad({
