@@ -106,10 +106,11 @@ describe("resource-import-dialog.view", () => {
     // The summary sits under the title, clamped to two lines by a wrapper, on
     // the store list and on a creator page: rtgl-text drops its own inline
     // overflow, so a clamp on it would let the hidden lines show over the
-    // creator.
+    // creator. The wrapper is there without a summary too, so it keeps the
+    // creator in place.
     expect(
       viewSource.match(
-        /- div\.cardSummary:\n +- rtgl-text\.cardSummaryText s=sm c=mu-fg: \$\{pack\.summary\}/g,
+        /- div\.cardSummary:\n +- \$if pack\.summary:\n +- rtgl-text\.cardSummaryText s=sm c=mu-fg: \$\{pack\.summary\}/g,
       ),
     ).toHaveLength(2);
     expect(viewSource).not.toContain(

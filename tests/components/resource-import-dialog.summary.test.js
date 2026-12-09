@@ -99,7 +99,67 @@ beforeAll(() => {
   );
 });
 
+// The summary box of each card in a grid, by pack id.
+const summaryBoxes = (grid) =>
+  Object.fromEntries(
+    [...grid.querySelectorAll("[data-pack-id]")].map((card) => [
+      card.dataset.packId,
+      card.querySelector(".cardSummary"),
+    ]),
+  );
+
 describe("resource-import-dialog card summary", () => {
+  it("gives every card's summary two lines' space, so the creator sits at the same place with one line, two or none", () => {
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-summary-test",
+    );
+    document.body.append(dialog);
+    const packs = [
+      pack,
+      { ...pack, id: "pack-2", summary: "One line." },
+      { ...pack, id: "pack-3", summary: "" },
+    ];
+
+    dialog.store.startCatalogLoad({ requestId: "request-1" });
+    dialog.store.setCatalogPage({ packs });
+    dialog.render();
+    const storeBoxes = summaryBoxes(
+      dialog.shadowRoot.querySelector("#packGrid"),
+    );
+
+    dialog.store.startCreatorLoad({
+      requestId: "request-2",
+      creatorId: "creator-1",
+    });
+    dialog.store.setCreatorPage({
+      profile: { ...creator, description: [], links: [] },
+      packs,
+    });
+    dialog.render();
+    const creatorBoxes = summaryBoxes(
+      dialog.shadowRoot.querySelector("#creatorPackGrid"),
+    );
+
+    for (const boxes of [storeBoxes, creatorBoxes]) {
+      expect(Object.keys(boxes)).toEqual(["pack-1", "pack-2", "pack-3"]);
+      expect(boxes["pack-1"].textContent.trim()).toBe(longSummary);
+      expect(boxes["pack-2"].textContent.trim()).toBe("One line.");
+      expect(boxes["pack-3"].textContent).toBe("");
+      // Each box comes right before the creator.
+      for (const box of Object.values(boxes)) {
+        expect(box.nextElementSibling.textContent).toContain("Creator One");
+      }
+    }
+    // Two lines of the summary's text, however many it fills.
+    expect(view.styles[".cardSummary"]).toMatchObject({
+      height: "calc(2 * var(--sm-line-height))",
+      "line-height": "var(--sm-line-height)",
+      flex: "0 0 auto",
+    });
+
+    dialog.remove();
+  });
+
   it("keeps a long summary's hidden lines inside its card on the store list", () => {
     const dialog = document.createElement(
       "rvn-resource-import-dialog-summary-test",

@@ -171,7 +171,7 @@ describe("resource-import-dialog rendering", () => {
     expect(cards[0].getAttribute("aria-label")).toBe("Open Pack One");
     expect(cards[0].textContent).toContain("Creator One");
     // The summary sits under the title, at most two lines; a pack without
-    // one shows only its title there.
+    // one shows no text there.
     const texts = (card) =>
       [...card.querySelectorAll("rtgl-text")].map((text) =>
         text.textContent.trim(),

@@ -187,12 +187,16 @@ styles:
   # A card's summary, at most two lines. The clamp is on a wrapper because
   # rtgl-text resets its own inline overflow when it connects, which lets the
   # hidden lines show over the creator under them. The wrapper draws the
-  # ellipsis, so it takes the summary's small muted text.
+  # ellipsis, so it takes the summary's small muted text. It is always two
+  # lines tall, so the creator sits at the same place on every card, with a
+  # summary of one line, two or none.
   '.cardSummary':
     display: -webkit-box
     -webkit-box-orient: vertical
     -webkit-line-clamp: '2'
     overflow: hidden
+    flex: 0 0 auto
+    height: calc(2 * var(--sm-line-height))
     color: var(--muted-foreground)
     font-size: var(--sm-font-size)
     font-weight: var(--sm-font-weight)
@@ -289,9 +293,9 @@ template:
                                               - rtgl-svg svg=image wh=24 c=mu-fg: null
                                       - rtgl-view d=v w=f g=xs p=md:
                                           - rtgl-text s=md: ${pack.title}
-                                          # The summary, at most two lines.
-                                          - $if pack.summary:
-                                              - div.cardSummary:
+                                          # The summary, in two lines' space.
+                                          - div.cardSummary:
+                                              - $if pack.summary:
                                                   - rtgl-text.cardSummaryText s=sm c=mu-fg: ${pack.summary}
                                           - rtgl-view d=h av=c g=xs:
                                               - $if pack.creatorAvatarUrl:
@@ -476,8 +480,9 @@ template:
                                                       - rtgl-svg svg=image wh=24 c=mu-fg: null
                                               - rtgl-view d=v w=f g=xs p=md:
                                                   - rtgl-text s=md: ${pack.title}
-                                                  - $if pack.summary:
-                                                      - div.cardSummary:
+                                                  # The summary, in two lines' space.
+                                                  - div.cardSummary:
+                                                      - $if pack.summary:
                                                           - rtgl-text.cardSummaryText s=sm c=mu-fg: ${pack.summary}
                                                   - rtgl-view d=h av=c g=xs:
                                                       - $if pack.creatorAvatarUrl:
