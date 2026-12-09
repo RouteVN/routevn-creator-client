@@ -11,12 +11,23 @@ import {
   createBundle,
   createBundleInstructions,
 } from "../../src/deps/services/shared/projectExportService.js";
+import { MAX_LOADED_IMAGE_BYTES } from "../../scripts/playerAssetLookahead.js";
 
-const WIDTH = 2560;
-const HEIGHT = 1440;
-// Each picture decodes to 14 MB, so the story holds more than the player
-// keeps loaded and has to free pictures it has passed.
-const PICTURE_COUNT = 14;
+const WIDTH = 1920;
+const HEIGHT = 1080;
+// The project lists every picture as 3840x2160, and the player counts that
+// listed size against its limit. The files are smaller so the test stays
+// fast.
+const LISTED_WIDTH = 3840;
+const LISTED_HEIGHT = 2160;
+const PICTURE_BYTES = LISTED_WIDTH * LISTED_HEIGHT * 4;
+// Half of the limit is planned ahead: the shown picture and this many of the
+// pictures after it.
+const PLANNED_AHEAD_COUNT =
+  Math.floor(MAX_LOADED_IMAGE_BYTES / 2 / PICTURE_BYTES) - 1;
+// The story holds more than the player keeps loaded, so it has to free
+// pictures it has passed.
+const PICTURE_COUNT = Math.ceil(MAX_LOADED_IMAGE_BYTES / PICTURE_BYTES) + 4;
 
 const crcTable = Array.from({ length: 256 }, (_, index) => {
   let value = index;
@@ -58,7 +69,11 @@ const pictures = Array.from({ length: PICTURE_COUNT }, (_, index) => ({
   imageId: `image-${index + 1}`,
   fileId: `file-${index + 1}`,
   // Far enough apart to tell the pictures apart in a screenshot.
-  color: [40 + index * 15, 250 - index * 15, (index % 3) * 100],
+  color: [
+    30 + (index % 6) * 40,
+    30 + (Math.floor(index / 6) % 6) * 40,
+    30 + Math.floor(index / 36) * 40,
+  ],
 }));
 const assets = {};
 const images = {};
@@ -67,8 +82,8 @@ for (const { imageId, fileId, color } of pictures) {
   images[imageId] = {
     fileId,
     fileType: "image/png",
-    width: WIDTH,
-    height: HEIGHT,
+    width: LISTED_WIDTH,
+    height: LISTED_HEIGHT,
   };
 }
 
@@ -244,7 +259,10 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const totalReads = () =>
   Array.from(readCounts.values()).reduce((sum, count) => sum + count, 0);
 
-const until = async (description, check, timeoutMs = 20_000) => {
+// How long a wait allows for one picture to be read and shown.
+const PICTURE_WAIT_MS = 20_000;
+
+const until = async (description, check, timeoutMs = PICTURE_WAIT_MS) => {
   const deadline = Date.now() + timeoutMs;
   let last;
   while (Date.now() < deadline) {
@@ -295,28 +313,63 @@ try {
         assert.deepEqual(pageErrors, []);
         assert.equal(await page.locator("#loading.error").count(), 0);
       };
+      // Screens that waited for their pictures are drawn in order, so the
+      // picture can still change after the taps stop.
+      const waitForScreenToSettle = async (description) => {
+        let lastColor = "";
+        let unchangedSince = Date.now();
+        await until(
+          description,
+          async () => {
+            const color = (await readShownColor()).join();
+            if (color !== lastColor) {
+              lastColor = color;
+              unchangedSince = Date.now();
+            }
+            return Date.now() - unchangedSince > 2000 || color;
+          },
+          120_000,
+        );
+      };
 
       await page.goto(origin);
       await page.locator("#loading.ready").waitFor();
       await tap();
       await until("the first picture", () => showsPicture(0));
 
-      // The pictures after the first load without a tap. Half of the limit
-      // of 160 MB is planned ahead: the shown picture and the next four. Two
+      // The pictures after the first load without a tap. Half of the limit is
+      // planned ahead: the shown picture and the ones after it that fit. Most
       // of those are behind the jump to the second section, and so is the
       // music, which does not count against the limit.
+      const plannedAhead = Array.from(
+        { length: PLANNED_AHEAD_COUNT },
+        (_, index) => index + 1,
+      );
+      // They are read one after another, so the wait allows the time of one
+      // picture for each of them.
+      const plannedFileIds = [
+        ...plannedAhead.map((index) => pictures[index].fileId),
+        SOUND_FILE_ID,
+      ];
       await until(
         "the next pictures and the music to be read",
-        () =>
-          [1, 2, 3, 4].every((i) => readCounts.has(pictures[i].fileId)) &&
-          readCounts.has(SOUND_FILE_ID),
+        () => {
+          const unread = plannedFileIds.filter(
+            (fileId) => !readCounts.has(fileId),
+          );
+          return unread.length === 0 || `unread: ${unread.join(", ")}`;
+        },
+        plannedFileIds.length * PICTURE_WAIT_MS,
       );
-      assert.equal(readCounts.has(pictures[5].fileId), false);
+      assert.equal(
+        readCounts.has(pictures[PLANNED_AHEAD_COUNT + 1].fileId),
+        false,
+      );
 
       // With package reads unanswered, a tap can only show a picture that is
       // already loaded.
       holdReads = true;
-      for (const index of [1, 2, 3, 4]) {
+      for (const index of plannedAhead) {
         await tap();
         await until(`picture ${index + 1} with reads on hold`, () =>
           showsPicture(index),
@@ -330,7 +383,7 @@ try {
         await tap();
         await page.waitForTimeout(30);
       }
-      await page.waitForTimeout(1500);
+      await waitForScreenToSettle("the screen to settle after fast taps");
       await assertPlayerRunning();
       const shown = await readShownColor();
       let position = pictures.findIndex(({ color }) =>
@@ -358,27 +411,12 @@ try {
       assert.equal(readCounts.get(SOUND_FILE_ID), 1);
 
       // Skip mode runs through the lines already read, faster than pictures
-      // load, and passes the memory limit several times.
+      // load, and past the memory limit.
       const readsBeforeSkip = totalReads();
       await page.keyboard.down("Control");
       await page.waitForTimeout(8000);
       await page.keyboard.up("Control");
-      // Screens that waited for their pictures are still drawn in order
-      // after skip mode stops, so wait for the picture to stop changing.
-      let lastColor = "";
-      let unchangedSince = Date.now();
-      await until(
-        "the screen to settle after skip mode",
-        async () => {
-          const color = (await readShownColor()).join();
-          if (color !== lastColor) {
-            lastColor = color;
-            unchangedSince = Date.now();
-          }
-          return Date.now() - unchangedSince > 2000 || color;
-        },
-        60_000,
-      );
+      await waitForScreenToSettle("the screen to settle after skip mode");
       await assertPlayerRunning();
       assert.ok(
         totalReads() > readsBeforeSkip,

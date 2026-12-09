@@ -976,10 +976,12 @@ from appearing late, the player loads ahead of the story:
   3 failures in a row. A screen that needs an asset while its background load
   is under way waits for that load, and loads the asset once more itself if
   the background load fails.
-- Loaded pictures may hold 160 MB of decoded pixels
-  (`MAX_LOADED_IMAGE_BYTES`), and the plan may claim half of that. A picture
-  that does not fit in what is left of the plan is left out and the plan goes
-  on with the lines after it. `createAssetSizeLookup` counts four bytes per
+- Loaded pictures may hold 512 MB of decoded pixels
+  (`MAX_LOADED_IMAGE_BYTES`), and the plan may claim half of that. One
+  3840x2160 picture is 32 MB and a sheet of animation frames can be twice
+  that, so the limit has to hold several of them. A picture that does not fit
+  in what is left of the plan is left out and the plan goes on with the lines
+  after it. `createAssetSizeLookup` counts four bytes per
   pixel, takes a spritesheet as the whole sheet, and assumes 16 to 1
   compression for a picture of unknown pixel size. Sounds count for nothing:
   they are loaded ahead but not freed.
@@ -1007,7 +1009,9 @@ sections with music in the built player in Chromium and WebKit: it stops
 answering package reads and checks that the next pictures, across the jump to
 the second section, still appear, then plays past the memory limit and checks
 that freed pictures are read again and shown, and runs skip mode through the
-story and checks that it continues in order.
+story and checks that it continues in order. Its picture files are 1920x1080
+and listed as 3840x2160 in the project, which is the size the player counts,
+so the story passes the limit without decoding that many pixels.
 
 Service boundary test:
 
