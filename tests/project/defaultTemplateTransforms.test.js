@@ -18,8 +18,13 @@ const toFolder = (folderNode) => ({
 });
 
 describe("default template transforms", () => {
-  it("groups the transforms as Knee Up, Full Body and Default", () => {
+  it("groups the transforms as Default, Knee Up and Full Body", () => {
     expect(tree.map(toFolder)).toEqual([
+      {
+        name: "Default",
+        type: "folder",
+        children: ["Center Center", "Avatar"],
+      },
       {
         name: "Knee Up",
         type: "folder",
@@ -30,35 +35,31 @@ describe("default template transforms", () => {
         type: "folder",
         children: ["Full Body Left", "Full Body Center", "Full Body Right"],
       },
-      {
-        name: "Default",
-        type: "folder",
-        children: ["Center Center", "Avatar"],
-      },
     ]);
   });
 
-  // Sprites share one scale, so a knee-up sprite fills the screen height at
-  // scale 1. Full Body shrinks a full-body sprite of that scale to fit, its
-  // feet on the bottom edge, at the same left, center and right positions as
-  // Knee Up.
-  it("places Full Body at the bottom left, center and right, at 0.6 scale", () => {
-    const [kneeUpFolder, fullBodyFolder] = tree;
-    const kneeUpXs = kneeUpFolder.children.map(({ id }) => items[id].x);
+  // Sprites share one scale. A knee-up sprite stands on the bottom edge; a
+  // full-body sprite stands lower, its legs below the screen, so the
+  // character shows at the same size and height in both.
+  it("places Full Body below Knee Up, at the same x and scale", () => {
+    const [, kneeUpFolder, fullBodyFolder] = tree;
 
-    expect(kneeUpXs).toEqual([300, 960, 1620]);
+    expect(kneeUpFolder.children.map(({ id }) => items[id].y)).toEqual([
+      1080, 1080, 1080,
+    ]);
     fullBodyFolder.children.forEach(({ id }, index) => {
+      const kneeUp = items[kneeUpFolder.children[index].id];
       const fullBody = items[id];
 
       expect(fullBody).toMatchObject({
         type: "transform",
-        x: kneeUpXs[index],
-        y: 1080,
-        anchorX: 0.5,
-        anchorY: 1,
-        scaleX: 0.6,
-        scaleY: 0.6,
-        rotation: 0,
+        x: kneeUp.x,
+        y: 1500,
+        anchorX: kneeUp.anchorX,
+        anchorY: kneeUp.anchorY,
+        scaleX: kneeUp.scaleX,
+        scaleY: kneeUp.scaleY,
+        rotation: kneeUp.rotation,
       });
       expect(
         defaultRepositoryTemplate.files.items[fullBody.thumbnailFileId],
