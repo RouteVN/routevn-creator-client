@@ -650,6 +650,13 @@
         "mimeType": "image/png",
         "size": 6109,
         "sha256": "0f52608dd021e7069ef19f9d8f46f6d651aaf5cbac5154465092de3574cf8514"
+      },
+      "7RQaXQivTFYu": {
+        "id": "7RQaXQivTFYu",
+        "type": "image",
+        "mimeType": "image/jpeg",
+        "size": 1522,
+        "sha256": "df4d32b926469b294fb59323d942a638740641f9edae02ebaf1848595b69fa6c"
       }
     },
     "tree": [
@@ -799,6 +806,9 @@
       },
       {
         "id": "puPHE77op1tj"
+      },
+      {
+        "id": "7RQaXQivTFYu"
       }
     ]
   },
@@ -1596,7 +1606,7 @@
       "2ukqEWdKCuES": {
         "id": "2ukqEWdKCuES",
         "type": "folder",
-        "name": "Default"
+        "name": "Knee Up"
       },
       "DMoS3u4CyfrH": {
         "id": "DMoS3u4CyfrH",
@@ -1671,6 +1681,25 @@
         "anchorY": 0,
         "rotation": 0,
         "thumbnailFileId": "P9d4drEb8vhe"
+      },
+      "ateqcR2L3eLd": {
+        "id": "ateqcR2L3eLd",
+        "type": "folder",
+        "name": "Full Body"
+      },
+      "t7BN4biHfVPs": {
+        "id": "t7BN4biHfVPs",
+        "type": "transform",
+        "name": "Full Body",
+        "x": 960,
+        "y": 1080,
+        "scaleX": 0.6,
+        "scaleY": 0.6,
+        "anchorX": 0.5,
+        "anchorY": 1,
+        "rotation": 0,
+        "description": "",
+        "thumbnailFileId": "7RQaXQivTFYu"
       }
     },
     "tree": [
@@ -1691,6 +1720,14 @@
           },
           {
             "id": "T94KC5Xp3jFx"
+          }
+        ]
+      },
+      {
+        "id": "ateqcR2L3eLd",
+        "children": [
+          {
+            "id": "t7BN4biHfVPs"
           }
         ]
       }
