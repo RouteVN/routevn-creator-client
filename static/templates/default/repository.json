@@ -657,6 +657,20 @@
         "mimeType": "image/jpeg",
         "size": 1522,
         "sha256": "df4d32b926469b294fb59323d942a638740641f9edae02ebaf1848595b69fa6c"
+      },
+      "uN5GrjqjPaqs": {
+        "id": "uN5GrjqjPaqs",
+        "type": "image",
+        "mimeType": "image/jpeg",
+        "size": 1399,
+        "sha256": "3b7a3a37a4bc6a2e98fcf96ddbc669d56520561d20d10061a6fe3bf230ec8dc2"
+      },
+      "suDzESAAtxMt": {
+        "id": "suDzESAAtxMt",
+        "type": "image",
+        "mimeType": "image/jpeg",
+        "size": 1399,
+        "sha256": "0f6701020ca64740f9f1022ab28108f6badde2d336919a5dc9373cbc751bb7de"
       }
     },
     "tree": [
@@ -809,6 +823,12 @@
       },
       {
         "id": "7RQaXQivTFYu"
+      },
+      {
+        "id": "uN5GrjqjPaqs"
+      },
+      {
+        "id": "suDzESAAtxMt"
       }
     ]
   },
@@ -1603,8 +1623,8 @@
   },
   "transforms": {
     "items": {
-      "2ukqEWdKCuES": {
-        "id": "2ukqEWdKCuES",
+      "w9Hb9bSTZRvj": {
+        "id": "w9Hb9bSTZRvj",
         "type": "folder",
         "name": "Knee Up"
       },
@@ -1653,6 +1673,58 @@
         "thumbnailFileId": "GmB1Cn1w8RQk",
         "previewFileId": "zgQpB1s6QYLe"
       },
+      "ateqcR2L3eLd": {
+        "id": "ateqcR2L3eLd",
+        "type": "folder",
+        "name": "Full Body"
+      },
+      "fTFLjjsdNBSt": {
+        "id": "fTFLjjsdNBSt",
+        "type": "transform",
+        "name": "Full Body Left",
+        "x": 300,
+        "y": 1080,
+        "scaleX": 0.6,
+        "scaleY": 0.6,
+        "anchorX": 0.5,
+        "anchorY": 1,
+        "rotation": 0,
+        "description": "",
+        "thumbnailFileId": "uN5GrjqjPaqs"
+      },
+      "t7BN4biHfVPs": {
+        "id": "t7BN4biHfVPs",
+        "type": "transform",
+        "name": "Full Body Center",
+        "x": 960,
+        "y": 1080,
+        "scaleX": 0.6,
+        "scaleY": 0.6,
+        "anchorX": 0.5,
+        "anchorY": 1,
+        "rotation": 0,
+        "description": "",
+        "thumbnailFileId": "7RQaXQivTFYu"
+      },
+      "3RVoFhLAWJ75": {
+        "id": "3RVoFhLAWJ75",
+        "type": "transform",
+        "name": "Full Body Right",
+        "x": 1620,
+        "y": 1080,
+        "scaleX": 0.6,
+        "scaleY": 0.6,
+        "anchorX": 0.5,
+        "anchorY": 1,
+        "rotation": 0,
+        "description": "",
+        "thumbnailFileId": "suDzESAAtxMt"
+      },
+      "2ukqEWdKCuES": {
+        "id": "2ukqEWdKCuES",
+        "type": "folder",
+        "name": "Default"
+      },
       "ZgyCeJuJpLsm": {
         "id": "ZgyCeJuJpLsm",
         "type": "transform",
@@ -1681,30 +1753,11 @@
         "anchorY": 0,
         "rotation": 0,
         "thumbnailFileId": "P9d4drEb8vhe"
-      },
-      "ateqcR2L3eLd": {
-        "id": "ateqcR2L3eLd",
-        "type": "folder",
-        "name": "Full Body"
-      },
-      "t7BN4biHfVPs": {
-        "id": "t7BN4biHfVPs",
-        "type": "transform",
-        "name": "Full Body",
-        "x": 960,
-        "y": 1080,
-        "scaleX": 0.6,
-        "scaleY": 0.6,
-        "anchorX": 0.5,
-        "anchorY": 1,
-        "rotation": 0,
-        "description": "",
-        "thumbnailFileId": "7RQaXQivTFYu"
       }
     },
     "tree": [
       {
-        "id": "2ukqEWdKCuES",
+        "id": "w9Hb9bSTZRvj",
         "children": [
           {
             "id": "DMoS3u4CyfrH"
@@ -1714,12 +1767,6 @@
           },
           {
             "id": "Pkpjt1DHJLEz"
-          },
-          {
-            "id": "ZgyCeJuJpLsm"
-          },
-          {
-            "id": "T94KC5Xp3jFx"
           }
         ]
       },
@@ -1727,7 +1774,24 @@
         "id": "ateqcR2L3eLd",
         "children": [
           {
+            "id": "fTFLjjsdNBSt"
+          },
+          {
             "id": "t7BN4biHfVPs"
+          },
+          {
+            "id": "3RVoFhLAWJ75"
+          }
+        ]
+      },
+      {
+        "id": "2ukqEWdKCuES",
+        "children": [
+          {
+            "id": "ZgyCeJuJpLsm"
+          },
+          {
+            "id": "T94KC5Xp3jFx"
           }
         ]
       }
