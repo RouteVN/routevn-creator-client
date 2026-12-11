@@ -85,6 +85,20 @@ describe("versions view export actions", () => {
     expect(versionsView).not.toContain("detailWindowsExeBtn");
   });
 
+  it("places the selected version’s upload action below Export in both layouts", () => {
+    const actionGroups = versionsView.split("rtgl-view slot=actions ").slice(1);
+    expect(actionGroups).toHaveLength(2);
+    for (const group of actionGroups) {
+      const [, exportButton, condition, uploadButton] = group.split("\n");
+      expect(exportButton).toContain("#detailExportBtn");
+      expect(condition).toContain("$if showPublisherUpload:");
+      expect(uploadButton).toContain(
+        'rtgl-button#publisherUploadBtn data-version-id="${selectedItemId}"',
+      );
+    }
+    expect(versionsView).toContain("handler: handlePublisherUploadClick");
+  });
+
   it("offers to finish a macOS export in the desktop and mobile details", () => {
     expect(
       versionsView.match(/\$if pendingMacosNotarizationId:/g),

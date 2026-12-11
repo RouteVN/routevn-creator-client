@@ -1,6 +1,6 @@
 ---
 title: Project Versions Workflow
-description: Covers the versions page empty state, version creation, the macOS export signing choice, and version edit submit flow.
+description: Covers the versions page empty state, version creation, the direct Publisher upload action, the macOS export signing choice, and version edit submit flow.
 url: /projects
 skipInitialScreenshot: true
 viewport:
@@ -170,7 +170,7 @@ steps:
     state: visible
     timeoutMs: 10000
   - action: waitFor
-    selector: "#detailExportBtn"
+    selector: "#detailExportBtn + #publisherUploadBtn"
     state: visible
     timeoutMs: 5000
   - action: wait
@@ -302,5 +302,47 @@ steps:
     timeoutMs: 5000
   - action: wait
     ms: 250
+  - action: screenshot
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/releases/versions
+  - action: waitFor
+    selector: "#versionItemRef0"
+    state: visible
+  - action: select
+    selector: "#versionItemRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#detailExportBtn + #publisherUploadBtn"
+    state: visible
+  - action: select
+    selector: "#publisherUploadBtn"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui #confirmButton"
+    state: visible
+  - action: select
+    selector: "rtgl-global-ui #confirmButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#platformDetailsDialog rtgl-button[data-action-id='submit']"
+    state: visible
+  - action: select
+    selector: "#platformDetailsDialog rtgl-input[data-field-name='applicationIdentifier'] input"
+    steps:
+      - action: clear
+      - action: write
+        value: com.example.project-one
+  - action: select
+    selector: "#platformDetailsDialog rtgl-button[data-action-id='submit']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#publisherUploadDialog #codeInput input"
+    state: visible
   - action: screenshot
 ---

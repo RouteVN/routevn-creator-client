@@ -15,6 +15,10 @@ refs:
     eventListeners:
       click:
         handler: handleExportClick
+  publisherUploadBtn:
+    eventListeners:
+      click:
+        handler: handlePublisherUploadClick
   finishMacosExportBtn:
     eventListeners:
       click:
@@ -133,6 +137,8 @@ template:
                               - rvn-detail-view#detailView key=${selectedItemId} :fields=${detailFields}:
                                   - rtgl-view slot=actions d=v g=sm w=f:
                                       - rtgl-button#detailExportBtn data-version-id="${selectedItemId}" v=se s=sm pre=download w=f: ${exportButton}
+                                      - $if showPublisherUpload:
+                                          - rtgl-button#publisherUploadBtn data-version-id="${selectedItemId}" v=se s=sm pre=upload w=f: ${publisherUploadLabel}
                                       - $if pendingMacosNotarizationId:
                                           - rtgl-button#finishMacosExportBtn data-notarization-id="${pendingMacosNotarizationId}" v=pr s=sm pre=download w=f: ${finishMacosExportButton}
                         $else:
@@ -148,6 +154,8 @@ template:
                   - rvn-detail-view#mobileDetailView key=${selectedItemId} :fields=${mobileDetailFields} :fillHeight=${mobileDetailFillHeight}:
                       - rtgl-view slot=actions d=v g=sm w=f:
                           - rtgl-button#detailExportBtn data-version-id="${selectedItemId}" v=se s=sm pre=download w=f: ${exportButton}
+                          - $if showPublisherUpload:
+                              - rtgl-button#publisherUploadBtn data-version-id="${selectedItemId}" v=se s=sm pre=upload w=f: ${publisherUploadLabel}
                           - $if pendingMacosNotarizationId:
                               - rtgl-button#finishMacosExportBtn data-notarization-id="${pendingMacosNotarizationId}" v=pr s=sm pre=download w=f: ${finishMacosExportButton}
   - $if isVersionDialogOpen:

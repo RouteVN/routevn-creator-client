@@ -322,7 +322,6 @@ describe("versions store export actions", () => {
     expect(viewData.canExportWindowsInstaller).toBe(false);
     expect(viewData.exportOptions.map((option) => option.id)).toEqual([
       "web",
-      "publisher",
       "windows",
     ]);
     expect(viewData.exportWindowsInstallerButton).toBe(
@@ -677,6 +676,20 @@ describe("Android signing fields", () => {
 });
 
 describe("versions store export options", () => {
+  it.each([
+    ["tauri", true],
+    ["android", true],
+    ["ios", true],
+    ["web", false],
+  ])("offers the direct Publisher action on %s: %s", (platform, expected) => {
+    const state = createInitialState();
+    setPlatform({ state }, { platform });
+    const view = selectViewData({ state, i18n: EN_I18N });
+    expect(view.showPublisherUpload).toBe(expected);
+    expect(view.publisherUploadLabel).toBe("Upload to RouteVN Publisher");
+    expect(view.exportOptions.map(({ id }) => id)).not.toContain("publisher");
+  });
+
   it("lists the platforms this host exports for, with their icons", () => {
     const state = createInitialState();
     setPlatform({ state }, { platform: "tauri" });
@@ -691,7 +704,6 @@ describe("versions store export options", () => {
 
     expect(selectViewData({ state, i18n: EN_I18N }).exportOptions).toEqual([
       { id: "web", icon: "website", label: "Web" },
-      { id: "publisher", icon: "upload", label: "RouteVN Publisher" },
       { id: "windows", beta: true, icon: "windows", label: "Windows" },
       { id: "macos", beta: true, icon: "apple", label: "macOS" },
       { id: "android", beta: true, icon: "android", label: "Android" },

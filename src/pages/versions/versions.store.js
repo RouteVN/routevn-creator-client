@@ -882,15 +882,6 @@ export const selectViewData = ({ state, i18n }) => {
   const exportOptions = [
     { id: "web", icon: "website", label: platformDetailsCopy.webTabLabel },
   ];
-  // The Web export can go to a draft in RouteVN Publisher with an upload
-  // code, on the platforms that build and send it from disk.
-  if (canUploadToPublisher(state.platform)) {
-    exportOptions.push({
-      id: "publisher",
-      icon: "upload",
-      label: copy.exportPublisherOptionLabel,
-    });
-  }
   if (canExportWindowsExecutable) {
     exportOptions.push({
       id: "windows",
@@ -947,6 +938,9 @@ export const selectViewData = ({ state, i18n }) => {
     platformDetailsDialogApplicationInfo:
       state.platformDetailsDialog.applicationInfo,
     platformDetailsDialogPlatform: state.platformDetailsDialog.platform,
+    showPublisherUpload:
+      canUploadToPublisher(state.platform) || state.visualTestMode,
+    publisherUploadLabel: i18n?.publisherUploadDialog?.title,
     isPublisherUploadOpen: state.publisherUpload.isOpen,
     publisherUploadVersion: state.publisherUpload.version,
     publisherUploadApplicationInfo: state.publisherUpload.applicationInfo,

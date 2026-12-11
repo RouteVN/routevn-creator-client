@@ -1200,7 +1200,6 @@ export const handleExportOptionsClose = (deps) => {
 
 const EXPORT_OPTION_HANDLERS = {
   web: handleDownloadZipClick,
-  publisher: handlePublisherUploadClick,
   windows: handleDownloadWindowsExecutableClick,
   macos: handleDownloadMacosApplicationClick,
   android: handleDownloadAndroidApkClick,

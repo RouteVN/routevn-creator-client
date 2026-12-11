@@ -1,0 +1,110 @@
+---
+title: Upload a Version on Mobile
+description: Opens the upload-code dialog from a saved version’s mobile Actions sheet.
+url: /projects?vt-input-mode=touch
+skipInitialScreenshot: true
+viewport:
+  id: mobile
+  width: 390
+  height: 844
+steps:
+  - action: waitFor
+    selector: "#mobileCreateMenuButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileCreateMenuButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-button[data-action-id=submit]
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/releases/versions
+  - action: waitFor
+    selector: "#saveVersionBtn"
+    state: visible
+  - action: select
+    selector: "#saveVersionBtn"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#versionDialog rtgl-input#field0 input"
+    state: visible
+  - action: select
+    selector: "#versionDialog rtgl-input#field0 input"
+    steps:
+      - action: write
+        value: Version One
+  - action: select
+    selector: "#versionDialog rtgl-button[data-action-id='submit']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileDetailSheet #detailExportBtn + #publisherUploadBtn"
+    state: visible
+  - action: screenshot
+  - action: select
+    selector: "#mobileDetailSheet #publisherUploadBtn"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui #confirmButton"
+    state: visible
+  - action: select
+    selector: "rtgl-global-ui #confirmButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#platformDetailsDialog rtgl-button[data-action-id='submit']"
+    state: visible
+  - action: select
+    selector: "#platformDetailsDialog rtgl-input[data-field-name='applicationIdentifier'] input"
+    steps:
+      - action: clear
+      - action: write
+        value: com.example.project-one
+  - action: select
+    selector: "#platformDetailsDialog rtgl-button[data-action-id='submit']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#publisherUploadDialog #codeInput input"
+    state: visible
+  - action: screenshot
+---

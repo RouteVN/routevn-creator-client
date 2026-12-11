@@ -9,10 +9,10 @@ credential.
 
 ## Uploading a version
 
-Versions > Export > **RouteVN Publisher** opens the upload dialog. Like the
-Web export, it needs the project's Web platform details, since the build is
-made from the Web export; without them it opens the platform details form
-first.
+In **Versions**, select a saved version and choose **Upload to RouteVN
+Publisher** under **Export** in the Actions panel. Creator uses the project's
+Web platform details to build the upload. If those details are missing,
+Creator prompts you to set them up before you enter the upload code.
 
 1. **Code.** The member pastes the code. Creator uppercases it and drops
    spaces and dashes. Anything that isn't then eight characters from
