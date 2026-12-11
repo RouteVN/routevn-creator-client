@@ -64,6 +64,40 @@ describe("tutorials page", () => {
     });
   });
 
+  it("shows every video of the RouteVN Mobile Tutorials playlist in the Mobile folder", () => {
+    // The playlist on YouTube, in its order.
+    const playlistVideoIds = [
+      "vpIG6jQqo9c",
+      "7_U-GN0UGXA",
+      "yIbe1GWUvgk",
+      "LjKw3fx84BM",
+      "Sngq78OLSB8",
+      "-6kjV9KdKeA",
+      "HViLPTto-D4",
+      "LBxMxhVSPMs",
+      "15fFRZErtdc",
+      "ohnQGGLFBwQ",
+    ];
+    const page = createPage({ uiConfig: { id: "touch", inputMode: "touch" } });
+    const mobileGroup = page
+      .viewData()
+      .groups.find((group) => group.id === "mobile");
+    const html = page.html();
+
+    expect(mobileGroup.videos.map((video) => video.id)).toEqual(
+      expect.arrayContaining(playlistVideoIds),
+    );
+    playlistVideoIds.forEach((youtubeId) => {
+      expect(html).toContain(
+        `src="https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg"`,
+      );
+    });
+    expect(html).toContain("How to Customise Title Screen Layout on Mobile");
+    expect(html).toContain(
+      "How to Navigate Scene Map and Scene Editor on Mobile",
+    );
+  });
+
   it("shows folders and video cards with YouTube thumbnails", () => {
     const page = createPage({ uiConfig: { inputMode: "pointer" } });
     const html = page.html();
