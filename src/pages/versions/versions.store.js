@@ -878,12 +878,11 @@ export const selectViewData = ({ state, i18n }) => {
     canExportWindowsInstaller;
 
   // The platforms this host can export for, in the order the dialog shows.
-  // Every export except Web is in beta, and its box says so.
-  const exportOptions = [
-    { id: "web", icon: "website", label: platformDetailsCopy.webTabLabel },
-  ];
+  // Every export except RouteVN Publisher and Web is in beta, and its box
+  // says so.
+  const exportOptions = [];
   // The Web export can go to a draft in RouteVN Publisher with an upload
-  // code, on the platforms that build and send it from disk.
+  // code, on the platforms that build and send it from disk. It comes first.
   if (canUploadToPublisher(state.platform)) {
     exportOptions.push({
       id: "publisher",
@@ -891,6 +890,11 @@ export const selectViewData = ({ state, i18n }) => {
       label: copy.exportPublisherOptionLabel,
     });
   }
+  exportOptions.push({
+    id: "web",
+    icon: "website",
+    label: platformDetailsCopy.webTabLabel,
+  });
   if (canExportWindowsExecutable) {
     exportOptions.push({
       id: "windows",
