@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/deps/clients/web/imageTexture.js", () => ({
   getMaxTextureSize: () => 4096,
@@ -18,6 +18,7 @@ const routeGraphicsInstance = {
   }),
   destroy: vi.fn(),
   loadAssets: vi.fn(async () => {}),
+  unloadAssets: vi.fn(async (keys) => keys),
   render: vi.fn(),
   parse: vi.fn((state) => state),
   setAnimationPlaybackMode: vi.fn(),
@@ -96,6 +97,7 @@ describe("graphicsService", () => {
     routeGraphicsInstance.init.mockClear();
     routeGraphicsInstance.destroy.mockClear();
     routeGraphicsInstance.loadAssets.mockClear();
+    routeGraphicsInstance.unloadAssets.mockClear();
     routeGraphicsInstance.render.mockClear();
     routeGraphicsInstance.setAnimationPlaybackMode.mockClear();
     createAssetBufferManagerMock.mockReset();
@@ -3951,5 +3953,349 @@ describe("graphicsService", () => {
         ],
       }),
     );
+  });
+
+  describe("when a lost graphics context comes back", () => {
+    const backgroundUrl = "https://files.test/background-1.png";
+    const pictureSources = {
+      "background-1": { url: backgroundUrl, type: "image/png", source: "url" },
+      "sprite-1": {
+        buffer: new ArrayBuffer(4),
+        type: "image/webp",
+        source: "buffer",
+      },
+      "theme-1": {
+        buffer: new ArrayBuffer(4),
+        type: "audio/mpeg",
+        source: "buffer",
+      },
+    };
+    const lineOne = {
+      id: "line-1",
+      elements: [{ id: "background", type: "sprite", src: "background-1" }],
+      animations: [{ id: "fade-in" }],
+      audio: [{ id: "music", src: "theme-1" }],
+    };
+    const lineTwo = {
+      id: "line-2",
+      elements: [{ id: "character", type: "sprite", src: "sprite-1" }],
+      animations: [],
+      audio: [],
+    };
+
+    // A service that has loaded two pictures and a sound, with its calls to
+    // Route Graphics recorded in order.
+    const startService = async (options = {}) => {
+      audioAssetApi.getAsset = vi.fn((key) =>
+        key === "theme-1" ? {} : undefined,
+      );
+      createAssetBufferManagerMock.mockReturnValue({
+        has: vi.fn(() => false),
+        load: vi.fn(async () => {}),
+        getBufferMap: vi.fn(() => pictureSources),
+        clear: vi.fn(),
+      });
+      const { createGraphicsService } = await import(
+        "../../src/deps/services/graphicsService.js"
+      );
+      const service = await createGraphicsService({
+        subject: { dispatch: vi.fn() },
+        ...options,
+      });
+      await service.init({
+        canvas: { children: [], appendChild: vi.fn(), removeChild: vi.fn() },
+        width: 1920,
+        height: 1080,
+      });
+      await service.loadAssets({
+        "background-1": { url: backgroundUrl, type: "image/png" },
+        "sprite-1": { url: "https://files.test/sprite-1", type: "image/webp" },
+        "theme-1": { url: "https://files.test/theme-1", type: "audio/mpeg" },
+      });
+
+      const calls = [];
+      routeGraphicsInstance.render.mockImplementation((renderState) => {
+        calls.push(["render", renderState]);
+      });
+      routeGraphicsInstance.unloadAssets.mockImplementation(async (keys) => {
+        calls.push(["unload", keys]);
+        return keys;
+      });
+      routeGraphicsInstance.loadAssets.mockImplementation(async (assets) => {
+        calls.push(["load", assets]);
+      });
+      return { service, calls };
+    };
+    const restoreContext = () =>
+      routeGraphicsInitOptions.eventHandler("rendererContextRestored", {});
+    // Holds the pictures back until the returned function is called.
+    const holdPictureLoads = (calls) => {
+      let release;
+      const held = new Promise((resolve) => {
+        release = resolve;
+      });
+      routeGraphicsInstance.loadAssets.mockImplementation(async (assets) => {
+        calls.push(["load", assets]);
+        await held;
+      });
+      return release;
+    };
+    const countCalls = (calls, name) =>
+      calls.filter(([callName]) => callName === name).length;
+
+    afterEach(() => {
+      routeGraphicsInstance.render.mockReset();
+      routeGraphicsInstance.unloadAssets.mockReset();
+      routeGraphicsInstance.unloadAssets.mockImplementation(
+        async (keys) => keys,
+      );
+      routeGraphicsInstance.loadAssets.mockReset();
+      routeGraphicsInstance.loadAssets.mockImplementation(async () => {});
+    });
+
+    it("loads the pictures again and draws the last state from an empty stage", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.render(lineOne);
+        calls.length = 0;
+
+        restoreContext();
+
+        await vi.waitFor(() => expect(calls).toHaveLength(4));
+        expect(calls).toEqual([
+          // The sound keeps playing while the stage is empty.
+          ["render", { ...lineOne, elements: [], animations: [] }],
+          ["unload", ["background-1", "sprite-1"]],
+          [
+            "load",
+            {
+              "background-1": pictureSources["background-1"],
+              "sprite-1": pictureSources["sprite-1"],
+            },
+          ],
+          ["render", lineOne],
+        ]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("loads again a picture that came as a data URL", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.loadAssets({
+          "thumb-1": { url: "data:image/jpeg;base64,AA==", type: "image/jpeg" },
+        });
+        calls.length = 0;
+
+        restoreContext();
+
+        await vi.waitFor(() => expect(countCalls(calls, "load")).toBe(1));
+        expect(calls).toEqual([
+          ["unload", ["background-1", "sprite-1", "thumb-1"]],
+          [
+            "load",
+            {
+              "background-1": pictureSources["background-1"],
+              "sprite-1": pictureSources["sprite-1"],
+              "thumb-1": {
+                buffer: expect.any(ArrayBuffer),
+                type: "image/jpeg",
+              },
+            },
+          ],
+        ]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("keeps the states asked for meanwhile and draws only the last one", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.render(lineOne);
+        const releasePictures = holdPictureLoads(calls);
+        restoreContext();
+        await vi.waitFor(() => expect(countCalls(calls, "load")).toBe(1));
+        calls.length = 0;
+
+        service.render(lineOne);
+        const drawn = service.render(lineTwo);
+        expect(calls).toEqual([]);
+
+        releasePictures();
+        await drawn;
+        expect(calls).toEqual([["render", lineTwo]]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("draws an engine state asked for meanwhile once the pictures are back", async () => {
+      let effectsHandlerOptions;
+      createEffectsHandlerMock.mockImplementation((options) => {
+        effectsHandlerOptions = options;
+        return vi.fn();
+      });
+      const { service, calls } = await startService();
+      try {
+        service.initRouteEngine({
+          screen: { width: 1920, height: 1080 },
+          story: { scenes: {} },
+          resources: {},
+        });
+        effectsHandlerOptions.routeGraphics.render(lineOne);
+        const releasePictures = holdPictureLoads(calls);
+        restoreContext();
+        await vi.waitFor(() => expect(countCalls(calls, "load")).toBe(1));
+        calls.length = 0;
+
+        effectsHandlerOptions.routeGraphics.render(lineTwo);
+        expect(calls).toEqual([]);
+
+        releasePictures();
+        await vi.waitFor(() => expect(calls).toHaveLength(1));
+        expect(calls[0]).toEqual(["render", expect.objectContaining(lineTwo)]);
+      } finally {
+        createEffectsHandlerMock.mockImplementation(() => vi.fn());
+        await service.destroy();
+      }
+    });
+
+    it("does not take the empty stage for the line having finished", async () => {
+      const handleActions = vi.fn();
+      createRouteEngineMock.mockReturnValue({
+        init: vi.fn(),
+        selectRenderState: vi.fn(() => lineOne),
+        selectPresentationState: vi.fn(() => undefined),
+        selectPresentationChanges: vi.fn(() => undefined),
+        selectSectionLineChanges: vi.fn(() => []),
+        handleActions,
+      });
+      const { service, calls } = await startService();
+      try {
+        service.initRouteEngine({
+          screen: { width: 1920, height: 1080 },
+          story: { scenes: {} },
+          resources: {},
+        });
+        service.engineRenderCurrentState();
+        const releasePictures = holdPictureLoads(calls);
+        restoreContext();
+        await vi.waitFor(() => expect(countCalls(calls, "load")).toBe(1));
+
+        routeGraphicsInitOptions.eventHandler("renderComplete", {});
+        expect(handleActions).not.toHaveBeenCalled();
+
+        calls.length = 0;
+        releasePictures();
+        await vi.waitFor(() => expect(calls).toHaveLength(1));
+        routeGraphicsInitOptions.eventHandler("renderComplete", {});
+        expect(handleActions).toHaveBeenCalledWith({ markLineCompleted: {} });
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("loads the pictures once more when the context is lost again meanwhile", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.render(lineOne);
+        calls.length = 0;
+        const releasePictures = holdPictureLoads(calls);
+        restoreContext();
+        await vi.waitFor(() => expect(countCalls(calls, "load")).toBe(1));
+
+        restoreContext();
+        releasePictures();
+
+        await vi.waitFor(() =>
+          expect(calls.at(-1)).toEqual(["render", lineOne]),
+        );
+        expect(calls.map(([name]) => name)).toEqual([
+          "render",
+          "unload",
+          "load",
+          "render",
+          "unload",
+          "load",
+          "render",
+        ]);
+        // Only the last of them draws the state itself.
+        expect(calls.filter(([, value]) => value === lineOne)).toHaveLength(1);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("waits for a load that is running, and holds back one asked for later", async () => {
+      const { service, calls } = await startService();
+      try {
+        calls.length = 0;
+        const releasePictures = holdPictureLoads(calls);
+        const runningLoad = service.loadAssets({
+          "sprite-2": { url: "data:image/png;base64,AA==", type: "image/png" },
+        });
+        await vi.waitFor(() => expect(countCalls(calls, "load")).toBe(1));
+
+        restoreContext();
+        const laterLoad = service.loadAssets({
+          "sprite-3": { url: "data:image/png;base64,AA==", type: "image/png" },
+        });
+        await Promise.resolve();
+        expect(calls.map(([name]) => name)).toEqual(["load"]);
+
+        releasePictures();
+        await Promise.all([runningLoad, laterLoad]);
+        expect(
+          calls.map(([name, value]) =>
+            name === "load" ? Object.keys(value) : name,
+          ),
+        ).toEqual([
+          ["sprite-2"],
+          "unload",
+          ["background-1", "sprite-1", "sprite-2"],
+          ["sprite-3"],
+        ]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("tells the owner when the pictures cannot be loaded again, and draws again afterwards", async () => {
+      const onRenderError = vi.fn();
+      const { service, calls } = await startService({ onRenderError });
+      try {
+        await service.render(lineOne);
+        const failure = new Error("Could not load asset");
+        routeGraphicsInstance.loadAssets.mockImplementation(async () => {
+          throw failure;
+        });
+
+        restoreContext();
+
+        await vi.waitFor(() =>
+          expect(onRenderError).toHaveBeenCalledWith(failure),
+        );
+        calls.length = 0;
+        await service.render(lineTwo);
+        expect(calls).toEqual([["render", lineTwo]]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("leaves graphics that were shut down alone", async () => {
+      const { service, calls } = await startService();
+      await service.render(lineOne);
+      const leavingOwnerEvents = routeGraphicsInitOptions.eventHandler;
+      await service.destroy();
+      calls.length = 0;
+
+      leavingOwnerEvents("rendererContextRestored", {});
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(calls).toEqual([]);
+    });
   });
 });

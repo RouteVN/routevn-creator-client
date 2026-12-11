@@ -2430,3 +2430,31 @@ element, release it immediately, and retain direct URL-backed rendering without
 copying URL assets into JS buffers. Failures retain their file identity and use
 the existing warning-and-continue / blocked-fullscreen policies. Successful
 assets retain the existing cache and are not rechecked on every frame.
+
+### Lost Graphics Context
+
+A browser can take a canvas's graphics context away and give it back. WebKit
+draws in a graphics process of its own, and iOS ends that process when it uses
+too much memory. The context is restored at once, but every picture decoded
+before then has lost its pixels, and so has every text already drawn: the
+canvas shows only what is drawn from then on, over black.
+
+The graphics service owns the recovery, so no page handles it. On Route
+Graphics' `rendererContextRestored` event it:
+
+1. draws the last state with no elements, so nothing draws a picture while it
+   is replaced. The state's sounds stay, so they keep playing;
+2. unloads every loaded picture and loads it again from where it came: the
+   buffer manager's cached address or bytes, or the bytes the caller gave;
+3. draws the last state again, which makes its texts anew.
+
+It runs in the asset load queue, after a load already running and before one
+asked for later. A state asked for meanwhile is kept and only the last one is
+drawn afterwards. `renderComplete` is ignored meanwhile, so the empty stage does
+not count as a finished line. A failure goes to `onRenderError`.
+
+`bun run test:graphics-context-loss` draws two pictures and a text through the
+real service, loses the context, and checks that all three are back. In
+Chromium it uses `WEBGL_lose_context` and closes the decoded pictures. In
+WebKit it kills the graphics process, which is the real loss; that needs macOS,
+so CI runs Chromium only. Run the test on a Mac after changing the recovery.
