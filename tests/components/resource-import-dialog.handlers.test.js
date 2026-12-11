@@ -8,6 +8,7 @@ import {
   handleCharacterBack,
   handleCharacterGroupKeyDown,
   handleCharacterGroupToggle,
+  handleCharacterSheetClose,
   handleCharacterSpriteClick,
   handleCharacterSpriteKeyDown,
   handleCreatorBack,
@@ -64,6 +65,7 @@ const createDeps = () => {
       },
       store: {
         selectStep: vi.fn(() => "selection"),
+        selectIsCharacterSheetOpen: vi.fn(() => false),
         selectPlan: vi.fn(() => plan),
         selectPlanPackId: vi.fn(() => "pack-1"),
         selectReviewValues: vi.fn(() => ({})),
@@ -446,6 +448,8 @@ const createStoreDeps = () => {
     subject: new Subject(),
     props: { open: false },
     refs: { packScroll: { scrollTop: 0 } },
+    // A wide window; tests set a phone's width.
+    browserEventsClient: { getViewportWidth: vi.fn(() => 1280) },
     appService: {
       getDocumentDirection: () => "ltr",
       listAssetStorePacks: vi.fn(),
@@ -1471,6 +1475,31 @@ describe("resource-import-dialog asset store", () => {
 
     expect(press("Enter", cards[2]).preventDefault).toHaveBeenCalled();
     expect(state.characterSpriteId).toBe("sprite-sad");
+    // The details are beside the sprites, so no sheet opens.
+    expect(state.isCharacterSheetOpen).toBe(false);
+
+    // On a phone, a sprite's card, or Enter on it, opens its details in a
+    // sheet. A tap outside it closes it, and Back closes it before the store.
+    deps.browserEventsClient.getViewportWidth.mockReturnValue(768);
+    handleCharacterSpriteClick(deps, {
+      _event: { composedPath: () => [{}, cards[1], {}] },
+    });
+    expect(state.characterSpriteId).toBe("sprite-happy");
+    expect(state.isCharacterSheetOpen).toBe(true);
+    handleCharacterSheetClose(deps);
+    expect(state.isCharacterSheetOpen).toBe(false);
+    expect(press("Enter", cards[2]).preventDefault).toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-sad");
+    expect(state.isCharacterSheetOpen).toBe(true);
+    handleDialogClose(deps);
+    expect(state.isCharacterSheetOpen).toBe(false);
+    expect(state.step).toBe("character");
+    expect(deps.dispatchEvent).not.toHaveBeenCalled();
+    deps.browserEventsClient.getViewportWidth.mockReturnValue(769);
+    handleCharacterSpriteClick(deps, {
+      _event: { composedPath: () => [{}, cards[1], {}] },
+    });
+    expect(state.isCharacterSheetOpen).toBe(false);
 
     // A group's header collapses it, by click, Enter or Space.
     const toggle = { dataset: { groupId: "folder-faces" } };

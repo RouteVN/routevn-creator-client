@@ -429,6 +429,7 @@ const closeLicenseHint = (state) => {
 const closeCharacterPage = (state) => {
   state.characterSourceId = undefined;
   state.characterSpriteId = undefined;
+  state.isCharacterSheetOpen = false;
   state.characterCollapsedGroupIds = [];
   state.packScrollTop = 0;
 };
@@ -475,6 +476,8 @@ export const createInitialState = () => ({
   // the pack page was scrolled to, which Back returns to.
   characterSourceId: undefined,
   characterSpriteId: undefined,
+  // On phones, the picked sprite's details in a sheet over the page.
+  isCharacterSheetOpen: false,
   // The character page's folder groups that are collapsed.
   characterCollapsedGroupIds: [],
   packScrollTop: 0,
@@ -732,15 +735,21 @@ export const openCharacterPage = (
   state.step = CHARACTER_STEP;
   state.characterSourceId = sourceId;
   state.characterSpriteId = listCharacterSprites(resource)[0]?.id;
+  state.isCharacterSheetOpen = false;
   state.characterCollapsedGroupIds = [];
   state.packScrollTop = packScrollTop;
   closeLicenseHint(state);
   state.error = undefined;
 };
 
-// Picks a sprite, opening its folder's group if it was collapsed.
-export const showCharacterSprite = ({ state }, { spriteId } = {}) => {
+// Picks a sprite, opening its folder's group if it was collapsed. On phones
+// its details open in a sheet, as on the Images page.
+export const showCharacterSprite = (
+  { state },
+  { spriteId, inSheet = false } = {},
+) => {
   state.characterSpriteId = spriteId;
+  state.isCharacterSheetOpen = inSheet;
   const section = findCharacterResource(state).spriteSections.find((item) =>
     item.sprites.some((sprite) => sprite.id === spriteId),
   );
@@ -748,6 +757,10 @@ export const showCharacterSprite = ({ state }, { spriteId } = {}) => {
   state.characterCollapsedGroupIds = state.characterCollapsedGroupIds.filter(
     (id) => id !== groupId,
   );
+};
+
+export const closeCharacterSheet = ({ state }) => {
+  state.isCharacterSheetOpen = false;
 };
 
 export const toggleCharacterGroup = ({ state }, { groupId } = {}) => {
@@ -958,6 +971,8 @@ export const selectChoiceFieldValues = ({ state }) => {
 export const selectInstanceId = ({ state }) => state.instanceId;
 export const selectSearchText = ({ state }) => state.searchText;
 export const selectPackScrollTop = ({ state }) => state.packScrollTop;
+export const selectIsCharacterSheetOpen = ({ state }) =>
+  state.isCharacterSheetOpen;
 // Whether the pack's asset `sourceId` is a character, which opens its own
 // page instead of a full-screen preview.
 export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
@@ -1029,8 +1044,8 @@ const getSpriteDetailFields = ({ sprite, fileCopy, dateTime }) => {
 };
 
 // The character page: the sprites in groups by folder, those outside a
-// folder first, and the picked sprite's details beside them. A character
-// without sprites shows its avatar there.
+// folder first, and the picked sprite's details beside them, or on phones
+// in a sheet. A character without sprites shows its avatar there.
 const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
   const resource = findCharacterResource(state);
   if (!resource) return undefined;
@@ -1086,6 +1101,7 @@ const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
     noSpritesLabel: copy.characterNoSprites ?? "This character has no sprites.",
     groups,
     detail,
+    isSheetOpen: state.isCharacterSheetOpen,
   };
 };
 

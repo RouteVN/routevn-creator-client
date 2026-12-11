@@ -464,8 +464,10 @@ file explorer. Under Back and the character's name come its description and its
 sprites as cards in groups by folder, such as Faces > Outfits, with those
 outside a folder first under Sprites. A group's header collapses it. Beside
 them are the details of the picked sprite, at first the first one: its image,
-description, file type, size and dimensions. A sprite's card picks it. On
-phones the picked sprite shows above the sprites in place of the details. A sprite's card shows its thumbnail, or else its image, and the
+description, file type, size and dimensions. A sprite's card picks it. Phones,
+768 px wide or less, have no room for the details beside the sprites: there a
+sprite's card opens its details in a sheet, as on the Images page, which a tap
+outside it or Back closes. A sprite's card shows its thumbnail, or else its image, and the
 details its image. A character without sprites says so, and its details show
 its avatar. Back returns to the pack page, scrolled to where it was. The page
 reads only the files it shows, as the pack page does. The pack's creator opens the creator page: avatar, name, bio, profile

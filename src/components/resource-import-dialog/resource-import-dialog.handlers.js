@@ -602,12 +602,26 @@ const findSpriteCard = (_event) =>
     .composedPath()
     .find((target) => target?.dataset?.spriteId !== undefined);
 
-// A sprite's card picks it, showing its details.
+// The widest window that gets the dialog's phone layout, as in its styles.
+const PHONE_LAYOUT_MAX_WIDTH = 768;
+
+// A sprite's card picks it, showing its details: beside the sprites, or on
+// phones, which have no room for them there, in a sheet.
 export const handleCharacterSpriteClick = (deps, payload) => {
-  const { store, render } = deps;
+  const { store, render, browserEventsClient } = deps;
   const card = findSpriteCard(payload._event);
   if (!card) return;
-  store.showCharacterSprite({ spriteId: card.dataset.spriteId });
+  store.showCharacterSprite({
+    spriteId: card.dataset.spriteId,
+    inSheet: browserEventsClient.getViewportWidth() <= PHONE_LAYOUT_MAX_WIDTH,
+  });
+  render();
+};
+
+// A tap outside the sheet closes it.
+export const handleCharacterSheetClose = (deps) => {
+  const { store, render } = deps;
+  store.closeCharacterSheet();
   render();
 };
 
@@ -696,7 +710,16 @@ export const handlePackGridKeyDown = (deps, payload) => {
   return openPack(deps, card.dataset.packId);
 };
 
+// The close button, Escape and the system Back. On a character page with a
+// sprite's sheet open, they close the sheet; the sheet covers the close
+// button.
 export const handleDialogClose = (deps) => {
+  const { store, render } = deps;
+  if (store.selectIsCharacterSheetOpen()) {
+    store.closeCharacterSheet();
+    render();
+    return;
+  }
   closeStore(deps);
   emitCancelled(deps);
 };

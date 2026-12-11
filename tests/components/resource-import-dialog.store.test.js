@@ -8,6 +8,8 @@ import {
   selectIsCharacterAsset,
   selectPackScrollTop,
   showCharacterSprite,
+  closeCharacterSheet,
+  selectIsCharacterSheetOpen,
   toggleCharacterGroup,
   closeSearchPopover,
   openSearchPopover,
@@ -1330,6 +1332,42 @@ describe("resource-import-dialog.store character page", () => {
     showCharacterSprite({ state }, { spriteId: "sprite-happy" });
     expect(groups()[1]).toMatchObject({ isCollapsed: false, expanded: "true" });
     expect(state.characterSpriteId).toBe("sprite-happy");
+  });
+
+  it("opens a sprite's details in a sheet on phones, and forgets it with the page", () => {
+    const state = createInitialState();
+    openPackWith(state, [createCharacter()]);
+    openCharacterPage(
+      { state },
+      { sourceId: "characters:character-1", packScrollTop: 0 },
+    );
+    const character = () => selectViewData({ state, i18n: EN_I18N }).character;
+    expect(character().isSheetOpen).toBe(false);
+
+    showCharacterSprite({ state }, { spriteId: "sprite-happy", inSheet: true });
+    expect(character().isSheetOpen).toBe(true);
+    expect(selectIsCharacterSheetOpen({ state })).toBe(true);
+    expect(character().detail.name).toBe("Happy");
+
+    closeCharacterSheet({ state });
+    expect(character().isSheetOpen).toBe(false);
+    expect(state.characterSpriteId).toBe("sprite-happy");
+
+    // Picking a sprite with the details beside the sprites closes it.
+    showCharacterSprite({ state }, { spriteId: "sprite-happy", inSheet: true });
+    showCharacterSprite({ state }, { spriteId: "sprite-plain" });
+    expect(character().isSheetOpen).toBe(false);
+
+    // A character's page opens without it, and leaving the pack forgets it.
+    showCharacterSprite({ state }, { spriteId: "sprite-happy", inSheet: true });
+    openCharacterPage(
+      { state },
+      { sourceId: "characters:character-1", packScrollTop: 0 },
+    );
+    expect(character().isSheetOpen).toBe(false);
+    showCharacterSprite({ state }, { spriteId: "sprite-happy", inSheet: true });
+    clearPlan({ state });
+    expect(selectIsCharacterSheetOpen({ state })).toBe(false);
   });
 
   it("shows a character without sprites by its avatar, and says it has none", () => {

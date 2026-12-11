@@ -7,6 +7,8 @@ import { parse } from "jempl";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as handlers from "../../src/components/resource-import-dialog/resource-import-dialog.handlers.js";
 import * as store from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
+import * as sheetHandlers from "../../src/components/mobileSheet/mobileSheet.handlers.js";
+import * as sheetStore from "../../src/components/mobileSheet/mobileSheet.store.js";
 import { createAssetStoreClient } from "../../src/deps/clients/assetStoreClient.js";
 import Subject from "../../src/deps/subject.js";
 
@@ -27,6 +29,14 @@ const view = readYaml(
 view.template = parse(view.template);
 const schema = readYaml(
   "../../src/components/resource-import-dialog/resource-import-dialog.schema.yaml",
+);
+// The mobile sheet that a character page opens on phones.
+const sheetView = readYaml(
+  "../../src/components/mobileSheet/mobileSheet.view.yaml",
+);
+sheetView.template = parse(sheetView.template);
+const sheetSchema = readYaml(
+  "../../src/components/mobileSheet/mobileSheet.schema.yaml",
 );
 
 const createPlan = () => ({
@@ -76,6 +86,64 @@ const createPlan = () => ({
   ],
 });
 
+// A pack with one character, its sprites outside a folder and in one.
+const createCharacterPlan = () => ({
+  ...createPlan(),
+  resources: [
+    {
+      sourceId: "characters:character-1",
+      resourceType: "characters",
+      type: "character",
+      name: "Character One",
+      description: "The lead.",
+      previewSourceId: "file-avatar",
+      avatarSourceId: "file-avatar",
+      spriteCount: 3,
+      spriteSections: [
+        {
+          id: undefined,
+          folderNames: [],
+          sprites: [
+            {
+              id: "sprite-plain",
+              name: "Plain",
+              previewSourceId: "file-plain",
+              largePreviewSourceId: "file-plain",
+              fileType: "image/png",
+            },
+          ],
+        },
+        {
+          id: "folder-faces",
+          folderNames: ["Faces"],
+          sprites: [
+            {
+              id: "sprite-happy",
+              name: "Happy",
+              previewSourceId: "file-happy-thumbnail",
+              largePreviewSourceId: "file-happy",
+              fileType: "image/png",
+            },
+            {
+              id: "sprite-sad",
+              name: "Sad",
+              previewSourceId: "file-sad",
+              largePreviewSourceId: "file-sad",
+              fileType: "image/png",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  reviewSections: [
+    {
+      resourceType: "characters",
+      items: [{ kind: "resources", sourceIds: ["characters:character-1"] }],
+    },
+  ],
+});
+
 // Tests set the asset store calls they need on these.
 const appService = {};
 const projectService = {
@@ -84,6 +152,12 @@ const projectService = {
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The window's width, which tests set to a phone's.
+const viewport = { width: 1280 };
+const browserEventsClient = {
+  getViewportWidth: () => viewport.width,
+};
 
 const creator = {
   id: "creator-1",
@@ -110,6 +184,7 @@ beforeAll(() => {
     { handlers, schema, store, view },
     {
       appService,
+      browserEventsClient,
       subject: new Subject(),
       projectService,
     },
@@ -118,11 +193,24 @@ beforeAll(() => {
     "rvn-resource-import-dialog-render-test",
     ResourceImportDialog,
   );
+  customElements.define(
+    "rvn-mobile-sheet",
+    createComponent(
+      {
+        handlers: sheetHandlers,
+        schema: sheetSchema,
+        store: sheetStore,
+        view: sheetView,
+      },
+      {},
+    ),
+  );
 });
 
 afterEach(() => {
   for (const key of Object.keys(appService)) delete appService[key];
   delete projectService.createResourceImportPlan;
+  viewport.width = 1280;
 });
 
 describe("resource-import-dialog rendering", () => {
@@ -1088,66 +1176,7 @@ describe("resource-import-dialog rendering", () => {
     const pack = { ...card("pack-1", "Pack One"), description: [] };
     dialog.store.startOpeningPack({ operationId: "operation-1", pack });
     dialog.store.setPackDetails({ pack });
-    dialog.store.setPackPage({
-      plan: {
-        ...createPlan(),
-        resources: [
-          {
-            sourceId: "characters:character-1",
-            resourceType: "characters",
-            type: "character",
-            name: "Character One",
-            description: "The lead.",
-            previewSourceId: "file-avatar",
-            avatarSourceId: "file-avatar",
-            spriteCount: 3,
-            spriteSections: [
-              {
-                id: undefined,
-                folderNames: [],
-                sprites: [
-                  {
-                    id: "sprite-plain",
-                    name: "Plain",
-                    previewSourceId: "file-plain",
-                    largePreviewSourceId: "file-plain",
-                    fileType: "image/png",
-                  },
-                ],
-              },
-              {
-                id: "folder-faces",
-                folderNames: ["Faces"],
-                sprites: [
-                  {
-                    id: "sprite-happy",
-                    name: "Happy",
-                    previewSourceId: "file-happy-thumbnail",
-                    largePreviewSourceId: "file-happy",
-                    fileType: "image/png",
-                  },
-                  {
-                    id: "sprite-sad",
-                    name: "Sad",
-                    previewSourceId: "file-sad",
-                    largePreviewSourceId: "file-sad",
-                    fileType: "image/png",
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        reviewSections: [
-          {
-            resourceType: "characters",
-            items: [
-              { kind: "resources", sourceIds: ["characters:character-1"] },
-            ],
-          },
-        ],
-      },
-    });
+    dialog.store.setPackPage({ plan: createCharacterPlan() });
     dialog.render();
     const root = dialog.shadowRoot;
     const click = (element) =>
@@ -1242,6 +1271,8 @@ describe("resource-import-dialog rendering", () => {
 
     click(root.querySelector('[data-sprite-id="sprite-sad"]'));
     expect(detailFile()).toBe("file-sad");
+    // The details are beside the sprites, so no sheet opens.
+    expect(root.querySelector("#characterSheet")).toBeNull();
 
     // A folder's header collapses its group, and opens it again.
     const facesToggle = () =>
@@ -1259,6 +1290,84 @@ describe("resource-import-dialog rendering", () => {
     click(root.querySelector("#characterBackButton"));
     expect(root.querySelector("#characterSprites")).toBeNull();
     expect(root.querySelector("#packMain")).not.toBeNull();
+
+    dialog.remove();
+  });
+
+  it("opens a sprite's details in a sheet on phones, which a tap outside or Back closes", () => {
+    viewport.width = 390;
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    const cancelled = vi.fn();
+    dialog.addEventListener("import-cancelled", cancelled);
+    const pack = { ...card("pack-1", "Pack One"), description: [] };
+    dialog.store.startOpeningPack({ operationId: "operation-1", pack });
+    dialog.store.setPackDetails({ pack });
+    dialog.store.setPackPage({ plan: createCharacterPlan() });
+    dialog.render();
+    const root = dialog.shadowRoot;
+    const click = (element) =>
+      element.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    click(
+      root.querySelector('[data-asset-source-id="characters:character-1"]'),
+    );
+
+    // The page opens on the sprites alone: no sheet and no picture above
+    // them. The details panel, hidden on phones by the styles, loads its
+    // preview only when seen.
+    expect(root.querySelector("#characterSheet")).toBeNull();
+    expect(root.querySelector("#characterMobilePreview")).toBeNull();
+    expect(
+      root
+        .querySelector(
+          "#characterDetailPanel rvn-resource-import-preview-media",
+        )
+        .hasAttribute("lazy"),
+    ).toBe(true);
+
+    // A sprite's card opens its details in a sheet: its name, its image
+    // and its file.
+    const sheet = () => root.querySelector("#characterSheet");
+    const sheetFile = () =>
+      sheet()
+        .querySelector("rvn-resource-import-preview-media")
+        .getAttribute("sourceFileId");
+    click(root.querySelector('[data-sprite-id="sprite-happy"]'));
+    expect(sheet().hasAttribute("open")).toBe(true);
+    expect(sheet().textContent).toContain("Happy");
+    expect(sheetFile()).toBe("file-happy");
+    expect(root.querySelector("#characterSheetDetail").fields).toEqual([
+      { type: "slot", slot: "sprite-preview", label: "" },
+      { type: "text", label: "File Type", value: "image/png" },
+    ]);
+    expect(
+      root
+        .querySelector('[data-sprite-id="sprite-happy"]')
+        .getAttribute("aria-current"),
+    ).toBe("true");
+
+    // A tap outside the sheet closes it, and only it: its close event does
+    // not reach the dialog's.
+    click(sheet().shadowRoot.querySelector("#overlay"));
+    expect(sheet()).toBeNull();
+    expect(root.querySelector("#characterSprites")).not.toBeNull();
+    expect(cancelled).not.toHaveBeenCalled();
+
+    // Back closes the sheet, and leaves the store open on the page.
+    click(root.querySelector('[data-sprite-id="sprite-sad"]'));
+    expect(sheetFile()).toBe("file-sad");
+    root.querySelector("#dialog").dispatchEvent(new CustomEvent("close"));
+    expect(sheet()).toBeNull();
+    expect(root.querySelector("#characterSprites")).not.toBeNull();
+    expect(cancelled).not.toHaveBeenCalled();
+
+    // With the sheet closed, Back closes the store.
+    root.querySelector("#dialog").dispatchEvent(new CustomEvent("close"));
+    expect(cancelled).toHaveBeenCalledTimes(1);
 
     dialog.remove();
   });
