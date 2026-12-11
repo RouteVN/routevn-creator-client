@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import yaml from "js-yaml";
 import { parseAndRender } from "jempl";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -263,7 +265,7 @@ describe("versions store export actions", () => {
         id: "submit",
         variant: "pr",
         validate: true,
-        label: "Export macOS App (Beta)",
+        label: "Export macOS App",
       },
     ]);
     expect(selectExportConfirmation({ state }).versionName).toBe("Version 1");
@@ -326,7 +328,7 @@ describe("versions store export actions", () => {
       "windows",
     ]);
     expect(viewData.exportWindowsInstallerButton).toBe(
-      "Export Windows Installer (Beta)",
+      "Export Windows Installer",
     );
   });
 
@@ -747,5 +749,52 @@ describe("versions store export options", () => {
     viewData = selectViewData({ state, i18n: EN_I18N });
     expect(viewData.showWindowsInstallerButton).toBe(true);
     expect(viewData.exportConfirmationTitle).toBe("Confirm Windows Export");
+  });
+});
+
+describe("versions store export button labels", () => {
+  const EXPORT_BUTTON_KEYS = [
+    "exportWindowsExecutableButton",
+    "exportWindowsInstallerButton",
+    "exportMacosApplicationButton",
+    "exportAndroidButton",
+    "exportIosApplicationButton",
+  ];
+
+  it("labels each platform's export button without Beta", () => {
+    const state = createInitialState();
+    setPlatform({ state }, { platform: "tauri" });
+    const labels = [
+      ["windows-executable", "windows", "Export Windows EXE"],
+      ["macos-application", "macos", "Export macOS App"],
+      ["android-apk", "android", "Export for Android"],
+      ["ios-application", "ios", "Export for iOS"],
+    ];
+    for (const [exportType, platform, label] of labels) {
+      openExportConfirmation({ state }, { exportType, platform });
+      expect(
+        selectViewData({ state, i18n: EN_I18N }).exportConfirmationConfirmLabel,
+      ).toBe(label);
+    }
+    expect(
+      selectViewData({ state, i18n: EN_I18N }).exportWindowsInstallerButton,
+    ).toBe("Export Windows Installer");
+  });
+
+  it("leaves Beta out of the export buttons in every language", () => {
+    const i18nFolder = new URL("../../src/i18n/", import.meta.url);
+    const locales = readdirSync(i18nFolder).filter((name) =>
+      name.endsWith(".yaml"),
+    );
+    expect(locales).toHaveLength(17);
+    for (const locale of locales) {
+      const { versionsPage } = yaml.load(
+        readFileSync(new URL(locale, i18nFolder), "utf8"),
+      );
+      for (const key of EXPORT_BUTTON_KEYS) {
+        expect(versionsPage[key], `${locale} ${key}`).toBeTruthy();
+        expect(versionsPage[key], `${locale} ${key}`).not.toMatch(/beta/i);
+      }
+    }
   });
 });

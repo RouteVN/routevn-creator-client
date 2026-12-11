@@ -85,10 +85,10 @@ const getExportConfirmationTitle = (exportType, copy, offersInstaller) => {
 
 const getExportConfirmationButtonLabel = (exportType, copy) => {
   if (exportType === "windows-executable") {
-    return copy.exportWindowsExecutableButton ?? "Export Windows EXE (Beta)";
+    return copy.exportWindowsExecutableButton ?? "Export Windows EXE";
   }
   if (exportType === "macos-application") {
-    return copy.exportMacosApplicationButton ?? "Export macOS App (Beta)";
+    return copy.exportMacosApplicationButton ?? "Export macOS App";
   }
   if (exportType === "android-apk") return copy.exportAndroidButton;
   if (exportType === "ios-application") return copy.exportIosApplicationButton;
@@ -168,7 +168,7 @@ const createMacosExportForm = (copy, notarization) => ({
         id: "submit",
         variant: "pr",
         validate: true,
-        label: copy.exportMacosApplicationButton ?? "Export macOS App (Beta)",
+        label: copy.exportMacosApplicationButton ?? "Export macOS App",
       },
     ],
   },
@@ -1005,7 +1005,7 @@ export const selectViewData = ({ state, i18n }) => {
     loadingMessage: copy.loadingMessage ?? "Loading...",
     noVersionsMessage: copy.noVersionsMessage ?? "No versions",
     exportWindowsInstallerButton:
-      copy.exportWindowsInstallerButton ?? "Export Windows Installer (Beta)",
+      copy.exportWindowsInstallerButton ?? "Export Windows Installer",
     canExportWindowsExecutable,
     canExportWindowsInstaller,
     canExportMacosApplication,
