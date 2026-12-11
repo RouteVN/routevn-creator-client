@@ -118,16 +118,6 @@ beforeAll(() => {
     "rvn-resource-import-dialog-render-test",
     ResourceImportDialog,
   );
-  // The character page's explorer, as a stand-in that keeps the item it is
-  // asked to mark.
-  customElements.define(
-    "rvn-base-file-explorer",
-    class extends HTMLElement {
-      selectItem({ itemId }) {
-        this.selectedItemId = itemId;
-      }
-    },
-  );
 });
 
 afterEach(() => {
@@ -1090,18 +1080,12 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
-  it("opens a character's page from its card, laid out as the images page: explorer, sprites by folder, and the picked one's details", () => {
+  it("opens a character's page from its card, without an explorer and no wider than the pack page: sprites by folder, and the picked one's details", () => {
     const dialog = document.createElement(
       "rvn-resource-import-dialog-render-test",
     );
     document.body.append(dialog);
     const pack = { ...card("pack-1", "Pack One"), description: [] };
-    const explorerItems = [
-      { id: "sprite-plain", type: "image", name: "Plain", _level: 0 },
-      { id: "folder-faces", type: "folder", name: "Faces", _level: 0 },
-      { id: "sprite-happy", type: "image", name: "Happy", _level: 1 },
-      { id: "sprite-sad", type: "image", name: "Sad", _level: 1 },
-    ];
     dialog.store.startOpeningPack({ operationId: "operation-1", pack });
     dialog.store.setPackDetails({ pack });
     dialog.store.setPackPage({
@@ -1120,7 +1104,6 @@ describe("resource-import-dialog rendering", () => {
             spriteSections: [
               {
                 id: undefined,
-                folderIds: [],
                 folderNames: [],
                 sprites: [
                   {
@@ -1134,7 +1117,6 @@ describe("resource-import-dialog rendering", () => {
               },
               {
                 id: "folder-faces",
-                folderIds: ["folder-faces"],
                 folderNames: ["Faces"],
                 sprites: [
                   {
@@ -1154,7 +1136,6 @@ describe("resource-import-dialog rendering", () => {
                 ],
               },
             ],
-            spriteExplorerItems: explorerItems,
           },
         ],
         reviewSections: [
@@ -1186,16 +1167,19 @@ describe("resource-import-dialog rendering", () => {
     expect(characterCard.textContent).toContain("3 sprites");
 
     // It opens a page of its own, in place of the pack page: Back and the
-    // name over the sprites, the folder tree beside them, and the details.
+    // name over the sprites, and the details beside them. There is no file
+    // explorer, and the page is no wider than the pack page's content.
     click(characterCard);
     expect(root.querySelector("#packMain")).toBeNull();
     expect(root.querySelector("#assetPreviewOverlay")).toBeNull();
     const header = root.querySelector("#characterHeader");
     expect(header.querySelector("#characterBackButton")).not.toBeNull();
     expect(header.textContent.trim()).toBe("Character One");
-    const explorer = root.querySelector("#characterExplorer");
-    expect(explorer.items).toEqual(explorerItems);
-    expect(explorer.selectedItemId).toBe("sprite-plain");
+    expect(root.querySelector("rvn-base-file-explorer")).toBeNull();
+    const page = root.querySelector("#characterPage");
+    expect(page.getAttribute("style")).toContain("max-width: 1200px");
+    expect(page.querySelector("#characterHeader")).toBe(header);
+    expect(page.querySelector("#characterDetailPanel")).not.toBeNull();
     const sprites = root.querySelector("#characterSprites");
     expect(sprites.textContent).toContain("The lead.");
 
@@ -1240,7 +1224,7 @@ describe("resource-import-dialog rendering", () => {
     ).toBe("true");
 
     // A sprite's card picks it, and mounts a new preview that reads its
-    // file; the explorer marks it.
+    // file.
     const firstPreview = details().querySelector(
       "rvn-resource-import-preview-media",
     );
@@ -1250,24 +1234,14 @@ describe("resource-import-dialog rendering", () => {
     ).not.toBe(firstPreview);
     expect(detailFile()).toBe("file-happy");
     expect(details().textContent).toContain("Happy");
-    expect(explorer.selectedItemId).toBe("sprite-happy");
     expect(
       root
         .querySelector('[data-sprite-id="sprite-plain"]')
         .getAttribute("aria-current"),
     ).toBe("false");
 
-    // A sprite in the explorer is picked and scrolled into view.
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    explorer.dispatchEvent(
-      new CustomEvent("item-click", {
-        detail: { itemId: "sprite-sad", isFolder: false },
-      }),
-    );
+    click(root.querySelector('[data-sprite-id="sprite-sad"]'));
     expect(detailFile()).toBe("file-sad");
-    expect(scrollIntoView.mock.contexts[0].dataset.spriteId).toBe("sprite-sad");
-    delete Element.prototype.scrollIntoView;
 
     // A folder's header collapses its group, and opens it again.
     const facesToggle = () =>

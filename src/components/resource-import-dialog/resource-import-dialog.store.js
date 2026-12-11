@@ -958,13 +958,6 @@ export const selectChoiceFieldValues = ({ state }) => {
 export const selectInstanceId = ({ state }) => state.instanceId;
 export const selectSearchText = ({ state }) => state.searchText;
 export const selectPackScrollTop = ({ state }) => state.packScrollTop;
-export const selectCharacterSpriteId = ({ state }) => state.characterSpriteId;
-// The index of the character page's first group in folder `folderId` or
-// under it, which a folder in the explorer scrolls to.
-export const selectCharacterGroupIndex = ({ state }, { folderId } = {}) =>
-  findCharacterResource(state).spriteSections.findIndex((section) =>
-    section.folderIds.includes(folderId),
-  );
 // Whether the pack's asset `sourceId` is a character, which opens its own
 // page instead of a full-screen preview.
 export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
@@ -1035,9 +1028,8 @@ const getSpriteDetailFields = ({ sprite, fileCopy, dateTime }) => {
   return fields;
 };
 
-// The character page, laid out as the images page is: the folder tree on
-// the left, the sprites in the middle in groups by folder, those outside a
-// folder first, and the picked sprite's details on the right. A character
+// The character page: the sprites in groups by folder, those outside a
+// folder first, and the picked sprite's details beside them. A character
 // without sprites shows its avatar there.
 const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
   const resource = findCharacterResource(state);
@@ -1092,7 +1084,6 @@ const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
     backLabel: copy.backButton ?? "Back",
     hasNoSprites: spriteCount === 0,
     noSpritesLabel: copy.characterNoSprites ?? "This character has no sprites.",
-    explorerItems: resource.spriteExplorerItems ?? [],
     groups,
     detail,
   };

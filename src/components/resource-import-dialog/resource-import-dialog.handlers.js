@@ -575,12 +575,6 @@ const findAssetCard = (_event) =>
     .composedPath()
     .find((target) => target?.dataset?.assetSourceId !== undefined);
 
-// The character page's explorer marks the picked sprite.
-const selectCharacterExplorerSprite = ({ store, refs }) => {
-  const spriteId = store.selectCharacterSpriteId();
-  if (spriteId) refs.characterExplorer.selectItem({ itemId: spriteId });
-};
-
 // An asset's card previews it full screen; a character's opens its page,
 // which Back leaves for the pack page, scrolled to where it was.
 const openAssetPreview = (deps, card) => {
@@ -590,7 +584,6 @@ const openAssetPreview = (deps, card) => {
   if (store.selectIsCharacterAsset({ sourceId })) {
     store.openCharacterPage({ sourceId, packScrollTop: packScroll.scrollTop });
     render();
-    selectCharacterExplorerSprite(deps);
     return;
   }
   store.openAssetPreview({ sourceId });
@@ -616,7 +609,6 @@ export const handleCharacterSpriteClick = (deps, payload) => {
   if (!card) return;
   store.showCharacterSprite({ spriteId: card.dataset.spriteId });
   render();
-  selectCharacterExplorerSprite(deps);
 };
 
 export const handleCharacterSpriteKeyDown = (deps, payload) => {
@@ -625,28 +617,6 @@ export const handleCharacterSpriteKeyDown = (deps, payload) => {
   if (!findSpriteCard(_event)) return;
   _event.preventDefault();
   handleCharacterSpriteClick(deps, payload);
-};
-
-// A folder in the explorer scrolls the sprites to its group, or its first
-// subfolder's, and the explorer goes on marking the picked sprite; a sprite
-// there is picked and scrolled into view.
-export const handleCharacterExplorerItemClick = (deps, payload) => {
-  const { store, refs, render } = deps;
-  const { characterSprites } = refs;
-  const { itemId, isFolder } = payload._event.detail;
-  if (isFolder) {
-    const index = store.selectCharacterGroupIndex({ folderId: itemId });
-    characterSprites
-      .querySelector(`[data-group-index="${index}"]`)
-      ?.scrollIntoView({ block: "start" });
-    selectCharacterExplorerSprite(deps);
-    return;
-  }
-  store.showCharacterSprite({ spriteId: itemId });
-  render();
-  [...characterSprites.querySelectorAll("[data-sprite-id]")]
-    .find((card) => card.dataset.spriteId === itemId)
-    .scrollIntoView({ block: "nearest" });
 };
 
 export const handleCharacterGroupToggle = (deps, payload) => {

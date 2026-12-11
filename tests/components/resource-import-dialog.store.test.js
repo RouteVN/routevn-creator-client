@@ -7,8 +7,6 @@ import {
   returnFromCharacterPage,
   selectIsCharacterAsset,
   selectPackScrollTop,
-  selectCharacterGroupIndex,
-  selectCharacterSpriteId,
   showCharacterSprite,
   toggleCharacterGroup,
   closeSearchPopover,
@@ -1154,7 +1152,6 @@ describe("resource-import-dialog.store character page", () => {
     spriteSections: [
       {
         id: undefined,
-        folderIds: [],
         folderNames: [],
         sprites: [
           {
@@ -1168,7 +1165,6 @@ describe("resource-import-dialog.store character page", () => {
       },
       {
         id: "folder-faces",
-        folderIds: ["folder-faces"],
         folderNames: ["Faces"],
         sprites: [
           {
@@ -1186,7 +1182,6 @@ describe("resource-import-dialog.store character page", () => {
       },
       {
         id: "folder-outfits",
-        folderIds: ["folder-faces", "folder-outfits"],
         folderNames: ["Faces", "Outfits"],
         sprites: [
           {
@@ -1198,10 +1193,6 @@ describe("resource-import-dialog.store character page", () => {
           },
         ],
       },
-    ],
-    spriteExplorerItems: [
-      { id: "sprite-plain", type: "image", name: "Plain", _level: 0 },
-      { id: "folder-faces", type: "folder", name: "Faces", _level: 0 },
     ],
     ...overrides,
   });
@@ -1239,7 +1230,7 @@ describe("resource-import-dialog.store character page", () => {
     );
   };
 
-  it("opens a character's page on its first sprite, laid out as the images page, and returns to the pack where it was", () => {
+  it("opens a character's page on its first sprite, and returns to the pack where it was", () => {
     const state = createInitialState();
     openPackWith(state, [createCharacter()]);
     expect(
@@ -1257,7 +1248,6 @@ describe("resource-import-dialog.store character page", () => {
       name: "Character One",
       description: "The lead.",
       hasNoSprites: false,
-      explorerItems: createCharacter().spriteExplorerItems,
     });
     // Groups by folder, those outside a folder under "Sprites" first.
     expect(
@@ -1339,30 +1329,7 @@ describe("resource-import-dialog.store character page", () => {
 
     showCharacterSprite({ state }, { spriteId: "sprite-happy" });
     expect(groups()[1]).toMatchObject({ isCollapsed: false, expanded: "true" });
-    expect(selectCharacterSpriteId({ state })).toBe("sprite-happy");
-  });
-
-  it("finds the group a folder in the explorer scrolls to: its own, or its first subfolder's", () => {
-    const state = createInitialState();
-    const character = createCharacter();
-    character.spriteSections[1].sprites = [];
-    character.spriteSections.splice(1, 1);
-    openPackWith(state, [character]);
-    openCharacterPage(
-      { state },
-      { sourceId: "characters:character-1", packScrollTop: 0 },
-    );
-
-    expect(
-      selectCharacterGroupIndex({ state }, { folderId: "folder-outfits" }),
-    ).toBe(1);
-    // Faces holds no sprite of its own here: it scrolls to Faces > Outfits.
-    expect(
-      selectCharacterGroupIndex({ state }, { folderId: "folder-faces" }),
-    ).toBe(1);
-    expect(
-      selectCharacterGroupIndex({ state }, { folderId: "folder-other" }),
-    ).toBe(-1);
+    expect(state.characterSpriteId).toBe("sprite-happy");
   });
 
   it("shows a character without sprites by its avatar, and says it has none", () => {
@@ -1371,7 +1338,6 @@ describe("resource-import-dialog.store character page", () => {
       createCharacter({
         spriteCount: 0,
         spriteSections: [],
-        spriteExplorerItems: [],
       }),
     ]);
 
@@ -1383,14 +1349,13 @@ describe("resource-import-dialog.store character page", () => {
     expect(character.hasNoSprites).toBe(true);
     expect(character.noSpritesLabel).toBe("This character has no sprites.");
     expect(character.groups).toEqual([]);
-    expect(character.explorerItems).toEqual([]);
     expect(character.detail).toEqual({
       id: "characters:character-1",
       name: "Character One",
       previewSourceId: "file-avatar",
       fields: [{ type: "slot", slot: "sprite-preview", label: "" }],
     });
-    expect(selectCharacterSpriteId({ state })).toBeUndefined();
+    expect(state.characterSpriteId).toBeUndefined();
   });
 
   it("counts a character's sprites on its card, in the count's plural form", () => {

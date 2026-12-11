@@ -1593,7 +1593,6 @@ describe("character sprites in packages", () => {
     expect(character.spriteSections).toEqual([
       {
         id: undefined,
-        folderIds: [],
         folderNames: [],
         sprites: [
           {
@@ -1607,7 +1606,6 @@ describe("character sprites in packages", () => {
       },
       {
         id: "folder-faces",
-        folderIds: ["folder-faces"],
         folderNames: ["Faces"],
         sprites: [
           {
@@ -1625,7 +1623,6 @@ describe("character sprites in packages", () => {
       },
       {
         id: "folder-outfits",
-        folderIds: ["folder-faces", "folder-outfits"],
         folderNames: ["Faces", "Outfits"],
         sprites: [
           {
@@ -1636,53 +1633,6 @@ describe("character sprites in packages", () => {
             fileType: "image/png",
           },
         ],
-      },
-    ]);
-  });
-
-  it("lists a character's folders and sprites as a tree for its page's explorer", () => {
-    const character = findCharacter(plan(createCharacterManifest()).resources);
-
-    expect(character.spriteExplorerItems).toEqual([
-      {
-        id: "folder-faces",
-        type: "folder",
-        name: "Faces",
-        _level: 0,
-        parentId: undefined,
-        hasChildren: true,
-      },
-      {
-        id: "folder-outfits",
-        type: "folder",
-        name: "Outfits",
-        _level: 1,
-        parentId: "folder-faces",
-        hasChildren: true,
-      },
-      {
-        id: "sprite-coat",
-        type: "image",
-        name: "Coat",
-        _level: 2,
-        parentId: "folder-outfits",
-        hasChildren: false,
-      },
-      {
-        id: "sprite-happy",
-        type: "image",
-        name: "Happy",
-        _level: 1,
-        parentId: "folder-faces",
-        hasChildren: false,
-      },
-      {
-        id: "sprite-plain",
-        type: "image",
-        name: "Plain",
-        _level: 0,
-        parentId: undefined,
-        hasChildren: false,
       },
     ]);
   });
@@ -1724,7 +1674,6 @@ describe("character sprites in packages", () => {
 
     expect(character.spriteCount).toBe(0);
     expect(character.spriteSections).toEqual([]);
-    expect(character.spriteExplorerItems).toEqual([]);
     expect(character.previewSourceId).toBe("file-avatar");
   });
 });

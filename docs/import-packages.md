@@ -458,17 +458,14 @@ the page loads cancels its requests. Clicking an asset previews it full screen,
 with its whole description, using its full-size preview file when the pack has
 one. A character's card shows its avatar, or its first sprite when it has no
 avatar, and counts its sprites under its name, as it does on Choose Resources.
-Clicking it opens the character's page in place of the pack page, laid out as
-the Images page is, without its editing. On the left, the explorer lists the
-sprites' folders and sprites. In the middle, under Back and the character's
-name, come its description and its sprites as cards in groups by folder, such
-as Faces > Outfits, with those outside a folder first under Sprites. A group's
-header collapses it. On the right, the details of the picked sprite, at first
-the first one: its image, description, file type, size and dimensions. A
-sprite's card picks it, as does the sprite in the explorer, which also scrolls
-to its card; a folder there scrolls to its group. Below 1024 px the explorer is
-left out, and on phones the picked sprite shows above the sprites in place of
-the details. A sprite's card shows its thumbnail, or else its image, and the
+Clicking it opens the character's page in place of the pack page, in a
+centered column up to 1200 px wide, as the pack page's content is. It has no
+file explorer. Under Back and the character's name come its description and its
+sprites as cards in groups by folder, such as Faces > Outfits, with those
+outside a folder first under Sprites. A group's header collapses it. Beside
+them are the details of the picked sprite, at first the first one: its image,
+description, file type, size and dimensions. A sprite's card picks it. On
+phones the picked sprite shows above the sprites in place of the details. A sprite's card shows its thumbnail, or else its image, and the
 details its image. A character without sprites says so, and its details show
 its avatar. Back returns to the pack page, scrolled to where it was. The page
 reads only the files it shows, as the pack page does. The pack's creator opens the creator page: avatar, name, bio, profile
