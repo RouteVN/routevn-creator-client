@@ -2,6 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { createComponent, createI18nRuntime } from "@rettangoli/fe";
+import { RettangoliText } from "@rettangoli/ui";
 import yaml from "js-yaml";
 import { parse } from "jempl";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,9 +24,14 @@ const readYaml = (path) =>
 const appService = { openUrl: vi.fn() };
 
 beforeAll(() => {
+  // Keeps each sheet's text, so a test can read the component's styles.
   globalThis.CSSStyleSheet = class CSSStyleSheet {
-    replaceSync() {}
+    replaceSync(text) {
+      this.text = text;
+    }
   };
+  // The app's rtgl-text, which resets some inline styles as it connects.
+  customElements.define("rtgl-text", RettangoliText({}));
   const folder = "../../src/components/publisherUploadDialog";
   const view = readYaml(`${folder}/publisherUploadDialog.view.yaml`);
   view.template = parse(view.template);
@@ -70,6 +76,35 @@ const openDialog = () => {
   return dialog;
 };
 
+// A property's value on an element in the dialog: its inline style, else
+// the last rule of the dialog's own styles that matches it.
+const resolvedStyle = (dialog, element, property) => {
+  const inline = element.style.getPropertyValue(property);
+  if (inline) return inline;
+  const style = document.createElement("style");
+  style.textContent = dialog.shadowRoot.adoptedStyleSheets
+    .map((sheet) => sheet.text)
+    .join("\n");
+  document.head.append(style);
+  // :host rules style the dialog itself, not what is inside it.
+  const rules = [...style.sheet.cssRules].filter(
+    (rule) =>
+      rule.selectorText &&
+      !rule.selectorText.includes(":host") &&
+      element.matches(rule.selectorText),
+  );
+  style.remove();
+  return rules
+    .map((rule) => rule.style.getPropertyValue(property))
+    .findLast(Boolean);
+};
+
+const typeCode = (dialog, value) => {
+  dialog.shadowRoot
+    .querySelector("#codeInput")
+    .dispatchEvent(new CustomEvent("value-input", { detail: { value } }));
+};
+
 describe("publisher upload dialog rendering", () => {
   it("asks for the code with RouteVN Publisher as a link and no example code", () => {
     const dialog = openDialog();
@@ -92,6 +127,45 @@ describe("publisher upload dialog rendering", () => {
     expect(docsLink.parentElement.previousElementSibling).toBe(
       link.parentElement,
     );
+    dialog.remove();
+  });
+
+  it("keeps Continue disabled until a code is typed, and Checking Code disabled", async () => {
+    let answer;
+    appService.prepareBuildUpload = vi.fn(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const dialog = openDialog();
+    const continueButton = () =>
+      dialog.shadowRoot.querySelector("#continueButton");
+
+    expect(continueButton().hasAttribute("disabled")).toBe(true);
+    typeCode(dialog, "k7qm-4xrt");
+    expect(continueButton().hasAttribute("disabled")).toBe(false);
+    typeCode(dialog, "   ");
+    expect(continueButton().hasAttribute("disabled")).toBe(true);
+
+    typeCode(dialog, "k7qm-4xrt");
+    continueButton().click();
+    await vi.waitFor(() =>
+      expect(appService.prepareBuildUpload).toHaveBeenCalledTimes(1),
+    );
+    const buttons = [...dialog.shadowRoot.querySelectorAll("rtgl-button")];
+    expect(
+      buttons.map((button) => [
+        button.textContent,
+        button.hasAttribute("disabled"),
+      ]),
+    ).toEqual([
+      ["Cancel", false],
+      ["Checking Code…", true],
+    ]);
+
+    answer(prepared());
+    await vi.waitFor(() =>
+      expect(dialog.shadowRoot.querySelector("#uploadButton")).not.toBeNull(),
+    );
+    delete appService.prepareBuildUpload;
     dialog.remove();
   });
 
@@ -196,6 +270,9 @@ describe("publisher upload dialog rendering", () => {
       "RouteVN checks the build. This can take a few minutes.",
     ]);
     expect(texts[1].getAttribute("style")).toContain("margin-left: auto");
+    // "Check" keeps its width beside the long note: it is not squeezed
+    // onto two lines.
+    expect(resolvedStyle(dialog, texts[0], "flex-shrink")).toBe("0");
     // The dialog can be closed during the check, without a note saying so.
     expect(dialog.shadowRoot.textContent).not.toContain("You can close this");
     expect(dialog.shadowRoot.querySelector("#closeButton")).not.toBeNull();
