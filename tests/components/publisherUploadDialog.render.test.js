@@ -74,9 +74,14 @@ describe("publisher upload dialog rendering", () => {
     const codeInput = dialog.shadowRoot.querySelector("#codeInput");
     expect(codeInput.hasAttribute("placeholder")).toBe(false);
     expect(dialog.shadowRoot.textContent).not.toContain("30 minutes");
-    expect(
-      dialog.shadowRoot.querySelector("#docsLink").textContent.trim(),
-    ).toBe("Read documentation");
+    // The documentation link is a line of its own under the intro.
+    const docsLink = dialog.shadowRoot.querySelector("#docsLink");
+    expect(docsLink.textContent).toBe("Read documentation");
+    expect(docsLink.getAttribute("role")).toBe("link");
+    expect(docsLink.parentElement.textContent).toBe("Read documentation");
+    expect(docsLink.parentElement.previousElementSibling).toBe(
+      link.parentElement,
+    );
     dialog.remove();
   });
 
