@@ -1386,14 +1386,17 @@ export const createAssetImportPlan = ({
       config,
       files: manifest.repository.files.items,
     };
+    // A character's preview also carries its sprites, for its page.
+    const previewData =
+      item.type === "character"
+        ? getCharacterPreviewData(previewOptions)
+        : getPreviewData(previewOptions);
     const resource = {
       ...entry,
       type: config.itemType,
       name: item.name,
       description: item.description ?? "",
-      ...(item.type === "character"
-        ? getCharacterPreviewData(previewOptions)
-        : getPreviewData(previewOptions)),
+      ...previewData,
     };
     resource.largePreviewSourceId = getLargePreviewSourceId({
       item,
