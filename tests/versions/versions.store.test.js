@@ -692,13 +692,14 @@ describe("versions store export options", () => {
     expect(selectViewData({ state, i18n: EN_I18N }).exportOptions).toEqual([
       {
         id: "publisher",
+        beta: true,
         image: "/public/routevn-publisher-icon.png",
         label: "RouteVN Publisher",
       },
       { id: "web", icon: "website", label: "Web" },
-      { id: "windows", beta: true, icon: "windows", label: "Windows" },
-      { id: "macos", beta: true, icon: "apple", label: "macOS" },
-      { id: "android", beta: true, icon: "android", label: "Android" },
+      { id: "windows", icon: "windows", label: "Windows" },
+      { id: "macos", icon: "apple", label: "macOS" },
+      { id: "android", icon: "android", label: "Android" },
     ]);
   });
 

@@ -878,14 +878,14 @@ export const selectViewData = ({ state, i18n }) => {
     canExportWindowsInstaller;
 
   // The platforms this host can export for, in the order the dialog shows.
-  // Every export except RouteVN Publisher and Web is in beta, and its box
-  // says so.
+  // RouteVN Publisher is in beta, and its box says so.
   const exportOptions = [];
   // The Web export can go to a draft in RouteVN Publisher with an upload
   // code, on the platforms that build and send it from disk. It comes first.
   if (canUploadToPublisher(state.platform)) {
     exportOptions.push({
       id: "publisher",
+      beta: true,
       image: "/public/routevn-publisher-icon.png",
       label: copy.exportPublisherOptionLabel,
     });
@@ -898,7 +898,6 @@ export const selectViewData = ({ state, i18n }) => {
   if (canExportWindowsExecutable) {
     exportOptions.push({
       id: "windows",
-      beta: true,
       icon: "windows",
       label: platformDetailsCopy.windowsTabLabel,
     });
@@ -906,7 +905,6 @@ export const selectViewData = ({ state, i18n }) => {
   if (canExportMacosApplication) {
     exportOptions.push({
       id: "macos",
-      beta: true,
       icon: "apple",
       label: platformDetailsCopy.macosTabLabel,
     });
@@ -914,7 +912,6 @@ export const selectViewData = ({ state, i18n }) => {
   if (canExportAndroidApk) {
     exportOptions.push({
       id: "android",
-      beta: true,
       icon: "android",
       label: platformDetailsCopy.androidTabLabel,
     });
@@ -922,7 +919,6 @@ export const selectViewData = ({ state, i18n }) => {
   if (canExportIosApplication) {
     exportOptions.push({
       id: "ios",
-      beta: true,
       icon: "apple",
       label: copy.exportIosOptionLabel,
     });

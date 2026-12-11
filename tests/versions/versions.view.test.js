@@ -119,7 +119,10 @@ describe("versions view export actions", () => {
     expect(versionsView).toContain("rtgl-svg svg=${option.icon} wh=56");
     expect(versionsView).toContain("$if option.image:");
     expect(versionsView).toContain(
-      "rtgl-image src=${option.image} wh=56 br=md of=cov",
+      'rtgl-view wh=56 style="border-radius: 22.5%; overflow: hidden;"',
+    );
+    expect(versionsView).toContain(
+      "rtgl-image src=${option.image} wh=56 of=cov",
     );
     expect(versionsView).toContain("handler: handleExportOptionClick");
     expect(versionsView).toContain("handler: handleExportOptionsClose");
