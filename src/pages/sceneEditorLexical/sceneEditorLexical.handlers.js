@@ -5,7 +5,7 @@ import { getSceneStartupErrorMessage } from "./support/startupError.js";
 import { filter, tap } from "rxjs";
 import { createProjectStateStream } from "../../deps/services/shared/projectStateStream.js";
 import { generateId } from "../../internal/id.js";
-import { captureCanvasImage } from "../../internal/runtime/graphicsEngineRuntime.js";
+import { captureCanvasScreenImage } from "../../internal/runtime/graphicsEngineRuntime.js";
 import {
   areSceneEditorLinesEqual,
   cloneSceneEditorLine,
@@ -52,6 +52,7 @@ import {
   resolveSceneEditorEntrySelection,
   restoreSceneEditorFromPreview,
   updateSceneEditorSectionChanges,
+  waitForSceneEditorCanvasRender,
 } from "../../internal/ui/sceneEditor/runtime.js";
 import {
   applyBackgroundTransformAnchorOrigin,
@@ -4082,14 +4083,14 @@ export const handleDownloadCanvasClick = async (deps) => {
   const copy = selectCopy(deps);
 
   try {
-    await flushSceneEditorCanvasRender(subject, {
-      skipRender: true,
-      syncPresentationState: true,
-      skipAnimations: true,
-      preserveAnimationPlayback: true,
-    });
+    // Save what the canvas shows. Rendering it again would start it from the
+    // selected line and close a menu opened by clicking in the canvas.
+    await waitForSceneEditorCanvasRender(subject);
     const canvasRoot = refs.previewCanvasHost?.getCanvasRoot?.();
-    const imageDataUrl = await captureCanvasImage(graphicsService, canvasRoot);
+    const imageDataUrl = await captureCanvasScreenImage(
+      graphicsService,
+      canvasRoot,
+    );
     if (!imageDataUrl) {
       throw new Error("Canvas image is unavailable");
     }

@@ -130,7 +130,7 @@ const getScopeLabel = (scope, copy = {}) => {
   if (scope === "account") {
     return copy.scopeAccountLabel ?? "Account";
   }
-  return copy.scopeContextLabel ?? "Context";
+  return copy.scopeContextLabel ?? "Playthrough";
 };
 
 const getVariableTypeLabel = (variableType, copy = {}) => {

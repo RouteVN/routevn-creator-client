@@ -1,0 +1,174 @@
+---
+title: Variable Scope Hints
+description: Shows the Scope field with its hint icon, the hint that explains Playthrough, Device, and Account while hovering the icon, and the Playthrough and Account labels in the variable list.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/variables
+  - action: waitFor
+    selector: rvn-variables
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 450
+  # A new variable starts as Playthrough. Nothing is written under the
+  # Scope field: an info icon next to its label opens the hint.
+  - action: select
+    selector: "#addVariableButtonRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Variable')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Variable')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog rtgl-select[data-field-name='scope'] [data-testid='select-button']:has-text('Playthrough')"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "#variableDialog rtgl-form#variableForm rtgl-svg[data-field-name='scope'] svg"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  # The hint explains all three scopes.
+  - action: select
+    selector: "#variableDialog rtgl-form#variableForm rtgl-svg[data-field-name='scope'] svg"
+    steps:
+      - action: hover
+  - action: waitFor
+    selector: "#variableDialog rtgl-form#variableForm rtgl-tooltip[open] rtgl-text:has-text('Account: Shared by every playthrough for this user.')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "#variableDialog rtgl-input[data-field-name='name'] input"
+    steps:
+      - action: click
+      - action: clear
+      - action: write
+        value: affection
+  - action: select
+    selector: "#variableDialog #variableSubmitButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog"
+    state: hidden
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-group-variables-view rtgl-text:has-text('Playthrough')"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  # An Account variable shows Account in the list.
+  - action: select
+    selector: "#addVariableButtonRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Variable')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Variable')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog rtgl-select[data-field-name='scope'] [data-testid='select-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#variableDialog rtgl-select[data-field-name='scope'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog rtgl-select[data-field-name='scope'] [id^='option']:has-text('Account')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#variableDialog rtgl-select[data-field-name='scope'] [id^='option']:has-text('Account')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog rtgl-select[data-field-name='scope'] [data-testid='select-button']:has-text('Account')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#variableDialog rtgl-input[data-field-name='name'] input"
+    steps:
+      - action: clear
+      - action: write
+        value: endingsReached
+  - action: select
+    selector: "#variableDialog #variableSubmitButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#variableDialog"
+    state: hidden
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-group-variables-view rtgl-text:has-text('Account')"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 250
+  - action: screenshot
+---

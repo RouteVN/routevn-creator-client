@@ -5,7 +5,7 @@ import {
 } from "../i18nCopy.js";
 
 const COMMAND_LINE_COPY_KEYS = Object.freeze({
-  "Restart the story from this section. Story variables return to defaults and the player cannot roll back past it.":
+  "Start a new playthrough from this section. Playthrough variables return to their defaults, and the player can't roll back past this point.":
     "resetStoryDescription",
   "A resource is required.": "resourceRequiredMessage",
   "Add Value": "addValueButton",

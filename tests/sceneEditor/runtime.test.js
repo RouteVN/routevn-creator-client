@@ -11,6 +11,7 @@ import {
   resolveSceneEditorEntrySelection,
   restoreSceneEditorFromPreview,
   updateSceneEditorSectionChanges,
+  waitForSceneEditorCanvasRender,
 } from "../../src/internal/ui/sceneEditor/runtime.js";
 
 import {
@@ -602,6 +603,35 @@ describe("renderSceneEditorState", () => {
     expect(pendingRenderCompleted).toBe(true);
   });
 
+  it("waits for the running canvas render without queueing another", async () => {
+    const resolvers = [];
+    const renderCanvas = vi.fn(
+      () =>
+        new Promise((resolve, reject) => {
+          resolvers.push({ resolve, reject });
+        }),
+    );
+    const queueRenderCanvas = createSceneEditorRenderQueue(renderCanvas);
+
+    await queueRenderCanvas.waitForIdle();
+    expect(renderCanvas).not.toHaveBeenCalled();
+
+    void queueRenderCanvas({ step: 1 }).catch(() => {});
+    let idle = false;
+    const waiting = queueRenderCanvas.waitForIdle().then(() => {
+      idle = true;
+    });
+    await Promise.resolve();
+    expect(idle).toBe(false);
+
+    // The render's own caller reports its failure.
+    resolvers.shift().reject(new Error("Canvas render failed"));
+    await waiting;
+
+    expect(idle).toBe(true);
+    expect(renderCanvas).toHaveBeenCalledOnce();
+  });
+
   it("supports a longer canvas debounce for typing without slowing other renders", async () => {
     vi.useFakeTimers();
     const subject = new Subject();
@@ -667,6 +697,60 @@ describe("renderSceneEditorState", () => {
 
       expect(selectIsScenePageLoading).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(100);
+      expect(selectIsScenePageLoading).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for the canvas without rendering it when no render is waiting", async () => {
+    const subject = new Subject();
+    subject.dispatch = (action, payload) => {
+      subject.next({ action, payload });
+    };
+    const selectIsScenePageLoading = vi.fn(() => true);
+    const unmount = mountSceneEditorSubscriptions({
+      subject,
+      store: {
+        selectIsScenePageLoading,
+      },
+    });
+
+    try {
+      await waitForSceneEditorCanvasRender(subject);
+      expect(selectIsScenePageLoading).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+    }
+  });
+
+  it("runs a debounced canvas render at once when waiting for the canvas", async () => {
+    vi.useFakeTimers();
+    const subject = new Subject();
+    subject.dispatch = (action, payload) => {
+      subject.next({ action, payload });
+    };
+    const selectIsScenePageLoading = vi.fn(() => true);
+    const unmount = mountSceneEditorSubscriptions({
+      subject,
+      store: {
+        selectIsScenePageLoading,
+      },
+    });
+
+    try {
+      subject.dispatch("sceneEditor.renderCanvas", {
+        debounceMs: 100,
+        skipRender: true,
+      });
+
+      await waitForSceneEditorCanvasRender(subject);
+      expect(selectIsScenePageLoading).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(100);
+      await waitForSceneEditorCanvasRender(subject);
       expect(selectIsScenePageLoading).toHaveBeenCalledOnce();
     } finally {
       unmount();

@@ -103,10 +103,28 @@ describe("resource-import-dialog.view", () => {
     );
     // Cards show no asset count.
     expect(viewSource).not.toContain("assetCountLabel");
-    // The summary sits under the title, clamped to two lines.
-    expect(viewSource).toContain(
-      `'rtgl-text s=sm c=mu-fg style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;"': \${pack.summary}`,
+    // The summary sits under the title, clamped to two lines by a wrapper, on
+    // the store list and on a creator page: rtgl-text drops its own inline
+    // overflow, so a clamp on it would let the hidden lines show over the
+    // creator. The wrapper is there without a summary too, so it keeps the
+    // creator in place.
+    expect(
+      viewSource.match(
+        /- div\.cardSummary:\n +- \$if pack\.summary:\n +- rtgl-text\.cardSummaryText s=sm c=mu-fg: \$\{pack\.summary\}/g,
+      ),
+    ).toHaveLength(2);
+    expect(viewSource).not.toContain(
+      "-webkit-line-clamp: 2; overflow: hidden;",
     );
+    // The title and the creator's name keep to one line each.
+    expect(
+      viewSource.match(/- rtgl-text s=md w=f ellipsis: \$\{pack\.title\}/g),
+    ).toHaveLength(2);
+    expect(
+      viewSource.match(
+        /- rtgl-text s=sm c=mu-fg w=1fg ellipsis: \$\{pack\.creatorName\}/g,
+      ),
+    ).toHaveLength(2);
     // The pack page lists no counts by type, nor the download size.
     expect(viewSource).not.toContain("assetCountLabels");
     expect(viewSource).not.toContain("downloadSize");

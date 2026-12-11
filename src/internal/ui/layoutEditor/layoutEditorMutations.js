@@ -235,10 +235,14 @@ export const buildLayoutEditPanelUpdatedItem = ({
     detail.formValues.aspectRatioLock > 0
       ? detail.formValues.aspectRatioLock
       : currentItem.aspectRatioLock;
-  const currentItemWithEditorFlags = {
-    ...currentItem,
-    aspectRatioLock: nextAspectRatioLock,
-  };
+  // An item without a lock gets no aspectRatioLock field, not an undefined
+  // one, which a saved change would carry as a non-JSON value.
+  const currentItemWithEditorFlags = { ...currentItem };
+  if (nextAspectRatioLock === undefined) {
+    delete currentItemWithEditorFlags.aspectRatioLock;
+  } else {
+    currentItemWithEditorFlags.aspectRatioLock = nextAspectRatioLock;
+  }
   let updatedItem;
 
   if (detail.name === "aspectRatioMode") {
@@ -250,13 +254,16 @@ export const buildLayoutEditPanelUpdatedItem = ({
       const currentHeight = Number(
         detail.formValues?.height ?? currentItem.height,
       );
-      updatedItem.aspectRatioLock =
+      if (
         Number.isFinite(currentWidth) &&
         Number.isFinite(currentHeight) &&
         currentWidth > 0 &&
         currentHeight > 0
-          ? currentWidth / currentHeight
-          : undefined;
+      ) {
+        updatedItem.aspectRatioLock = currentWidth / currentHeight;
+      } else {
+        delete updatedItem.aspectRatioLock;
+      }
     } else {
       delete updatedItem.aspectRatioLock;
     }
