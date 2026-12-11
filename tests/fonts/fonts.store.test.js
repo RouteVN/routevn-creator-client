@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   addPendingUploads,
   cacheFontInfo,
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   selectViewData,
   setItems,
   setSelectedItemId,
@@ -135,5 +138,58 @@ describe("fonts store details", () => {
     expect(JSON.stringify(detailFields)).not.toMatch(
       /Metadata|Variable Font|Supports Italics|Glyph Count/,
     );
+  });
+
+  it("ends the detail panel with where the font is used", () => {
+    const context = { state: createInitialState(), i18n: EN_I18N };
+    setItems(context, {
+      data: { tree: [{ id: "font-1" }], items: { "font-1": baseFont } },
+    });
+    setSelectedItemId(context, { itemId: "font-1" });
+
+    const viewData = selectViewData(context);
+
+    expect(viewData.detailFields.at(-1)).toEqual({
+      type: "slot",
+      slot: "resource-usage",
+      label: "",
+    });
+    expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+      slot: "resource-usage",
+    });
+  });
+
+  it("names the font or folder that cannot be deleted", () => {
+    const context = { state: createInitialState(), i18n: EN_I18N };
+    setItems(context, {
+      data: {
+        tree: [{ id: "folder-1", children: [{ id: "font-1" }] }],
+        items: {
+          "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+          "font-1": { ...baseFont, parentId: "folder-1" },
+        },
+      },
+    });
+
+    openBlockedDeleteDialog(context, { itemId: "font-1" });
+    expect(selectViewData(context)).toMatchObject({
+      blockedDeleteItemId: "font-1",
+      blockedDeleteItemName: "Test Font",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog(context);
+    openBlockedFolderDeleteDialog(context, { folderId: "folder-1" });
+    expect(selectViewData(context)).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Folder One",
+    });
+
+    closeBlockedDeleteDialog(context);
+    expect(selectViewData(context)).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
   });
 });

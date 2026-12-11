@@ -20,13 +20,10 @@ import { createMacosNotarizationCancelledError } from "../../internal/macosNotar
 import { generateId } from "../../internal/id.js";
 import { formatElapsedSeconds, formatList } from "../../internal/dates.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
-import { normalizeExportFileMimeType } from "../../internal/bundleRuntimeAssets.js";
 import {
-  buildFilteredStateForExport,
-  collectUsedResourcesForExport,
-  constructProjectData,
-} from "../../internal/project/projection.js";
-import { createBundleInstructions } from "../../deps/services/shared/projectExportService.js";
+  createVersionExportData,
+  getProjectExportTitle,
+} from "../../internal/ui/versionExportData.js";
 import { selectVersionsPageCopy } from "./support/versionsPageCopy.js";
 import {
   formatAndroidApkExportProgress,
@@ -90,10 +87,12 @@ const refreshVersionsData = async (deps) => {
   render();
 };
 
+// Desktop and the Android and iOS apps export Windows executables; the web
+// app does not.
 const refreshWindowsExportAvailability = async (deps) => {
   const { store, projectService, appService } = deps;
 
-  if (appService.getPlatform() !== "tauri") {
+  if (appService.getPlatform() === "web") {
     store.setWindowsExportAvailability({
       availability: {
         portableExecutable: false,
@@ -247,12 +246,6 @@ const getVersionZipName = ({
 
   return sanitizeArtifactFileName(
     `${projectName}_${version?.name ?? "version"}`,
-  );
-};
-
-const getProjectExportTitle = ({ projectInfo, applicationInfo } = {}) => {
-  return (
-    applicationInfo?.applicationName?.trim() || projectInfo?.name?.trim?.()
   );
 };
 
@@ -587,74 +580,6 @@ const formatReplayFailureMessage = ({ replay, copy = {} } = {}) => {
   );
 };
 
-const createVersionExportData = async ({
-  appService,
-  applicationInfo,
-  platform,
-  projectService,
-  version,
-} = {}) => {
-  const projectInfo = await projectService.getCurrentProjectInfo();
-  const repositoryState = await projectService.loadRepositoryState(
-    version?.actionIndex,
-  );
-  const usage = collectUsedResourcesForExport(repositoryState);
-  const filteredState = buildFilteredStateForExport(repositoryState, usage);
-  const constructedProjectData = constructProjectData(filteredState);
-  const fileEntries = usage.fileIds.map((fileId) => {
-    const fileRecord = filteredState.files?.items?.[fileId];
-    const normalizedMimeType = normalizeExportFileMimeType({
-      mimeType: fileRecord?.mimeType,
-      assetType: fileRecord?.type,
-    });
-    const entry = {
-      fileId,
-    };
-
-    if (normalizedMimeType) {
-      entry.mimeType = normalizedMimeType;
-    }
-
-    return entry;
-  });
-
-  const usesProjectIcon = platform === "web";
-  const iconFileId = usesProjectIcon
-    ? projectInfo.iconFileId
-    : (applicationInfo?.iconFileId ?? projectInfo.iconFileId);
-  if (iconFileId && !fileEntries.some((entry) => entry.fileId === iconFileId)) {
-    fileEntries.push({
-      fileId: iconFileId,
-      mimeType: "image/png",
-    });
-  }
-
-  const projectMetadata = {
-    namespace:
-      platform === "web"
-        ? applicationInfo.applicationIdentifier
-        : projectInfo.namespace,
-    title:
-      platform === "web"
-        ? applicationInfo.applicationName.trim()
-        : getProjectExportTitle({ projectInfo, applicationInfo }),
-    iconFileId,
-  };
-  const transformedData = createBundleInstructions({
-    projectData: constructedProjectData,
-    bundler: {
-      appVersion: appService.getAppVersion(),
-    },
-    project: projectMetadata,
-  });
-
-  return {
-    projectInfo,
-    transformedData,
-    fileEntries,
-  };
-};
-
 export const handleBeforeMount = (deps) => {
   const { appService, projectService, store, uiConfig } = deps;
   store.setUiConfig({ uiConfig });
@@ -918,6 +843,14 @@ const checkAndOpenExportConfirmation = async (
     projectService,
   });
   if (!applicationInfo) {
+    return;
+  }
+  // The upload dialog asks for the code and confirms where the build goes.
+  if (exportType === "publisher-upload") {
+    store.closeDropdownMenu();
+    store.setSelectedItemId({ itemId: versionId });
+    store.openPublisherUpload({ version, applicationInfo });
+    render();
     return;
   }
   if (exportType === "android-apk" && !(await loadAndroidSigningStatus(deps))) {
@@ -1213,6 +1146,20 @@ export const handleDownloadZipClick = (deps, payload) =>
     platform: "web",
   });
 
+// The build is made from the Web export, so it needs the Web platform
+// details.
+export const handlePublisherUploadClick = (deps, payload) =>
+  prepareExportConfirmation(deps, payload, {
+    exportType: "publisher-upload",
+    platform: "web",
+  });
+
+export const handlePublisherUploadClose = (deps) => {
+  const { store, render } = deps;
+  store.closePublisherUpload();
+  render();
+};
+
 export const handleDownloadWindowsExecutableClick = (deps, payload) =>
   prepareExportConfirmation(deps, payload, {
     exportType: "windows-executable",
@@ -1253,6 +1200,7 @@ export const handleExportOptionsClose = (deps) => {
 
 const EXPORT_OPTION_HANDLERS = {
   web: handleDownloadZipClick,
+  publisher: handlePublisherUploadClick,
   windows: handleDownloadWindowsExecutableClick,
   macos: handleDownloadMacosApplicationClick,
   android: handleDownloadAndroidApkClick,
@@ -1668,7 +1616,9 @@ const runWindowsExecutableExport = async (deps, confirmation) => {
     return;
   }
 
-  if (outputPath === null) {
+  // A cancelled picker returns null on desktop and no value on Android and
+  // iOS.
+  if (!outputPath) {
     appService.closeAll();
     return;
   }
@@ -1725,18 +1675,34 @@ const runWindowsExecutableExport = async (deps, confirmation) => {
       message: formatI18nCopy(
         copy.windowsExecutableExportCompletedMessage ??
           "Windows executable export completed.\nSaved to: {path}",
-        { path: savedPath },
+        { path: appService.getFileDisplayPath(savedPath) },
       ),
       title: copy.exportCompletedTitle ?? "Export completed",
     });
   } catch (error) {
     progressDialog.close();
-    const replay = error?.details?.replay;
+    let exportError = error;
+    // Android creates the document when its location is chosen, so a failed
+    // export removes it.
+    if (appService.getPlatform() === "android") {
+      try {
+        await appService.discardPendingSaveDocument(outputPath);
+      } catch (cleanupError) {
+        // Keep the export's code and details, which pick the message below.
+        exportError = new Error(
+          `${getErrorMessage(error, copy)} ${getErrorMessage(cleanupError, copy)}`,
+          { cause: error },
+        );
+        exportError.code = error?.code;
+        exportError.details = error?.details;
+      }
+    }
+    const replay = exportError?.details?.replay;
 
     logWindowsExportError({
       copy,
       exportType: "executable",
-      error,
+      error: exportError,
       version,
       versionId,
       outputPath,
@@ -1744,16 +1710,27 @@ const runWindowsExecutableExport = async (deps, confirmation) => {
       replay,
     });
 
+    let message;
+    if (replay) {
+      message = `${formatReplayFailureMessage({ replay, copy })}\n${getErrorMessage(exportError, copy)}`;
+    } else if (isAndroidExportSpaceError(exportError)) {
+      // The Windows exporter reports the Android exporter's error codes.
+      message = withErrorDetails(
+        copy.windowsExportNotEnoughSpace,
+        exportError,
+        copy.errorDetailsLabel,
+      );
+    } else {
+      message = formatWindowsExportErrorCopy({
+        copy,
+        template:
+          copy.failedSaveWindowsExecutable ??
+          "Failed to save Windows executable: {message}",
+        error: exportError,
+      });
+    }
     appService.showAlert({
-      message: replay
-        ? `${formatReplayFailureMessage({ replay, copy })}\n${getErrorMessage(error, copy)}`
-        : formatWindowsExportErrorCopy({
-            copy,
-            template:
-              copy.failedSaveWindowsExecutable ??
-              "Failed to save Windows executable: {message}",
-            error,
-          }),
+      message,
       title: copy.errorTitle ?? "Error",
     });
   }

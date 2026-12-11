@@ -2050,6 +2050,9 @@ const LAYOUT_RESOURCE_KEYS = [
   "hoverTextStyleId",
   "clickTextStyleId",
   "fontFileId",
+  // A rect's fill. Scenes read layout keys too, so this also finds a line's
+  // background color.
+  "colorId",
 ];
 
 const TEXT_STYLE_RESOURCE_KEYS = ["colorId", "strokeColorId", "fontId"];

@@ -25,6 +25,11 @@ import {
   showResourcePageError,
 } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   getTagsCollection,
   resolveCollectionWithTags,
 } from "../../internal/resourceTags.js";
@@ -487,6 +492,7 @@ const {
 } = createResourceFileExplorerHandlers({
   resourceType: "spritesheets",
   refresh: refreshSpritesheetData,
+  showDeleteBlocked: showResourceDeleteBlocked,
 });
 const {
   focusKeyboardScope: focusFileExplorerKeyboardScope,
@@ -562,6 +568,7 @@ export const handleBeforeMount = (deps) => {
 
 export const handleAfterMount = (deps) => {
   focusFileExplorerKeyboardScope(deps);
+  prepareResourceUsage(deps);
 };
 
 export const handleDataChanged = refreshSpritesheetData;
@@ -1241,6 +1248,8 @@ export {
   handleCreateTagFormAction,
 };
 
+// A spritesheet that something uses is not deleted. The dialog lists where
+// it is used instead.
 export const handleItemDelete = async (deps, payload) => {
   const { appService, projectService } = deps;
   const copy = selectCopy(deps);
@@ -1249,18 +1258,12 @@ export const handleItemDelete = async (deps, payload) => {
     return;
   }
 
-  const usage = await projectService.checkResourceUsage({
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "spritesheets",
     itemId,
-    checkTargets: ["scenes", "layouts", "controls"],
+    copy,
   });
-
-  if (usage.isUsed) {
-    appService.showAlert({
-      message:
-        copy.cannotDeleteResourceInUse ??
-        "Cannot delete resource, it is currently in use.",
-      title: copy.warningTitle ?? "Warning",
-    });
+  if (!canDelete) {
     return;
   }
 
@@ -1280,4 +1283,11 @@ export const handleItemDelete = async (deps, payload) => {
   }
 
   await refreshSpritesheetData(deps);
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

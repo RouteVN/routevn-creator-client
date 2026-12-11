@@ -440,11 +440,6 @@ export const createAppService = (params) => {
     refreshBackupStatus: backup.refresh,
     backupNow: backup.backupNow,
     startBackupChecks(getCopy) {
-      const { notificationChannel, notificationTitle } = getCopy();
-      backup.setNotificationCopy({
-        channel: notificationChannel,
-        title: notificationTitle,
-      });
       return backup.watchProblems(() =>
         showBackupProblem(getCopy).catch((error) => {
           console.error("Failed to show the backup problem:", error);

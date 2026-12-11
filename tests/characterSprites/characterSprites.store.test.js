@@ -2,19 +2,134 @@ import { describe, expect, it } from "vitest";
 import { EN_I18N, RU_I18N } from "../support/i18n.js";
 import {
   addPendingUploads,
+  clearCharacterSpritesView,
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   removePendingUploads,
   openSpritesheetCreateDialog,
   setActiveTagIds,
+  setCharacterId,
   setCharacterSpriteGroups,
   selectAdjacentSpriteItemId,
   selectViewData,
   setFullImagePreviewDisplayMode,
   setItems,
   setProjectResolution,
+  setSelectedFolderId,
   setSelectedItemId,
+  setUiConfig,
   showFullImagePreview,
 } from "../../src/pages/characterSprites/characterSprites.store.js";
+
+const USAGE_SPRITES_DATA = {
+  tree: [
+    {
+      id: "folder-1",
+      children: [{ id: "sprite-1" }, { id: "sheet-1" }],
+    },
+  ],
+  items: {
+    "folder-1": { id: "folder-1", type: "folder", name: "Faces" },
+    "sprite-1": {
+      id: "sprite-1",
+      type: "image",
+      name: "Smile",
+      fileId: "file-1",
+    },
+    "sheet-1": {
+      id: "sheet-1",
+      type: "spritesheet",
+      name: "Blink",
+      fileId: "file-2",
+      animations: {},
+    },
+  },
+};
+
+describe("characterSprites store usage", () => {
+  it.each([
+    { inputMode: "mouse", itemId: "sprite-1" },
+    { inputMode: "touch", itemId: "sprite-1" },
+    { inputMode: "mouse", itemId: "sheet-1" },
+    { inputMode: "touch", itemId: "sheet-1" },
+  ])(
+    "ends the $inputMode detail panel of $itemId with where it is used",
+    ({ inputMode, itemId }) => {
+      const state = createInitialState();
+      state.characterName = "Character One";
+      setUiConfig({ state }, { uiConfig: { inputMode } });
+      setItems({ state }, { spritesData: USAGE_SPRITES_DATA });
+      setSelectedItemId({ state }, { itemId });
+
+      const viewData = selectViewData({ state, i18n: EN_I18N });
+
+      expect(viewData.detailFields.at(-1)).toEqual({
+        type: "slot",
+        slot: "resource-usage",
+        label: "",
+      });
+      expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+        slot: "resource-usage",
+      });
+    },
+  );
+
+  it("leaves the usage out of a folder's detail panel", () => {
+    const state = createInitialState();
+    state.characterName = "Character One";
+    setItems({ state }, { spritesData: USAGE_SPRITES_DATA });
+    setSelectedFolderId({ state }, { folderId: "folder-1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(
+      viewData.detailFields.some((field) => field.slot === "resource-usage"),
+    ).toBe(false);
+  });
+
+  it("names the sprite or folder that cannot be deleted, with the character", () => {
+    const state = createInitialState();
+    state.characterName = "Character One";
+    setCharacterId({ state }, { characterId: "character-1" });
+    setItems({ state }, { spritesData: USAGE_SPRITES_DATA });
+
+    openBlockedDeleteDialog({ state }, { itemId: "sprite-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "sprite-1",
+      blockedDeleteItemName: "Smile",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Faces",
+      characterId: "character-1",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
+  });
+
+  // The list belongs to the character the page showed.
+  it("closes the list when the page leaves the character", () => {
+    const state = createInitialState();
+    setItems({ state }, { spritesData: USAGE_SPRITES_DATA });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+
+    clearCharacterSpritesView({ state });
+
+    expect(state.blockedDeleteFolderId).toBeUndefined();
+    expect(state.blockedDeleteItemId).toBeUndefined();
+  });
+});
 
 describe("characterSprites store", () => {
   it("marks media groups that contain child folders", () => {

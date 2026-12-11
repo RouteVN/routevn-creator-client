@@ -1699,6 +1699,8 @@ export const selectViewData = ({ state, i18n }) => {
     ),
   };
 
+  const hasSpriteGroups = spriteSelectionTabs.length > 1;
+
   return {
     mode: state.mode,
     items: characterTreeData.explorerItems,
@@ -1718,6 +1720,9 @@ export const selectViewData = ({ state, i18n }) => {
     animationOptions,
     spriteItems,
     spriteGroups,
+    // Only a character with sprite groups, such as a body and a face, can
+    // leave a group empty. A character without groups always shows a sprite.
+    showNoneSprite: hasSpriteGroups,
     noneSpriteLabel: localizeCommandLineText("None", copy),
     isNoneSpriteSelected: !state.tempSelectedSpriteIds[selectedSpriteGroupId],
     spriteSelectorEmptyMessage: selectResourceSelectorEmptyMessage({
@@ -1725,7 +1730,7 @@ export const selectViewData = ({ state, i18n }) => {
       searchQuery: searchQuery,
       i18n,
     }),
-    showSpriteGroupTabs: spriteSelectionTabs.length > 1,
+    showSpriteGroupTabs: hasSpriteGroups,
     spriteSelectionTabs,
     spriteGroupTabsLabel: localizeCommandLineText("Sprite Groups", copy),
     selectedSpriteGroupId,

@@ -7,6 +7,7 @@ import { parse } from "jempl";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as handlers from "../../src/components/resource-import-dialog/resource-import-dialog.handlers.js";
 import * as store from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
+import { createAssetStoreClient } from "../../src/deps/clients/assetStoreClient.js";
 import Subject from "../../src/deps/subject.js";
 
 // A pack's published package, as the store client reads it.
@@ -170,7 +171,7 @@ describe("resource-import-dialog rendering", () => {
     expect(cards[0].getAttribute("aria-label")).toBe("Open Pack One");
     expect(cards[0].textContent).toContain("Creator One");
     // The summary sits under the title, at most two lines; a pack without
-    // one shows only its title there.
+    // one shows no text there.
     const texts = (card) =>
       [...card.querySelectorAll("rtgl-text")].map((text) =>
         text.textContent.trim(),
@@ -181,8 +182,8 @@ describe("resource-import-dialog rendering", () => {
       "Creator One",
     ]);
     expect(
-      [...cards[0].querySelectorAll("rtgl-text")][1].getAttribute("style"),
-    ).toContain("-webkit-line-clamp: 2");
+      [...cards[0].querySelectorAll("rtgl-text")][1].closest(".cardSummary"),
+    ).not.toBeNull();
     expect(texts(cards[1]).slice(0, 2)).toEqual([
       "Coverless Pack",
       "Creator One",
@@ -287,38 +288,84 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
-  it("shows a pack's license under its dates and opens its page", async () => {
+  // Opens Pack One from its card. The asset store answers its details with
+  // `licenseLabels` beside the pack and `license` in its data, each left out
+  // when undefined, and the store client reads them as the app does.
+  const openPack = async ({ licenseLabels, license } = {}) => {
+    const assetStore = createAssetStoreClient({
+      url: "http://127.0.0.1:3100/asset-store/rpc",
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            result: {
+              assetPack: {
+                id: "pack-1",
+                data: {
+                  title: "Pack One",
+                  pricing: { type: "FREE" },
+                  assetCounts: { IMAGES: 2 },
+                  listedAt: 1786492800000,
+                  versionName: "1.0.0",
+                  lastUpdatedAt: 1786579200000,
+                  license,
+                },
+              },
+              creator: { id: creator.id, name: creator.name },
+              files: [],
+              manifest: packContents.manifest,
+              mediaFiles: [],
+              licenseLabels,
+            },
+          }),
+        ),
+    });
+    let details;
+    appService.getAssetStorePack = ({ assetPackId }) => {
+      details = assetStore.getAssetPackById({ assetPackId });
+      return details;
+    };
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    dialog.store.setCatalogPage({ packs: [card("pack-1", "Pack One")] });
+    dialog.render();
+    dialog.shadowRoot
+      .querySelector('[data-pack-id="pack-1"]')
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    await details;
+    await settle();
+    return dialog;
+  };
+
+  // The License row's texts, in order.
+  const licenseTexts = (dialog) =>
+    [...dialog.shadowRoot.querySelectorAll("#packLicense rtgl-text")].map(
+      (text) => text.textContent.trim(),
+    );
+
+  it("shows a pack's license by the labels the store sends, under its dates, and opens its page", async () => {
     appService.openUrl = vi.fn();
     projectService.createResourceImportPlan = vi.fn(
       () => new Promise(() => {}),
     );
-    const openPack = async (license) => {
-      appService.getAssetStorePack = vi.fn(async () => ({
-        ...card("pack-1", "Pack One"),
-        versionName: "1.0.0",
-        updatedAt: 1786579200000,
-        license,
-        ...packContents,
-      }));
-      const dialog = document.createElement(
-        "rvn-resource-import-dialog-render-test",
-      );
-      document.body.append(dialog);
-      dialog.store.setCatalogPage({ packs: [card("pack-1", "Pack One")] });
-      dialog.render();
-      dialog.shadowRoot
-        .querySelector('[data-pack-id="pack-1"]')
-        .dispatchEvent(
-          new MouseEvent("click", { bubbles: true, composed: true }),
-        );
-      await settle();
-      return dialog;
-    };
 
-    const dialog = await openPack({ type: "CC-BY-4.0" });
+    const dialog = await openPack({
+      licenseLabels: {
+        name: "CC BY 4.0",
+        url: "https://creativecommons.org/licenses/by/4.0/legalcode",
+      },
+      license: { type: "CC-BY-4.0" },
+    });
     const packInfo = dialog.shadowRoot.querySelector("#packInfo");
     const license = packInfo.querySelector("#packLicense");
-    expect(license.textContent).toContain("License");
+    expect(licenseTexts(dialog)).toEqual(["License", "CC BY 4.0"]);
+    // Without a summary, nothing follows the name.
+    expect(license.querySelector("#packLicenseSummary")).toBeNull();
     // It follows the last update and comes before Import.
     expect(packInfo.textContent.indexOf("Last updated")).toBeLessThan(
       packInfo.textContent.indexOf("License"),
@@ -331,12 +378,16 @@ describe("resource-import-dialog rendering", () => {
     const link = license.querySelector("#packLicenseLink");
     expect(link.getAttribute("role")).toBe("link");
     expect(link.textContent.trim()).toBe("CC BY 4.0");
+    // Underlined, so it reads as a link.
+    expect(link.querySelector("rtgl-text").style.textDecoration).toBe(
+      "underline",
+    );
 
     link.dispatchEvent(
       new MouseEvent("click", { bubbles: true, composed: true }),
     );
     expect(appService.openUrl).toHaveBeenCalledWith(
-      "https://creativecommons.org/licenses/by/4.0/",
+      "https://creativecommons.org/licenses/by/4.0/legalcode",
     );
     link.dispatchEvent(
       new KeyboardEvent("keydown", { key: " ", bubbles: true }),
@@ -356,22 +407,618 @@ describe("resource-import-dialog rendering", () => {
     );
     expect(appService.openUrl).toHaveBeenCalledTimes(2);
     dialog.remove();
+  });
 
-    // A license the app does not know shows its identifier, with no link.
-    const unknown = await openPack({ type: "CC-BY-SA-4.0" });
-    const unknownLicense = unknown.shadowRoot.querySelector("#packLicense");
-    expect(unknownLicense.textContent).toContain("CC-BY-SA-4.0");
-    expect(unknownLicense.querySelector("#packLicenseLink")).toBeNull();
+  it("lists a license's summary under its name, each line as the store wrote it", async () => {
+    appService.openUrl = vi.fn();
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const dialog = await openPack({
+      licenseLabels: {
+        name: "License Two",
+        url: "https://routevn.com/licenses/license-two",
+        summary: [
+          { label: "Commercial use", value: "Allowed" },
+          { label: "Credit", value: 1 },
+          { label: "Credit", value: "Not required" },
+        ],
+      },
+    });
+    const license = dialog.shadowRoot.querySelector("#packLicense");
+    // A line that is not two texts is left out.
+    expect(licenseTexts(dialog)).toEqual([
+      "License",
+      "License Two",
+      "Commercial use",
+      "Allowed",
+      "Credit",
+      "Not required",
+    ]);
+    // One line each, its label muted as the panel's labels are.
+    const lines = license.querySelectorAll("#packLicenseSummary > rtgl-view");
+    expect(
+      [...lines].map((line) =>
+        [...line.querySelectorAll("rtgl-text")].map((text) => [
+          text.textContent.trim(),
+          text.getAttribute("c"),
+        ]),
+      ),
+    ).toEqual([
+      [
+        ["Commercial use", "mu-fg"],
+        ["Allowed", null],
+      ],
+      [
+        ["Credit", "mu-fg"],
+        ["Not required", null],
+      ],
+    ]);
+    // A RouteVN page opens as a Creative Commons one does.
+    license
+      .querySelector("#packLicenseLink")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://routevn.com/licenses/license-two",
+    );
+    dialog.remove();
+
+    // A page on another site is left out, and the name shows alone.
+    const elsewhere = await openPack({
+      licenseLabels: {
+        name: "License One",
+        url: "https://example.com/license",
+      },
+    });
+    expect(licenseTexts(elsewhere)).toEqual(["License", "License One"]);
+    expect(elsewhere.shadowRoot.querySelector("#packLicenseLink")).toBeNull();
+    elsewhere.remove();
+  });
+
+  // A license with every code in its name and a summary line for each, the
+  // last with a hint about it.
+  const claimsHint =
+    "The publisher may claim videos and streams that use these assets through systems such as YouTube Content ID. A claim may take ad revenue or mute the music. It may not block or take down a video.";
+  const licenseWithHint = {
+    name: "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+    url: "https://routevn.com/en/agreement/asset-license/1-0/",
+    summary: [
+      { label: "Commercial use", value: "Not allowed" },
+      { label: "Modifications", value: "Not allowed" },
+      { label: "Credit", value: "Required" },
+      { label: "Sexual content", value: "Not allowed" },
+      { label: "Content identification", value: "Claims", hint: claimsHint },
+    ],
+  };
+  // The same license with a second hint, on a line that others follow.
+  const creditHint = "Name the publisher where your credits show.";
+  const twoHintLines = licenseWithHint.summary.map((line) =>
+    line.label === "Credit" ? { ...line, hint: creditHint } : line,
+  );
+  const licenseWithTwoHints = { ...licenseWithHint, summary: twoHintLines };
+
+  // A summary line's row as a license without hints has it: the label on the
+  // left, muted, and the value at the right edge.
+  const rowMarkup = ({ label, value }) =>
+    `<rtgl-view d="h" w="f" g="sm" wrap=""><rtgl-text s="sm" c="mu-fg" w="1fg">${label}</rtgl-text><rtgl-text s="sm">${value}</rtgl-text></rtgl-view>`;
+
+  // A License row's summary, with its lines' rows and their question marks,
+  // in order.
+  const summaryOf = (dialog) => {
+    const summary = dialog.shadowRoot.querySelector("#packLicenseSummary");
+    return {
+      summary,
+      rows: [...summary.children],
+      marks: [...summary.querySelectorAll("button")],
+    };
+  };
+
+  // The hint on screen: the text of the page's tooltip while it is open.
+  const shownHint = (dialog) => {
+    const tooltip = dialog.shadowRoot.querySelector("rtgl-tooltip");
+    return tooltip?.hasAttribute("open")
+      ? tooltip.getAttribute("content")
+      : undefined;
+  };
+
+  const pointerEnters = (element) =>
+    element.dispatchEvent(new MouseEvent("mouseenter"));
+  const pointerLeaves = (element) =>
+    element.dispatchEvent(new MouseEvent("mouseleave"));
+  const pressAt = (element) =>
+    element.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, composed: true }),
+    );
+  const clickAt = (element) =>
+    element.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+
+  it("puts a question mark after the label of a summary line that has a hint, and on no other line", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const dialog = await openPack({
+      licenseLabels: licenseWithTwoHints,
+      // Whatever the license's type.
+      license: { type: "CC-BY-4.0" },
+    });
+    // The whole name, then every line's label and value. No hint is among
+    // the page's texts.
+    expect(licenseTexts(dialog)).toEqual([
+      "License",
+      "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+      ...twoHintLines.flatMap(({ label, value }) => [label, value]),
+    ]);
+    expect(dialog.shadowRoot.textContent).not.toContain(creditHint);
+    expect(dialog.shadowRoot.textContent).not.toContain(claimsHint);
+    const { summary, rows, marks } = summaryOf(dialog);
+    // One row a line, with nothing under a row and nothing after the last.
+    expect(rows).toHaveLength(5);
+    expect(summary.nextElementSibling).toBeNull();
+    // A line without a hint has the row it has in a license without hints.
+    for (const index of [0, 1, 3]) {
+      expect(rows[index].outerHTML).toBe(rowMarkup(twoHintLines[index]));
+    }
+    expect(marks).toHaveLength(2);
+    for (const [mark, index] of [
+      [marks[0], 2],
+      [marks[1], 4],
+    ]) {
+      const line = twoHintLines[index];
+      const row = rows[index];
+      // The row itself is any line's row.
+      expect(row.cloneNode(false).outerHTML).toBe(
+        '<rtgl-view d="h" w="f" g="sm" wrap=""></rtgl-view>',
+      );
+      // The label, the question mark, then the value.
+      expect(
+        [...row.querySelectorAll("rtgl-text, button")].map((element) =>
+          element.textContent.trim(),
+        ),
+      ).toEqual([line.label, "?", line.value]);
+      const [label, value] = row.querySelectorAll("rtgl-text");
+      // The question mark comes right after the label's text: the two
+      // together take the room a label alone takes on another line, so the
+      // value still ends the row at the right edge.
+      expect(label.outerHTML).toBe(
+        `<rtgl-text s="sm" c="mu-fg">${line.label}</rtgl-text>`,
+      );
+      expect(mark.previousElementSibling).toBe(label);
+      expect(mark.nextElementSibling).toBeNull();
+      expect(mark.parentElement.getAttribute("w")).toBe("1fg");
+      expect(mark.parentElement.parentElement).toBe(row);
+      expect(row.children).toHaveLength(2);
+      expect(row.lastElementChild).toBe(value);
+      expect(value.outerHTML).toBe(
+        `<rtgl-text s="sm">${line.value}</rtgl-text>`,
+      );
+      // A button, so the keyboard reaches it, named by its hint.
+      expect(mark.localName).toBe("button");
+      expect(mark.type).toBe("button");
+      expect(mark.getAttribute("aria-label")).toBe(line.hint);
+    }
+    // No hint shows before a question mark is pointed at or focused.
+    expect(dialog.shadowRoot.querySelectorAll("rtgl-tooltip")).toHaveLength(1);
+    expect(shownHint(dialog)).toBeUndefined();
+    dialog.remove();
+  });
+
+  it("shows a hint in a tooltip while the pointer is on its question mark or it has focus", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const dialog = await openPack({ licenseLabels: licenseWithTwoHints });
+    const [creditMark, claimsMark] = summaryOf(dialog).marks;
+
+    pointerEnters(claimsMark);
+    expect(shownHint(dialog)).toBe(claimsHint);
+    // Only in the tooltip: the License row stays as it was.
+    expect(licenseTexts(dialog)).toHaveLength(12);
+    expect(summaryOf(dialog).rows).toHaveLength(5);
+    pointerLeaves(claimsMark);
+    expect(shownHint(dialog)).toBeUndefined();
+
+    // Keyboard focus shows a hint as the pointer does.
+    creditMark.focus();
+    expect(dialog.shadowRoot.activeElement).toBe(creditMark);
+    expect(shownHint(dialog)).toBe(creditHint);
+    creditMark.blur();
+    expect(shownHint(dialog)).toBeUndefined();
+
+    // The one tooltip shows the hint of the question mark pointed at last.
+    pointerEnters(creditMark);
+    pointerEnters(claimsMark);
+    expect(shownHint(dialog)).toBe(claimsHint);
+    expect(dialog.shadowRoot.querySelectorAll("rtgl-tooltip")).toHaveLength(1);
+    pointerLeaves(claimsMark);
+    expect(shownHint(dialog)).toBeUndefined();
+    dialog.remove();
+  });
+
+  it("opens a hint above a question mark low in the window and below one high in it", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const dialog = await openPack({ licenseLabels: licenseWithHint });
+    const [mark] = summaryOf(dialog).marks;
+    const tooltip = dialog.shadowRoot.querySelector("rtgl-tooltip");
+    const placeMarkAt = (top) => {
+      mark.getBoundingClientRect = () => ({
+        left: 900,
+        right: 916,
+        width: 16,
+        top,
+        bottom: top + 16,
+        height: 16,
+      });
+    };
+    const position = () =>
+      ["place", "x", "y"].map((name) => tooltip.getAttribute(name));
+
+    // Centered on the question mark, a little away from it.
+    const low = window.innerHeight - 100;
+    placeMarkAt(low);
+    pointerEnters(mark);
+    expect(position()).toEqual(["t", "908", String(low - 8)]);
+    pointerLeaves(mark);
+
+    placeMarkAt(100);
+    mark.focus();
+    expect(position()).toEqual(["b", "908", "124"]);
+    expect(shownHint(dialog)).toBe(claimsHint);
+    dialog.remove();
+  });
+
+  it("shows a hint when its question mark is tapped and hides it at a press anywhere else", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const dialog = await openPack({ licenseLabels: licenseWithHint });
+    const [mark] = summaryOf(dialog).marks;
+
+    // A tap that neither moves the pointer onto the question mark nor
+    // focuses it still clicks it.
+    clickAt(mark);
+    expect(shownHint(dialog)).toBe(claimsHint);
+    // Another tap on it leaves its hint open, from its press on.
+    pressAt(mark);
+    expect(shownHint(dialog)).toBe(claimsHint);
+    clickAt(mark);
+    expect(shownHint(dialog)).toBe(claimsHint);
+    pressAt(dialog.shadowRoot.querySelector("#packMain"));
+    expect(shownHint(dialog)).toBeUndefined();
+
+    // Also a press on the page's own panel, beside the question mark.
+    clickAt(mark);
+    pressAt(mark.parentElement);
+    expect(shownHint(dialog)).toBeUndefined();
+    dialog.remove();
+  });
+
+  it("keeps a hint open when its own tooltip takes focus from its question mark", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const dialog = await openPack({ licenseLabels: licenseWithHint });
+    const [mark] = summaryOf(dialog).marks;
+    const tooltip = dialog.shadowRoot.querySelector("rtgl-tooltip");
+    const focusGoesTo = (element) =>
+      mark.dispatchEvent(new FocusEvent("blur", { relatedTarget: element }));
+
+    // A browser moves focus into the tooltip as it opens, a moment after a
+    // tap or the Tab key focused the question mark. The question mark takes
+    // focus back, without scrolling to it, and its hint stays.
+    mark.focus();
+    expect(shownHint(dialog)).toBe(claimsHint);
+    const focus = vi.spyOn(mark, "focus");
+    focusGoesTo(tooltip);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(shownHint(dialog)).toBe(claimsHint);
+
+    // Focus that goes anywhere else, or nowhere, closes it and stays there.
+    focusGoesTo(dialog.shadowRoot.querySelector("#packImportButton"));
+    expect(shownHint(dialog)).toBeUndefined();
+    pointerEnters(mark);
+    expect(shownHint(dialog)).toBe(claimsHint);
+    focusGoesTo(null);
+    expect(shownHint(dialog)).toBeUndefined();
+    expect(focus).toHaveBeenCalledTimes(1);
+    dialog.remove();
+  });
+
+  it("gives a hint to its question mark and its tooltip as text, never markup", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const hint =
+      'Say "yes" & \'no\' to <b>bold</b> text, ${line.value} and ?open x=1 place="b".';
+    const dialog = await openPack({
+      licenseLabels: {
+        name: "License Two",
+        summary: [{ label: "Credit", value: "Required", hint }],
+      },
+    });
+    const { rows, marks } = summaryOf(dialog);
+    expect(marks).toHaveLength(1);
+    const [mark] = marks;
+    // The whole hint is the question mark's name, and makes nothing else
+    // of it.
+    expect(mark.getAttribute("aria-label")).toBe(hint);
+    expect([...mark.attributes].map(({ name }) => name).sort()).toEqual([
+      "aria-label",
+      "class",
+      "data-tooltip",
+      "id",
+      "type",
+    ]);
+    expect(mark.type).toBe("button");
+    expect(mark.textContent).toBe("?");
+    expect(mark.children).toHaveLength(0);
+
+    pointerEnters(mark);
+    const tooltip = dialog.shadowRoot.querySelector("rtgl-tooltip");
+    // The tooltip takes the hint as its text, and nothing else from it.
+    expect(tooltip.getAttribute("content")).toBe(hint);
+    expect([...tooltip.attributes].map(({ name }) => name).sort()).toEqual([
+      "content",
+      "open",
+      "place",
+      "x",
+      "y",
+    ]);
+    expect(tooltip.childNodes).toHaveLength(0);
+    expect(dialog.shadowRoot.querySelector("b")).toBeNull();
+    expect(licenseTexts(dialog)).toEqual([
+      "License",
+      "License Two",
+      "Credit",
+      "Required",
+    ]);
+    expect(rows).toHaveLength(1);
+    dialog.remove();
+  });
+
+  it("puts no question mark on a line whose hint can't be shown, and keeps the line", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const lines = [
+      { label: "Line one", value: "A number", hint: 1 },
+      { label: "Line two", value: "Empty", hint: "" },
+      { label: "Line three", value: "501 characters", hint: "x".repeat(501) },
+      { label: "Line four", value: "500 characters", hint: "y".repeat(500) },
+      { label: "Line five", value: "A list", hint: ["Hint one."] },
+    ];
+    const dialog = await openPack({
+      licenseLabels: { name: "License Two", summary: lines },
+    });
+    expect(licenseTexts(dialog)).toEqual([
+      "License",
+      "License Two",
+      ...lines.flatMap(({ label, value }) => [label, value]),
+    ]);
+    const { rows, marks } = summaryOf(dialog);
+    expect(rows).toHaveLength(5);
+    for (const index of [0, 1, 2, 4]) {
+      expect(rows[index].outerHTML).toBe(rowMarkup(lines[index]));
+    }
+    // The longest hint a line may have shows whole.
+    expect(marks).toHaveLength(1);
+    expect(rows[3].contains(marks[0])).toBe(true);
+    pointerEnters(marks[0]);
+    expect(shownHint(dialog)).toBe("y".repeat(500));
+    dialog.remove();
+  });
+
+  it("closes an open hint when its pack page is left or covered, and shows none on coming back", async () => {
+    appService.getAssetStoreCreator = vi.fn(async () => ({
+      creator,
+      packs: [card("pack-1", "Pack One")],
+    }));
+    projectService.createResourceImportPlan = vi.fn(async () => ({
+      valid: true,
+      plan: createPlan(),
+    }));
+
+    const dialog = await openPack({ licenseLabels: licenseWithHint });
+    await settle();
+    const find = (selector) => dialog.shadowRoot.querySelector(selector);
+    // The pointer stays on the question mark from here on, as it does when
+    // the keyboard leaves the page, so no mouseleave closes the hint.
+    const pointAtMark = () => {
+      pointerEnters(summaryOf(dialog).marks[0]);
+      expect(shownHint(dialog)).toBe(claimsHint);
+    };
+    const expectPackPageWithoutHint = () => {
+      expect(find("#packLicenseSummary")).not.toBeNull();
+      expect(shownHint(dialog)).toBeUndefined();
+    };
+    const expectOtherPageWithoutHint = () => {
+      expect(find("#packInfo")).toBeNull();
+      expect(find("rtgl-tooltip")).toBeNull();
+    };
+
+    // On to the creator's page and back, twice: the page loads the first
+    // time and opens again as it was the second.
+    for (const visit of [1, 2]) {
+      pointAtMark();
+      clickAt(find("#packCreatorButton"));
+      await settle();
+      expect(appService.getAssetStoreCreator).toHaveBeenCalledTimes(1);
+      expect(find("#creatorPackGrid"), `visit ${visit}`).not.toBeNull();
+      expectOtherPageWithoutHint();
+      clickAt(find("#creatorBackButton"));
+      expectPackPageWithoutHint();
+    }
+
+    // On to choosing what to import and back.
+    pointAtMark();
+    clickAt(find("#packImportButton"));
+    expect(find("#selectionBackButton")).not.toBeNull();
+    expectOtherPageWithoutHint();
+    clickAt(find("#selectionBackButton"));
+    expectPackPageWithoutHint();
+
+    // Under an asset's full-screen preview.
+    pointAtMark();
+    clickAt(find("[data-asset-source-id]"));
+    expect(find("#assetPreviewDialog")).not.toBeNull();
+    expectPackPageWithoutHint();
+
+    // Back to the store list, and into the pack again.
+    pointAtMark();
+    clickAt(find("#packBackButton"));
+    expectOtherPageWithoutHint();
+    clickAt(find('[data-pack-id="pack-1"]'));
+    await settle();
+    await settle();
+    expectPackPageWithoutHint();
+
+    // The dialog closing.
+    pointAtMark();
+    dialog.store.syncFromProps({ props: { open: false } });
+    dialog.render();
+    expect(shownHint(dialog)).toBeUndefined();
+    dialog.remove();
+  });
+
+  it("shows a license without hints as before, whatever else the store sends with it", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    const lines = licenseWithHint.summary.map(({ label, value }) => ({
+      label,
+      value,
+    }));
+    for (const more of [
+      {},
+      // Only a line has a hint, and the app reads no `notes`.
+      { hint: "Hint one.", notes: ["Hint one."] },
+    ]) {
+      const dialog = await openPack({
+        licenseLabels: { ...licenseWithHint, summary: lines, ...more },
+      });
+      expect(licenseTexts(dialog)).toEqual([
+        "License",
+        "RouteVN Asset License 1.0 (NC, NM, CR, NS, CI)",
+        ...lines.flatMap(({ label, value }) => [label, value]),
+      ]);
+      // The summary is its lines' rows and nothing more, and it ends the
+      // License row.
+      const { summary } = summaryOf(dialog);
+      expect(summary.innerHTML).toBe(lines.map(rowMarkup).join(""));
+      expect(summary.nextElementSibling).toBeNull();
+      expect(shownHint(dialog)).toBeUndefined();
+      dialog.remove();
+    }
+
+    // Without lines there is nothing to hint at: not for a license with
+    // no summary, and not for one from an older store, whatever its data
+    // carries.
+    for (const answer of [
+      {
+        licenseLabels: {
+          name: "License Two",
+          hint: "Hint one.",
+          notes: ["Hint one."],
+        },
+      },
+      {
+        license: {
+          type: "CC-BY-4.0",
+          summary: [{ label: "Credit", value: "Required", hint: "Hint one." }],
+          hint: "Hint one.",
+          notes: ["Hint one."],
+        },
+      },
+    ]) {
+      const dialog = await openPack(answer);
+      const license = dialog.shadowRoot.querySelector("#packLicense");
+      expect(licenseTexts(dialog)).toHaveLength(2);
+      expect(license.querySelector("#packLicenseSummary")).toBeNull();
+      expect(license.querySelector("button")).toBeNull();
+      expect(dialog.shadowRoot.innerHTML).not.toContain("Hint one.");
+      dialog.remove();
+    }
+  });
+
+  it("shows no License row when the store's labels say there is none", async () => {
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    // Not even for a license type the app knows.
+    for (const answer of [
+      { licenseLabels: null, license: { type: "CC-BY-4.0" } },
+      { licenseLabels: null },
+      {},
+    ]) {
+      const dialog = await openPack(answer);
+      const packInfo = dialog.shadowRoot.querySelector("#packInfo");
+      expect(packInfo.textContent).toContain("1.0.0");
+      expect(packInfo.querySelector("#packLicense")).toBeNull();
+      expect(packInfo.textContent).not.toContain("License");
+      dialog.remove();
+    }
+  });
+
+  it("shows a license from an older store, which sends no labels, by its data", async () => {
+    appService.openUrl = vi.fn();
+    projectService.createResourceImportPlan = vi.fn(
+      () => new Promise(() => {}),
+    );
+
+    // A license the app knows, by type alone, links its page.
+    const known = await openPack({ license: { type: "CC-BY-4.0" } });
+    expect(licenseTexts(known)).toEqual(["License", "CC BY 4.0"]);
+    known.shadowRoot
+      .querySelector("#packLicenseLink")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://creativecommons.org/licenses/by/4.0/",
+    );
+    known.remove();
+
+    // Another shows its identifier, with no link.
+    const unknown = await openPack({ license: { type: "CC-BY-SA-4.0" } });
+    expect(licenseTexts(unknown)).toEqual(["License", "CC-BY-SA-4.0"]);
+    expect(unknown.shadowRoot.querySelector("#packLicenseLink")).toBeNull();
+    // A name that opens nothing is not underlined.
+    for (const text of unknown.shadowRoot.querySelectorAll(
+      "#packLicense rtgl-text",
+    )) {
+      expect(text.style.textDecoration).toBe("");
+    }
     unknown.remove();
 
-    // A pack without one shows no License row.
-    const none = await openPack(undefined);
-    expect(none.shadowRoot.querySelector("#packInfo")).not.toBeNull();
-    expect(none.shadowRoot.querySelector("#packLicense")).toBeNull();
-    expect(
-      none.shadowRoot.querySelector("#packInfo").textContent,
-    ).not.toContain("License");
-    none.remove();
+    // The name and page the license carries, and never a Custom license's
+    // terms.
+    const custom = await openPack({
+      license: {
+        type: "CUSTOM",
+        name: "Custom license",
+        text: "You may use these assets in visual novels.\n\nNo NFTs.",
+      },
+    });
+    expect(licenseTexts(custom)).toEqual(["License", "Custom license"]);
+    expect(custom.shadowRoot.querySelector("#packLicenseLink")).toBeNull();
+    expect(custom.shadowRoot.textContent).not.toContain("No NFTs.");
+    custom.remove();
   });
 
   it("previews a color as a swatch of its value, on its card and full screen", () => {

@@ -70,9 +70,7 @@ import java.io.OutputStream;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -101,8 +99,11 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://" + APP_ASSET_HOST + "/web/index.html";
     private static final String DEV_SERVER_HOST = "127.0.0.1";
     private static final int DEV_SERVER_PORT = 3001;
+    // The Android page with the local RouteVN API allowed by its CSP, made by
+    // scripts/watch-android.sh. Packaged builds never load it.
+    private static final String DEV_SERVER_PAGE = "/android/dev.html";
     private static final String DEV_SERVER_URL =
-        "http://" + DEV_SERVER_HOST + ":" + DEV_SERVER_PORT + "/android/index.html";
+        "http://" + DEV_SERVER_HOST + ":" + DEV_SERVER_PORT + DEV_SERVER_PAGE;
     private static final String APP_ORIGIN = "https://" + APP_ASSET_HOST;
     private static final String DEV_SERVER_ORIGIN =
         "http://" + DEV_SERVER_HOST + ":" + DEV_SERVER_PORT;
@@ -140,8 +141,6 @@ public class MainActivity extends Activity {
     private static final String PROJECTS_DIRECTORY_NAME = "projects";
     private static final String EXPORT_INCOMPLETE_MARKER_NAME =
         "ROUTEVN_EXPORT_INCOMPLETE.txt";
-    private static final String EXPORT_INCOMPLETE_MARKER_CONTENT =
-        "This RouteVN project export is incomplete. Do not import or edit it.";
     // Android's phone/tablet boundary, matching the sw600dp resource qualifier.
     static final int TABLET_MIN_SMALLEST_WIDTH_DP = 600;
     // The first Chromium that reads the theme's oklch() colours. Older WebViews
@@ -216,7 +215,13 @@ public class MainActivity extends Activity {
     // for the same reason.
     private final ExecutorService apkExportExecutor =
         Executors.newSingleThreadExecutor();
+    // Publisher builds and uploads run for minutes too. Cancelling an upload
+    // is answered on the bridge thread while the upload runs here.
+    private final ExecutorService publisherExecutor =
+        Executors.newSingleThreadExecutor();
+    private PublisherBuilds publisherBuilds;
     private final Object androidPlayerTemplateLock = new Object();
+    private final Object windowsPlayerTemplateLock = new Object();
     private final Runnable finishSplashRunnable = this::finishSplash;
     private final Map<String, SQLiteDatabase> sqliteDatabases = new HashMap<>();
     // The page sets each database's synchronous mode once, when it opens it.
@@ -235,6 +240,7 @@ public class MainActivity extends Activity {
 
         super.onCreate(savedInstanceState);
         applyPhonePortraitLock();
+        publisherBuilds = new PublisherBuilds(new File(getCacheDir(), "publisher-builds"));
 
         // Backups run on their own thread and only borrow the bridge thread,
         // which owns the project databases, for short snapshot steps. Nothing
@@ -844,7 +850,7 @@ public class MainActivity extends Activity {
             return "/web/index.html".equals(uri.getPath());
         }
         return isDebugDevServerUrl(uri) &&
-            "/android/index.html".equals(uri.getPath());
+            DEV_SERVER_PAGE.equals(uri.getPath());
     }
 
     private boolean openExternalUri(Uri uri) {
@@ -914,8 +920,8 @@ public class MainActivity extends Activity {
         appResumed = false;
         rendererLossGuard.appLeftForeground();
         notifyAudioLifecycle();
-        // While still visible, so a backup that is running or due can keep
-        // going in the foreground service after the app leaves the screen.
+        // BackupJob keeps the process running for a backup that is running or
+        // due once the app has left the screen.
         backupScheduler.setVisible(false);
         if (webView != null) {
             webView.onPause();
@@ -943,6 +949,8 @@ public class MainActivity extends Activity {
         backupScheduler.detach(backupHost);
         importExecutor.shutdownNow();
         apkExportExecutor.shutdownNow();
+        publisherBuilds.cancelRunning();
+        publisherExecutor.shutdownNow();
         // Cancellation is immediate; cleanup must wait behind storage work on
         // its own thread, not hold Activity destruction on media copies/hashes.
         bridgeExecutor.execute(() -> {
@@ -1333,17 +1341,41 @@ public class MainActivity extends Activity {
 
             if (
                 "exportAndroidApkToUri".equals(method) ||
-                "exportAndroidBundleToUri".equals(method)
+                "exportAndroidBundleToUri".equals(method) ||
+                "exportWindowsExecutableToUri".equals(method)
             ) {
                 String exportRequestId = requestId;
                 JSONObject exportPayload = payload;
-                boolean bundle = "exportAndroidBundleToUri".equals(method);
                 apkExportExecutor.execute(() -> {
                     String result;
-                    try { result = bridgeSuccess(exportAndroidToUri(exportPayload, bundle)); }
+                    try {
+                        result = bridgeSuccess(
+                            "exportWindowsExecutableToUri".equals(method)
+                                ? exportWindowsExecutableToUri(exportPayload)
+                                : exportAndroidToUri(
+                                    exportPayload,
+                                    "exportAndroidBundleToUri".equals(method)
+                                )
+                        );
+                    }
                     catch (Throwable error) { result = bridgeFailure(error); }
                     reply.accept(attachBridgeResponseMetadata(exportRequestId, result));
                 });
+                return;
+            }
+
+            if (
+                "createPublisherBuild".equals(method) ||
+                "createPublisherZipBuild".equals(method) ||
+                "digestPublisherBuildFiles".equals(method) ||
+                "uploadPublisherBuild".equals(method)
+            ) {
+                String publisherRequestId = requestId;
+                JSONObject publisherPayload = payload;
+                publisherExecutor.execute(() -> reply.accept(attachBridgeResponseMetadata(
+                    publisherRequestId,
+                    runPublisherMethod(method, publisherPayload)
+                )));
                 return;
             }
 
@@ -1398,9 +1430,6 @@ public class MainActivity extends Activity {
                 );
                 return bridgeSuccess(new JSONObject(backupScheduler.status()));
             }
-            case "setBackupNotificationCopy":
-                BackupService.setCopy(payload.optString("channel"), payload.optString("title"));
-                return bridgeSuccess(true);
             case "getWindowMetrics":
                 return bridgeSuccess(currentWindowMetrics());
             case "isDebugBuild":
@@ -1470,8 +1499,22 @@ public class MainActivity extends Activity {
                 return bridge.discardPendingSaveDocument(payloadJson);
             case "createDistributionZipStreamedToUri":
                 return bridge.createDistributionZipStreamedToUri(payloadJson);
+            case "cancelPublisherUpload":
+                // Names the upload to stop, so one that hasn't started yet
+                // stops as it starts.
+                publisherBuilds.cancel(payload.getString("exportId"));
+                return bridgeSuccess(true);
+            case "discardPublisherBuild":
+                try {
+                    publisherBuilds.discard(payload.getString("path"));
+                    return bridgeSuccess(true);
+                } catch (CodedException error) {
+                    return bridgeFailure(error);
+                }
             case "getAndroidExportAvailability":
                 return bridgeSuccess(getAndroidExportAvailability());
+            case "getWindowsExportAvailability":
+                return bridgeSuccess(getWindowsExportAvailability());
             case "createAndroidSigningKey":
                 return bridgeSuccess(
                     NativeExporter.createAndroidSigningKey(new JSONObject(payloadJson))
@@ -1494,8 +1537,8 @@ public class MainActivity extends Activity {
                 return bridge.openArchivePicker(payloadJson);
             case "importProjectFolder":
                 return bridge.importProjectFolder(payloadJson);
-            case "exportProjectFolder":
-                return bridge.exportProjectFolder(payloadJson);
+            case "exportProjectZip":
+                return bridge.exportProjectZip(payloadJson);
             case "deletePickerRequest":
                 return bridge.deletePickerRequest(payloadJson);
             default:
@@ -1966,19 +2009,19 @@ public class MainActivity extends Activity {
             }
         }
 
-        public String exportProjectFolder(String payloadJson) {
+        public String exportProjectZip(String payloadJson) {
             try {
                 JSONObject payload = new JSONObject(payloadJson);
                 String requestId = safePathSegment(payload.getString("requestId"));
                 String projectId = payload.getString("projectId");
-                String destinationUri = payload.getString("destinationUri");
+                String uri = payload.getString("uri");
 
                 projectExports.add(projectId);
                 Thread exportThread = new Thread(() -> {
                     try {
-                        JSONObject exportResult = exportProjectFolderToTreeUri(
+                        JSONObject exportResult = exportProjectZipToUri(
                             projectId,
-                            destinationUri
+                            uri
                         );
                         JSONObject result = new JSONObject();
                         result.put("requestId", requestId);
@@ -3545,6 +3588,215 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final String WINDOWS_PLAYER_TEMPLATE_ASSET_DIR =
+        "player-templates/windows";
+    private static final String WINDOWS_PLAYER_TEMPLATE_NAME =
+        "RouteVNPlayerTemplate.exe";
+
+    /**
+     * The exporter reads the Windows player template by path, so the template
+     * bundled in this app's assets is copied out once per install or update of
+     * the app. Returns null when this build has no Windows template.
+     */
+    private File ensureWindowsPlayerTemplate() throws Exception {
+        synchronized (windowsPlayerTemplateLock) {
+            String installedAt = String.valueOf(
+                getPackageManager()
+                    .getPackageInfo(getPackageName(), 0)
+                    .lastUpdateTime
+            );
+            File directory = new File(
+                getNoBackupFilesDir(),
+                WINDOWS_PLAYER_TEMPLATE_ASSET_DIR
+            );
+            File templateFile = new File(directory, WINDOWS_PLAYER_TEMPLATE_NAME);
+            File markerFile = new File(
+                directory,
+                WINDOWS_PLAYER_TEMPLATE_NAME + ".installed"
+            );
+            if (
+                templateFile.isFile() &&
+                markerFile.isFile() &&
+                installedAt.equals(
+                    new String(readBytes(markerFile), StandardCharsets.UTF_8)
+                )
+            ) {
+                return templateFile;
+            }
+
+            InputStream input;
+            try {
+                input = getAssets().open(
+                    WINDOWS_PLAYER_TEMPLATE_ASSET_DIR + "/" +
+                    WINDOWS_PLAYER_TEMPLATE_NAME
+                );
+            } catch (java.io.FileNotFoundException error) {
+                return null;
+            }
+            if (!directory.isDirectory() && !directory.mkdirs()) {
+                input.close();
+                throw new IllegalStateException(
+                    "Failed to create the Windows player template folder."
+                );
+            }
+            // The marker is written last, so an interrupted copy is repeated
+            // on the next call.
+            deleteTemporaryFile(markerFile);
+            File partFile = new File(directory, WINDOWS_PLAYER_TEMPLATE_NAME + ".part");
+            try (
+                InputStream assetInput = input;
+                FileOutputStream output = new FileOutputStream(partFile)
+            ) {
+                writeOutputStream(output, assetInput);
+                output.getFD().sync();
+            }
+            deleteTemporaryFile(templateFile);
+            if (!partFile.renameTo(templateFile)) {
+                deleteTemporaryFile(partFile);
+                throw new IllegalStateException(
+                    "Failed to install the Windows player template."
+                );
+            }
+            try (FileOutputStream output = new FileOutputStream(markerFile)) {
+                output.write(installedAt.getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            return templateFile;
+        }
+    }
+
+    private JSONObject getWindowsExportAvailability() throws Exception {
+        File template;
+        try {
+            template = ensureWindowsPlayerTemplate();
+        } catch (Exception error) {
+            Log.w(TAG, "Windows player template is unavailable", error);
+            JSONObject result = new JSONObject();
+            result.put("available", false);
+            result.put(
+                "reason",
+                "The Windows player template could not be prepared."
+            );
+            return result;
+        }
+        if (template == null) {
+            JSONObject result = new JSONObject();
+            result.put("available", false);
+            return result;
+        }
+        return NativeExporter.windowsExportCapabilities(template.getAbsolutePath());
+    }
+
+    /** Exports a portable Windows executable to the chosen location. */
+    private JSONObject exportWindowsExecutableToUri(JSONObject payload)
+        throws Exception {
+        String safeProjectId = safePathSegment(payload.getString("projectId"));
+        String safeExportId = safePathSegment(payload.getString("exportId"));
+        String destinationUriString = payload.getString("uri").trim();
+        if (destinationUriString.isEmpty()) {
+            throw new IllegalArgumentException("Save location is required.");
+        }
+        Uri destinationUri = Uri.parse(destinationUriString);
+        boolean cleanupOnFailure = claimPendingSaveDocument(destinationUri);
+        File workDir = null;
+
+        try {
+            File template = ensureWindowsPlayerTemplate();
+            if (template == null) {
+                throw new IllegalStateException(
+                    "This build does not include the Windows player template."
+                );
+            }
+
+            File exportsRoot = new File(getCacheDir(), "distribution-exports");
+            workDir = new File(exportsRoot, "exe-" + safeExportId);
+            deleteRecursively(workDir);
+            if (!workDir.mkdirs()) {
+                throw new IllegalStateException(
+                    "Failed to create export cache directory."
+                );
+            }
+            File outputFile = new File(workDir, "export.exe");
+
+            String safeIconFileId = safePathSegment(payload.getString("iconFileId"));
+            File iconFile = resolveSafeRelativeFile(
+                new File(getProjectRoot(safeProjectId), "files"),
+                safeIconFileId
+            );
+            if (!iconFile.isFile()) {
+                throw new IllegalStateException(
+                    "Required project file is missing: " + safeIconFileId
+                );
+            }
+
+            JSONObject request = new JSONObject();
+            request.put("templatePath", template.getAbsolutePath());
+            request.put("outputPath", outputFile.getAbsolutePath());
+            // The executable records the name it is saved as.
+            String fileName = resolveContentDisplayName(destinationUri, null);
+            if (fileName != null) {
+                request.put("originalFilename", fileName);
+            }
+            request.put(
+                "assets",
+                buildDistributionZipAssets(
+                    safeProjectId,
+                    payload.optJSONArray("fileEntries")
+                )
+            );
+            request.put("instructionsJson", payload.getString("instructionsJson"));
+            request.put("title", payload.getString("title"));
+            request.put("version", payload.getString("version"));
+            request.put(
+                "applicationIdentifier",
+                payload.getString("applicationIdentifier")
+            );
+            for (String key : new String[] { "publisher", "description", "copyright" }) {
+                String value = optionalJsonString(payload, key);
+                if (value != null) {
+                    request.put(key, value);
+                }
+            }
+            request.put("iconPath", iconFile.getAbsolutePath());
+            request.put("workDir", workDir.getAbsolutePath());
+            // The file is copied to the chosen location after the export, so
+            // the exporter's free-space check leaves room for that copy.
+            request.put("copyAfterExport", true);
+
+            JSONObject result = NativeExporter.exportWindowsExecutable(
+                request,
+                apkExportProgressListener(safeExportId, System.nanoTime())
+            );
+            copyFileToUriAndVerify(outputFile, destinationUri);
+
+            JSONObject response = new JSONObject();
+            response.put("uri", destinationUri.toString());
+            response.put("executableBytes", result.optLong("executableBytes"));
+            response.put("packageBinBytes", result.optLong("packageBinBytes"));
+            response.put(
+                "encryptedPayloadBytes",
+                result.optLong("encryptedPayloadBytes")
+            );
+            response.put("stats", result.optJSONObject("stats"));
+            return response;
+        } catch (Throwable error) {
+            throw createPublicationFailure(
+                "Failed to save Windows executable.",
+                destinationUri,
+                cleanupOnFailure,
+                error
+            );
+        } finally {
+            if (workDir != null) {
+                try {
+                    deleteRecursively(workDir);
+                } catch (Exception error) {
+                    Log.w(TAG, "Failed to remove Windows export files", error);
+                }
+            }
+        }
+    }
+
     /**
      * Forwards exporter progress to window.__routeVNApkExportProgress. Phase
      * changes are always delivered, other updates at most every 100 ms.
@@ -3916,6 +4168,173 @@ public class MainActivity extends Activity {
 
     private File importRoot() {
         return new File(getCacheDir(), "project-import");
+    }
+
+    /**
+     * Builds and uploads for RouteVN Publisher. JavaScript names project
+     * files by id and builds by the path a build call returned; native code
+     * resolves both, so only project files are read and only builds are sent.
+     * Every failure message is "<code>: <detail>".
+     */
+    private String runPublisherMethod(String method, JSONObject payload) {
+        try {
+            NativeExporter.ProgressListener progress = apkExportProgressListener(
+                payload.getString("exportId"),
+                System.nanoTime()
+            );
+            switch (method) {
+                case "createPublisherBuild":
+                    return bridgeSuccess(publisherBuildJson(createPublisherBuild(payload, progress)));
+                case "createPublisherZipBuild":
+                    return bridgeSuccess(publisherBuildJson(createPublisherZipBuild(payload, progress)));
+                case "digestPublisherBuildFiles": {
+                    JSONArray fileIds = payload.getJSONArray("fileIds");
+                    List<File> files = new ArrayList<>();
+                    for (int index = 0; index < fileIds.length(); index += 1) {
+                        files.add(publisherProjectFile(payload.getString("projectId"), fileIds.getString(index)));
+                    }
+                    JSONArray digests = new JSONArray();
+                    for (PublisherBuilds.Digest digest : PublisherBuilds.digestFiles(files, progress)) {
+                        digests.put(new JSONObject()
+                            .put("sizeBytes", digest.sizeBytes)
+                            .put("sha256", digest.sha256));
+                    }
+                    return bridgeSuccess(digests);
+                }
+                case "uploadPublisherBuild": {
+                    JSONArray fieldPairs = payload.getJSONArray("fields");
+                    List<String[]> fields = new ArrayList<>();
+                    for (int index = 0; index < fieldPairs.length(); index += 1) {
+                        JSONArray pair = fieldPairs.getJSONArray(index);
+                        fields.add(new String[] { pair.getString(0), pair.getString(1) });
+                    }
+                    publisherBuilds.upload(
+                        payload.getString("exportId"),
+                        payload.getString("path"),
+                        payload.getString("url"),
+                        fields,
+                        progress
+                    );
+                    return bridgeSuccess(true);
+                }
+                default:
+                    throw new IllegalArgumentException("Unsupported publisher method.");
+            }
+        } catch (Throwable error) {
+            return bridgeFailure(publisherFailure(error));
+        }
+    }
+
+    // The Web export's package.bin (kind "package") or its whole ZIP (kind
+    // "zip"), made by the exporter from the project's files on disk.
+    private PublisherBuilds.Build createPublisherBuild(
+        JSONObject payload,
+        NativeExporter.ProgressListener progress
+    ) throws Exception {
+        String kind = payload.getString("kind");
+        if (!"package".equals(kind) && !"zip".equals(kind)) {
+            throw new IllegalArgumentException("Unsupported build kind.");
+        }
+        JSONObject nativePayload = new JSONObject();
+        nativePayload.put("kind", kind);
+        nativePayload.put(
+            "assets",
+            buildDistributionZipAssets(
+                safePathSegment(payload.getString("projectId")),
+                payload.optJSONArray("fileEntries")
+            )
+        );
+        nativePayload.put("instructionsJson", payload.getString("instructionsJson"));
+        for (String key : new String[] { "indexHtml", "mainJs", "manifestJson", "webIconFileId" }) {
+            String value = optionalJsonString(payload, key);
+            if (value != null) {
+                nativePayload.put(key, value);
+            }
+        }
+        return publisherBuilds.create("package".equals(kind) ? ".bin" : ".zip", file -> {
+            nativePayload.put("outputPath", file.getAbsolutePath());
+            try {
+                NativeExporter.createPublisherBuild(nativePayload, progress);
+            } catch (NativeExporter.ExportFailure error) {
+                throw publisherFailure(error);
+            }
+            if ("zip".equals(kind)) {
+                validateDistributionZip(file, true);
+            }
+        });
+    }
+
+    // A ZIP Creator lists, such as an asset pack's or a project template's:
+    // project files by id, small bytes made in JavaScript, and folders.
+    private PublisherBuilds.Build createPublisherZipBuild(
+        JSONObject payload,
+        NativeExporter.ProgressListener progress
+    ) throws Exception {
+        String projectId = payload.getString("projectId");
+        JSONArray entries = payload.getJSONArray("entries");
+        JSONArray nativeEntries = new JSONArray();
+        for (int index = 0; index < entries.length(); index += 1) {
+            JSONObject entry = entries.getJSONObject(index);
+            String kind = entry.getString("kind");
+            JSONObject nativeEntry = new JSONObject()
+                .put("kind", kind)
+                .put("name", entry.getString("name"));
+            if ("file".equals(kind)) {
+                nativeEntry.put(
+                    "path",
+                    publisherProjectFile(projectId, entry.getString("fileId")).getAbsolutePath()
+                );
+            } else if ("bytes".equals(kind)) {
+                nativeEntry.put("base64", entry.getString("base64"));
+            } else if (!"folder".equals(kind)) {
+                throw new IllegalArgumentException("Unsupported ZIP entry.");
+            }
+            nativeEntries.put(nativeEntry);
+        }
+        JSONObject nativePayload = new JSONObject().put("entries", nativeEntries);
+        return publisherBuilds.create(".zip", file -> {
+            nativePayload.put("outputPath", file.getAbsolutePath());
+            try {
+                NativeExporter.createPublisherZipBuild(nativePayload, progress);
+            } catch (NativeExporter.ExportFailure error) {
+                throw publisherFailure(error);
+            }
+        });
+    }
+
+    private File publisherProjectFile(String projectId, String fileId) throws Exception {
+        String safeFileId = safePathSegment(fileId);
+        File file = resolveSafeRelativeFile(
+            new File(getProjectRoot(safePathSegment(projectId)), "files"),
+            safeFileId
+        );
+        if (!file.isFile()) {
+            throw new CodedException("buildFailed", "Required project file is missing: " + safeFileId);
+        }
+        return file;
+    }
+
+    private static JSONObject publisherBuildJson(PublisherBuilds.Build build) throws Exception {
+        return new JSONObject()
+            .put("path", build.file.getAbsolutePath())
+            .put("sizeBytes", build.sizeBytes)
+            .put("sha256", build.sha256);
+    }
+
+    // Keeps a coded failure; the exporter's keeps its code (buildFailed or
+    // tooLarge); anything else failed the build.
+    private static CodedException publisherFailure(Throwable error) {
+        if (error instanceof CodedException) {
+            return (CodedException) error;
+        }
+        if (error instanceof NativeExporter.ExportFailure) {
+            return new CodedException(((NativeExporter.ExportFailure) error).code, error.getMessage());
+        }
+        String message = error.getMessage();
+        return new CodedException(
+            "buildFailed",
+            message == null || message.trim().isEmpty() ? error.getClass().getSimpleName() : message
+        );
     }
 
     private TempFolders tempFolders() {
@@ -4295,84 +4714,66 @@ public class MainActivity extends Activity {
         Os.rename(stagedRoot.getAbsolutePath(), projectRoot.getAbsolutePath());
     }
 
-    private JSONObject exportProjectFolderToTreeUri(
-        String projectId,
-        String destinationUriString
-    ) throws Exception {
-        String safeProjectId = safePathSegment(projectId);
-        String normalizedUri = destinationUriString == null
-            ? ""
-            : destinationUriString.trim();
+    /**
+     * Saves the project as a zip (see {@link ProjectExportZip}) to a document
+     * from the save file picker, streaming it there directly. A failed export
+     * deletes the document.
+     */
+    private JSONObject exportProjectZipToUri(String projectId, String uriString)
+        throws Exception {
+        String normalizedUri = uriString == null ? "" : uriString.trim();
         if (normalizedUri.isEmpty()) {
-            throw new IllegalArgumentException("Export destination is required.");
+            throw new IllegalArgumentException("Save location is required.");
         }
-
-        File projectDbFile = getProjectDatabaseFile(safeProjectId);
-        File projectRoot = getProjectRoot(safeProjectId);
-        File projectFilesRoot = new File(projectRoot, "files");
-        if (!projectDbFile.isFile() || !projectFilesRoot.isDirectory()) {
-            throw new IllegalArgumentException("Project storage was not found.");
-        }
-
-        checkpointProjectDatabaseForExport(safeProjectId);
-        JSONObject projectInfo = readProjectInfoFromDatabaseFile(projectDbFile);
-        String projectInfoId = safePathSegment(projectInfo.optString("id", ""));
-        if (!safeProjectId.equals(projectInfoId)) {
-            throw new IllegalArgumentException("Project storage id does not match.");
-        }
-        validateProjectDatabaseForExport(projectDbFile);
-        String exportFolderName = resolveProjectExportFolderName(projectInfo);
-
-        Uri treeUri = Uri.parse(normalizedUri);
-        Uri destinationRootUri = getTreeRootDocumentUri(treeUri);
-        Uri exportRootUri = null;
+        Uri destinationUri = Uri.parse(normalizedUri);
+        boolean cleanupOnFailure = claimPendingSaveDocument(destinationUri);
 
         try {
-            exportRootUri = createChildDirectory(
-                destinationRootUri,
-                exportFolderName
-            );
-            Uri incompleteMarkerUri = createChildFile(
-                exportRootUri,
-                EXPORT_INCOMPLETE_MARKER_NAME,
-                "text/plain"
-            );
-            writeBytesToUriAndVerify(
-                incompleteMarkerUri,
-                EXPORT_INCOMPLETE_MARKER_CONTENT.getBytes(StandardCharsets.UTF_8)
-            );
-            copyFileToDocumentDirectory(
-                projectDbFile,
-                exportRootUri,
-                "project.db",
-                "application/octet-stream"
-            );
+            String safeProjectId = safePathSegment(projectId);
+            File projectDbFile = getProjectDatabaseFile(safeProjectId);
+            File projectRoot = getProjectRoot(safeProjectId);
+            File projectFilesRoot = new File(projectRoot, "files");
+            if (!projectDbFile.isFile() || !projectFilesRoot.isDirectory()) {
+                throw new IllegalArgumentException("Project storage was not found.");
+            }
 
-            Uri filesUri = createChildDirectory(exportRootUri, "files");
-            copyFileDirectoryContentsToDocumentDirectory(
-                projectFilesRoot,
-                filesUri
-            );
-            if (!deletePublishedUri(incompleteMarkerUri)) {
-                throw new IllegalStateException(
-                    "Failed to finalize project export."
+            checkpointProjectDatabaseForExport(safeProjectId);
+            JSONObject projectInfo = readProjectInfoFromDatabaseFile(projectDbFile);
+            String projectInfoId = safePathSegment(projectInfo.optString("id", ""));
+            if (!safeProjectId.equals(projectInfoId)) {
+                throw new IllegalArgumentException("Project storage id does not match.");
+            }
+            validateProjectDatabaseForExport(projectDbFile);
+
+            long writtenSize;
+            try (
+                OutputStream output = getContentResolver()
+                    .openOutputStream(destinationUri, "wt")
+            ) {
+                if (output == null) {
+                    throw new IllegalStateException("Failed to open save location.");
+                }
+                writtenSize = ProjectExportZip.write(
+                    projectDbFile,
+                    projectFilesRoot,
+                    new File(projectRoot, "file-metadata"),
+                    output
                 );
             }
+            assertUriSize(destinationUri, writtenSize);
 
             JSONObject result = new JSONObject();
-            result.put("uri", exportRootUri.toString());
-            result.put("name", exportFolderName);
+            result.put("uri", destinationUri.toString());
+            result.put(
+                "name",
+                resolveContentDisplayName(destinationUri, destinationUri.toString())
+            );
             return result;
         } catch (Throwable error) {
-            if (exportRootUri == null) {
-                throw asException(error);
-            }
             throw createPublicationFailure(
-                "Failed to export project folder \"" +
-                exportFolderName +
-                "\".",
-                exportRootUri,
-                true,
+                "Failed to save the project ZIP.",
+                destinationUri,
+                cleanupOnFailure,
                 error
             );
         }
@@ -4390,12 +4791,19 @@ public class MainActivity extends Activity {
             SQLiteDatabase.OPEN_READWRITE
         );
         try (
-            Cursor ignored = database.rawQuery(
+            Cursor checkpoint = database.rawQuery(
                 "PRAGMA wal_checkpoint(TRUNCATE)",
                 null
             )
         ) {
-            // Materialize pending WAL frames into project.db before copying it.
+            // A cursor runs its statement only once it is read. The zip holds
+            // project.db alone, so a busy checkpoint, which leaves committed
+            // changes in project.db-wal, stops the export.
+            if (checkpoint.moveToFirst() && checkpoint.getInt(0) != 0) {
+                throw new IllegalStateException(
+                    "The project database is busy. Try exporting again."
+                );
+            }
         } finally {
             database.close();
         }
@@ -4413,15 +4821,6 @@ public class MainActivity extends Activity {
         } finally {
             database.close();
         }
-    }
-
-    private String resolveProjectExportFolderName(JSONObject projectInfo) {
-        String title = ProjectBackup.sanitizeFolderTitle(projectInfo.optString("name", ""), "RouteVN Project");
-        String timestamp = new SimpleDateFormat(
-            "yyyyMMdd-HHmmss",
-            Locale.US
-        ).format(new Date());
-        return title + "-" + timestamp;
     }
 
     private String getProjectDatabasePath(String projectId) {
@@ -5281,55 +5680,6 @@ public class MainActivity extends Activity {
         return childUri;
     }
 
-    private Uri createChildDirectory(Uri parentDocumentUri, String directoryName)
-        throws Exception {
-        if (
-            findChildDocument(parentDocumentUri, directoryName, true) != null ||
-            findChildDocument(parentDocumentUri, directoryName, false) != null
-        ) {
-            throw new IllegalStateException(
-                "A file or folder named " + directoryName + " already exists."
-            );
-        }
-
-        Uri childUri = DocumentsContract.createDocument(
-            getContentResolver(),
-            parentDocumentUri,
-            DocumentsContract.Document.MIME_TYPE_DIR,
-            directoryName
-        );
-        if (childUri == null) {
-            throw new IllegalStateException("Failed to create export folder.");
-        }
-        return childUri;
-    }
-
-    private Uri createChildFile(
-        Uri parentDocumentUri,
-        String filename,
-        String mimeType
-    ) throws Exception {
-        if (
-            findChildDocument(parentDocumentUri, filename, false) != null ||
-            findChildDocument(parentDocumentUri, filename, true) != null
-        ) {
-            throw new IllegalStateException(
-                "A file named " + filename + " already exists."
-            );
-        }
-
-        Uri childUri = DocumentsContract.createDocument(
-            getContentResolver(),
-            parentDocumentUri,
-            normalizeMimeType(mimeType),
-            filename
-        );
-        if (childUri == null) {
-            throw new IllegalStateException("Failed to create export file.");
-        }
-        return childUri;
-    }
-
     private String resolveDocumentDisplayName(Uri documentUri, String fallback) {
         String[] projection = new String[] {
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -5350,65 +5700,6 @@ public class MainActivity extends Activity {
         }
 
         return fallback;
-    }
-
-    private void copyFileDirectoryContentsToDocumentDirectory(
-        File sourceDirectory,
-        Uri outputDirectoryUri
-    ) throws Exception {
-        File[] children = sourceDirectory.listFiles();
-        if (children == null) {
-            throw new IllegalStateException(
-                "Failed to read project files for export."
-            );
-        }
-
-        for (File child : children) {
-            String childName = sanitizeExportFilename(child.getName());
-            if (child.isDirectory()) {
-                Uri childDirectoryUri = createChildDirectory(
-                    outputDirectoryUri,
-                    childName
-                );
-                copyFileDirectoryContentsToDocumentDirectory(
-                    child,
-                    childDirectoryUri
-                );
-                continue;
-            }
-
-            if (child.isFile()) {
-                copyFileToDocumentDirectory(
-                    child,
-                    outputDirectoryUri,
-                    childName,
-                    URLConnection.guessContentTypeFromName(childName)
-                );
-            }
-        }
-    }
-
-    private void copyFileToDocumentDirectory(
-        File sourceFile,
-        Uri outputDirectoryUri,
-        String filename,
-        String mimeType
-    ) throws Exception {
-        Uri outputFileUri = createChildFile(
-            outputDirectoryUri,
-            sanitizeExportFilename(filename),
-            mimeType
-        );
-        try {
-            copyFileToUriAndVerify(sourceFile, outputFileUri);
-        } catch (Throwable error) {
-            throw createPublicationFailure(
-                "Failed to save export file \"" + filename + "\".",
-                outputFileUri,
-                true,
-                error
-            );
-        }
     }
 
     private void copyDocumentDirectoryContents(Uri directoryUri, File outputDirectory)
@@ -5702,14 +5993,6 @@ public class MainActivity extends Activity {
     }
 
     private String sanitizeImportedFilename(String filename) {
-        String resolvedFilename = filename == null ? "" : filename.trim();
-        if (resolvedFilename.isEmpty()) {
-            resolvedFilename = "file";
-        }
-        return resolvedFilename.replaceAll("[\\\\/]+", "-");
-    }
-
-    private String sanitizeExportFilename(String filename) {
         String resolvedFilename = filename == null ? "" : filename.trim();
         if (resolvedFilename.isEmpty()) {
             resolvedFilename = "file";

@@ -5,7 +5,10 @@ import {
   handleAfterMount,
   handleDetailHeaderClick,
   handleEditFormAction,
+  handleBlockedDeleteDialogClose,
   handleFileExplorerAction,
+  handleItemDelete,
+  handleMobileDetailDeleteClick,
   handleMobileDetailOpenClick,
   handleTransformItemDoubleClick,
   handleTransformItemEdit,
@@ -28,6 +31,7 @@ const createRefreshDeps = (repositoryState, overrides = {}) => {
     projectService: {
       getRepositoryState: vi.fn(() => repositoryState),
       requestTransformThumbnails: vi.fn(async () => {}),
+      prepareResourceUsage: vi.fn(async () => {}),
       ...overrides.projectService,
     },
     store: {
@@ -186,6 +190,8 @@ describe("transforms.handlers", () => {
     expect(
       deps.projectService.requestTransformThumbnails,
     ).toHaveBeenCalledWith();
+    // Finding where transforms are used starts too, ahead of a delete.
+    expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
   });
 
   it("asks for a name before creating a transform", async () => {
@@ -338,6 +344,148 @@ describe("transforms.handlers", () => {
       parentId: "folder-1",
       position: "after",
       positionTargetId: "transform-1",
+    });
+  });
+
+  describe("deleting a transform that is used", () => {
+    const SCENE_USAGE = {
+      type: "scene",
+      id: "scene-1",
+      name: "Opening",
+      lines: [],
+    };
+    const repositoryState = {
+      project: {},
+      transforms: {
+        tree: [{ id: "folder-1", children: [{ id: "transform-1" }] }],
+        items: {
+          "folder-1": { id: "folder-1", type: "folder", name: "Moves" },
+          "transform-1": {
+            id: "transform-1",
+            type: "transform",
+            name: "Slide in",
+          },
+        },
+      },
+    };
+    const createDeleteDeps = ({ usage, folderUsage } = {}) =>
+      createRefreshDeps(repositoryState, {
+        projectService: {
+          ensureRepository: vi.fn(async () => {}),
+          getState: vi.fn(() => repositoryState),
+          getResourceUsage: vi.fn(async () => usage),
+          getResourceFolderUsage: vi.fn(async () => folderUsage),
+          deleteTransforms: vi.fn(async () => ({ valid: true })),
+        },
+        store: {
+          openBlockedDeleteDialog: vi.fn(),
+          openBlockedFolderDeleteDialog: vi.fn(),
+          closeBlockedDeleteDialog: vi.fn(),
+        },
+      });
+
+    it("lists where it is used instead of deleting it", async () => {
+      const deps = createDeleteDeps({
+        usage: { usages: [SCENE_USAGE], blocksDelete: true },
+      });
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "transform-1" } },
+      });
+
+      expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+        resourceType: "transforms",
+        resourceId: "transform-1",
+      });
+      expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+        itemId: "transform-1",
+      });
+      expect(deps.render).toHaveBeenCalled();
+      expect(deps.projectService.deleteTransforms).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists where it is used when deleted from the mobile detail sheet", async () => {
+      const deps = createDeleteDeps({
+        usage: { usages: [SCENE_USAGE], blocksDelete: true },
+      });
+      deps.store.setSelectedItemId({ itemId: "transform-1" });
+
+      await handleMobileDetailDeleteClick(deps);
+
+      expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+        itemId: "transform-1",
+      });
+      expect(deps.projectService.deleteTransforms).not.toHaveBeenCalled();
+    });
+
+    it("deletes a transform nothing uses", async () => {
+      const deps = createDeleteDeps({
+        usage: { usages: [], blocksDelete: false },
+      });
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "transform-1" } },
+      });
+
+      expect(deps.store.openBlockedDeleteDialog).not.toHaveBeenCalled();
+      expect(deps.projectService.deleteTransforms).toHaveBeenCalledWith({
+        transformIds: ["transform-1"],
+      });
+    });
+
+    it("lists where it is used when the file explorer deletes it", async () => {
+      const deps = createDeleteDeps({
+        usage: { usages: [SCENE_USAGE], blocksDelete: true },
+      });
+
+      await handleFileExplorerAction(deps, {
+        _event: {
+          detail: { itemId: "transform-1", item: { value: "delete-item" } },
+        },
+      });
+
+      expect(deps.store.openBlockedDeleteDialog).toHaveBeenCalledWith({
+        itemId: "transform-1",
+      });
+      expect(deps.projectService.deleteTransforms).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists the used transforms of a folder instead of deleting it", async () => {
+      const deps = createDeleteDeps({
+        folderUsage: {
+          items: [
+            { id: "transform-1", name: "Slide in", usages: [SCENE_USAGE] },
+          ],
+          blocksDelete: true,
+        },
+      });
+
+      await handleFileExplorerAction(deps, {
+        _event: {
+          detail: { itemId: "folder-1", item: { value: "delete-item" } },
+        },
+      });
+
+      expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+        resourceType: "transforms",
+        folderId: "folder-1",
+        characterId: undefined,
+      });
+      expect(deps.store.openBlockedFolderDeleteDialog).toHaveBeenCalledWith({
+        folderId: "folder-1",
+      });
+      expect(deps.projectService.deleteTransforms).not.toHaveBeenCalled();
+    });
+
+    it("closes the list", () => {
+      const deps = createDeleteDeps();
+
+      handleBlockedDeleteDialogClose(deps);
+
+      expect(deps.store.closeBlockedDeleteDialog).toHaveBeenCalledOnce();
+      expect(deps.render).toHaveBeenCalledOnce();
     });
   });
 });

@@ -11,6 +11,8 @@ import {
 } from "../../clients/android/bridge.js";
 import { createApkExportProgressClient } from "../../clients/apkExportProgress.js";
 import { createMobileAndroidApkExport } from "../shared/mobileAndroidApkExport.js";
+import { createMobileWindowsExport } from "../shared/mobileWindowsExport.js";
+import { createNativePublisherUploads } from "../shared/nativePublisherUploads.js";
 import { assertSafeAndroidStorageSegment } from "../../clients/android/storagePaths.js";
 import { getAndroidProjectFileUrl } from "./projectFileUrls.js";
 import {
@@ -510,7 +512,7 @@ const createDistributionZipBytes = async ({
   return zipBytes;
 };
 
-const androidApkExport = createMobileAndroidApkExport({
+const nativeExportOptions = {
   callBridge: (method, payload) =>
     callAndroidBridge(method, payload, { timeoutMs: NO_BRIDGE_TIMEOUT }),
   progressClient: createApkExportProgressClient(),
@@ -520,9 +522,20 @@ const androidApkExport = createMobileAndroidApkExport({
       { label: "Android project id" },
     ),
   assertSafeFileId: assertSafeProjectFileId,
+};
+
+const androidApkExport = createMobileAndroidApkExport({
+  ...nativeExportOptions,
   encodeBase64: uint8ArrayToBase64,
   discardSaveDocument: (uri) =>
     callAndroidBridge("discardPendingSaveDocument", { uri }),
+});
+
+const windowsExport = createMobileWindowsExport(nativeExportOptions);
+
+const publisherUploads = createNativePublisherUploads({
+  ...nativeExportOptions,
+  encodeBase64: uint8ArrayToBase64,
 });
 
 const createNativeDistributionZipStreamedToPath = async ({
@@ -837,6 +850,8 @@ export const createAndroidProjectServiceAdapters = ({
     },
 
     ...androidApkExport,
+    ...windowsExport,
+    ...publisherUploads,
 
     promptDistributionZipPath: async ({
       zipName,

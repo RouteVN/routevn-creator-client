@@ -2,8 +2,12 @@ use jni::objects::{JClass, JObject, JString, JValue};
 use jni::sys::{jint, jstring};
 use jni::{JNIEnv, JavaVM};
 use routevn_android_export::{ErrorCode, host};
-use routevn_exporter::{ZipAssetInput, ZipExportProgress, ZipExportStats};
+use routevn_exporter::{
+    ZipAssetInput, ZipExportProgress, ZipExportProgressCallback, ZipExportStats,
+};
 use serde::{Deserialize, Serialize};
+
+mod publisher_build;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -209,20 +213,13 @@ impl JavaProgressListener {
     }
 }
 
-/// Which archive an Android export call writes.
-#[derive(Clone, Copy)]
-enum AndroidExportFormat {
-    Apk,
-    Bundle,
-}
-
-/// Runs an Android export for `NativeExporter` and returns the exporter's
-/// JSON response.
-fn run_android_export(
+/// Runs an export for `NativeExporter` with `run`, one of the exporters' JSON
+/// interfaces, and returns its JSON response.
+fn run_export(
     env: &mut JNIEnv,
     payload_json: &JString,
     listener: &JObject,
-    format: AndroidExportFormat,
+    run: fn(&str, Option<&ZipExportProgressCallback<'_>>) -> String,
 ) -> String {
     let payload = match java_string_to_string(env, payload_json) {
         Ok(payload) => payload,
@@ -244,10 +241,7 @@ fn run_android_export(
             progress.emit(update);
         }
     };
-    match format {
-        AndroidExportFormat::Apk => host::export_apk(&payload, Some(&on_progress)),
-        AndroidExportFormat::Bundle => host::export_app_bundle(&payload, Some(&on_progress)),
-    }
+    run(&payload, Some(&on_progress))
 }
 
 #[unsafe(no_mangle)]
@@ -257,7 +251,7 @@ pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeExportAndro
     payload_json: JString,
     listener: JObject,
 ) -> jstring {
-    let json = run_android_export(&mut env, &payload_json, &listener, AndroidExportFormat::Apk);
+    let json = run_export(&mut env, &payload_json, &listener, host::export_apk);
     new_java_string(&mut env, json)
 }
 
@@ -268,11 +262,69 @@ pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeExportAndro
     payload_json: JString,
     listener: JObject,
 ) -> jstring {
-    let json = run_android_export(
+    let json = run_export(&mut env, &payload_json, &listener, host::export_app_bundle);
+    new_java_string(&mut env, json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeWindowsExportCapabilities(
+    mut env: JNIEnv,
+    _class: JClass,
+    template_path: JString,
+) -> jstring {
+    let json = match java_string_to_string(&mut env, &template_path) {
+        Ok(template_path) => routevn_windows_export::host::capabilities(&template_path),
+        Err(_) => {
+            r#"{"available":false,"reason":"The Windows exporter is unavailable."}"#.to_string()
+        }
+    };
+    new_java_string(&mut env, json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeExportWindowsExecutable(
+    mut env: JNIEnv,
+    _class: JClass,
+    payload_json: JString,
+    listener: JObject,
+) -> jstring {
+    let json = run_export(
         &mut env,
         &payload_json,
         &listener,
-        AndroidExportFormat::Bundle,
+        routevn_windows_export::host::export_portable_executable,
+    );
+    new_java_string(&mut env, json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeCreatePublisherBuild(
+    mut env: JNIEnv,
+    _class: JClass,
+    payload_json: JString,
+    listener: JObject,
+) -> jstring {
+    let json = run_export(
+        &mut env,
+        &payload_json,
+        &listener,
+        publisher_build::create_build,
+    );
+    new_java_string(&mut env, json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_routevn_creator_NativeExporter_nativeCreatePublisherZipBuild(
+    mut env: JNIEnv,
+    _class: JClass,
+    payload_json: JString,
+    listener: JObject,
+) -> jstring {
+    let json = run_export(
+        &mut env,
+        &payload_json,
+        &listener,
+        publisher_build::create_zip_build,
     );
     new_java_string(&mut env, json)
 }

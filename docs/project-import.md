@@ -98,6 +98,25 @@ leading-`/` entry name (reported as `invalidArchive`). Other library behavior (e
 compression, duplicate raw names) is reported as `invalidArchive`. A rejection is always safe: nothing
 reaches app storage or the chosen folder.
 
+## Exporting a project (Android and iOS)
+
+On Android and iOS, the project page's actions menu offers **Export source** for a local project. It asks
+where to save `<project name>-<yyyyMMdd-HHmmss>.zip` with the save file picker (the system save dialog on
+Android; a folder in Files on iOS, where a taken name gets a ` (2)` suffix). The name follows the project
+folder rules: characters file systems refuse become spaces, leading dots are dropped, and the project name is
+cut to 80 characters and 200 UTF-8 bytes. The export writes the zip that zip import
+accepts: `project.db` at the root, and the regular files directly inside `files/` and `file-metadata/` under
+the same names. Dot files, such as unfinished writes, and folders are left out. The database and metadata are
+deflated; media are stored as they are.
+
+The project is released and its database checkpointed first, so the zip holds every committed change. Native
+code streams the zip in one pass (`ProjectExportZip` on both platforms), so a large project is never held in
+memory and the central directory is written once, with Zip64 records only when sizes, offsets or the entry
+count need them. Android writes it straight into the chosen document, checks the saved size, and deletes the
+document when the export fails. iOS builds it in a staging folder, after checking that the device has room for
+it plus 100 MiB, and moves it into the chosen folder only when it is complete. The zip can be larger than the 4 GiB or 50,000 entries that import accepts; such a zip can still be
+extracted and imported as a folder.
+
 ## URL download (Rule C)
 
 The URL is assumed to be a zip. `parseProjectImportUrl` (`src/internal/projectImportUrl.js`) accepts only
@@ -234,7 +253,7 @@ Every native error message is `<code>: <detail>` using only the seven native cod
 **The download is a general operation.** `download_file` / `downloadFile` is a plain GET of one URL into a new
 file. It knows nothing about projects, zips or Google Drive: link rewriting, the zip's meaning and the Drive
 error hint are JavaScript (`projectImportUrl.js`, `projectImportFlows.js`). Every caller gets the same rules: https
-only (http for loopback hosts), no credentials in the URL, at most 5 redirects with every hop checked again,
+only (http for loopback hosts; on Android only in a debug build), no credentials in the URL, at most 5 redirects with every hop checked again,
 15 s connect and 30 s stalled-read timeouts, `Accept-Encoding: identity` (the bytes are saved as sent), a
 `maxBytes` limit, a destination that must not exist (it is never overwritten) and the partial file removed on
 failure. It returns `{ finalUrl, contentDisposition?, bytes }` and reports `{ current, total }` progress. Its

@@ -8,6 +8,7 @@ import { getLocalProjectPathFromPayload } from "../../../internal/localProjectRo
 import { normalizeTheme } from "../../../internal/theme.js";
 import { noopErrorTracker } from "../../clients/errorReporting.js";
 import { createAssetStoreClient } from "../../clients/assetStoreClient.js";
+import { createCreatorUploadClient } from "../../clients/creatorUploadClient.js";
 import { createProjectTemplateDownloadService } from "./projectTemplateDownloadService.js";
 import { createDeviceFactsClient } from "../../clients/deviceFacts.js";
 
@@ -32,6 +33,7 @@ export const createAppServiceCore = ({
   windowMetricsClient,
   uiConfig,
   assetStoreClient,
+  creatorUploadClient = createCreatorUploadClient(),
 }) => {
   const getCurrentProjectId = () => {
     return router.getPayload()?.p ?? "";
@@ -99,7 +101,9 @@ export const createAppServiceCore = ({
   });
 
   // A view or a download of an asset store pack names this device and the
-  // app's active language.
+  // app's active language. A pack's or template's page also asks for what it
+  // shows in that language.
+  const getUiLanguage = () => appShellService.getAppLocaleUsage().uiLanguage;
   const assetStore =
     assetStoreClient ??
     createAssetStoreClient({
@@ -108,8 +112,9 @@ export const createAppServiceCore = ({
         platform,
         distribution,
         appVersion,
-        getUiLanguage: () => appShellService.getAppLocaleUsage().uiLanguage,
+        getUiLanguage,
       }).get,
+      getLanguage: getUiLanguage,
     });
 
   const projectTemplateDownloads = createProjectTemplateDownloadService({
@@ -170,6 +175,24 @@ export const createAppServiceCore = ({
 
     getTheme,
     applyTheme,
+
+    // Where an upload code's build goes in RouteVN Publisher, and a signed
+    // form to upload it with. Each call replaces the code's previous upload.
+    prepareBuildUpload({ code, publicationTypes }) {
+      return creatorUploadClient.prepareBuildUpload({ code, publicationTypes });
+    },
+
+    // Reports an uploaded build and waits for RouteVN's check of it: DONE or
+    // REJECTED with its code, or undefined once `isCancelled()` is true.
+    waitForBuildCheck({ code, storageKey, sizeBytes, sha256, isCancelled }) {
+      return creatorUploadClient.waitForBuildCheck({
+        code,
+        storageKey,
+        sizeBytes,
+        sha256,
+        isCancelled,
+      });
+    },
 
     // Free packs from the RouteVN asset store, newest first.
     listAssetStorePacks({ cursor, query, assetTypes } = {}) {

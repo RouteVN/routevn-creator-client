@@ -35,7 +35,7 @@ const ensureAndroidProjectExportCallback = () => {
   };
 };
 
-const requestNativeAndroidProjectExport = ({ projectId, destinationUri }) => {
+const requestNativeAndroidProjectExport = ({ projectId, uri }) => {
   const requestId = createAndroidProjectExportRequestId();
   ensureAndroidProjectExportCallback();
 
@@ -43,10 +43,10 @@ const requestNativeAndroidProjectExport = ({ projectId, destinationUri }) => {
     pendingAndroidProjectExports.set(requestId, { resolve, reject });
 
     void Promise.resolve(
-      callAndroidBridge("exportProjectFolder", {
+      callAndroidBridge("exportProjectZip", {
         requestId,
         projectId,
-        destinationUri,
+        uri,
       }),
     ).catch((error) => {
       pendingAndroidProjectExports.delete(requestId);
@@ -96,18 +96,30 @@ export const createProjectService = ({
   return {
     ...projectService,
 
-    async exportProjectFolder({ projectId, destinationUri } = {}) {
+    // Saves the project as a zip to `uri`, a document from the save file
+    // picker. Native code deletes the document when the export fails; until it
+    // takes the document over, a failure here removes it instead.
+    async exportProjectZip({ projectId, uri } = {}) {
       const targetProjectId = projectId || projectService.getEnsuredProjectId();
-      if (!targetProjectId) {
-        throw new Error("No project selected.");
-      }
-
-      await projectService.releaseProjectRuntime(targetProjectId);
       try {
+        if (!targetProjectId) {
+          throw new Error("No project selected.");
+        }
+        await projectService.releaseProjectRuntime(targetProjectId);
         return await requestNativeAndroidProjectExport({
           projectId: targetProjectId,
-          destinationUri,
+          uri,
         });
+      } catch (error) {
+        try {
+          await callAndroidBridge("discardPendingSaveDocument", { uri });
+        } catch (discardError) {
+          console.error(
+            "Failed to remove the unused project zip:",
+            discardError,
+          );
+        }
+        throw error;
       } finally {
         try {
           await projectService.ensureRepository();

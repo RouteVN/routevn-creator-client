@@ -1,10 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   selectViewData,
   setItems,
+  setSelectedFolderId,
+  setSelectedItemId,
 } from "../../src/pages/layouts/layouts.store.js";
 import { EN_I18N } from "../support/i18n.js";
+
+const layoutsData = {
+  items: {
+    "folder-1": { id: "folder-1", type: "folder", name: "Menus" },
+    "layout-1": {
+      id: "layout-1",
+      type: "layout",
+      name: "Layout One",
+      layoutType: "general",
+      description: "Title screen.",
+      parentId: "folder-1",
+    },
+  },
+  tree: [{ id: "folder-1", children: [{ id: "layout-1" }] }],
+};
 
 describe("layouts.store", () => {
   it("labels the detail action as Layout Editor", () => {
@@ -149,5 +169,60 @@ describe("layouts.store", () => {
         hasChildFolders: false,
       }),
     );
+  });
+
+  it("ends the detail panel with where the layout is used", () => {
+    const state = createInitialState();
+    setItems({ state }, { data: layoutsData });
+    setSelectedItemId({ state }, { itemId: "layout-1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(viewData.detailFields.at(-1)).toEqual({
+      type: "slot",
+      slot: "resource-usage",
+      label: "",
+    });
+    expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+      slot: "resource-usage",
+    });
+  });
+
+  it("shows no usage list for a folder", () => {
+    const state = createInitialState();
+    setItems({ state }, { data: layoutsData });
+    setSelectedFolderId({ state }, { folderId: "folder-1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(viewData.detailFields.map((field) => field.slot)).not.toContain(
+      "resource-usage",
+    );
+  });
+
+  it("names the layout or folder that cannot be deleted", () => {
+    const state = createInitialState();
+    setItems({ state }, { data: layoutsData });
+
+    openBlockedDeleteDialog({ state }, { itemId: "layout-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "layout-1",
+      blockedDeleteItemName: "Layout One",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Menus",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
   });
 });

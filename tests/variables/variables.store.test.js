@@ -1,11 +1,104 @@
 import { describe, expect, it } from "vitest";
 import {
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   selectViewData,
   setItems,
+  setSelectedFolderId,
   setSelectedItemId,
+  setUiConfig,
 } from "../../src/pages/variables/variables.store.js";
 import { EN_I18N } from "../support/i18n.js";
+
+const USAGE_VARIABLES_DATA = {
+  items: {
+    folder1: { id: "folder1", type: "folder", name: "Progress" },
+    score: {
+      id: "score",
+      type: "variable",
+      variableType: "number",
+      name: "Score",
+      scope: "context",
+      default: 0,
+    },
+    label: {
+      id: "label",
+      type: "variable",
+      variableType: "string",
+      name: "Label",
+      computed: { expr: { var: "variables.score" } },
+    },
+  },
+  tree: [{ id: "folder1", children: [{ id: "score" }, { id: "label" }] }],
+};
+
+describe("variables.store usage", () => {
+  it.each([
+    { inputMode: "mouse", itemId: "score" },
+    { inputMode: "touch", itemId: "score" },
+    { inputMode: "mouse", itemId: "label" },
+    { inputMode: "touch", itemId: "label" },
+  ])(
+    "ends the $inputMode detail panel of $itemId with where it is used",
+    ({ inputMode, itemId }) => {
+      const state = createInitialState();
+      setUiConfig({ state }, { uiConfig: { inputMode } });
+      setItems({ state }, { variablesData: USAGE_VARIABLES_DATA });
+      setSelectedItemId({ state }, { itemId });
+
+      const viewData = selectViewData({ state, i18n: EN_I18N });
+
+      expect(viewData.detailFields.at(-1)).toEqual({
+        type: "slot",
+        slot: "resource-usage",
+        label: "",
+      });
+      expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+        slot: "resource-usage",
+      });
+    },
+  );
+
+  it("leaves the usage out of a folder's detail panel", () => {
+    const state = createInitialState();
+    setItems({ state }, { variablesData: USAGE_VARIABLES_DATA });
+    setSelectedFolderId({ state }, { folderId: "folder1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(
+      viewData.detailFields.some((field) => field.slot === "resource-usage"),
+    ).toBe(false);
+  });
+
+  it("names the variable or folder that cannot be deleted", () => {
+    const state = createInitialState();
+    setItems({ state }, { variablesData: USAGE_VARIABLES_DATA });
+
+    openBlockedDeleteDialog({ state }, { itemId: "score" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "score",
+      blockedDeleteItemName: "Score",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder1",
+      blockedDeleteFolderName: "Progress",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
+  });
+});
 
 describe("variables.store", () => {
   it("keeps variable resource type separate from value type", () => {

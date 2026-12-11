@@ -70,4 +70,21 @@ for (const fileName of [
   );
 }
 
+// The Windows player template lets the Creator export Windows executables on
+// device.
+await mkdir(join(assetsDir, "player-templates", "windows"), {
+  recursive: true,
+});
+await copyIfPresent(
+  join(
+    rootDir,
+    "src-tauri",
+    "assets",
+    "player-templates",
+    "windows",
+    "RouteVNPlayerTemplate.exe",
+  ),
+  join(assetsDir, "player-templates", "windows", "RouteVNPlayerTemplate.exe"),
+);
+
 console.log(`Android WebView assets copied to ${assetsDir}`);

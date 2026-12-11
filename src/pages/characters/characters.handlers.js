@@ -11,6 +11,11 @@ import {
   showResourcePageError,
 } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   closeMobileResourceFileExplorerAfterSelection,
   handleMobileResourceDetailSheetClose,
   handleMobileResourceFileExplorerClose,
@@ -249,6 +254,7 @@ export const handleBeforeMount = (deps) => {
 
 export const handleAfterMount = (deps) => {
   focusFileExplorerKeyboardScope(deps);
+  prepareResourceUsage(deps);
 };
 
 const refreshCharactersData = async (deps, { selectedItemId } = {}) => {
@@ -293,6 +299,7 @@ const { handleFileExplorerAction, handleFileExplorerTargetChanged } =
     resourceType: "characters",
     refresh: refreshCharactersData,
     copy: ({ i18n }) => selectCharactersPageCopy(i18n),
+    showDeleteBlocked: showResourceDeleteBlocked,
   });
 const {
   focusKeyboardScope: focusFileExplorerKeyboardScope,
@@ -763,43 +770,34 @@ export const handleDialogAvatarClick = async (deps) => {
   }
 };
 
+// A character that something uses, itself or through one of its sprites, is
+// not deleted. The dialog lists where it is used instead.
 export const handleItemDelete = async (deps, payload) => {
-  const { projectService, appService, render } = deps;
+  const { projectService } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
 
-  const state = projectService.getState();
-  const character = state.characters.items[itemId];
-
-  let isUsed = false;
-
-  if (character && character.sprites && character.sprites.items) {
-    for (const spriteId of Object.keys(character.sprites.items)) {
-      const usage = await projectService.checkResourceUsage({
-        itemId: spriteId,
-        checkTargets: ["scenes", "layouts"],
-      });
-      if (usage.isUsed) {
-        isUsed = true;
-        break;
-      }
-    }
-  }
-
-  if (isUsed) {
-    appService.showAlert({
-      message: copy.cannotDeleteResourceInUse,
-    });
-    render();
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "characters",
+    itemId,
+    copy,
+  });
+  if (!canDelete) {
     return;
   }
 
-  // Perform the delete operation
   await projectService.deleteCharacters({
     characterIds: [itemId],
   });
 
   await refreshCharactersData(deps);
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };
 
 export const handleEditDialogClose = (deps) => {

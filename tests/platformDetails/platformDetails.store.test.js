@@ -80,7 +80,7 @@ describe("platformDetails.store", () => {
   });
 
   it.each(["android", "ios"])(
-    "offers Web and Android platform details in the %s app",
+    "offers Web, Windows and Android platform details in the %s app",
     (platform) => {
       const state = createInitialState();
       setPlatform({ state }, { platform });
@@ -92,6 +92,7 @@ describe("platformDetails.store", () => {
         addPlatformMenu: {
           items: [
             { label: "Web", type: "item", value: "web" },
+            { label: "Windows", type: "item", value: "windows" },
             { label: "Android", type: "item", value: "android" },
           ],
         },
@@ -114,26 +115,46 @@ describe("platformDetails.store", () => {
     },
   );
 
-  it.each(["windows", "macos"])(
-    "does not open a %s create dialog on iOS",
+  it.each(["android", "ios"])(
+    "opens a Windows create dialog in the %s app",
     (platform) => {
       const state = createInitialState();
-      setPlatform({ state }, { platform: "ios" });
+      setPlatform({ state }, { platform });
       openPlatformCreateDialog(
         { state },
         {
-          platform,
+          platform: "windows",
           applicationInfo: {
             applicationName: "Project One",
             applicationIdentifier: "com.example.project-one",
           },
         },
       );
-      expect(selectCanAddPlatform({ state }, { platform })).toBe(false);
-      expect(state.isPlatformEditDialogOpen).toBe(false);
-      expect(state.platformDialogPlatform).toBeUndefined();
+      expect(selectCanAddPlatform({ state }, { platform: "windows" })).toBe(
+        true,
+      );
+      expect(state.isPlatformEditDialogOpen).toBe(true);
+      expect(state.platformDialogPlatform).toBe("windows");
     },
   );
+
+  it.each(["macos"])("does not open a %s create dialog on iOS", (platform) => {
+    const state = createInitialState();
+    setPlatform({ state }, { platform: "ios" });
+    openPlatformCreateDialog(
+      { state },
+      {
+        platform,
+        applicationInfo: {
+          applicationName: "Project One",
+          applicationIdentifier: "com.example.project-one",
+        },
+      },
+    );
+    expect(selectCanAddPlatform({ state }, { platform })).toBe(false);
+    expect(state.isPlatformEditDialogOpen).toBe(false);
+    expect(state.platformDialogPlatform).toBeUndefined();
+  });
 
   it("opens a prefilled create form without creating a platform tab", () => {
     const state = createInitialState();

@@ -305,7 +305,7 @@ pub struct WriteStandaloneChunkedPayloadFromFileRequest<'a> {
 /// `on_progress` receives the plaintext bytes processed and the total.
 pub fn write_standalone_chunked_encrypted_payload_from_file(
     request: WriteStandaloneChunkedPayloadFromFileRequest<'_>,
-    mut on_progress: impl FnMut(u64, u64),
+    on_progress: impl FnMut(u64, u64),
 ) -> Result<AppendChunkedPayloadOutcome> {
     let WriteStandaloneChunkedPayloadFromFileRequest {
         input_path,
@@ -314,7 +314,69 @@ pub fn write_standalone_chunked_encrypted_payload_from_file(
         nonce,
         chunk_size,
     } = request;
+    stream_chunked_encrypted_payload(
+        None,
+        input_path,
+        output_path,
+        key,
+        nonce,
+        chunk_size,
+        on_progress,
+    )
+}
 
+#[derive(Debug)]
+pub struct AppendChunkedPayloadFromFileRequest<'a> {
+    pub template_path: &'a Path,
+    pub input_path: &'a Path,
+    pub output_path: &'a Path,
+    pub key: PayloadKey,
+    pub nonce: PayloadNonce,
+    pub chunk_size: usize,
+}
+
+/// Writes the executable at `template_path` to `output_path`, followed by
+/// `input_path` as an encrypted chunked payload.
+///
+/// The output is byte-for-byte what `append_chunked_encrypted_payload` writes
+/// for the same template and plaintext, but only one segment and a small part
+/// of the template are held in memory at a time, so a game larger than the
+/// available memory can be exported. `on_progress` receives the plaintext
+/// bytes processed and the total.
+pub fn append_chunked_encrypted_payload_from_file(
+    request: AppendChunkedPayloadFromFileRequest<'_>,
+    on_progress: impl FnMut(u64, u64),
+) -> Result<AppendChunkedPayloadOutcome> {
+    let AppendChunkedPayloadFromFileRequest {
+        template_path,
+        input_path,
+        output_path,
+        key,
+        nonce,
+        chunk_size,
+    } = request;
+    stream_chunked_encrypted_payload(
+        Some(template_path),
+        input_path,
+        output_path,
+        key,
+        nonce,
+        chunk_size,
+        on_progress,
+    )
+}
+
+/// Writes `prefix_path`, when given, and then `input_path` as an encrypted
+/// chunked payload whose key is bound to that prefix.
+fn stream_chunked_encrypted_payload(
+    prefix_path: Option<&Path>,
+    input_path: &Path,
+    output_path: &Path,
+    key: PayloadKey,
+    nonce: PayloadNonce,
+    chunk_size: usize,
+    mut on_progress: impl FnMut(u64, u64),
+) -> Result<AppendChunkedPayloadOutcome> {
     if chunk_size == 0 {
         return Err(invalid_payload(
             output_path,
@@ -343,6 +405,11 @@ pub fn write_standalone_chunked_encrypted_payload_from_file(
     }
     let output = fs::File::create(output_path).map_err(write_error)?;
     let mut writer = BufWriter::with_capacity(chunk_size, output);
+
+    let (prefix_len, key_mask) = match prefix_path {
+        Some(prefix_path) => copy_prefix(prefix_path, &mut writer, output_path, nonce)?,
+        None => (0, KeyMaskHasher::new(nonce, 0).finalize()),
+    };
 
     let mut buffer = vec![0u8; chunk_size];
     let mut table_entries = Vec::new();
@@ -383,15 +450,15 @@ pub fn write_standalone_chunked_encrypted_payload_from_file(
 
     let footer = EmbeddedChunkedPayloadFooter {
         version: CHUNKED_FOOTER_VERSION,
-        encrypted_offset: 0,
+        encrypted_offset: prefix_len,
         encrypted_len,
-        table_offset: encrypted_len,
+        table_offset: prefix_len + encrypted_len,
         table_len: table_bytes.len() as u64,
         plaintext_len,
         chunk_size: chunk_size as u64,
         segment_count: table_entries.len() as u64,
         nonce,
-        key_envelope: wrap_payload_key(&[], key, nonce),
+        key_envelope: xor_key_with_mask(key.0, key_mask),
     };
     writer
         .write_all(&serialize_chunked_footer(&footer))
@@ -406,6 +473,56 @@ pub fn write_standalone_chunked_encrypted_payload_from_file(
         output_path: output_path.to_path_buf(),
         footer,
     })
+}
+
+/// Copies the executable at `path` into `writer`, and returns its length and
+/// the key mask that binds a payload to it, hashed as `derive_key_mask` does.
+fn copy_prefix(
+    path: &Path,
+    writer: &mut impl Write,
+    output_path: &Path,
+    nonce: PayloadNonce,
+) -> Result<(u64, [u8; KEY_SIZE])> {
+    let read_error = |source| PackagerError::ReadFile {
+        path: path.to_path_buf(),
+        source,
+    };
+    let file = fs::File::open(path).map_err(read_error)?;
+    let length = file.metadata().map_err(read_error)?.len();
+    let mut reader = BufReader::with_capacity(DEFAULT_PAYLOAD_CHUNK_SIZE, file);
+    let mut hasher = KeyMaskHasher::new(nonce, length);
+    // The mask treats the first `PE_HEADER_WINDOW` bytes as the PE headers, so
+    // the executable is hashed in chunks of that size, as `derive_key_mask`
+    // does.
+    let mut buffer = vec![0u8; PE_HEADER_WINDOW];
+    let mut copied = 0u64;
+
+    loop {
+        let filled = read_until_full(&mut reader, &mut buffer).map_err(read_error)?;
+        if filled == 0 {
+            break;
+        }
+        hasher.update(&buffer[..filled]);
+        writer
+            .write_all(&buffer[..filled])
+            .map_err(|source| PackagerError::WriteFile {
+                path: output_path.to_path_buf(),
+                source,
+            })?;
+        copied += filled as u64;
+        if filled < buffer.len() {
+            break;
+        }
+    }
+
+    if copied != length {
+        return Err(invalid_payload(
+            path,
+            "executable changed while it was being copied",
+        ));
+    }
+
+    Ok((length, hasher.finalize()))
 }
 
 fn read_until_full(reader: &mut impl Read, buffer: &mut [u8]) -> std::io::Result<usize> {

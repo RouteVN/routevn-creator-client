@@ -8,6 +8,13 @@ import {
 import { createCatalogPageStore } from "../../internal/ui/resourcePages/catalog/createCatalogPageStore.js";
 import { createTagField } from "../../internal/ui/resourcePages/tags.js";
 import { matchesTagAwareSearch } from "../../internal/resourceTags.js";
+import {
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectAudioEffectsPageCopy } from "./support/audioEffectsPageCopy.js";
 
 export const AUDIO_EFFECT_TAG_SCOPE_KEY = "audioEffects";
@@ -273,6 +280,7 @@ const {
   },
   extendViewData: ({ state, selectedItem, baseViewData, copy, i18n }) => ({
     ...baseViewData,
+    ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
     itemContextMenuItems: createExplorerItemContextMenuItems(copy),
     centerItemContextMenuItems: createCenterItemContextMenuItems(copy),
     isAddDialogOpen: state.isAddDialogOpen,
@@ -303,6 +311,7 @@ const {
 
 export const createInitialState = () => ({
   ...createCatalogInitialState(),
+  ...createBlockedDeleteState(),
   isAddDialogOpen: false,
   isEditDialogOpen: false,
   editItemId: undefined,
@@ -344,6 +353,9 @@ export {
   selectIsCreateTagSubmitting,
   openFolderNameDialog,
   closeFolderNameDialog,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectAudioEffectItemById = selectItemById;

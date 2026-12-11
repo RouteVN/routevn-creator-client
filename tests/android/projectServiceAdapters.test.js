@@ -346,6 +346,83 @@ describe("android project service adapters", () => {
     );
   });
 
+  it("exports a Windows executable through the native host without a bridge timeout", async () => {
+    const onProgress = vi.fn();
+    mocked.callAndroidBridge.mockImplementation(async (method, payload) => {
+      if (method === "getWindowsExportAvailability") {
+        return { available: true };
+      }
+      if (method === "exportWindowsExecutableToUri") {
+        globalThis.__routeVNApkExportProgress({
+          exportId: payload.exportId,
+          phase: "finalizeExecutable",
+          current: 1,
+          total: 1,
+          elapsedMs: 10,
+        });
+        return { uri: payload.uri, executableBytes: 4096 };
+      }
+      throw new Error(`Unexpected bridge method: ${method}`);
+    });
+    const { fileAdapter } = createAndroidProjectServiceAdapters({
+      collabLog: vi.fn(),
+      creatorVersion: 1,
+    });
+
+    await expect(fileAdapter.getWindowsExportAvailability()).resolves.toEqual(
+      expect.objectContaining({ portableExecutable: true, installer: false }),
+    );
+    const saveFilePicker = vi.fn(async () => "content://exports/game.exe");
+    await expect(
+      fileAdapter.promptWindowsExecutablePath({
+        exeName: "game",
+        filePicker: { saveFilePicker },
+      }),
+    ).resolves.toBe("content://exports/game.exe");
+    expect(saveFilePicker).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultPath: "game.exe",
+        mimeType: "application/octet-stream",
+      }),
+    );
+
+    await expect(
+      fileAdapter.createWindowsPortableExecutableToPath({
+        projectData: { story: { initialSceneId: "scene-1" } },
+        fileEntries: [{ fileId: "file-1", mimeType: "image/png" }],
+        outputPath: "content://exports/game.exe",
+        title: "Project One",
+        version: "1.0.0",
+        applicationIdentifier: "com.example.project-one",
+        iconFileId: "icon-1",
+        options: { onProgress },
+        getCurrentReference: () => ({ projectId: "project-1" }),
+      }),
+    ).resolves.toEqual({
+      uri: "content://exports/game.exe",
+      outputPath: "content://exports/game.exe",
+      executableBytes: 4096,
+    });
+    expect(mocked.callAndroidBridge).toHaveBeenLastCalledWith(
+      "exportWindowsExecutableToUri",
+      expect.objectContaining({
+        projectId: "project-1",
+        uri: "content://exports/game.exe",
+        fileEntries: [{ id: "file-1", mimeType: "image/png" }],
+        title: "Project One",
+        applicationIdentifier: "com.example.project-one",
+        iconFileId: "icon-1",
+      }),
+      { timeoutMs: Number.POSITIVE_INFINITY },
+    );
+    expect(onProgress).toHaveBeenCalledExactlyOnceWith({
+      phase: "finalizeExecutable",
+      current: 1,
+      total: 1,
+      elapsedMs: 10,
+    });
+  });
+
   it("rejects distribution exports when a required project file is missing", async () => {
     mocked.callAndroidBridge.mockImplementation((method) => {
       if (method === "readProjectFile") {

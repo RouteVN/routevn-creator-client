@@ -39,10 +39,10 @@ const form = {
     {
       name: "resetStory",
       type: "segmented-control",
-      label: "Reset story",
+      label: "Reset playthrough",
       tooltip: {
         content:
-          "Restart the story from this section. Story variables return to defaults and the player cannot roll back past it.",
+          "Start a new playthrough from this section. Playthrough variables return to their defaults, and the player can't roll back past this point.",
       },
       clearable: false,
       options: [

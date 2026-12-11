@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   selectViewData,
   setItems,
   setSelectedItemId,
@@ -155,4 +158,46 @@ describe("audioEffects.store", () => {
       expect(i18n.audioEffectsPage.createButton).toBe(audioEffectLabel);
     },
   );
+
+  it("names the audio effect or folder that cannot be deleted", () => {
+    const state = createInitialState();
+    setItems(
+      { state },
+      {
+        data: {
+          items: {
+            "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+            "effect-1": {
+              id: "effect-1",
+              type: "audioEffect",
+              name: "Effect One",
+              audioEffect: { type: "update", tween: {} },
+            },
+          },
+          tree: [{ id: "folder-1", children: [{ id: "effect-1" }] }],
+        },
+      },
+    );
+
+    openBlockedDeleteDialog({ state }, { itemId: "effect-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "effect-1",
+      blockedDeleteItemName: "Effect One",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Folder One",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
+  });
 });

@@ -35,7 +35,6 @@ const fixture = () => {
   bridge.mockImplementation(async (method) => {
     if (method === "getBackupStatus") return configured([project()]);
     if (method === "requestBackup") return configured([project()]);
-    if (method === "setBackupNotificationCopy") return {};
     throw new Error(`Unexpected method: ${method}`);
   });
   const client = createAndroidBackupClient({ windowTarget });
@@ -98,17 +97,10 @@ describe("Android backup service", () => {
 
     bridge.mockRejectedValue(new Error("bridge"));
     expect(service.backupNewProject()).toBeUndefined();
-    expect(service.setNotificationCopy({ channel: "c", title: "t" })).toBe(
-      undefined,
-    );
     await Promise.resolve();
     await Promise.resolve();
     expect(bridge).toHaveBeenCalledWith("requestBackup", {
       reason: "newProject",
-    });
-    expect(bridge).toHaveBeenCalledWith("setBackupNotificationCopy", {
-      channel: "c",
-      title: "t",
     });
   });
 

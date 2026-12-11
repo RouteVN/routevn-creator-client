@@ -2,6 +2,14 @@ import { formatDimensions } from "../../internal/dates.js";
 import { formatFileSize } from "../../internal/files.js";
 import { applyFolderRequiredRootDragOptions } from "../../internal/fileExplorerDragOptions.js";
 import { createMediaPageStore } from "../../internal/ui/resourcePages/media/createMediaPageStore.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { createTagField } from "../../internal/ui/resourcePages/tags.js";
 import { matchesTagAwareSearch } from "../../internal/resourceTags.js";
 import { selectVideosPageCopy } from "./support/videosPageCopy.js";
@@ -75,6 +83,7 @@ const buildDetailFields = (item, { copy, dateTime } = {}) => {
       label: copy.durationLabel,
       value: formatDuration(item.duration, copy),
     },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 
@@ -195,6 +204,7 @@ const {
   extendViewData: ({ state, baseViewData, copy }) => {
     return {
       ...baseViewData,
+      ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
       videoVisible: state.videoVisible,
       closePreviewButton: copy.closePreviewButton,
       isVideoPreviewReady: state.isVideoPreviewReady,
@@ -207,6 +217,7 @@ const {
 
 export const createInitialState = () => ({
   ...createMediaInitialState(),
+  ...createBlockedDeleteState(),
   videoVisible: false,
   isVideoPreviewReady: false,
   selectedVideo: undefined,
@@ -250,6 +261,9 @@ export {
   selectIsCreateTagSubmitting,
   selectSelectedItemId,
   setSearchQuery,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectVideoItemById = selectItemById;

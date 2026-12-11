@@ -18,6 +18,7 @@ import {
   DEFAULT_FILE_EXPLORER_AUTO_COLLAPSE_THRESHOLD,
   shouldStartCollapsedFileExplorer,
 } from "../../internal/ui/resourcePages/media/mediaPageShared.js";
+import { RESOURCE_USAGE_DETAIL_FIELD } from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectImagesPageCopy } from "./support/imagesPageCopy.js";
 
 const AUTO_COLLAPSE_FILE_EXPLORER_ITEM_THRESHOLD =
@@ -75,12 +76,7 @@ const buildDetailFields = (item, { copy, dateTime } = {}) => {
           ? formatDimensions(item.width, item.height, dateTime)
           : "",
     },
-    // Where the image is used. The slotted list shows its own heading.
-    {
-      type: "slot",
-      slot: "image-usage",
-      label: "",
-    },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 

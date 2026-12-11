@@ -259,13 +259,17 @@ template:
                                   - rtgl-view#detailHeader h=48 w=f d=h bgc=bg bwb=xs ph=md av=c g=sm cur=pointer:
                                       - rtgl-text w=1fg ellipsis=true: ${selectedDetailName}
                                       - rtgl-svg svg=edit wh=16: null
-                                  - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
-                                      - $if selectedItemId:
-                                          - $if selectedPreviewFileId:
-                                              - 'div#detailImagePreview.imageDetailPreviewFrame.imagePreviewTransparencyGrid slot="image-file-id"':
-                                                  - rvn-file-image fileId=${selectedPreviewFileId} originalFileId=${selectedOriginalFileId} show-error-message w=f h=f: null
-                                          - rtgl-tag-select#detailTagSelect key=${selectedItemId} slot="image-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
-                                          - rvn-image-usage key=${selectedItemId} slot="image-usage" :imageId=${selectedItemId} :imageName=${selectedItemName}: null
+                                  # The panel scrolls, with room to scroll the last field clear of the
+                                  # help button.
+                                  - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
+                                      - rvn-detail-view#detailView key=${selectedDetailId} :fields=${detailFields}:
+                                          - $if selectedItemId:
+                                              - $if selectedPreviewFileId:
+                                                  - 'div#detailImagePreview.imageDetailPreviewFrame.imagePreviewTransparencyGrid slot="image-file-id"':
+                                                      - rvn-file-image fileId=${selectedPreviewFileId} originalFileId=${selectedOriginalFileId} show-error-message w=f h=f: null
+                                              - rtgl-tag-select#detailTagSelect key=${selectedItemId} slot="image-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
+                                              - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=images :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
+                                      - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null
                             $else:
                               - rtgl-view wh=f av=c ah=c bgc=mu-fg:
                                   - rtgl-text s=md c=mu-fg: ${noSelectionLabel}
@@ -288,7 +292,7 @@ template:
               - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
                   - rvn-detail-view#mobileDetailView key=${selectedItemId} :fields=${mobileDetailFields} :fillHeight=${mobileDetailFillHeight}:
                       - rtgl-tag-select#detailTagSelect key=${selectedItemId} slot="image-tags" w=f :options=${tagFilterOptions} :selectedValues=${selectedItemTagIds} :draftSelectedValues=${detailTagDraftValues} :open=${isDetailTagSelectOpen} :addOption=${detailTagAddOption} :placeholder=${addTagPlaceholder}: null
-                      - rvn-image-usage key=${selectedItemId} slot="image-usage" :imageId=${selectedItemId} :imageName=${selectedItemName}: null
+                      - rvn-resource-usage key=${selectedItemId} slot="resource-usage" resource-type=images :resourceId=${selectedItemId} :resourceName=${selectedItemName}: null
   - $if deleteDialogOpen:
       - rtgl-dialog#deleteDialog ?open=${deleteDialogOpen} s=sm:
           - rtgl-view slot=content g=lg p=lg:
@@ -299,11 +303,11 @@ template:
                   - rtgl-button#deleteConfirmButton v=de: ${deleteDialogConfirmLabel}
   # An image that is used cannot be deleted: this lists where it is used.
   - $if blockedDeleteImageId:
-      - rvn-image-usage#blockedDeleteDialog key=${blockedDeleteImageId} mode=blocked-delete :imageId=${blockedDeleteImageId} :imageName=${blockedDeleteImageName}: null
+      - rvn-resource-usage#blockedDeleteDialog key=${blockedDeleteImageId} mode=blocked-delete resource-type=images :resourceId=${blockedDeleteImageId} :resourceName=${blockedDeleteImageName}: null
   # A folder that holds a used image cannot be deleted: this lists those
   # images and where each is used.
   - $if blockedDeleteFolderId:
-      - rvn-image-usage#blockedFolderDeleteDialog key=${blockedDeleteFolderId} mode=blocked-folder-delete :folderId=${blockedDeleteFolderId} :folderName=${blockedDeleteFolderName}: null
+      - rvn-resource-usage#blockedFolderDeleteDialog key=${blockedDeleteFolderId} mode=blocked-folder-delete resource-type=images :folderId=${blockedDeleteFolderId} :folderName=${blockedDeleteFolderName}: null
   - $if isEditDialogOpen:
       - rtgl-dialog#editDialog ?open=${isEditDialogOpen} s=md md-layout=fixed-top:
           - rtgl-view slot=content d=v w=f h=f overflow=hidden:

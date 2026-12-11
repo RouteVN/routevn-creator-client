@@ -34,6 +34,8 @@ import {
   saveProjectionGap,
 } from "../shared/collab/projectionGapState.js";
 import { commandToSyncEvent } from "../shared/collab/mappers.js";
+import { publisherUploadError } from "../shared/nativePublisherUploads.js";
+import { generateId } from "../../../internal/id.js";
 import {
   createCommittedCommandProjectionTracker,
   createProjectionGap,
@@ -63,10 +65,8 @@ import {
 } from "../../clients/tauri/sqliteConnectionManager.js";
 import { isMacosHost } from "../../clients/tauri/platform.js";
 import { normalizeExportFileEntries } from "../shared/projectExportService.js";
-import {
-  createWindowsPlayerApplicationIdentifier,
-  requireNativeApplicationIdentifier,
-} from "../../../internal/nativeApplicationIdentifier.js";
+import { requireNativeApplicationIdentifier } from "../../../internal/nativeApplicationIdentifier.js";
+import { normalizeWindowsExecutableMetadata } from "../../../internal/windowsExport.js";
 import { normalizeProjectLanguage } from "../../../internal/projectLanguage.js";
 import {
   isValidAndroidVersionCode,
@@ -122,71 +122,6 @@ const normalizeProjectInfo = (projectInfo = {}) => ({
   language: normalizeProjectLanguage(projectInfo.language),
   iconFileId: projectInfo.iconFileId ?? null,
 });
-
-const requireWindowsExecutableMetadataValue = ({ value, label }) => {
-  const normalizedValue = value?.trim?.();
-
-  if (!normalizedValue) {
-    throw new Error(`${label} is required for Windows export.`);
-  }
-
-  return normalizedValue;
-};
-
-const WINDOWS_VERSION_PART_MAX = 65535;
-
-const normalizeWindowsExecutableVersion = (value) => {
-  const normalizedValue = requireWindowsExecutableMetadataValue({
-    value,
-    label: "Windows file version",
-  });
-  const parts = normalizedValue.split(".");
-  const isValidVersion =
-    parts.length <= 4 &&
-    parts.every((part) => {
-      if (!/^\d+$/.test(part)) {
-        return false;
-      }
-
-      return Number(part) <= WINDOWS_VERSION_PART_MAX;
-    });
-
-  if (!isValidVersion) {
-    throw new Error(
-      "Windows file version must be numeric dot-separated text like 1.0.0",
-    );
-  }
-
-  return normalizedValue;
-};
-
-const normalizeWindowsExecutableMetadata = ({
-  title,
-  version,
-  applicationIdentifier,
-  publisher,
-  description,
-  copyright,
-  iconFileId,
-}) => {
-  return {
-    title: requireWindowsExecutableMetadataValue({
-      value: title,
-      label: "Project title",
-    }),
-    version: normalizeWindowsExecutableVersion(version),
-    applicationIdentifier: createWindowsPlayerApplicationIdentifier(
-      applicationIdentifier,
-    ),
-    publisher: publisher?.trim() || null,
-    description: description?.trim() || null,
-    copyright: copyright?.trim() || null,
-    iconFileId: requireWindowsExecutableMetadataValue({
-      value: iconFileId,
-      label: "Project icon",
-    }),
-  };
-};
 
 const normalizeMacosApplicationMetadata = ({
   title,
@@ -252,6 +187,17 @@ const getMediaServerVideoUrl = ({ projectMediaOrigin, filePath, mimeType }) => {
   return `${projectMediaOrigin}/file.${extension}?path=${encodeURIComponent(
     filePath,
   )}`;
+};
+
+// Bytes as base64, encoded a chunk at a time so a large entry doesn't
+// overflow the call stack.
+const bytesToBase64 = (bytes) => {
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + chunkSize));
+  }
+  return btoa(binary);
 };
 
 const parseStoredAppValue = (value) => {
@@ -857,6 +803,150 @@ export const createTauriProjectServiceAdapters = ({
     return outputPath;
   };
 
+  // A build for RouteVN Publisher, written to the app's temporary folder:
+  // the Web export's package.bin (`kind: "package"`) or its whole ZIP
+  // (`kind: "zip"`). Resolves to `{ path, sizeBytes, sha256 }`.
+  const createPublisherBuild = async ({
+    kind,
+    projectData,
+    fileEntries,
+    staticFiles,
+    options = {},
+    getCurrentReference,
+  }) => {
+    const assets = await collectDistributionAssets({
+      fileEntries,
+      getCurrentReference,
+    });
+    const progressChannel = new Channel();
+    if (options.onProgress) {
+      progressChannel.onmessage = options.onProgress;
+    }
+    return invoke("create_publisher_build", {
+      kind,
+      assets,
+      instructionsJson: JSON.stringify(projectData),
+      indexHtml: staticFiles?.indexHtml ?? null,
+      mainJs: staticFiles?.mainJs ?? null,
+      manifestJson: staticFiles?.manifestJson ?? null,
+      webIconFileId: staticFiles?.webIconFileId ?? null,
+      onProgress: progressChannel,
+    }).catch((rejection) => {
+      throw publisherUploadError(rejection);
+    });
+  };
+
+  // A ZIP entry as the desktop app writes it: a project file by its path on
+  // disk, bytes made in memory as base64, or a folder.
+  const toNativeZipEntry = async (entry, reference) => {
+    if (entry.fileId !== undefined) {
+      const { filePath } = await resolveReferenceFilePath(
+        reference,
+        entry.fileId,
+      );
+      return { kind: "file", name: entry.name, path: filePath };
+    }
+    if (entry.bytes !== undefined) {
+      return {
+        kind: "bytes",
+        name: entry.name,
+        base64: bytesToBase64(entry.bytes),
+      };
+    }
+    return { kind: "folder", name: entry.name };
+  };
+
+  // Writes a ZIP Creator lists, such as an asset pack's, as a build in the
+  // app's temporary folder, each project file copied from disk. Progress is
+  // `{ current, total }` in bytes written. Resolves to
+  // `{ path, sizeBytes, sha256 }`.
+  const createPublisherZipBuild = async ({
+    entries,
+    onProgress,
+    getCurrentReference,
+  }) => {
+    const reference = getCurrentReference();
+    const nativeEntries = [];
+    for (const entry of entries) {
+      nativeEntries.push(await toNativeZipEntry(entry, reference));
+    }
+    const progressChannel = new Channel();
+    if (onProgress) {
+      progressChannel.onmessage = onProgress;
+    }
+    return invoke("create_publisher_zip_build", {
+      entries: nativeEntries,
+      onProgress: progressChannel,
+    }).catch((rejection) => {
+      throw publisherUploadError(rejection);
+    });
+  };
+
+  // The size and SHA-256 of each project file in `fileIds`, read from disk.
+  // Progress is `{ current, total }` in bytes read. Resolves to
+  // `[{ sizeBytes, sha256 }]`.
+  const digestProjectFiles = async ({
+    fileIds,
+    onProgress,
+    getCurrentReference,
+  }) => {
+    const reference = getCurrentReference();
+    const paths = [];
+    for (const fileId of fileIds) {
+      const { filePath } = await resolveReferenceFilePath(reference, fileId);
+      paths.push(filePath);
+    }
+    const progressChannel = new Channel();
+    if (onProgress) {
+      progressChannel.onmessage = onProgress;
+    }
+    return invoke("digest_publisher_build_files", {
+      paths,
+      onProgress: progressChannel,
+    }).catch((rejection) => {
+      throw publisherUploadError(rejection);
+    });
+  };
+
+  // The running upload's ID, which Cancel names, so a Cancel that reaches
+  // the app before the upload has started still stops it.
+  let runningUploadId;
+
+  // POSTs a build to a prepared upload's signed form, from disk. Progress
+  // is `{ current, total }` in bytes of the build sent.
+  const uploadPublisherBuild = async ({ path, upload, onProgress }) => {
+    const progressChannel = new Channel();
+    if (onProgress) {
+      progressChannel.onmessage = onProgress;
+    }
+    const uploadId = generateId();
+    runningUploadId = uploadId;
+    try {
+      await invoke("upload_publisher_build", {
+        uploadId,
+        path,
+        url: upload.url,
+        fields: Object.entries(upload.fields),
+        onProgress: progressChannel,
+      });
+    } catch (rejection) {
+      throw publisherUploadError(rejection);
+    } finally {
+      if (runningUploadId === uploadId) {
+        runningUploadId = undefined;
+      }
+    }
+  };
+
+  const cancelPublisherUpload = async () => {
+    if (runningUploadId === undefined) return;
+    await invoke("cancel_publisher_upload", { uploadId: runningUploadId });
+  };
+
+  const discardPublisherBuild = async ({ path }) => {
+    await invoke("discard_publisher_build", { path });
+  };
+
   const createWindowsPortableExecutableToPath = async ({
     projectData,
     fileEntries,
@@ -880,10 +970,12 @@ export const createTauriProjectServiceAdapters = ({
       copyright,
       iconFileId,
     });
-    const iconPng = await readWindowsExecutableIconPng({
-      iconFileId: metadata.iconFileId,
-      getCurrentReference,
-    });
+    // The exporter renders the icon from the project file.
+    const { filePath: iconPath } = await resolveReferenceFilePath(
+      getCurrentReference(),
+      metadata.iconFileId,
+      { label: "Project icon file id" },
+    );
     const assets = await collectDistributionAssets({
       fileEntries,
       getCurrentReference,
@@ -904,7 +996,7 @@ export const createTauriProjectServiceAdapters = ({
       publisher: metadata.publisher,
       description: metadata.description,
       copyright: metadata.copyright,
-      iconPng,
+      iconPath,
       onProgress: progressChannel,
     });
 
@@ -1785,6 +1877,12 @@ export const createTauriProjectServiceAdapters = ({
 
     promptDistributionZipPath,
     createDistributionZipStreamedToPath,
+    createPublisherBuild,
+    createPublisherZipBuild,
+    digestProjectFiles,
+    uploadPublisherBuild,
+    cancelPublisherUpload,
+    discardPublisherBuild,
     promptWindowsExecutablePath,
     promptWindowsInstallerPath,
     getAndroidExportAvailability,

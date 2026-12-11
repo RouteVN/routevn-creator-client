@@ -35,16 +35,31 @@ const downloadResult = {
   directorySize: 40,
 };
 
+const templateResult = {
+  projectTemplate: {
+    id: "Tp1TemplateOne01",
+    data: {
+      title: "Template One",
+      resolution: { width: 1920, height: 1080 },
+      pricing: { type: "FREE" },
+    },
+  },
+  creator: { id: "Cr8rCreatorOne01", name: "Creator One" },
+  files: [],
+};
+
+const RESULTS = {
+  "assetStore.getAssetPackDownloadUrl": downloadResult,
+  "assetStore.getProjectTemplateById": templateResult,
+};
+
 const answer = async (_url, request) =>
-  respond(
-    JSON.parse(request.body).method === "assetStore.getAssetPackDownloadUrl"
-      ? downloadResult
-      : packResult,
-  );
+  respond(RESULTS[JSON.parse(request.body).method] ?? packResult);
 
 // The app as each platform starts it, with the app database already holding
-// the device ID it made for update checks.
-const startApp = ({ platform, distribution, userAgent }) => {
+// the device ID it made for update checks, in English unless `uiLanguage`
+// names another of the app's locales.
+const startApp = ({ platform, distribution, userAgent, uiLanguage = "en" }) => {
   const fetchImpl = vi.fn(answer);
   vi.stubGlobal("fetch", fetchImpl);
   vi.stubGlobal("navigator", {
@@ -72,7 +87,7 @@ const startApp = ({ platform, distribution, userAgent }) => {
     distribution,
   });
   appService.setAppLocaleUsageProvider(() => ({
-    uiLanguage: "en",
+    uiLanguage,
     uiLanguageSource: "selected",
   }));
   const sent = () =>
@@ -95,6 +110,7 @@ describe("asset store views and downloads", () => {
     expect(sent()).toEqual([
       {
         assetPackId: "AsPkPackOne00001",
+        language: "en",
         device: {
           id: DEVICE_ID,
           language: "ja",
@@ -108,6 +124,32 @@ describe("asset store views and downloads", () => {
         },
       },
     ]);
+  });
+
+  // The store may send what a page shows, such as its license's labels, in
+  // that language.
+  it("names the app's language on a pack's and a template's page", async () => {
+    const { appService, sent } = startApp({
+      platform: "tauri",
+      distribution: "direct",
+      userAgent: WINDOWS,
+      uiLanguage: "zh-hans",
+    });
+
+    await appService.getAssetStorePack({ assetPackId: "AsPkPackOne00001" });
+    await appService.getProjectTemplate({ templateId: "Tp1TemplateOne01" });
+    await appService.getAssetStorePackDownload({
+      assetPackId: "AsPkPackOne00001",
+      countDownload: true,
+    });
+
+    expect(sent().map(({ language }) => language)).toEqual([
+      "zh-Hans",
+      "zh-Hans",
+      undefined,
+    ]);
+    // The device's facts keep the app's own name for it.
+    expect(sent()[0].device.uiLanguage).toBe("zh-hans");
   });
 
   it("names the web client, with no channel, on a pack's view", async () => {

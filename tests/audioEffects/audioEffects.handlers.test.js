@@ -1,16 +1,110 @@
+import { produce } from "immer";
 import { describe, expect, it, vi } from "vitest";
+import * as audioEffectsStore from "../../src/pages/audioEffects/audioEffects.store.js";
 import {
   handleAddFormAction,
+  handleAfterMount,
   handleAudioEffectItemDoubleClick,
   handleAudioEffectItemEdit,
+  handleBlockedDeleteDialogClose,
+  handleDataChanged,
   handleDetailHeaderClick,
   handleEditFormAction,
   handleFileExplorerAction,
   handleItemDelete,
+  handleMobileDetailDeleteClick,
 } from "../../src/pages/audioEffects/audioEffects.handlers.js";
 import { EN_I18N } from "../support/i18n.js";
 
+const CONTROL_USAGE = {
+  type: "control",
+  id: "control-1",
+  name: "Control One",
+};
+
+// The page on its real store, with a project of one audio effect in a
+// folder. `usage` and `folderUsage` are what the project's usage index
+// answers.
+const createPage = async ({ usage, folderUsage } = {}) => {
+  let state = audioEffectsStore.createInitialState();
+  const store = new Proxy(
+    {},
+    {
+      get: (_target, name) => (payload) => {
+        if (name.startsWith("select")) {
+          return audioEffectsStore[name]({ state, i18n: EN_I18N }, payload);
+        }
+        let result;
+        state = produce(state, (draft) => {
+          result = audioEffectsStore[name]({ state: draft }, payload);
+        });
+        return result;
+      },
+    },
+  );
+  const repositoryState = {
+    audioEffects: {
+      items: {
+        "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+        "effect-1": {
+          id: "effect-1",
+          type: "audioEffect",
+          name: "Effect One",
+          audioEffect: { type: "update", tween: {} },
+        },
+      },
+      tree: [{ id: "folder-1", children: [{ id: "effect-1" }] }],
+    },
+  };
+  const deps = {
+    store,
+    i18n: EN_I18N,
+    render: vi.fn(),
+    refs: { fileExplorer: { selectItem: vi.fn() } },
+    appService: { showAlert: vi.fn(), showToast: vi.fn() },
+    projectService: {
+      ensureRepository: vi.fn(async () => {}),
+      getState: vi.fn(() => repositoryState),
+      getRepositoryState: vi.fn(() => repositoryState),
+      getResourceUsage: vi.fn(async () => usage),
+      getResourceFolderUsage: vi.fn(async () => folderUsage),
+      deleteAudioEffects: vi.fn(async ({ audioEffectIds }) => {
+        const items = { ...repositoryState.audioEffects.items };
+        for (const audioEffectId of audioEffectIds) {
+          delete items[audioEffectId];
+        }
+        repositoryState.audioEffects = { items, tree: [{ id: "folder-1" }] };
+        return { valid: true };
+      }),
+    },
+  };
+  await handleDataChanged(deps);
+  return {
+    deps,
+    state: () => state,
+    view: () => audioEffectsStore.selectViewData({ state, i18n: EN_I18N }),
+  };
+};
+
 describe("audioEffects.handlers", () => {
+  it("starts finding where audio effects are used when the page opens", () => {
+    // Opening also focuses the explorer on the next frame.
+    vi.stubGlobal("requestAnimationFrame", vi.fn());
+    const deps = {
+      projectService: { prepareResourceUsage: vi.fn(async () => {}) },
+      refs: {},
+      store: {},
+    };
+
+    try {
+      handleAfterMount(deps);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(deps.projectService.prepareResourceUsage).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [
       "transition",
@@ -272,24 +366,122 @@ describe("audioEffects.handlers", () => {
     expect(deps.store.closeEditDialog).toHaveBeenCalledOnce();
   });
 
-  it("checks control actions before deleting an audio effect", async () => {
-    const deps = {
-      i18n: EN_I18N,
-      appService: { showAlert: vi.fn() },
-      projectService: {
-        checkResourceUsage: vi.fn(async () => ({ isUsed: true })),
-        deleteAudioEffects: vi.fn(),
-      },
-    };
+  describe("deleting an audio effect that is used", () => {
+    it("lists where it is used instead of deleting it", async () => {
+      const { deps, view } = await createPage({
+        usage: { usages: [CONTROL_USAGE], blocksDelete: true },
+      });
 
-    await handleItemDelete(deps, {
-      _event: { detail: { itemId: "effect-1" } },
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "effect-1" } },
+      });
+
+      expect(deps.projectService.getResourceUsage).toHaveBeenCalledWith({
+        resourceType: "audioEffects",
+        resourceId: "effect-1",
+      });
+      expect(view()).toMatchObject({
+        blockedDeleteItemId: "effect-1",
+        blockedDeleteItemName: "Effect One",
+      });
+      expect(deps.projectService.deleteAudioEffects).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
     });
 
-    expect(deps.projectService.checkResourceUsage).toHaveBeenCalledWith({
-      itemId: "effect-1",
-      checkTargets: ["scenes", "layouts", "controls"],
+    it("lists where it is used when deleted from the mobile detail sheet", async () => {
+      const { deps, view } = await createPage({
+        usage: { usages: [CONTROL_USAGE], blocksDelete: true },
+      });
+      deps.store.setSelectedItemId({ itemId: "effect-1" });
+
+      await handleMobileDetailDeleteClick(deps);
+
+      expect(view().blockedDeleteItemId).toBe("effect-1");
+      expect(deps.projectService.deleteAudioEffects).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
     });
-    expect(deps.projectService.deleteAudioEffects).not.toHaveBeenCalled();
+
+    it("deletes an audio effect nothing uses", async () => {
+      const page = await createPage({
+        usage: { usages: [], blocksDelete: false },
+      });
+      const { deps } = page;
+
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "effect-1" } },
+      });
+
+      expect(deps.projectService.deleteAudioEffects).toHaveBeenCalledWith({
+        audioEffectIds: ["effect-1"],
+      });
+      expect(page.view().blockedDeleteItemId).toBeUndefined();
+      expect(
+        audioEffectsStore.selectAudioEffectItemById(
+          { state: page.state() },
+          { itemId: "effect-1" },
+        ),
+      ).toBeUndefined();
+    });
+
+    it("lists where it is used when the file explorer deletes it", async () => {
+      const { deps, view } = await createPage({
+        usage: { usages: [CONTROL_USAGE], blocksDelete: true },
+      });
+
+      await handleFileExplorerAction(deps, {
+        _event: {
+          detail: { itemId: "effect-1", item: { value: "delete-item" } },
+        },
+      });
+
+      expect(view().blockedDeleteItemId).toBe("effect-1");
+      expect(deps.projectService.deleteAudioEffects).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("lists the used audio effects of a folder instead of deleting it", async () => {
+      const { deps, view } = await createPage({
+        folderUsage: {
+          items: [
+            { id: "effect-1", name: "Effect One", usages: [CONTROL_USAGE] },
+          ],
+          blocksDelete: true,
+        },
+      });
+
+      await handleFileExplorerAction(deps, {
+        _event: {
+          detail: { itemId: "folder-1", item: { value: "delete-item" } },
+        },
+      });
+
+      expect(deps.projectService.getResourceFolderUsage).toHaveBeenCalledWith({
+        resourceType: "audioEffects",
+        folderId: "folder-1",
+        characterId: undefined,
+      });
+      expect(view()).toMatchObject({
+        blockedDeleteItemId: undefined,
+        blockedDeleteFolderId: "folder-1",
+        blockedDeleteFolderName: "Folder One",
+      });
+      expect(deps.projectService.deleteAudioEffects).not.toHaveBeenCalled();
+      expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    });
+
+    it("closes the list", async () => {
+      const { deps, view } = await createPage({
+        usage: { usages: [CONTROL_USAGE], blocksDelete: true },
+      });
+      await handleItemDelete(deps, {
+        _event: { detail: { itemId: "effect-1" } },
+      });
+      deps.render.mockClear();
+
+      handleBlockedDeleteDialogClose(deps);
+
+      expect(view().blockedDeleteItemId).toBeUndefined();
+      expect(deps.render).toHaveBeenCalledOnce();
+    });
   });
 });

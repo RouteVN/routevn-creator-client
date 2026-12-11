@@ -1,0 +1,19 @@
+[package]
+name = "routevn-windows-export"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "Builds a portable Windows executable for a RouteVN game from the prebuilt player template"
+
+[lib]
+name = "routevn_windows_export"
+path = "src/lib.rs"
+
+[dependencies]
+image = { version = "=0.25.6", default-features = false, features = ["jpeg", "png", "webp"] }
+routevn-android-export = { path = "../routevn-android-export" }
+routevn-exporter = { path = "../routevn-exporter" }
+routevn-packager = { path = "../routevn-packager" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.23.0"

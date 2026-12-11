@@ -60,13 +60,16 @@ public class BackupSchedulerTest extends BackupFixture {
         }
     }
 
-    static final class FakeService implements BackupScheduler.ServiceControl {
+    /** Records the job as Android would see it: scheduled until cancelled. */
+    static final class FakeJob implements BackupScheduler.JobControl {
         int starts;
-        int stops;
-        boolean restricted = true; // Android 12+
-        public void start() { starts++; }
-        public void stop() { stops++; }
-        public boolean backgroundStartRestricted() { return restricted; }
+        boolean scheduled;
+        public void start() {
+            assertFalse("scheduled again while scheduled", scheduled);
+            starts++;
+            scheduled = true;
+        }
+        public void stop() { scheduled = false; }
     }
 
     final class TestHost implements BackupScheduler.Host {
@@ -93,16 +96,16 @@ public class BackupSchedulerTest extends BackupFixture {
     }
 
     FakeTimer timer;
-    FakeService service;
+    FakeJob job;
     TestHost host;
     BackupScheduler scheduler;
     final List<String> statuses = new ArrayList<>();
 
     @Before public void createScheduler() {
         timer = new FakeTimer();
-        service = new FakeService();
+        job = new FakeJob();
         host = new TestHost();
-        scheduler = new BackupScheduler(context, timer, service);
+        scheduler = new BackupScheduler(context, timer, job);
         scheduler.attach(host, statuses::add);
         scheduler.setVisible(true);
         timer.advance(0);
@@ -157,7 +160,7 @@ public class BackupSchedulerTest extends BackupFixture {
     @Test public void statusBeforeTheFirstCheckShowsSavedBackupTimes() throws Exception {
         start();
         String snapshotAt = statusProject().getString("snapshotAt");
-        BackupScheduler restarted = new BackupScheduler(context, timer, service);
+        BackupScheduler restarted = new BackupScheduler(context, timer, job);
         timer.advance(0);
         JSONObject project = new JSONObject(restarted.status()).getJSONArray("projects").getJSONObject(0);
         assertEquals("one", project.getString("id"));
@@ -169,7 +172,7 @@ public class BackupSchedulerTest extends BackupFixture {
         scheduler.appReady();
         timer.advance(BackupScheduler.STARTUP_DELAY_MS);
         assertEquals(1, statusProject().getInt("failures"));
-        BackupScheduler restarted = new BackupScheduler(context, timer, service);
+        BackupScheduler restarted = new BackupScheduler(context, timer, job);
         timer.advance(0);
         JSONObject project = new JSONObject(restarted.status()).getJSONArray("projects").getJSONObject(0);
         assertEquals("busy", project.getString("error"));
@@ -239,90 +242,133 @@ public class BackupSchedulerTest extends BackupFixture {
         assertFalse(statusProject().getBoolean("pending"));
     }
 
-    @Test public void leavingTheAppBacksUpPendingChangesInTheForegroundService() throws Exception {
+    @Test public void leavingTheAppBacksUpPendingChangesInsideTheJob() throws Exception {
         start();
         revision = "2:0";
         scheduler.noteChange("one");
         timer.advance(5_000);
+        assertEquals(0, job.starts);
+        List<Boolean> jobDuringBackup = new ArrayList<>();
+        host.duringSnapshot = () -> jobDuringBackup.add(job.scheduled);
         scheduler.setVisible(false);
-        assertEquals(1, service.starts);
         timer.advance(BackupScheduler.LEAVE_DELAY_MS);
         assertEquals(2, host.snapshots);
-        scheduler.serviceStarted();
-        timer.advance(BackupScheduler.LEAVE_GRACE_MS);
-        assertTrue(service.stops > 0);
+        assertEquals(List.of(true), jobDuringBackup);
+        assertFalse(job.scheduled);
+        assertEquals(1, job.starts);
     }
 
-    // Android 12+: the page's last save lands after onPause, when the service
-    // could no longer start, so leaving always starts it for a short grace.
-    @Test public void leavingStartsTheServiceBrieflyForThePagesLastSave() throws Exception {
+    @Test public void leavingWithNothingDueRunsNoJob() throws Exception {
         start();
-        int stops = service.stops;
         scheduler.setVisible(false);
-        assertEquals(1, service.starts);
-        scheduler.serviceStarted();
-        timer.advance(BackupScheduler.LEAVE_GRACE_MS - 1);
-        assertEquals(stops, service.stops);
-        timer.advance(1);
-        assertEquals(stops + 1, service.stops);
+        timer.advance(60_000);
+        assertEquals(0, job.starts);
         assertEquals(1, host.snapshots);
     }
 
-    @Test public void editsSavedJustAfterLeavingAreBackedUpInsideTheService() throws Exception {
+    // The page saves what it held in memory just after the app leaves.
+    @Test public void aSaveJustAfterLeavingIsBackedUpInsideTheJob() throws Exception {
         start();
-        int stops = service.stops;
         scheduler.setVisible(false);
-        assertEquals(1, service.starts);
-        scheduler.serviceStarted();
-        timer.advance(500); // The page saves what it held in memory.
+        timer.advance(500);
+        assertEquals(0, job.starts);
         revision = "2:0";
         scheduler.noteChange("one");
+        timer.advance(0);
+        assertTrue(job.scheduled);
         timer.advance(BackupScheduler.HIDDEN_QUIET_MS);
         assertEquals(2, host.snapshots);
-        assertEquals(stops, service.stops);
-        timer.advance(BackupScheduler.LEAVE_GRACE_MS);
-        assertEquals(stops + 1, service.stops);
+        assertFalse(job.scheduled);
+    }
+
+    // A long copy holds the backup thread, so the leave asks for the job
+    // itself instead of waiting for its turn there.
+    @Test public void leavingDuringACopyStartsTheJobAtOnce() throws Exception {
+        start();
+        revision = "2:0";
+        scheduler.noteChange("one");
+        host.duringSnapshot = () -> {
+            host.duringSnapshot = null;
+            scheduler.setVisible(false);
+            assertTrue(job.scheduled);
+        };
+        timer.advance(BackupScheduler.QUIET_MS);
+        assertEquals(2, host.snapshots);
+        assertEquals(1, job.starts);
+        assertFalse(job.scheduled);
     }
 
     // Coming back and leaving again while a long copy runs: the return waits
-    // behind the copy, and neither it nor the copy's end may stop the service
-    // the second leave started, which Android 12+ could not start again.
-    @Test public void returningAndLeavingAgainDuringACopyKeepsTheService() throws Exception {
+    // behind the copy, and neither it nor the copy's end may stop the job
+    // that the second leave and the page's save after it need.
+    @Test public void returningAndLeavingAgainDuringACopyKeepsTheJob() throws Exception {
         start();
         revision = "2:0";
         scheduler.noteChange("one");
         scheduler.setVisible(false);
-        scheduler.serviceStarted();
         host.duringSnapshot = () -> {
             host.duringSnapshot = null;
-            timer.now += 20_000; // The copy outlasts the first leave's grace.
+            timer.now += 20_000;
             scheduler.setVisible(true);
             scheduler.setVisible(false);
+            scheduler.noteChange("one");
         };
-        timer.advance(0);
-        int stops = service.stops;
         timer.advance(BackupScheduler.LEAVE_DELAY_MS);
         assertEquals(2, host.snapshots);
-        timer.advance(0);
-        assertEquals(stops, service.stops);
-        // The page's last save after the second leave.
-        revision = "3:0";
-        scheduler.noteChange("one");
+        assertTrue(job.scheduled);
+        int passes = passes();
+        List<Boolean> jobDuringCheck = new ArrayList<>();
+        host.duringCounter = () -> jobDuringCheck.add(job.scheduled);
         timer.advance(BackupScheduler.HIDDEN_QUIET_MS);
-        assertEquals(3, host.snapshots);
-        assertEquals(stops, service.stops);
-        timer.advance(BackupScheduler.LEAVE_GRACE_MS);
-        assertEquals(stops + 1, service.stops);
+        assertEquals(passes + 1, passes());
+        assertFalse(jobDuringCheck.isEmpty());
+        assertFalse(jobDuringCheck.contains(false));
+        assertFalse(job.scheduled);
+        assertEquals(1, job.starts);
     }
 
-    // The wake that ends the leave grace must not start a pass before the
-    // first screen is ready.
+    @Test public void comingBackStopsTheJob() throws Exception {
+        start();
+        revision = "2:0";
+        scheduler.noteChange("one");
+        scheduler.setVisible(false);
+        timer.advance(0);
+        assertTrue(job.scheduled);
+        scheduler.setVisible(true);
+        timer.advance(0);
+        assertFalse(job.scheduled);
+        // Back on screen, the change waits for the usual quiet period.
+        timer.advance(BackupScheduler.LEAVE_DELAY_MS);
+        assertEquals(1, host.snapshots);
+    }
+
+    @Test public void stoppingBackupsWhileHiddenStopsTheJob() throws Exception {
+        start();
+        revision = "2:0";
+        scheduler.noteChange("one");
+        scheduler.setVisible(false);
+        timer.advance(0);
+        assertTrue(job.scheduled);
+        scheduler.disable((result, error) -> {});
+        timer.advance(0);
+        assertFalse(job.scheduled);
+    }
+
+    // A job left from an earlier process has no backup to wait for.
+    @Test public void aNewProcessCancelsAJobLeftFromTheLastOne() {
+        FakeJob left = new FakeJob();
+        left.scheduled = true;
+        new BackupScheduler(context, timer, left);
+        assertFalse(left.scheduled);
+    }
+
     @Test public void leavingBeforeTheAppIsReadyStartsNoBackup() throws Exception {
         scheduler.noteChange("one");
         scheduler.setVisible(false);
         timer.advance(10 * 60_000);
         assertEquals(0, passes());
         assertEquals(0, host.snapshots);
+        assertEquals(0, job.starts);
     }
 
     // A folder that cannot be reached holds every project back. Leaving the
@@ -343,10 +389,34 @@ public class BackupSchedulerTest extends BackupFixture {
         timer.advance(500);
         revision = "3:0";
         scheduler.noteChange("one");
-        timer.advance(BackupScheduler.LEAVE_GRACE_MS);
+        timer.advance(BackupScheduler.HIDDEN_QUIET_MS);
         assertEquals(passes, passes());
+        // Neither the leave nor the save asks for a job during the hold.
+        assertEquals(0, job.starts);
         timer.advance(BackupScheduler.RETRY_MS[0]);
         assertEquals(passes + 1, passes());
+        assertFalse(job.scheduled);
+    }
+
+    // The wake for a retry while hidden may be more than the job's lookahead
+    // away; the pass it starts still runs inside the job.
+    @Test public void aRetryWhileHiddenRunsInsideTheJob() throws Exception {
+        start();
+        revision = "2:0";
+        provider.failRename = "project.db";
+        scheduler.noteChange("one");
+        scheduler.setVisible(false);
+        timer.advance(BackupScheduler.LEAVE_DELAY_MS);
+        assertEquals(2, host.snapshots);
+        assertEquals(1, statusProject().getInt("failures"));
+        assertFalse(job.scheduled);
+        provider.failRename = null;
+        List<Boolean> jobDuringRetry = new ArrayList<>();
+        host.duringSnapshot = () -> jobDuringRetry.add(job.scheduled);
+        timer.advance(BackupScheduler.RETRY_MS[0]);
+        assertEquals(List.of(true), jobDuringRetry);
+        assertFalse(statusProject().getBoolean("pending"));
+        assertFalse(job.scheduled);
     }
 
     // Documents on an SD card, as the setup page suggests: backups go to its
@@ -365,7 +435,7 @@ public class BackupSchedulerTest extends BackupFixture {
         scheduler.noteChange("one");
         timer.advance(BackupScheduler.QUIET_MS);
         assertEquals("reconnect", statusProject().getString("error"));
-        BackupScheduler restarted = new BackupScheduler(context, timer, service);
+        BackupScheduler restarted = new BackupScheduler(context, timer, job);
         timer.advance(0);
         assertEquals("reconnect",
             new JSONObject(restarted.status()).getJSONArray("projects").getJSONObject(0).getString("error"));
@@ -374,28 +444,6 @@ public class BackupSchedulerTest extends BackupFixture {
         timer.advance(BackupScheduler.RETRY_MS[0]);
         assertEquals("", statusProject().getString("error"));
         assertEquals("2:0", new JSONObject(Files.readString(backupJson.toPath())).getString("changeCounter"));
-    }
-
-    @Test public void beforeAndroid12LeavingWithNothingDueStartsNoService() throws Exception {
-        service.restricted = false;
-        start();
-        scheduler.setVisible(false);
-        timer.advance(60_000);
-        assertEquals(0, service.starts);
-        assertEquals(1, host.snapshots);
-    }
-
-    @Test public void beforeAndroid12ASaveWhileHiddenStartsTheService() throws Exception {
-        service.restricted = false;
-        start();
-        scheduler.setVisible(false);
-        assertEquals(0, service.starts);
-        revision = "2:0";
-        scheduler.noteChange("one");
-        timer.advance(0);
-        assertEquals(1, service.starts);
-        timer.advance(BackupScheduler.HIDDEN_QUIET_MS);
-        assertEquals(2, host.snapshots);
     }
 
     @Test public void changesSurviveAPassCancelledBeforeItChecksThem() throws Exception {

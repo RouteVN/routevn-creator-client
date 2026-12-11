@@ -39,6 +39,19 @@ for (const filename of [
     join(androidTemplateDir, filename),
   );
 }
+const windowsTemplateDir = join(assetsDir, "player-templates", "windows");
+await mkdir(windowsTemplateDir, { recursive: true });
+await cp(
+  join(
+    rootDir,
+    "src-tauri",
+    "assets",
+    "player-templates",
+    "windows",
+    "RouteVNPlayerTemplate.exe",
+  ),
+  join(windowsTemplateDir, "RouteVNPlayerTemplate.exe"),
+);
 await copyIfPresent(join(siteDir, "public"), join(assetsDir, "public"));
 await copyIfPresent(join(siteDir, "templates"), join(assetsDir, "templates"));
 await copyIfPresent(join(siteDir, "bundle"), join(assetsDir, "bundle"));

@@ -12,7 +12,9 @@ import { assertSafeIOSStorageSegment } from "../../clients/ios/storagePaths.js";
 import { prepareIOSVideoForThumbnail } from "../../clients/ios/videoFrames.js";
 import { createApkExportProgressClient } from "../../clients/apkExportProgress.js";
 import { createMobileAndroidApkExport } from "../shared/mobileAndroidApkExport.js";
+import { createMobileWindowsExport } from "../shared/mobileWindowsExport.js";
 import { getIOSProjectFileUrl } from "./projectFileUrls.js";
+import { createNativePublisherUploads } from "../shared/nativePublisherUploads.js";
 import {
   createPersistedIOSProjectStore,
   evictPersistedIOSProjectStoreCache,
@@ -41,6 +43,11 @@ import { createWebIconAssets } from "../../clients/web/webIconAssets.js";
 const PROJECT_INFO_KEY = "projectInfo";
 const CREATOR_VERSION_KEY = "creatorVersion";
 const apkExportProgressClient = createApkExportProgressClient();
+// Native code reports each publisher build or upload call's progress here,
+// tagged with the call's exportId.
+const publisherUploadProgressClient = createApkExportProgressClient({
+  callbackName: "__routeVNPublisherUploadProgress",
+});
 
 const normalizeProjectInfo = (projectInfo = {}) => ({
   id: projectInfo.id ?? "",
@@ -635,16 +642,26 @@ export const createIOSProjectServiceAdapters = ({
     },
   };
 
+  const nativeExportOptions = {
+    callBridge: callIOSBridge,
+    progressClient: apkExportProgressClient,
+    resolveProjectId: (reference) =>
+      assertSafeIOSStorageSegment(
+        reference?.repositoryProjectId ?? reference?.projectId,
+        { label: "iOS project id" },
+      ),
+    assertSafeFileId: assertSafeProjectFileId,
+  };
+
   const fileAdapter = {
     ...createMobileAndroidApkExport({
-      callBridge: callIOSBridge,
-      progressClient: apkExportProgressClient,
-      resolveProjectId: (reference) =>
-        assertSafeIOSStorageSegment(
-          reference?.repositoryProjectId ?? reference?.projectId,
-          { label: "iOS project id" },
-        ),
-      assertSafeFileId: assertSafeProjectFileId,
+      ...nativeExportOptions,
+      encodeBase64: uint8ArrayToBase64,
+    }),
+    ...createMobileWindowsExport(nativeExportOptions),
+    ...createNativePublisherUploads({
+      ...nativeExportOptions,
+      progressClient: publisherUploadProgressClient,
       encodeBase64: uint8ArrayToBase64,
     }),
     continueOnUploadError: false,

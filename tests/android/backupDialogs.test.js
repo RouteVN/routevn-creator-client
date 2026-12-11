@@ -42,7 +42,6 @@ const fixture = ({ confirmed }) => {
   bridge.mockImplementation(async (method) => {
     if (method === "getBackupStatus") return status({});
     if (method === "requestBackup") return status({});
-    if (method === "setBackupNotificationCopy") return {};
     throw new Error(`Unexpected method: ${method}`);
   });
   const globalUI = {
@@ -81,17 +80,17 @@ const holdDialogsOpen = (globalUI) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Android backup dialogs", () => {
-  it("sends the notification copy and asks once to choose a lost folder again", async () => {
+  it("asks once to choose a lost folder again", async () => {
     const { appService, globalUI, subject, windowTarget } = fixture({
       confirmed: true,
     });
     await appService.initializeBackup();
     const stop = appService.startBackupChecks(copy);
     await settle();
-    expect(bridge).toHaveBeenCalledWith("setBackupNotificationCopy", {
-      channel: "Project backups",
-      title: "Backing up projects",
-    });
+    // Backups after leaving the app run without a notification to localize.
+    expect(bridge.mock.calls.map(([method]) => method)).toEqual([
+      "getBackupStatus",
+    ]);
 
     windowTarget.routeVNBackupStatusChanged(
       status({ error: "reconnect", failures: 1 }),

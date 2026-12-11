@@ -218,7 +218,7 @@ source snapshot so the shared `_site` output is not replaced underneath watch:
 ```bash
 bun run build:ios
 bun run ios:rust
-release_dir=".artifacts/ios-release/1.24.2-27"
+release_dir=".artifacts/ios-release/1.26.0-30"
 mkdir -p "$release_dir"
 xcodebuild -project ios/routevn/routevn.xcodeproj -scheme routevn \
   -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
@@ -406,7 +406,9 @@ swiftc -module-cache-path /tmp/routevn-folder-swift-cache ios/routevn/routevn/Pr
 
 ### Export Destination
 
-Web export opens the native Files folder picker. `SaveFileDestinations.swift`
+Web export and project export (**Export source**, a zip of the project; see
+[Project Import](project-import.md#exporting-a-project-android-and-ios)) open the
+native Files folder picker. `SaveFileDestinations.swift`
 holds the exact security-scoped selection behind a temporary `routevn-save` URI,
 builds locally, then publishes under file coordination. Cancellation creates no
 download. Collision suffixes preserve existing exports, and staged/partial files
@@ -414,8 +416,8 @@ are cleaned on success or failure. Native ZIP streaming and JavaScript fallback
 share this path; the result contains the actual saved filename, including any
 suffix. Readable success messages do not rename files.
 
-Shared `Documents/RouteVN Creator` and `Exports` folders are created only when a
-download/export needs them. Startup creates only private app storage.
+The shared `Documents/RouteVN Creator` folder is created only when a download
+needs it. Startup creates only private app storage.
 See Apple's [directory-access guidance](https://developer.apple.com/documentation/uikit/providing-access-to-directories).
 
 ### Android APK Export
@@ -465,6 +467,23 @@ architectures build and link. On a physical iPhone, verify availability, export
 progress, cancellation, filename collisions, failure cleanup, and a large
 project export. Check that the saved APK has the reported size and can be
 opened by Android APK tooling.
+
+### Windows Executable Export
+
+Windows export makes the portable executable only; the installer needs NSIS
+and stays on desktop. It uses the same Rust static library: the
+`routevn-windows-export` crate is linked into `routevn-exporter-ffi`, so run
+`bun run ios:rust` after changing it. `build-ios-assets.js` copies
+`RouteVNPlayerTemplate.exe` from `src-tauri/assets/player-templates/windows/`
+into the bundled `web/player-templates/windows/` folder. Like the APK template,
+it is inert data that Rust reads in place.
+
+`WindowsExecutableExport.swift` serves the `getWindowsExportAvailability` and
+`exportWindowsExecutableToUri` bridge methods on the background bridge queue.
+Swift resolves the project files and the Windows icon, passes local paths to
+Rust with the chosen file name as the executable's original filename, verifies
+the byte count, and publishes the file through `SaveFileDestinations`. The
+export uses the APK export's error codes, progress callback, and cleanup.
 
 ### Audio Playback
 
@@ -701,6 +720,18 @@ swiftc -module-cache-path /tmp/routevn-device-id-swift-cache ios/routevn/routevn
 /tmp/routevn-device-id-tests
 swiftc -module-cache-path /tmp/routevn-renderer-loss-swift-cache ios/routevn/routevn/RendererLossGuard.swift tests/ios/rendererLossGuardNative.swift -o /tmp/routevn-renderer-loss-tests
 /tmp/routevn-renderer-loss-tests
+swiftc -module-cache-path /tmp/routevn-publisher-swift-cache ios/routevn/routevn/PublisherUpload.swift ios/routevn/routevn/ZipStreamWriter.swift ios/routevn/routevn/TransferProgress.swift ios/routevn/routevn/CodedError.swift tests/ios/publisherUploadNative.swift -o /tmp/routevn-publisher-upload-tests
+/tmp/routevn-publisher-upload-tests
+```
+
+The project zip check needs ZIPFoundation, built here from the package checkout
+an iOS build leaves in `ios/routevn/build/SourcePackages`:
+
+```bash
+mkdir -p /tmp/routevn-zip
+swiftc -module-cache-path /tmp/routevn-zip-swift-cache -parse-as-library -emit-library -emit-module -module-name ZIPFoundation -emit-module-path /tmp/routevn-zip/ZIPFoundation.swiftmodule ios/routevn/build/SourcePackages/checkouts/ZIPFoundation/Sources/ZIPFoundation/*.swift -o /tmp/routevn-zip/libZIPFoundation.dylib
+swiftc -module-cache-path /tmp/routevn-zip-swift-cache -I /tmp/routevn-zip -L /tmp/routevn-zip -lZIPFoundation -Xlinker -rpath -Xlinker /tmp/routevn-zip ios/routevn/routevn/ProjectExportZip.swift ios/routevn/routevn/SaveFileDestinations.swift ios/routevn/routevn/ImportArchive.swift ios/routevn/routevn/TempFolders.swift ios/routevn/routevn/TransferProgress.swift ios/routevn/routevn/CodedError.swift tests/ios/projectExportZipNative.swift -o /tmp/routevn-zip/project-export-zip-tests
+/tmp/routevn-zip/project-export-zip-tests
 ```
 
 Use a physical device for these final checks:

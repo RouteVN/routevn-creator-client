@@ -3,10 +3,14 @@ import {
   getTagsCollection,
   resolveCollectionWithTags,
 } from "../../internal/resourceTags.js";
-import { recursivelyCheckResource } from "../../internal/project/projection.js";
 import { createCatalogPageHandlers } from "../../internal/ui/resourcePages/catalog/createCatalogPageHandlers.js";
 import { appendTagIdToForm } from "../../internal/ui/resourcePages/tags.js";
 import { runResourcePageMutation } from "../../internal/ui/resourcePages/resourcePageErrors.js";
+import {
+  checkResourceDeletable,
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { COLOR_TAG_SCOPE_KEY } from "./colors.store.js";
 import { selectColorsPageCopy } from "./support/colorsPageCopy.js";
 
@@ -47,7 +51,7 @@ const openEditDialogWithValues = ({ deps, itemId } = {}) => {
 
 const {
   handleBeforeMount,
-  handleAfterMount,
+  handleAfterMount: handleAfterMountBase,
   refreshData: handleDataChanged,
   handleFileExplorerSelectionChanged,
   handleFileExplorerAction,
@@ -75,6 +79,7 @@ const {
 } = createCatalogPageHandlers({
   resourceType: "colors",
   copy: ({ i18n }) => selectColorsPageCopy(i18n),
+  showDeleteBlocked: showResourceDeleteBlocked,
   onEditKey: ({ deps, selectedItemId }) => {
     openEditDialogWithValues({ deps, itemId: selectedItemId });
   },
@@ -126,7 +131,6 @@ const {
 
 export {
   handleBeforeMount,
-  handleAfterMount,
   handleDataChanged,
   handleFileExplorerSelectionChanged,
   handleFileExplorerAction,
@@ -149,6 +153,11 @@ export {
   handleDetailTagOpenChange,
   handleDetailTagValueChange,
   handleCreateTagFormAction,
+};
+
+export const handleAfterMount = (deps) => {
+  handleAfterMountBase(deps);
+  prepareResourceUsage(deps);
 };
 
 export const handleColorItemDoubleClick = (deps, payload) => {
@@ -359,24 +368,22 @@ export const handleAddFormAction = async (deps, payload) => {
   await handleDataChanged(deps);
 };
 
+// A color that something uses, such as a text style, is not deleted. The
+// dialog lists where it is used instead.
 export const handleItemDelete = async (deps, payload) => {
-  const { projectService, appService, render } = deps;
+  const { projectService } = deps;
   const copy = selectCopy(deps);
   const { itemId } = payload._event.detail;
+  if (!itemId) {
+    return;
+  }
 
-  const usage = recursivelyCheckResource({
-    state: projectService.getState(),
+  const canDelete = await checkResourceDeletable(deps, {
+    resourceType: "colors",
     itemId,
-    checkTargets: ["textStyles"],
+    copy,
   });
-
-  if (usage.isUsed) {
-    appService.showAlert({
-      message:
-        copy.cannotDeleteResourceInUse ??
-        "Cannot delete resource, it is currently in use.",
-    });
-    render();
+  if (!canDelete) {
     return;
   }
 
@@ -385,4 +392,11 @@ export const handleItemDelete = async (deps, payload) => {
   });
 
   await handleDataChanged(deps);
+};
+
+export const handleBlockedDeleteDialogClose = (deps) => {
+  const { store, render } = deps;
+
+  store.closeBlockedDeleteDialog();
+  render();
 };

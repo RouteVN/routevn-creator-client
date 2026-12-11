@@ -151,7 +151,7 @@ Debug Android builds use packaged assets by default, just like release builds.
 The local Android dev server is an explicit launch-time opt-in:
 
 ```text
-http://127.0.0.1:3001/android/index.html
+http://127.0.0.1:3001/android/dev.html
 ```
 
 Install the debug app once after native Android changes:
@@ -168,7 +168,10 @@ bun run watch:android
 
 `watch:android` prepares `_site`, reverses TCP 3001 for the frontend and TCP
 8787 for the local update mock when a device is connected, and starts
-`rtgl fe watch` with `src/setup.android.js`.
+`rtgl fe watch` with `src/setup.android.js`. It writes `_site/android/dev.html`
+from `static/android/index.html`, adding the local API's origin to
+`connect-src`, so the dev page can call a locally running API; the packaged
+`index.html` keeps its Content Security Policy.
 After the server is ready, launch the installed debug app with the explicit
 development extra:
 
@@ -334,6 +337,34 @@ exporter reads the template by path.
   `window.__routeVNApkExportProgress({ exportId, phase, current, total,
 elapsedMs })`, at most every 100 ms except for phase changes.
 
+### Windows Executable Export
+
+The Creator also exports portable Windows executables on device. The Windows
+installer is desktop-only, because building it needs NSIS. `bun run
+build:android` copies `RouteVNPlayerTemplate.exe` from
+`src-tauri/assets/player-templates/windows/` into the app assets under
+`player-templates/windows/`. On first use after an install or update of the
+app, `MainActivity` copies it to `noBackupFilesDir/player-templates/windows/`
+and records the app's update time next to it, because the exporter reads the
+template by path.
+
+- `getWindowsExportAvailability` reports whether this build has a template the
+  exporter accepts. The Versions page offers the Windows export only when it
+  does. Platform Details always shows the Windows tab on mobile.
+- `exportWindowsExecutableToUri` runs `NativeExporter.exportWindowsExecutable`
+  (the `routevn-windows-export` crate, linked into `routevn_exporter_jni`) on
+  the APK export executor. It checks for free space first, stamps the icon and
+  version resources, streams the encrypted game data after the template, writes
+  under `cacheDir/distribution-exports/exe-<exportId>/`, copies the file to
+  the Storage Access Framework destination, checks the saved size, and removes
+  the work folder. The executable records the destination's display name as
+  its original filename. A failed export deletes the destination document it
+  created.
+- The save picker asks for `application/octet-stream`, so the document keeps
+  its `.exe` name.
+- Progress uses the same `window.__routeVNApkExportProgress` callback as APK
+  export.
+
 ## Private Storage Layout
 
 The global app database uses Android's standard database directory, while every
@@ -451,10 +482,11 @@ to a user-selected local folder about 30 seconds after edits stop, and at least
 every 3 minutes while editing continues. Native code schedules and runs every
 backup on its own thread, starting no earlier than five seconds after the splash
 screen hides, so backups never hold up startup, setup or navigation. When the app
-leaves the screen, a `dataSync` foreground service keeps the process alive for
-the editor's last save and until due backups finish (on Android 8 to 11 it starts
-only when a backup is due); its declaration must be kept up to date in the Play
-Console's foreground service section.
+leaves the screen, a background job (expedited on Android 12 and later) keeps the
+process running for due backups, including the editor's last save, within the
+time Android allows jobs; a long media copy that outlasts it continues when
+Android runs the job again or on the next launch. It shows no notification, and
+the app declares no foreground service.
 Setup is skippable with an uninstall/data-loss warning. Projects and Settings
 show backup status; Projects provides folder changes, and Settings shows the
 selected project's backup folder, last backup time and **Back up now**.
@@ -550,7 +582,7 @@ can miss Android-specific parser, layout, asset, and bridge behavior.
 ### Build And Blank Screens
 
 - During Android JS watch mode, JS, YAML view, store, handler, i18n, and setup
-  changes should refresh from `http://127.0.0.1:3001/android/index.html`
+  changes should refresh from `http://127.0.0.1:3001/android/dev.html`
   without reinstalling the APK.
 - For packaged-asset validation, build a release bundle with `bun run
 android:bundle`. A native release build without rebuilding Android web assets

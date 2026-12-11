@@ -244,8 +244,10 @@ export const selectAssetsToEvict = ({ loaded, keep, maxBytes }) => {
 };
 
 // Decoded pixels the loaded pictures may hold. Half of it is the most the plan
-// may claim, which leaves room for the screens already shown.
-export const MAX_LOADED_IMAGE_BYTES = 160 * 1024 * 1024;
+// may claim, which leaves room for the screens already shown. One 3840x2160
+// picture is 32 MB and a sheet of animation frames can be twice that, so a
+// plan of 80 MB left such pictures out and their lines waited for them.
+export const MAX_LOADED_IMAGE_BYTES = 512 * 1024 * 1024;
 
 // A picture whose pixel size is unknown is assumed to be compressed this many
 // times. Art with flat colors compresses far more than photos, and guessing

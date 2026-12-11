@@ -1,0 +1,38 @@
+componentName: rvn-resource-usage
+propsSchema:
+  type: object
+  properties:
+    resourceType:
+      type: string
+      description: >-
+        The collection the resource or folder belongs to, such as images or
+        layouts, or sprites for a character sprite
+    resourceId:
+      type: string
+      description: The resource whose usage is shown
+    resourceName:
+      type: string
+      description: The resource's name, for the dialog title
+    folderId:
+      type: string
+      description: >-
+        The folder whose used items are shown, in blocked-folder-delete mode
+    folderName:
+      type: string
+      description: The folder's name, for the dialog title
+    characterId:
+      type: string
+      description: The character that owns the folder, for a folder of sprites
+    mode:
+      type: string
+      description: >-
+        panel lists the usage in a detail panel and opens the full list in a
+        dialog. blocked-delete shows only the dialog, explaining that the
+        resource cannot be deleted while it is used. blocked-folder-delete
+        shows only the dialog, listing the items that keep the folder from
+        being deleted and where each is used.
+      enum: [panel, blocked-delete, blocked-folder-delete]
+      default: panel
+events:
+  close:
+    type: object

@@ -30,9 +30,8 @@ export const createMediaPageHandlers = ({
   suppressMobileDetailSheetOnEdit = false,
   onEnterKey,
   onEditKey,
-  // Checks whether the file explorer may delete an item, in place of the
-  // check every resource page shares.
-  validateFileExplorerDeletion,
+  // Lists where an item the file explorer cannot delete is used.
+  showDeleteBlocked,
   tagging,
   copy,
 }) => {
@@ -302,7 +301,7 @@ export const createMediaPageHandlers = ({
       resourceType,
       refresh: refreshData,
       copy: resolveCopy,
-      validateDeletion: validateFileExplorerDeletion,
+      showDeleteBlocked,
     });
   const {
     focusKeyboardScope,

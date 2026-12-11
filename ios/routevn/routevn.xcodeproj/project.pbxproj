@@ -25,11 +25,15 @@
 		2A000001000000000000002F /* ByteRangeResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A000001000000000000002E /* ByteRangeResponse.swift */; };
 		2A0000010000000000000024 /* TempFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000021 /* TempFolders.swift */; };
 		2A0000010000000000000025 /* ImportArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000022 /* ImportArchive.swift */; };
+		2A00000100000000000000D5 /* ProjectExportZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A00000100000000000000D6 /* ProjectExportZip.swift */; };
 		2A0000010000000000000026 /* FileDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000023 /* FileDownloader.swift */; };
 		2A0000010000000000000028 /* CodedError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000027 /* CodedError.swift */; };
 		2A000001000000000000002A /* TransferProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000010000000000000029 /* TransferProgress.swift */; };
 		2A000001000000000000002D /* RendererLossGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A000001000000000000002C /* RendererLossGuard.swift */; };
+		2A00000100000000000000F3 /* PublisherUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A00000100000000000000F2 /* PublisherUpload.swift */; };
+		2A00000100000000000000F1 /* ZipStreamWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A00000100000000000000F0 /* ZipStreamWriter.swift */; };
 		2A00000100000000000000D0 /* AndroidApkExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A00000100000000000000D2 /* AndroidApkExport.swift */; };
+		2A00000100000000000000E0 /* WindowsExecutableExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A00000100000000000000E1 /* WindowsExecutableExport.swift */; };
 		2A00000100000000000000D1 /* RouteVNExporterFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A00000100000000000000D3 /* RouteVNExporterFFI.xcframework */; };
 /* End PBXBuildFile section */
 
@@ -52,11 +56,15 @@
 		2A000001000000000000002E /* ByteRangeResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteRangeResponse.swift; sourceTree = "<group>"; };
 		2A0000010000000000000021 /* TempFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempFolders.swift; sourceTree = "<group>"; };
 		2A0000010000000000000022 /* ImportArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportArchive.swift; sourceTree = "<group>"; };
+		2A00000100000000000000D6 /* ProjectExportZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectExportZip.swift; sourceTree = "<group>"; };
 		2A0000010000000000000023 /* FileDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDownloader.swift; sourceTree = "<group>"; };
 		2A0000010000000000000027 /* CodedError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodedError.swift; sourceTree = "<group>"; };
 		2A0000010000000000000029 /* TransferProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferProgress.swift; sourceTree = "<group>"; };
 		2A000001000000000000002C /* RendererLossGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererLossGuard.swift; sourceTree = "<group>"; };
+		2A00000100000000000000F2 /* PublisherUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublisherUpload.swift; sourceTree = "<group>"; };
+		2A00000100000000000000F0 /* ZipStreamWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipStreamWriter.swift; sourceTree = "<group>"; };
 		2A00000100000000000000D2 /* AndroidApkExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AndroidApkExport.swift; sourceTree = "<group>"; };
+		2A00000100000000000000E1 /* WindowsExecutableExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowsExecutableExport.swift; sourceTree = "<group>"; };
 		2A00000100000000000000D3 /* RouteVNExporterFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = RouteVNExporterFFI.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -88,6 +96,7 @@
 			children = (
 				2A0000010000000000000011 /* RouteVNApp.swift */,
 				2A00000100000000000000D2 /* AndroidApkExport.swift */,
+				2A00000100000000000000E1 /* WindowsExecutableExport.swift */,
 				2A000001000000000000001C /* AppDeviceInfo.swift */,
 				2A000001000000000000001D /* NativeCrashReporting.swift */,
 				2A000001000000000000002B /* NativeDeviceIdReader.swift */,
@@ -99,10 +108,13 @@
 				2A000001000000000000002E /* ByteRangeResponse.swift */,
 				2A0000010000000000000021 /* TempFolders.swift */,
 				2A0000010000000000000022 /* ImportArchive.swift */,
+				2A00000100000000000000D6 /* ProjectExportZip.swift */,
 				2A0000010000000000000023 /* FileDownloader.swift */,
 				2A0000010000000000000027 /* CodedError.swift */,
 				2A0000010000000000000029 /* TransferProgress.swift */,
 				2A000001000000000000002C /* RendererLossGuard.swift */,
+				2A00000100000000000000F2 /* PublisherUpload.swift */,
+				2A00000100000000000000F0 /* ZipStreamWriter.swift */,
 				2A0000010000000000000012 /* Info.plist */,
 				2A000001000000000000001A /* PrivacyInfo.xcprivacy */,
 				2A0000010000000000000015 /* Assets.xcassets */,
@@ -233,6 +245,7 @@
 			files = (
 				2A0000010000000000000001 /* RouteVNApp.swift in Sources */,
 				2A00000100000000000000D0 /* AndroidApkExport.swift in Sources */,
+				2A00000100000000000000E0 /* WindowsExecutableExport.swift in Sources */,
 				2A000001000000000000000B /* AppDeviceInfo.swift in Sources */,
 				2A000001000000000000000D /* NativeCrashReporting.swift in Sources */,
 				2A000001000000000000000F /* NativeDeviceIdReader.swift in Sources */,
@@ -244,10 +257,13 @@
 				2A000001000000000000002F /* ByteRangeResponse.swift in Sources */,
 				2A0000010000000000000024 /* TempFolders.swift in Sources */,
 				2A0000010000000000000025 /* ImportArchive.swift in Sources */,
+				2A00000100000000000000D5 /* ProjectExportZip.swift in Sources */,
 				2A0000010000000000000026 /* FileDownloader.swift in Sources */,
 				2A0000010000000000000028 /* CodedError.swift in Sources */,
 				2A000001000000000000002A /* TransferProgress.swift in Sources */,
 				2A000001000000000000002D /* RendererLossGuard.swift in Sources */,
+				2A00000100000000000000F3 /* PublisherUpload.swift in Sources */,
+				2A00000100000000000000F1 /* ZipStreamWriter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -365,13 +381,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 27;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/RouteVN-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
-				MARKETING_VERSION = 1.24.2;
+				MARKETING_VERSION = 1.26.0;
 				OTHER_LDFLAGS = "-lsqlite3";
 				PRODUCT_BUNDLE_IDENTIFIER = com.routevn.creator;
 				PRODUCT_NAME = routevn;
@@ -389,13 +405,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 27;
+				CURRENT_PROJECT_VERSION = 30;
 				DEVELOPMENT_TEAM = 9ZKJX756AW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/RouteVN-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
-				MARKETING_VERSION = 1.24.2;
+				MARKETING_VERSION = 1.26.0;
 				OTHER_LDFLAGS = "-lsqlite3";
 				PRODUCT_BUNDLE_IDENTIFIER = com.routevn.creator;
 				PRODUCT_NAME = routevn;

@@ -81,6 +81,12 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         label: "com.routevn.creator.ios.bridge.background",
         qos: .userInitiated
     )
+    // Publisher builds and uploads run apart from other long calls, so an
+    // upload waiting on the network holds up no export or import.
+    private let publisherBridgeQueue = DispatchQueue(
+        label: "com.routevn.creator.ios.bridge.publisher",
+        qos: .userInitiated
+    )
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -412,6 +418,15 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             handleBridgeMethodInBackground(method, payload: payload, requestId: requestId)
             return
         }
+        if isPublisherBuildMethod(method) {
+            handleBridgeMethodInBackground(
+                method,
+                payload: payload,
+                requestId: requestId,
+                queue: publisherBridgeQueue
+            )
+            return
+        }
 
         do {
             let value = try handleBridgeMethod(method, payload: payload)
@@ -598,6 +613,10 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             return try exportAndroidToUri(payload, format: .apk)
         case "exportAndroidBundleToUri":
             return try exportAndroidToUri(payload, format: .bundle)
+        case "getWindowsExportAvailability":
+            return try WindowsExecutableExport.availability()
+        case "exportWindowsExecutableToUri":
+            return try exportWindowsExecutableToUri(payload)
         case "createAndroidSigningKey":
             return try AndroidApkExport.createSigningKey(payload)
         case "readAndroidKeystore":
@@ -633,13 +652,27 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             return try handleImportBridgeMethod(method, payload: payload)
         case "renameLegacyProjectFolder":
             return try renameLegacyProjectFolder(projectId: requiredString(payload, "projectId"))
-        case "exportProjectFolder":
-            return try exportProjectFolder(
+        case "exportProjectZip":
+            return try exportProjectZip(
                 projectId: requiredString(payload, "projectId"),
-                destinationUriString: stringValue(payload["destinationUri"])
+                uri: requiredString(payload, "uri")
             )
         case "deletePickerRequest":
             try storage.deletePickerRequestFiles(requestId: requiredString(payload, "requestId"))
+            return true
+        case "createPublisherBuild":
+            return try createPublisherBuild(payload)
+        case "createPublisherZipBuild":
+            return try createPublisherZipBuild(payload)
+        case "digestPublisherBuildFiles":
+            return try digestPublisherBuildFiles(payload)
+        case "uploadPublisherBuild":
+            return try uploadPublisherBuild(payload)
+        case "cancelPublisherUpload":
+            PublisherUploader.cancel(exportId: try requiredString(payload, "exportId"))
+            return true
+        case "discardPublisherBuild":
+            try PublisherBuilds.discard(requiredString(payload, "path"))
             return true
         default:
             throw RouteVNError.message("Unknown iOS bridge method: \(method)")
@@ -648,8 +681,9 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
 
     private func shouldHandleBridgeMethodInBackground(_ method: String) -> Bool {
         switch method {
-        case "createDistributionZipStreamedToUri", "importProjectFolder", "exportProjectFolder",
+        case "createDistributionZipStreamedToUri", "importProjectFolder", "exportProjectZip",
              "getAndroidExportAvailability", "exportAndroidApkToUri", "exportAndroidBundleToUri",
+             "getWindowsExportAvailability", "exportWindowsExecutableToUri",
              "createAndroidSigningKey", "readAndroidKeystore", "encodeAndroidKeystore",
              "renameLegacyProjectFolder", "getProjectFolderSetup", "previewProjectFolderSetup",
              "confirmProjectFolderSetup", "createTempFolder", "removeTempFolder",
@@ -661,13 +695,24 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         }
     }
 
+    private func isPublisherBuildMethod(_ method: String) -> Bool {
+        switch method {
+        case "createPublisherBuild", "createPublisherZipBuild", "digestPublisherBuildFiles",
+             "uploadPublisherBuild":
+            return true
+        default:
+            return false
+        }
+    }
+
     private func handleBridgeMethodInBackground(
         _ method: String,
         payload: [String: Any],
-        requestId: String?
+        requestId: String?,
+        queue: DispatchQueue? = nil
     ) {
         let backgroundTime = BridgeBackgroundTime(name: "RouteVN \(method)")
-        backgroundBridgeQueue.async { [weak self] in
+        (queue ?? backgroundBridgeQueue).async { [weak self] in
             defer { DispatchQueue.main.async { backgroundTime.end() } }
             guard let self else {
                 return
@@ -1164,7 +1209,10 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         return pngData
     }
 
-    private func createDistributionZipStreamedToUri(_ payload: [String: Any]) throws -> [String: Any] {
+    private func createDistributionZipStreamedToUri(
+        _ payload: [String: Any],
+        progress: TransferProgress? = nil
+    ) throws -> [String: Any] {
         let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
         let uri = try requiredString(payload, "uri")
         let instructionsJson = try requiredString(payload, "instructionsJson")
@@ -1172,7 +1220,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             let result = try saveFileDestinations.write(to: uri) { stagedURL in
                 var stagedPayload = payload
                 stagedPayload["uri"] = stagedURL.absoluteString
-                return try self.createDistributionZipStreamedToUri(stagedPayload)
+                return try self.createDistributionZipStreamedToUri(stagedPayload, progress: progress)
             }
             var exported = result.value
             exported["uri"] = result.url.absoluteString
@@ -1205,7 +1253,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
 
         do {
             let writer = try RouteVNZipStreamWriter(fileURL: workURL)
-            try writeDistributionPackageBin(plan: plan, writer: writer)
+            try writeDistributionPackageBin(plan: plan, writer: writer, progress: progress)
             if let indexHtml = optionalString(payload, key: "indexHtml") {
                 try writer.addDataEntry(name: "index.html", data: Data(indexHtml.utf8))
             }
@@ -1276,22 +1324,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             throw RouteVNError.message("Only file URLs are supported by the iOS Android export path.")
         }
         let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
-        var assets: [[String: Any]] = []
-        for entry in payload["fileEntries"] as? [[String: Any]] ?? [] {
-            let fileId = try storage.safePathSegment(requiredString(entry, "id"))
-            let fileURL = try storage.projectFilePath(projectId: projectId, fileId: fileId)
-            guard FileManager.default.fileExists(atPath: fileURL.path) else {
-                NSLog("Skipping missing file during native iOS APK export: \(fileId)")
-                continue
-            }
-            let mime = try resolveDistributionAssetMimeType(
-                projectId: projectId,
-                fileId: fileId,
-                fileURL: fileURL,
-                preferredMimeType: stringValue(entry["mimeType"])
-            )
-            assets.append(["id": fileId, "path": fileURL.path, "mime": mime])
-        }
+        let assets = try nativeExportAssets(projectId: projectId, payload: payload)
         let iconFileId = try storage.safePathSegment(requiredString(payload, "iconFileId"))
         let iconURL = try storage.projectFilePath(projectId: projectId, fileId: iconFileId)
         guard FileManager.default.fileExists(atPath: iconURL.path) else {
@@ -1336,6 +1369,72 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             )
         }
         return try AndroidApkExport.export(request: request, format: format, to: targetURL, progress: progress)
+    }
+
+    /// The project files a native export packages, from the payload's
+    /// `fileEntries`. A file missing from the project is left out.
+    private func nativeExportAssets(projectId: String, payload: [String: Any]) throws -> [[String: Any]] {
+        var assets: [[String: Any]] = []
+        for entry in payload["fileEntries"] as? [[String: Any]] ?? [] {
+            let fileId = try storage.safePathSegment(requiredString(entry, "id"))
+            let fileURL = try storage.projectFilePath(projectId: projectId, fileId: fileId)
+            guard FileManager.default.fileExists(atPath: fileURL.path) else {
+                NSLog("Skipping missing file during native iOS export: \(fileId)")
+                continue
+            }
+            let mime = try resolveDistributionAssetMimeType(
+                projectId: projectId,
+                fileId: fileId,
+                fileURL: fileURL,
+                preferredMimeType: stringValue(entry["mimeType"])
+            )
+            assets.append(["id": fileId, "path": fileURL.path, "mime": mime])
+        }
+        return assets
+    }
+
+    /// Exports a portable Windows executable to the chosen location.
+    private func exportWindowsExecutableToUri(_ payload: [String: Any]) throws -> [String: Any] {
+        let uri = try requiredString(payload, "uri")
+        if SaveFileDestinations.isSaveURI(uri) {
+            let result = try saveFileDestinations.write(to: uri) { stagedURL in
+                var stagedPayload = payload
+                stagedPayload["uri"] = stagedURL.absoluteString
+                return try self.exportWindowsExecutableToUri(stagedPayload)
+            }
+            var exported = result.value
+            exported["uri"] = result.url.absoluteString
+            return exported
+        }
+        guard let targetURL = URL(string: uri), targetURL.isFileURL else {
+            throw RouteVNError.message("Only file URLs are supported by the iOS Windows export path.")
+        }
+        let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
+        let iconFileId = try storage.safePathSegment(requiredString(payload, "iconFileId"))
+        let iconURL = try storage.projectFilePath(projectId: projectId, fileId: iconFileId)
+        guard FileManager.default.fileExists(atPath: iconURL.path) else {
+            throw RouteVNError.message("Required project file is missing: \(iconFileId)")
+        }
+        var request: [String: Any] = [
+            "assets": try nativeExportAssets(projectId: projectId, payload: payload),
+            "instructionsJson": try requiredString(payload, "instructionsJson"),
+            "title": try requiredString(payload, "title"),
+            "version": try requiredString(payload, "version"),
+            "applicationIdentifier": try requiredString(payload, "applicationIdentifier"),
+            "iconPath": iconURL.path
+        ]
+        for key in ["publisher", "description", "copyright"] {
+            if let value = payload[key] as? String, !value.isEmpty {
+                request[key] = value
+            }
+        }
+        let progress = AndroidApkExportProgress(exportId: try requiredString(payload, "exportId")) { [weak self] json in
+            self?.webView.evaluateJavaScript(
+                "window.__routeVNApkExportProgress && window.__routeVNApkExportProgress(\(json));",
+                completionHandler: nil
+            )
+        }
+        return try WindowsExecutableExport.export(request: request, to: targetURL, progress: progress)
     }
 
     private func createDistributionPackagePlan(
@@ -1514,14 +1613,23 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         )
     }
 
+    /// Adds package.bin to a ZIP. Its chunks are read twice, for the CRC-32
+    /// and to copy them; progress counts both reads.
     private func writeDistributionPackageBin(
         plan: RouteVNPackageBinPlan,
-        writer: RouteVNZipStreamWriter
+        writer: RouteVNZipStreamWriter,
+        progress: TransferProgress? = nil
     ) throws {
+        var done: UInt64 = 0
+        let onBytes = { (count: UInt64) in
+            done += count
+            progress?.update(current: done)
+        }
+        progress?.start(total: plan.stats.storedChunkBytes * 2)
         var crc32 = RouteVNCRC32()
         crc32.update(plan.headerData)
         crc32.update(plan.manifestData)
-        try updateCRC32ForChunkPayloads(plan.chunkPayloads, crc32: &crc32)
+        try updateCRC32ForChunkPayloads(plan.chunkPayloads, crc32: &crc32, onBytes: onBytes)
 
         try writer.addEntry(
             name: "package.bin",
@@ -1530,21 +1638,25 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         ) {
             try writer.writeEntryData(plan.headerData)
             try writer.writeEntryData(plan.manifestData)
-            try writeChunkPayloads(plan.chunkPayloads, writer: writer)
+            try writeChunkPayloads(plan.chunkPayloads, writer: writer, onBytes: onBytes)
         }
+        progress?.finish(current: done)
     }
 
     private func updateCRC32ForChunkPayloads(
         _ chunkPayloads: [RouteVNChunkPayload],
-        crc32: inout RouteVNCRC32
+        crc32: inout RouteVNCRC32,
+        onBytes: (UInt64) -> Void
     ) throws {
         for payload in chunkPayloads {
             switch payload.source {
             case .data(let data):
                 crc32.update(data)
+                onBytes(UInt64(data.count))
             case .file(let url):
                 try forEachFileChunk(url) { data in
                     crc32.update(data)
+                    onBytes(UInt64(data.count))
                 }
             }
         }
@@ -1552,16 +1664,162 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
 
     private func writeChunkPayloads(
         _ chunkPayloads: [RouteVNChunkPayload],
-        writer: RouteVNZipStreamWriter
+        writer: RouteVNZipStreamWriter,
+        onBytes: (UInt64) -> Void
     ) throws {
         for payload in chunkPayloads {
             switch payload.source {
             case .data(let data):
                 try writer.writeEntryData(data)
+                onBytes(UInt64(data.count))
             case .file(let url):
-                try writer.writeFileContents(url)
+                try writer.writeFileContents(url, onWrite: onBytes)
             }
         }
+    }
+
+    // MARK: RouteVN Publisher builds
+
+    /// Progress of a publisher build or upload, sent to JavaScript tagged
+    /// with the call's export ID.
+    private func publisherProgress(_ payload: [String: Any], phase: String) -> TransferProgress {
+        let exportId = stringValue(payload["exportId"])
+        return TransferProgress { [weak self] current, total in
+            self?.evaluateJavaScriptCallback(name: "__routeVNPublisherUploadProgress", result: [
+                "exportId": exportId,
+                "phase": phase,
+                "current": NSNumber(value: current),
+                "total": NSNumber(value: total)
+            ])
+        }
+    }
+
+    /// A version's build, made from the Web export as the desktop app makes
+    /// it: package.bin on its own (`kind: "package"`) or the whole Web export
+    /// ZIP (`kind: "zip"`), each project file copied from disk.
+    private func createPublisherBuild(_ payload: [String: Any]) throws -> [String: Any] {
+        let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
+        let kind = try requiredString(payload, "kind")
+        guard kind == "package" || kind == "zip" else {
+            throw CodedError("buildFailed", "unknown build kind \(kind)")
+        }
+        let progress = publisherProgress(payload, phase: "writePackage")
+        return try PublisherBuilds.build(suffix: kind == "zip" ? ".zip" : ".bin") { url in
+            if kind == "zip" {
+                var zipPayload = payload
+                zipPayload["uri"] = url.absoluteString
+                zipPayload["usePartFile"] = false
+                _ = try createDistributionZipStreamedToUri(zipPayload, progress: progress)
+                return
+            }
+            let plan = try createDistributionPackagePlan(
+                projectId: projectId,
+                fileEntries: payload["fileEntries"] as? [[String: Any]] ?? [],
+                instructionsJson: requiredString(payload, "instructionsJson")
+            )
+            try writePackageBin(plan: plan, to: url, progress: progress)
+        }
+    }
+
+    /// Writes package.bin as a file of its own.
+    private func writePackageBin(
+        plan: RouteVNPackageBinPlan,
+        to url: URL,
+        progress: TransferProgress
+    ) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: 0)
+        var written: UInt64 = 0
+        progress.start(total: plan.stats.storedChunkBytes)
+        try handle.write(contentsOf: plan.headerData)
+        try handle.write(contentsOf: plan.manifestData)
+        for payload in plan.chunkPayloads {
+            switch payload.source {
+            case .data(let data):
+                try handle.write(contentsOf: data)
+                written += UInt64(data.count)
+                progress.update(current: written)
+            case .file(let fileURL):
+                try forEachFileChunk(fileURL) { data in
+                    try handle.write(contentsOf: data)
+                    written += UInt64(data.count)
+                    progress.update(current: written)
+                }
+            }
+        }
+        try handle.synchronize()
+        progress.finish(current: written)
+    }
+
+    /// A ZIP Creator lists, such as an asset pack's or a project template's:
+    /// project files by ID, copied from disk, bytes it made as base64, and
+    /// folders.
+    private func createPublisherZipBuild(_ payload: [String: Any]) throws -> [String: Any] {
+        let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
+        var entries: [PublisherBuilds.ZipEntry] = []
+        for entry in payload["entries"] as? [[String: Any]] ?? [] {
+            let name = try requiredString(entry, "name")
+            switch stringValue(entry["kind"]) {
+            case "file":
+                let fileId = try storage.safePathSegment(requiredString(entry, "fileId"))
+                entries.append(.file(
+                    name: name,
+                    url: try storage.projectFilePath(projectId: projectId, fileId: fileId)
+                ))
+            case "bytes":
+                guard let data = Data(base64Encoded: stringValue(entry["base64"])) else {
+                    throw CodedError("buildFailed", "the bytes of \(name) are not base64")
+                }
+                entries.append(.bytes(name: name, data: data))
+            case "folder":
+                entries.append(.folder(name: name))
+            default:
+                throw CodedError("buildFailed", "unknown entry kind for \(name)")
+            }
+        }
+        return try PublisherBuilds.createZipBuild(
+            entries: entries,
+            progress: publisherProgress(payload, phase: "writeZip")
+        )
+    }
+
+    private func digestPublisherBuildFiles(_ payload: [String: Any]) throws -> [[String: Any]] {
+        let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
+        var urls: [URL] = []
+        for fileId in payload["fileIds"] as? [String] ?? [] {
+            urls.append(try storage.projectFilePath(projectId: projectId, fileId: storage.safePathSegment(fileId)))
+        }
+        return try PublisherBuilds.digestFiles(urls, progress: publisherProgress(payload, phase: "readFiles"))
+    }
+
+    /// POSTs a build to a prepared upload's signed form. A debug build can
+    /// send it over http to a RouteVN API running on this machine.
+    private func uploadPublisherBuild(_ payload: [String: Any]) throws -> Bool {
+        let fileURL = try PublisherBuilds.ownedBuild(requiredString(payload, "path"))
+        var fields: [(String, String)] = []
+        for pair in payload["fields"] as? [[Any]] ?? [] {
+            guard pair.count == 2, let name = pair[0] as? String, let value = pair[1] as? String else {
+                throw CodedError("uploadFailed", "a form field is not a name and a value")
+            }
+            fields.append((name, value))
+        }
+        #if DEBUG
+        let allowLoopbackHttp = true
+        #else
+        let allowLoopbackHttp = false
+        #endif
+        let url = try PublisherUploader.validate(
+            requiredString(payload, "url"),
+            allowLoopbackHttp: allowLoopbackHttp
+        )
+        try PublisherUploader(exportId: requiredString(payload, "exportId")).upload(
+            fileURL: fileURL,
+            to: url,
+            fields: fields,
+            progress: publisherProgress(payload, phase: "upload")
+        )
+        return true
     }
 
     private func launchFilePicker(_ payload: [String: Any]) throws {
@@ -2058,7 +2316,6 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
 
     private func accessFolderURL(
         uriString: String,
-        fallbackURL: URL? = nil,
         missingMessage: String
     ) throws -> SecurityScopedFolderAccess {
         if let requestId = securityScopedFolderRequestId(uriString: uriString) {
@@ -2073,10 +2330,6 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         if let selectedURL = URL(string: uriString), selectedURL.isFileURL {
             let didAccess = selectedURL.startAccessingSecurityScopedResource()
             return SecurityScopedFolderAccess(url: selectedURL, didAccess: didAccess)
-        }
-
-        if let fallbackURL {
-            return SecurityScopedFolderAccess(url: fallbackURL, didAccess: false)
         }
 
         throw RouteVNError.message(missingMessage)
@@ -2554,7 +2807,13 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         return CodedError("importFailed", detail)
     }
 
-    private func exportProjectFolder(projectId: String, destinationUriString: String) throws -> [String: Any] {
+    /// Saves the project as a zip (see `ProjectExportZip`) to a location from
+    /// the save file picker. The zip is built in a staging folder and only
+    /// appears at the location once it is complete.
+    private func exportProjectZip(projectId: String, uri: String) throws -> [String: Any] {
+        guard SaveFileDestinations.isSaveURI(uri) else {
+            throw RouteVNError.message("Select where to save the project again.")
+        }
         let safeProjectId = try storage.safePathSegment(projectId)
         try checkpointProjectDatabase(projectId: safeProjectId)
 
@@ -2564,45 +2823,20 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
               FileManager.default.fileExists(atPath: projectFilesURL.path) else {
             throw RouteVNError.message("Project storage was not found.")
         }
-
-        let projectInfo = try readProjectInfo(databaseURL: projectDbURL)
-        let exportFolderName = resolveProjectExportFolderName(projectInfo: projectInfo)
-        let destinationAccess = try accessFolderURL(
-            uriString: destinationUriString,
-            fallbackURL: storage.exportsRoot,
-            missingMessage: "Project export folder is required."
-        )
-        let destinationRootURL = destinationAccess.url
-        defer {
-            destinationAccess.stop()
-        }
-
-        let exportRootURL = destinationRootURL.appendingPathComponent(exportFolderName)
-        if FileManager.default.fileExists(atPath: exportRootURL.path) {
-            throw RouteVNError.message("A project export folder with this name already exists.")
-        }
-
-        try FileManager.default.createDirectory(at: exportRootURL, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(
-            at: projectDbURL,
-            to: exportRootURL.appendingPathComponent("project.db")
-        )
-        try FileManager.default.copyItem(
-            at: projectFilesURL,
-            to: exportRootURL.appendingPathComponent("files")
-        )
-
+        _ = try readProjectInfo(databaseURL: projectDbURL)
         let metadataURL = try storage.projectMetadataRoot(projectId: safeProjectId)
-        if FileManager.default.fileExists(atPath: metadataURL.path) {
-            try FileManager.default.copyItem(
-                at: metadataURL,
-                to: exportRootURL.appendingPathComponent("file-metadata")
+
+        let saved = try saveFileDestinations.write(to: uri) { stagedURL in
+            try ProjectExportZip.write(
+                to: stagedURL,
+                database: projectDbURL,
+                files: projectFilesURL,
+                metadata: metadataURL
             )
         }
-
         return [
-            "uri": exportRootURL.absoluteString,
-            "name": exportFolderName
+            "uri": saved.url.absoluteString,
+            "name": saved.url.lastPathComponent
         ]
     }
 
@@ -2628,7 +2862,12 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             sqlite3_close(openedDatabase)
         }
 
-        _ = try executeRawSQL(openedDatabase, sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+        // The zip holds project.db alone, so a busy checkpoint, which leaves
+        // committed changes in project.db-wal, stops the export.
+        let checkpoint = try queryDatabase(openedDatabase, sql: "PRAGMA wal_checkpoint(TRUNCATE)", args: [])
+        if ((checkpoint.first?["busy"] as? NSNumber)?.intValue ?? 0) != 0 {
+            throw RouteVNError.message("The project database is busy. Try exporting again.")
+        }
     }
 
     private func readProjectInfo(databaseURL: URL) throws -> [String: Any] {
@@ -2838,40 +3077,6 @@ private struct RouteVNDistributionZipStats {
     }
 }
 
-private struct RouteVNCRC32 {
-    private static let table: [UInt32] = {
-        (0..<256).map { index -> UInt32 in
-            var value = UInt32(index)
-            for _ in 0..<8 {
-                if value & 1 == 1 {
-                    value = 0xedb88320 ^ (value >> 1)
-                } else {
-                    value >>= 1
-                }
-            }
-            return value
-        }
-    }()
-
-    private var value: UInt32 = 0xffffffff
-
-    mutating func update(_ data: Data) {
-        data.withUnsafeBytes { buffer in
-            guard let baseAddress = buffer.bindMemory(to: UInt8.self).baseAddress else {
-                return
-            }
-            for index in 0..<buffer.count {
-                let tableIndex = Int((value ^ UInt32(baseAddress[index])) & 0xff)
-                value = RouteVNCRC32.table[tableIndex] ^ (value >> 8)
-            }
-        }
-    }
-
-    func finalize() -> UInt32 {
-        value ^ 0xffffffff
-    }
-}
-
 /// Background time for one long bridge call, such as an export or an import,
 /// so that leaving the app does not suspend the work at once. iOS allows
 /// about 30 seconds. Past that the app is suspended, and the work continues
@@ -2894,173 +3099,6 @@ final class BridgeBackgroundTime {
         }
         UIApplication.shared.endBackgroundTask(identifier)
         identifier = .invalid
-    }
-}
-
-private final class RouteVNZipStreamWriter {
-    private struct CentralDirectoryEntry {
-        let nameData: Data
-        let crc32: UInt32
-        let size: UInt64
-        let localHeaderOffset: UInt64
-    }
-
-    private let handle: FileHandle
-    private var offset: UInt64 = 0
-    private var entries: [CentralDirectoryEntry] = []
-    private var isClosed = false
-
-    init(fileURL: URL) throws {
-        FileManager.default.createFile(atPath: fileURL.path, contents: nil)
-        handle = try FileHandle(forWritingTo: fileURL)
-        handle.truncateFile(atOffset: 0)
-    }
-
-    deinit {
-        close()
-    }
-
-    func addDataEntry(name: String, data: Data) throws {
-        var crc32 = RouteVNCRC32()
-        crc32.update(data)
-        try addEntry(name: name, size: UInt64(data.count), crc32: crc32.finalize()) {
-            try writeEntryData(data)
-        }
-    }
-
-    func addEntry(
-        name: String,
-        size: UInt64,
-        crc32: UInt32,
-        writeBody: () throws -> Void
-    ) throws {
-        try assertUInt32Size(size, label: "\(name) zip entry")
-        let nameData = Data(name.utf8)
-        guard nameData.count <= Int(UInt16.max) else {
-            throw RouteVNError.message("ZIP entry name is too long.")
-        }
-        try assertUInt32Size(offset, label: "\(name) zip offset")
-
-        let localHeaderOffset = offset
-        try writeUInt32LE(0x04034b50)
-        try writeUInt16LE(20)
-        try writeUInt16LE(0)
-        try writeUInt16LE(0)
-        try writeUInt16LE(0)
-        try writeUInt16LE(0)
-        try writeUInt32LE(crc32)
-        try writeUInt32LE(UInt32(size))
-        try writeUInt32LE(UInt32(size))
-        try writeUInt16LE(UInt16(nameData.count))
-        try writeUInt16LE(0)
-        try writeRawData(nameData)
-
-        let bodyStartOffset = offset
-        try writeBody()
-        let bodyBytes = offset - bodyStartOffset
-        guard bodyBytes == size else {
-            throw RouteVNError.message("ZIP entry size mismatch for \(name).")
-        }
-
-        entries.append(
-            CentralDirectoryEntry(
-                nameData: nameData,
-                crc32: crc32,
-                size: size,
-                localHeaderOffset: localHeaderOffset
-            )
-        )
-    }
-
-    func writeEntryData(_ data: Data) throws {
-        try writeRawData(data)
-    }
-
-    func writeFileContents(_ url: URL) throws {
-        try forEachFileChunk(url) { data in
-            try writeRawData(data)
-        }
-    }
-
-    func finalize() throws -> UInt64 {
-        guard entries.count <= Int(UInt16.max) else {
-            throw RouteVNError.message("ZIP archive has too many entries.")
-        }
-
-        let centralDirectoryOffset = offset
-        try assertUInt32Size(centralDirectoryOffset, label: "ZIP central directory offset")
-        for entry in entries {
-            try assertUInt32Size(entry.size, label: "ZIP central directory entry")
-            try assertUInt32Size(entry.localHeaderOffset, label: "ZIP local header offset")
-            try writeUInt32LE(0x02014b50)
-            try writeUInt16LE(20)
-            try writeUInt16LE(20)
-            try writeUInt16LE(0)
-            try writeUInt16LE(0)
-            try writeUInt16LE(0)
-            try writeUInt16LE(0)
-            try writeUInt32LE(entry.crc32)
-            try writeUInt32LE(UInt32(entry.size))
-            try writeUInt32LE(UInt32(entry.size))
-            try writeUInt16LE(UInt16(entry.nameData.count))
-            try writeUInt16LE(0)
-            try writeUInt16LE(0)
-            try writeUInt16LE(0)
-            try writeUInt16LE(0)
-            try writeUInt32LE(0)
-            try writeUInt32LE(UInt32(entry.localHeaderOffset))
-            try writeRawData(entry.nameData)
-        }
-
-        let centralDirectorySize = offset - centralDirectoryOffset
-        try assertUInt32Size(centralDirectorySize, label: "ZIP central directory size")
-        try writeUInt32LE(0x06054b50)
-        try writeUInt16LE(0)
-        try writeUInt16LE(0)
-        try writeUInt16LE(UInt16(entries.count))
-        try writeUInt16LE(UInt16(entries.count))
-        try writeUInt32LE(UInt32(centralDirectorySize))
-        try writeUInt32LE(UInt32(centralDirectoryOffset))
-        try writeUInt16LE(0)
-
-        handle.synchronizeFile()
-        close()
-        return offset
-    }
-
-    private func close() {
-        if !isClosed {
-            handle.closeFile()
-            isClosed = true
-        }
-    }
-
-    private func writeRawData(_ data: Data) throws {
-        if data.isEmpty {
-            return
-        }
-        handle.write(data)
-        offset += UInt64(data.count)
-    }
-
-    private func writeUInt16LE(_ value: UInt16) throws {
-        var littleEndianValue = value.littleEndian
-        try withUnsafeBytes(of: &littleEndianValue) { bytes in
-            try writeRawData(Data(bytes))
-        }
-    }
-
-    private func writeUInt32LE(_ value: UInt32) throws {
-        var littleEndianValue = value.littleEndian
-        try withUnsafeBytes(of: &littleEndianValue) { bytes in
-            try writeRawData(Data(bytes))
-        }
-    }
-
-    private func assertUInt32Size(_ value: UInt64, label: String) throws {
-        if value > UInt64(UInt32.max) {
-            throw RouteVNError.message("\(label) exceeds the current iOS ZIP writer limit.")
-        }
     }
 }
 
@@ -3127,7 +3165,6 @@ final class RouteVNNativeStorage {
     let databasesRoot: URL
     let pickerRoot: URL
     let downloadsRoot: URL
-    let exportsRoot: URL
     let webRoot: URL
     let projectFolderSetup: ProjectFolderSetup
     private let projectStoragePaths: ProjectStoragePaths
@@ -3140,7 +3177,6 @@ final class RouteVNNativeStorage {
         databasesRoot = root.appendingPathComponent("databases", isDirectory: true)
         pickerRoot = root.appendingPathComponent("picker", isDirectory: true)
         downloadsRoot = documents.appendingPathComponent("RouteVN Creator", isDirectory: true)
-        exportsRoot = downloadsRoot.appendingPathComponent("Exports", isDirectory: true)
         webRoot = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true) ?? Bundle.main.bundleURL
         let setup = ProjectFolderSetup(
             configurationURL: root.appendingPathComponent("project-folder-setup.json"),
@@ -3525,21 +3561,6 @@ private func hexString<DigestBytes: Sequence>(_ bytes: DigestBytes) -> String wh
     bytes.map { String(format: "%02x", $0) }.joined()
 }
 
-private func forEachFileChunk(_ url: URL, body: (Data) throws -> Void) throws {
-    let handle = try FileHandle(forReadingFrom: url)
-    defer {
-        handle.closeFile()
-    }
-
-    while true {
-        let data = handle.readData(ofLength: 1024 * 1024)
-        if data.isEmpty {
-            return
-        }
-        try body(data)
-    }
-}
-
 private func projectFileExtension(mimeType: String) -> String? {
     switch normalizeMimeType(mimeType).lowercased() {
     case "audio/mpeg", "audio/mp3":
@@ -3583,27 +3604,4 @@ private func sanitizeFilename(_ filename: String, fallback: String) -> String {
         resolvedFilename = String(resolvedFilename.prefix(160))
     }
     return resolvedFilename
-}
-
-private func resolveProjectExportFolderName(projectInfo: [String: Any]) -> String {
-    var title = sanitizeFilename(stringValue(projectInfo["name"]), fallback: "RouteVN Project")
-    title = title.replacingOccurrences(of: ":", with: " ")
-    title = title.replacingOccurrences(of: "*", with: " ")
-    title = title.replacingOccurrences(of: "?", with: " ")
-    title = title.replacingOccurrences(of: "\"", with: " ")
-    title = title.replacingOccurrences(of: "<", with: " ")
-    title = title.replacingOccurrences(of: ">", with: " ")
-    title = title.replacingOccurrences(of: "|", with: " ")
-    title = title.split(separator: " ").joined(separator: " ")
-    if title.count > 80 {
-        title = String(title.prefix(80)).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    if title.isEmpty {
-        title = "RouteVN Project"
-    }
-
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = "yyyyMMdd-HHmmss"
-    return "\(title)-\(formatter.string(from: Date()))"
 }

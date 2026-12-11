@@ -1,7 +1,23 @@
-// The licenses an asset pack or project template is published under, by
-// SPDX identifier: the short name the store pages show, which is the same in
-// every language, and the license's page.
-const CONTENT_LICENSES = Object.freeze({
+// The license an asset pack or project template is published under, as its
+// store page shows it: `{ name, url, summary }`. The asset store sends what to
+// show beside the pack or template, and the app shows it as given, so it shows
+// a license added after it was released.
+
+// The sites a license link may open. The desktop app's opener permission
+// allows each of them (src-tauri/capabilities/default.json), so a `url`
+// anywhere else is left out.
+export const CONTENT_LICENSE_URL_PREFIXES = Object.freeze([
+  "https://creativecommons.org/",
+  "https://routevn.com/",
+]);
+
+export const isContentLicenseUrl = (url) =>
+  typeof url === "string" &&
+  CONTENT_LICENSE_URL_PREFIXES.some((prefix) => url.startsWith(prefix));
+
+// What to show for the two licenses an older asset store sends by `type`
+// alone.
+const FALLBACK_LICENSES = Object.freeze({
   "CC0-1.0": {
     name: "CC0 1.0",
     url: "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -12,22 +28,20 @@ const CONTENT_LICENSES = Object.freeze({
   },
 });
 
-// The pages of the licenses the app knows. The desktop app may open only
-// these, so its opener permissions list each one.
-export const CONTENT_LICENSE_URLS = Object.freeze(
-  Object.values(CONTENT_LICENSES).map(({ url }) => url),
+export const FALLBACK_LICENSE_URLS = Object.freeze(
+  Object.values(FALLBACK_LICENSES).map(({ url }) => url),
 );
 
-// A license as a store page shows it, `{ name, url }`, or undefined when there
-// is none. A license the app does not know shows its SPDX identifier, with no
-// page to open.
-export const describeContentLicense = (license) => {
-  if (!license) return undefined;
+// A license from an older asset store, which sends nothing to show beside
+// it: by the `name` and `url` it carries, or, without a `name`, by the app's
+// own name and page for a license it knows, and by its `type` otherwise. An
+// older store sends no summary.
+export const describeOlderContentLicense = ({ type, name, url }) => {
+  if (name !== undefined) return { name, url, summary: [] };
   // Own entries only, so an identifier such as `constructor` is not
   // mistaken for one.
-  if (!Object.hasOwn(CONTENT_LICENSES, license.type)) {
-    return { name: license.type, url: undefined };
-  }
-  const { name, url } = CONTENT_LICENSES[license.type];
-  return { name, url };
+  const fallback = Object.hasOwn(FALLBACK_LICENSES, type)
+    ? FALLBACK_LICENSES[type]
+    : { name: type, url: undefined };
+  return { name: fallback.name, url: fallback.url, summary: [] };
 };

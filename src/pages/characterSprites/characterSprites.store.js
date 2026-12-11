@@ -48,6 +48,14 @@ import {
   setMobileResourcePageWindowMetricsState,
 } from "../../internal/ui/resourcePages/mobileResourcePage.js";
 import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
   buildTagViewData,
   closeCreateTagDialogState,
   commitDetailTagIdsState,
@@ -205,6 +213,7 @@ const buildImageDetailFields = (item, copy, dateTime) => {
           ? formatDimensions(item.width, item.height, dateTime)
           : "",
     },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 
@@ -280,6 +289,7 @@ const buildSpritesheetDetailFields = (item, copy, dateTime) => {
       slot: "spritesheet-animations",
       label: "",
     },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 
@@ -639,6 +649,7 @@ export const createInitialState = () => ({
   characterSpriteGroups: [],
   searchQuery: "",
   ...createMobileResourcePageState(),
+  ...createBlockedDeleteState(),
   fullImagePreviewVisible: false,
   fullImagePreviewFileId: undefined,
   fullImagePreviewDisplayMode: IMAGE_PREVIEW_DISPLAY_MODE_CANVAS,
@@ -836,6 +847,7 @@ export const clearCharacterSpritesView = ({ state }) => {
     itemId: undefined,
     draftTagIds: [],
   };
+  closeBlockedDeleteDialog({ state });
 };
 
 export const setSelectedItemId = (
@@ -1246,6 +1258,12 @@ export const selectCharacterId = ({ state }) => {
   return state.characterId;
 };
 
+export {
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
+};
+
 // Only creating can start empty; editing always works on the file.
 export const selectSpritesheetDialogCreatesEmpty = ({ state }) =>
   state.spritesheetDialogMode === "create" &&
@@ -1552,6 +1570,11 @@ export const selectViewData = ({ state, i18n }) => {
         "sprite-groups",
       ],
     }),
+    ...selectBlockedDeleteViewData({
+      state,
+      items: state.spritesData.items,
+    }),
+    characterId: state.characterId,
     selectedPreviewFileId:
       selectedItem?.type === "image"
         ? getPreviewFileId(selectedItem)

@@ -8,6 +8,14 @@ import {
   BASE_LAYOUT_KEYBOARD_LABELS,
   BASE_LAYOUT_KEYBOARD_OPTIONS,
 } from "../../internal/project/layout.js";
+import {
+  RESOURCE_USAGE_DETAIL_FIELD,
+  closeBlockedDeleteDialog,
+  createBlockedDeleteState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  selectBlockedDeleteViewData,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectControlsPageCopy } from "./support/controlsPageCopy.js";
 
 export const CONTROL_TAG_SCOPE_KEY = "controls";
@@ -183,6 +191,7 @@ const buildDetailFields = (item, { copy = {} } = {}) => {
       type: "slot",
       slot: "keyboard-slot",
     },
+    RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
 
@@ -245,6 +254,7 @@ const {
   },
   extendViewData: ({ state, selectedItem, baseViewData, copy, i18n }) => ({
     ...baseViewData,
+    ...selectBlockedDeleteViewData({ state, items: state.data?.items }),
     isDialogOpen: state.isDialogOpen,
     dialogForm: createControlForm({
       editMode: Boolean(state.editItemId),
@@ -273,6 +283,7 @@ const {
 
 export const createInitialState = () => ({
   ...createCatalogInitialState(),
+  ...createBlockedDeleteState(),
   isDialogOpen: false,
   targetGroupId: undefined,
   editItemId: undefined,
@@ -316,6 +327,9 @@ export {
   selectIsCreateTagSubmitting,
   openFolderNameDialog,
   closeFolderNameDialog,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
+  closeBlockedDeleteDialog,
 };
 
 export const selectControlItemById = selectItemById;

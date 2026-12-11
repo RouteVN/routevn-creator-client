@@ -27,6 +27,10 @@ import {
   resolveCollectionWithTags,
 } from "../../internal/resourceTags.js";
 import { IMAGE_TAG_SCOPE_KEY } from "./images.store.js";
+import {
+  prepareResourceUsage,
+  showResourceDeleteBlocked,
+} from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import { selectImagesPageCopy } from "./support/imagesPageCopy.js";
 
 const MAX_PARALLEL_UPLOADS = 1;
@@ -111,23 +115,6 @@ const pickAndUploadImage = async (deps, copy) => {
   return { uploadResult };
 };
 
-// The file explorer's delete uses the check this page shows the places of,
-// so the two cannot disagree about a folder.
-const validateImageExplorerDeletion = async ({
-  projectService,
-  currentItem,
-  itemId,
-}) => {
-  const usage =
-    currentItem.type === "folder"
-      ? await projectService.getImageFolderUsage({ folderId: itemId })
-      : await projectService.getImageUsage({ imageId: itemId });
-
-  return usage.blocksDelete
-    ? { canDelete: false, reason: "in-use" }
-    : { canDelete: true };
-};
-
 const syncImagePageData = ({ store, repositoryState } = {}) => {
   const tagsData = getTagsCollection(repositoryState, IMAGE_TAG_SCOPE_KEY);
   const collectionWithFileMetadata = withResolvedCollectionFileMetadata({
@@ -186,7 +173,7 @@ const {
   }),
   getEditPreviewFileId: (item) => item?.thumbnailFileId ?? item?.fileId,
   suppressMobileDetailSheetOnEdit: true,
-  validateFileExplorerDeletion: validateImageExplorerDeletion,
+  showDeleteBlocked: showResourceDeleteBlocked,
   copy: ({ i18n }) => selectImagesPageCopy(i18n),
   tagging: {
     scopeKey: IMAGE_TAG_SCOPE_KEY,
@@ -225,7 +212,11 @@ const openImageDeleteDialog = async (deps, { itemId } = {}) => {
     appService,
     fallbackMessage: copy.failedDeleteResource,
     title: copy.errorTitle,
-    action: () => projectService.getImageUsage({ imageId: itemId }),
+    action: () =>
+      projectService.getResourceUsage({
+        resourceType: "images",
+        resourceId: itemId,
+      }),
   });
   if (!usageAttempt.ok) {
     return;
@@ -249,7 +240,11 @@ const deleteImageFolder = async (deps, payload) => {
     appService,
     fallbackMessage: copy.failedDeleteResource,
     title: copy.errorTitle,
-    action: () => projectService.getImageFolderUsage({ folderId: itemId }),
+    action: () =>
+      projectService.getResourceFolderUsage({
+        resourceType: "images",
+        folderId: itemId,
+      }),
   });
   if (!usageAttempt.ok) {
     return;
@@ -330,15 +325,8 @@ export const handleBeforeMount = (deps) => {
 };
 
 export const handleAfterMount = async (deps) => {
-  const { projectService } = deps;
-
   await handleMediaAfterMount(deps);
-  // Finding where images are used reads every scene. Starting it here has it
-  // ready by the time an image is selected or deleted. A failure is reported
-  // by whichever of those asks for the usage next.
-  projectService.prepareImageUsage().catch((error) => {
-    console.error("Failed to prepare where images are used:", error);
-  });
+  prepareResourceUsage(deps);
 };
 
 export const handleMobileFileExplorerOpen = (deps) => {

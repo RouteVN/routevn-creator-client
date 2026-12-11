@@ -976,10 +976,12 @@ from appearing late, the player loads ahead of the story:
   3 failures in a row. A screen that needs an asset while its background load
   is under way waits for that load, and loads the asset once more itself if
   the background load fails.
-- Loaded pictures may hold 160 MB of decoded pixels
-  (`MAX_LOADED_IMAGE_BYTES`), and the plan may claim half of that. A picture
-  that does not fit in what is left of the plan is left out and the plan goes
-  on with the lines after it. `createAssetSizeLookup` counts four bytes per
+- Loaded pictures may hold 512 MB of decoded pixels
+  (`MAX_LOADED_IMAGE_BYTES`), and the plan may claim half of that. One
+  3840x2160 picture is 32 MB and a sheet of animation frames can be twice
+  that, so the limit has to hold several of them. A picture that does not fit
+  in what is left of the plan is left out and the plan goes on with the lines
+  after it. `createAssetSizeLookup` counts four bytes per
   pixel, takes a spritesheet as the whole sheet, and assumes 16 to 1
   compression for a picture of unknown pixel size. Sounds count for nothing:
   they are loaded ahead but not freed.
@@ -1007,7 +1009,9 @@ sections with music in the built player in Chromium and WebKit: it stops
 answering package reads and checks that the next pictures, across the jump to
 the second section, still appear, then plays past the memory limit and checks
 that freed pictures are read again and shown, and runs skip mode through the
-story and checks that it continues in order.
+story and checks that it continues in order. Its picture files are 1920x1080
+and listed as 3840x2160 in the project, which is the size the player counts,
+so the story passes the limit without decoding that many pixels.
 
 Service boundary test:
 
@@ -2426,3 +2430,31 @@ element, release it immediately, and retain direct URL-backed rendering without
 copying URL assets into JS buffers. Failures retain their file identity and use
 the existing warning-and-continue / blocked-fullscreen policies. Successful
 assets retain the existing cache and are not rechecked on every frame.
+
+### Lost Graphics Context
+
+A browser can take a canvas's graphics context away and give it back. WebKit
+draws in a graphics process of its own, and iOS ends that process when it uses
+too much memory. The context is restored at once, but every picture decoded
+before then has lost its pixels, and so has every text already drawn: the
+canvas shows only what is drawn from then on, over black.
+
+The graphics service owns the recovery, so no page handles it. On Route
+Graphics' `rendererContextRestored` event it:
+
+1. draws the last state with no elements, so nothing draws a picture while it
+   is replaced. The state's sounds stay, so they keep playing;
+2. unloads every loaded picture and loads it again from where it came: the
+   buffer manager's cached address or bytes, or the bytes the caller gave;
+3. draws the last state again, which makes its texts anew.
+
+It runs in the asset load queue, after a load already running and before one
+asked for later. A state asked for meanwhile is kept and only the last one is
+drawn afterwards. `renderComplete` is ignored meanwhile, so the empty stage does
+not count as a finished line. A failure goes to `onRenderError`.
+
+`bun run test:graphics-context-loss` draws two pictures and a text through the
+real service, loses the context, and checks that all three are back. In
+Chromium it uses `WEBGL_lose_context` and closes the decoded pictures. In
+WebKit it kills the graphics process, which is the real loss; that needs macOS,
+so CI runs Chromium only. Run the test on a Mac after changing the recovery.

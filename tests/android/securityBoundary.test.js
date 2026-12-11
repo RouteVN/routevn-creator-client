@@ -83,4 +83,16 @@ describe("Android WebView security boundary", () => {
     expect(html).toContain('src="/public/android-env.js"');
     expect(html).not.toMatch(/<script(?:\s[^>]*)?>\s*[^<\s]/);
   });
+
+  it("allows the local RouteVN API only on the dev server's page", async () => {
+    const html = await readRepoFile("static/android/index.html");
+    const watch = await readRepoFile("scripts/watch-android.sh");
+    const activity = await readRepoFile(
+      "android/routevn/app/src/main/java/com/routevn/creator/MainActivity.java",
+    );
+
+    expect(html).not.toContain("127.0.0.1:3100");
+    expect(watch).toContain("> _site/android/dev.html");
+    expect(activity).toContain('DEV_SERVER_PAGE = "/android/dev.html"');
+  });
 });

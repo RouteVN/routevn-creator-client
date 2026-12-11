@@ -99,7 +99,28 @@ const createDeps = () => ({
 });
 
 describe("platformDetails handlers", () => {
-  it.each(["windows", "macos"])(
+  it.each(["android", "ios"])(
+    "adds Windows details from the %s app's menu",
+    async (platform) => {
+      const deps = createDeps();
+      const state = createInitialState();
+      setPlatform({ state }, { platform });
+      deps.store.selectCanAddPlatform.mockImplementation((payload) =>
+        selectCanAddPlatform({ state }, payload),
+      );
+      await handleAddPlatformMenuItemClick(deps, {
+        _event: { detail: { item: { value: "windows" } } },
+      });
+      expect(
+        deps.projectService.getCurrentPlatformDetailsDefaults,
+      ).toHaveBeenCalled();
+      expect(deps.store.openPlatformCreateDialog).toHaveBeenCalledWith(
+        expect.objectContaining({ platform: "windows" }),
+      );
+    },
+  );
+
+  it.each(["macos"])(
     "blocks adding %s from iOS menu events and form submissions",
     async (platform) => {
       const deps = createDeps();

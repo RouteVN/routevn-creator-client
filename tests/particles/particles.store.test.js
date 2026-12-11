@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  closeBlockedDeleteDialog,
   createInitialState,
+  openBlockedDeleteDialog,
+  openBlockedFolderDeleteDialog,
   selectViewData,
   setItems,
+  setSelectedFolderId,
   setSelectedItemId,
   setTagsData,
 } from "../../src/pages/particles/particles.store.js";
@@ -116,7 +120,92 @@ describe("particles store", () => {
       "Source",
       "Texture Image",
       "Seed",
+      "resource-usage",
     ]);
+  });
+
+  it("ends the detail panel with where the particle is used", () => {
+    const state = createState();
+    setSelectedItemId({ state }, { itemId: "particle-1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(viewData.detailFields.at(-1)).toEqual({
+      type: "slot",
+      slot: "resource-usage",
+      label: "",
+    });
+    // The phone sheet has no preview, but lists where the particle is used.
+    expect(
+      viewData.mobileDetailFields.map((field) => field.slot ?? field.label),
+    ).not.toContain("particle-preview");
+    expect(viewData.mobileDetailFields.at(-1)).toMatchObject({
+      slot: "resource-usage",
+    });
+  });
+
+  it("does not list where a folder is used", () => {
+    const state = createState();
+    setItems(
+      { state },
+      {
+        data: {
+          items: {
+            "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+          },
+          tree: [{ id: "folder-1" }],
+        },
+      },
+    );
+    setSelectedFolderId({ state }, { folderId: "folder-1" });
+
+    const viewData = selectViewData({ state, i18n: EN_I18N });
+
+    expect(viewData.detailFields.map((field) => field.slot)).not.toContain(
+      "resource-usage",
+    );
+  });
+
+  it("names the particle or folder that cannot be deleted", () => {
+    const state = createState();
+    setItems(
+      { state },
+      {
+        data: {
+          items: {
+            "folder-1": { id: "folder-1", type: "folder", name: "Folder One" },
+            "particle-1": {
+              id: "particle-1",
+              type: "particle",
+              name: "Particle One",
+              modules: { emission: {}, appearance: {} },
+            },
+          },
+          tree: [{ id: "folder-1", children: [{ id: "particle-1" }] }],
+        },
+      },
+    );
+
+    openBlockedDeleteDialog({ state }, { itemId: "particle-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: "particle-1",
+      blockedDeleteItemName: "Particle One",
+      blockedDeleteFolderId: undefined,
+    });
+
+    closeBlockedDeleteDialog({ state });
+    openBlockedFolderDeleteDialog({ state }, { folderId: "folder-1" });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: "folder-1",
+      blockedDeleteFolderName: "Folder One",
+    });
+
+    closeBlockedDeleteDialog({ state });
+    expect(selectViewData({ state, i18n: EN_I18N })).toMatchObject({
+      blockedDeleteItemId: undefined,
+      blockedDeleteFolderId: undefined,
+    });
   });
 
   it("writes the canvas size as the locale does", () => {
