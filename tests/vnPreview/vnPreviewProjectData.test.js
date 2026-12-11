@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { constructProjectData } from "../../src/internal/project/projection.js";
 import {
+  collectPreviewLineTargets,
   collectPreviewMissingTargets,
   collectSceneIdsFromValue,
   collectSectionIdsFromValue,
@@ -8,6 +9,8 @@ import {
   hasPreviewSceneEntryLines,
   hasPreviewSceneLines,
   hasPreviewSectionLines,
+  selectPreviewEntryLines,
+  selectPreviewNextLine,
   withPreviewEntryPoint,
 } from "../../src/components/vnPreview/support/vnPreviewProjectData.js";
 
@@ -170,9 +173,7 @@ describe("vnPreview project data helpers", () => {
       items: {},
       tree: [],
     };
-    initialState.scenes.items["scene-2"].sections.items[
-      "scene-2-section-2"
-    ] = {
+    initialState.scenes.items["scene-2"].sections.items["scene-2-section-2"] = {
       id: "scene-2-section-2",
       name: "Section 2",
       lines: {
@@ -350,9 +351,7 @@ describe("vnPreview project data helpers", () => {
       items: {},
       tree: [],
     };
-    initialState.scenes.items["scene-2"].sections.items[
-      "scene-2-section-2"
-    ] = {
+    initialState.scenes.items["scene-2"].sections.items["scene-2-section-2"] = {
       id: "scene-2-section-2",
       name: "Section 2",
       lines: {
@@ -399,8 +398,123 @@ describe("vnPreview project data helpers", () => {
     });
     expect(result.didLoad).toBe(true);
     expect(result.missingSceneIds).toEqual(["scene-2"]);
-    expect(hasPreviewSceneEntryLines(result.projectData, "scene-2")).toBe(
-      true,
-    );
+    expect(hasPreviewSceneEntryLines(result.projectData, "scene-2")).toBe(true);
+  });
+
+  describe("the lines the story can enter next", () => {
+    // Scene 1 has three lines, and its last one jumps to scene 2. Scene 2 has
+    // a second section whose first line jumps to scene 3.
+    const createProjectData = () => {
+      const state = createRepositoryState({
+        sceneIds: ["scene-1", "scene-2", "scene-3"],
+      });
+      state.scenes.items["scene-1"].sections.items["scene-1-section-1"].lines =
+        {
+          items: {
+            "scene-1-line-1": { id: "scene-1-line-1", actions: {} },
+            "scene-1-line-2": { id: "scene-1-line-2", actions: {} },
+            "scene-1-line-3": {
+              id: "scene-1-line-3",
+              actions: {
+                sectionTransition: {
+                  sceneId: "scene-2",
+                  sectionId: "scene-2-section-1",
+                },
+              },
+            },
+          },
+          tree: [
+            { id: "scene-1-line-1" },
+            { id: "scene-1-line-2" },
+            { id: "scene-1-line-3" },
+          ],
+        };
+      state.scenes.items["scene-2"].sections.items["scene-2-section-2"] = {
+        id: "scene-2-section-2",
+        name: "Section 2",
+        lines: {
+          items: {
+            "scene-2-line-2": {
+              id: "scene-2-line-2",
+              actions: {
+                sectionTransition: { sectionId: "scene-3-section-1" },
+              },
+            },
+          },
+          tree: [{ id: "scene-2-line-2" }],
+        },
+      };
+      state.scenes.items["scene-2"].sections.tree = [
+        { id: "scene-2-section-1" },
+        { id: "scene-2-section-2" },
+      ];
+      return constructProjectData(state, { initialSceneId: "scene-1" });
+    };
+
+    it("finds the line that advancing enters", () => {
+      const projectData = createProjectData();
+
+      expect(
+        selectPreviewNextLine(projectData, {
+          sectionId: "scene-1-section-1",
+          lineId: "scene-1-line-2",
+        })?.id,
+      ).toBe("scene-1-line-3");
+      // The last line of a section has no line after it.
+      expect(
+        selectPreviewNextLine(projectData, {
+          sectionId: "scene-1-section-1",
+          lineId: "scene-1-line-3",
+        }),
+      ).toBeUndefined();
+      expect(
+        selectPreviewNextLine(projectData, {
+          sectionId: "scene-1-section-1",
+          lineId: "no-such-line",
+        }),
+      ).toBeUndefined();
+      expect(selectPreviewNextLine(projectData, undefined)).toBeUndefined();
+    });
+
+    it("finds the first lines of the scenes and sections a jump enters", () => {
+      const projectData = createProjectData();
+
+      expect(
+        selectPreviewEntryLines(projectData, {
+          sceneIds: ["scene-1"],
+          sectionIds: ["scene-2-section-2"],
+        }).map((line) => line.id),
+      ).toEqual(["scene-2-line-2", "scene-1-line-1"]);
+      // A scene named together with its entry section is entered once.
+      expect(
+        selectPreviewEntryLines(projectData, {
+          sceneIds: ["scene-2"],
+          sectionIds: ["scene-2-section-1"],
+        }).map((line) => line.id),
+      ).toEqual(["scene-2-line-1"]);
+      expect(
+        selectPreviewEntryLines(projectData, { sceneIds: ["no-such-scene"] }),
+      ).toEqual([]);
+    });
+
+    it("collects the scenes and sections that lines jump to", () => {
+      const projectData = createProjectData();
+      const lastLine = selectPreviewNextLine(projectData, {
+        sectionId: "scene-1-section-1",
+        lineId: "scene-1-line-2",
+      });
+      const [entryLine] = selectPreviewEntryLines(projectData, {
+        sectionIds: ["scene-2-section-2"],
+      });
+
+      expect(collectPreviewLineTargets([lastLine, entryLine])).toEqual({
+        sceneIds: ["scene-2"],
+        sectionIds: ["scene-2-section-1", "scene-3-section-1"],
+      });
+      expect(collectPreviewLineTargets([])).toEqual({
+        sceneIds: [],
+        sectionIds: [],
+      });
+    });
   });
 });

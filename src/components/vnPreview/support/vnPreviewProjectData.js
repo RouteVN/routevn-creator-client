@@ -99,6 +99,57 @@ export const hasPreviewSectionLines = (projectData, sectionId) => {
   return Array.isArray(lines) && lines.length > 0;
 };
 
+const selectPreviewSection = (projectData, sectionId) => {
+  const sceneId = resolveSceneIdForSectionId(projectData, sectionId);
+  return projectData?.story?.scenes?.[sceneId]?.sections?.[sectionId];
+};
+
+// The line that advancing from this position enters.
+export const selectPreviewNextLine = (
+  projectData,
+  { sectionId, lineId } = {},
+) => {
+  const lines = selectPreviewSection(projectData, sectionId)?.lines;
+  if (!Array.isArray(lines)) {
+    return undefined;
+  }
+
+  const index = lines.findIndex((line) => line?.id === lineId);
+  return index < 0 ? undefined : lines[index + 1];
+};
+
+// The lines the story lands on when it jumps to these scenes and sections: a
+// section is entered at its first line, a scene at its initial section.
+export const selectPreviewEntryLines = (
+  projectData,
+  { sceneIds = [], sectionIds = [] } = {},
+) => {
+  const entrySectionIds = new Set(sectionIds);
+  sceneIds.forEach((sceneId) => {
+    const initialSectionId =
+      projectData?.story?.scenes?.[sceneId]?.initialSectionId;
+    if (initialSectionId) {
+      entrySectionIds.add(initialSectionId);
+    }
+  });
+
+  return Array.from(entrySectionIds)
+    .map(
+      (sectionId) => selectPreviewSection(projectData, sectionId)?.lines?.[0],
+    )
+    .filter(Boolean);
+};
+
+// The scenes and sections that the actions of these lines name, which is
+// where entering one of the lines may take the story at once.
+export const collectPreviewLineTargets = (lines = []) => {
+  const actions = lines.map((line) => line?.actions);
+  return {
+    sceneIds: collectSceneIdsFromValue(...actions),
+    sectionIds: collectSectionIdsFromValue(...actions),
+  };
+};
+
 export const collectPreviewMissingTargets = ({
   projectData,
   loadedSceneIds = [],

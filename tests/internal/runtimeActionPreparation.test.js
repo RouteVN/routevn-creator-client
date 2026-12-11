@@ -3,6 +3,7 @@ import createRouteEngine from "route-engine-js";
 import { constructProjectData } from "../../src/internal/project/projection.js";
 import {
   captureCanvasImage,
+  captureCanvasScreenImage,
   captureCanvasThumbnailImage,
   createSafeSpritePlugin,
   createSafeSpritesheetAnimationPlugin,
@@ -294,6 +295,41 @@ describe("captureCanvasImage", () => {
     expect(canvasRoot.querySelector).toHaveBeenCalledWith("canvas");
     expect(sourceCanvas.toDataURL).toHaveBeenCalledWith();
     expect(result).toBe("data:image/png;base64,full-fallback");
+  });
+});
+
+describe("captureCanvasScreenImage", () => {
+  it("captures the whole stage, with a menu opened over the story", async () => {
+    // Route Engine draws an opened menu beside the story container, not in
+    // it, so a capture of the story alone leaves the menu out.
+    const graphicsService = {
+      extractBase64: vi.fn(async () => "data:image/png;base64,screen"),
+    };
+
+    const result = await captureCanvasScreenImage(graphicsService);
+
+    expect(graphicsService.extractBase64).toHaveBeenCalledOnce();
+    expect(graphicsService.extractBase64).toHaveBeenCalledWith();
+    expect(result).toBe("data:image/png;base64,screen");
+  });
+
+  it("falls back to the DOM canvas when the stage cannot be extracted", async () => {
+    const graphicsService = {
+      extractBase64: vi.fn(async () => {
+        throw new Error("Extract failed");
+      }),
+    };
+    const sourceCanvas = {
+      toDataURL: vi.fn(() => "data:image/png;base64,screen-fallback"),
+    };
+    const canvasRoot = {
+      querySelector: vi.fn(() => sourceCanvas),
+    };
+
+    const result = await captureCanvasScreenImage(graphicsService, canvasRoot);
+
+    expect(canvasRoot.querySelector).toHaveBeenCalledWith("canvas");
+    expect(result).toBe("data:image/png;base64,screen-fallback");
   });
 });
 

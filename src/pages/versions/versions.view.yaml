@@ -132,7 +132,7 @@ template:
                                   - rtgl-svg svg=edit wh=16: null
                               - rvn-detail-view#detailView key=${selectedItemId} :fields=${detailFields}:
                                   - rtgl-view slot=actions d=v g=sm w=f:
-                                      - rtgl-button#detailExportBtn data-version-id="${selectedItemId}" v=se s=sm pre=download w=f: ${exportButton}
+                                      - rtgl-button#detailExportBtn data-version-id="${selectedItemId}" v=se pre=download w=f: ${exportButton}
                                       - $if pendingMacosNotarizationId:
                                           - rtgl-button#finishMacosExportBtn data-notarization-id="${pendingMacosNotarizationId}" v=pr s=sm pre=download w=f: ${finishMacosExportButton}
                         $else:
@@ -147,7 +147,7 @@ template:
               - 'rtgl-view w=f h=1fg sv style="min-height: 0;"':
                   - rvn-detail-view#mobileDetailView key=${selectedItemId} :fields=${mobileDetailFields} :fillHeight=${mobileDetailFillHeight}:
                       - rtgl-view slot=actions d=v g=sm w=f:
-                          - rtgl-button#detailExportBtn data-version-id="${selectedItemId}" v=se s=sm pre=download w=f: ${exportButton}
+                          - rtgl-button#detailExportBtn data-version-id="${selectedItemId}" v=se pre=download w=f: ${exportButton}
                           - $if pendingMacosNotarizationId:
                               - rtgl-button#finishMacosExportBtn data-notarization-id="${pendingMacosNotarizationId}" v=pr s=sm pre=download w=f: ${finishMacosExportButton}
   - $if isVersionDialogOpen:

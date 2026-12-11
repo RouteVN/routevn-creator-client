@@ -361,6 +361,36 @@ export const captureCanvasThumbnailImage = async (
   }
 };
 
+const captureCanvasElementImage = (canvasRoot) => {
+  const canvasElement = getCanvasElement(canvasRoot);
+  if (!canvasElement || typeof canvasElement.toDataURL !== "function") {
+    return;
+  }
+
+  try {
+    return canvasElement.toDataURL();
+  } catch {
+    return;
+  }
+};
+
+// Everything the canvas shows, including a menu opened over the story. A save
+// slot's thumbnail uses captureCanvasImage instead, which leaves the menu out.
+export const captureCanvasScreenImage = async (graphicsService, canvasRoot) => {
+  if (typeof graphicsService?.extractBase64 === "function") {
+    try {
+      const extracted = await graphicsService.extractBase64();
+      if (typeof extracted === "string" && extracted.length > 0) {
+        return extracted;
+      }
+    } catch {
+      // Fall back to DOM canvas capture below.
+    }
+  }
+
+  return captureCanvasElementImage(canvasRoot);
+};
+
 export const captureCanvasImage = async (graphicsService, canvasRoot) => {
   if (typeof graphicsService?.extractBase64 === "function") {
     try {
@@ -380,16 +410,7 @@ export const captureCanvasImage = async (graphicsService, canvasRoot) => {
     }
   }
 
-  const canvasElement = getCanvasElement(canvasRoot);
-  if (!canvasElement || typeof canvasElement.toDataURL !== "function") {
-    return;
-  }
-
-  try {
-    return canvasElement.toDataURL();
-  } catch {
-    return;
-  }
+  return captureCanvasElementImage(canvasRoot);
 };
 
 const getDataUrlMimeType = (value) => {

@@ -18,10 +18,16 @@ describe("commandLineSectionTransition.store", () => {
         i18n,
       });
       expect(view.defaultValues.resetStory).toBe(false);
-      expect(
-        view.form.fields.find((field) => field.name === "resetStory"),
-      ).toMatchObject({
-        label: i18n.commandLinePage["Reset story"],
+      const resetStoryField = view.form.fields.find(
+        (field) => field.name === "resetStory",
+      );
+      // The hint names the variables that reset by their scope label on the
+      // variables page.
+      expect(resetStoryField.tooltip.content.toLowerCase()).toContain(
+        i18n.variablesPage.scopeContextLabel.toLowerCase(),
+      );
+      expect(resetStoryField).toMatchObject({
+        label: i18n.commandLinePage["Reset playthrough"],
         tooltip: { content: i18n.commandLinePage.resetStoryDescription },
         options: [
           { value: false, label: i18n.commandLinePage.No },

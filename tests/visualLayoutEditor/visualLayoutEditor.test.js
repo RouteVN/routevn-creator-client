@@ -10,6 +10,8 @@ import {
   handleCancelClick,
   handleDoneClick,
   handleCanvasSelectionChange,
+  handleCanvasUpdate,
+  handleEditPanelUpdate,
   handleFileExplorerAction,
   handleFileExplorerItemClick,
   handleNodeDetailBackClick,
@@ -19,6 +21,7 @@ import {
   createLayoutEditorSceneBackdrop,
   placeLayoutInSceneBackdrop,
 } from "../../src/internal/layoutEditorSceneBackdrop.js";
+import { collectNonJsonFields } from "../../src/deps/services/shared/commandApi/shared.js";
 import { applyLayoutElementsCommand } from "../../src/internal/project/layout.js";
 import { EN_I18N } from "../support/i18n.js";
 
@@ -320,6 +323,29 @@ const createEditor = ({
   return { cleanup, deps, repositoryState, rotate, store, view };
 };
 
+// A value changed in the element's panel, as the panel sends it: with the
+// panel's values, where an element without a lock has no aspect ratio.
+const editInPanel = (deps, { itemId, name, value, aspectRatioLock }) => {
+  handleCanvasSelectionChange(deps, { _event: { detail: { itemId } } });
+  handleEditPanelUpdate(deps, {
+    _event: {
+      detail: {
+        formValues: { [name]: value, aspectRatioLock },
+        name,
+        value,
+      },
+    },
+  });
+};
+
+// The fields of a saved layout that its line's command would carry as
+// non-JSON values, checked as the command does.
+const findNonJsonFields = (elements) => {
+  const fields = new Set();
+  collectNonJsonFields(elements, "elements", fields);
+  return [...fields];
+};
+
 const rename = (deps, itemId, newName) =>
   handleFileExplorerAction(deps, {
     _event: {
@@ -457,6 +483,62 @@ describe("the layout editor of a visual", () => {
     expect(deps.render).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(400);
     expect(deps.projectService.updateVisualLayoutElements).toHaveBeenCalled();
+  });
+
+  it("saves an element moved in its panel without an aspect ratio it does not have", async () => {
+    const { deps } = createEditor();
+
+    editInPanel(deps, { itemId: "title", name: "x", value: 40 });
+    await vi.advanceTimersByTimeAsync(400);
+
+    expect(
+      deps.projectService.updateVisualLayoutElements,
+    ).toHaveBeenCalledTimes(1);
+    const [{ elements }] =
+      deps.projectService.updateVisualLayoutElements.mock.calls[0];
+    expect(elements.items.title).toEqual({
+      type: "text",
+      name: "Title",
+      text: "Hello",
+      x: 40,
+    });
+    expect(Object.hasOwn(elements.items.title, "aspectRatioLock")).toBe(false);
+    expect(findNonJsonFields(elements)).toEqual([]);
+  });
+
+  it("keeps the aspect ratio of an element resized in its panel", async () => {
+    const { deps } = createEditor();
+    handleCanvasUpdate(deps, {
+      _event: {
+        detail: {
+          itemId: "door",
+          updatedItem: {
+            ...createElements().items.door,
+            width: 200,
+            height: 100,
+            aspectRatioLock: 2,
+          },
+        },
+      },
+    });
+
+    editInPanel(deps, {
+      itemId: "door",
+      name: "x",
+      value: 40,
+      aspectRatioLock: 2,
+    });
+    await vi.advanceTimersByTimeAsync(400);
+
+    const { calls } = deps.projectService.updateVisualLayoutElements.mock;
+    const { elements } = calls[calls.length - 1][0];
+    expect(elements.items.door).toMatchObject({
+      x: 40,
+      width: 200,
+      height: 100,
+      aspectRatioLock: 2,
+    });
+    expect(findNonJsonFields(elements)).toEqual([]);
   });
 
   it("saves what is left on Done, then closes", async () => {

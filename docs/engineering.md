@@ -2248,6 +2248,40 @@ to check files changed externally during an editing session.
 `node tests/assetLoadFeedback/imageIntegrity.browser.mjs` verifies that a valid,
 decodable image with a mismatched saved hash is omitted in both preview surfaces.
 
+### Fullscreen Preview Scene Loading
+
+Fullscreen preview starts with the lines and pictures of the scene it opens on
+and of the scenes that scene jumps to. Every other scene is loaded when the
+story enters the scene before it, in the background.
+
+The engine drops a jump into a section whose lines it does not have, and a
+picture that has not arrived is not drawn. So the story never enters a line
+before the scenes and sections its actions name are there:
+
+- A tap, or any other action from an element, passes through
+  `beforeHandleActions`. It waits, with the loading indicator shown, for the
+  targets of the actions themselves and of the line after the current one.
+- Auto and Skip advance on the engine's timers instead. When the story enters a
+  line whose next line names a target that is not there, the preview holds the
+  timers with `graphicsService.setEnginePlaybackHeld(true)` until it is.
+- A jump lands on a first line, whose own actions may jump again at once. The
+  targets of those first lines are loaded together with the target.
+
+Each hydration reads the loaded scenes again with the new ones and replaces
+the project data, so hydrations run one after another: two at once would each
+drop what the other loaded. Scene pictures are also loaded one request at a
+time, so a wait joins a background load of the same scene instead of reading
+its files twice.
+
+A target is waited for once. A scene that is still empty afterwards has no
+lines to wait for, and a picture that failed to load has been reported.
+
+`bun run test:preview-scene-loading` plays a chain of short scenes in the
+built app faster than they load, by tapping and in Auto mode, and checks that
+every scene is entered in order with its picture shown. It needs `build:web`
+first, or `PREVIEW_TEST_ORIGIN` set to a running `watch:web`. WebKit is run on
+macOS only.
+
 ### Asset Failure Policy
 
 Keep errors explicit at the service boundary; recover at the UI boundary only
@@ -2430,3 +2464,41 @@ element, release it immediately, and retain direct URL-backed rendering without
 copying URL assets into JS buffers. Failures retain their file identity and use
 the existing warning-and-continue / blocked-fullscreen policies. Successful
 assets retain the existing cache and are not rechecked on every frame.
+
+### Lost Graphics Context
+
+A browser can take a canvas's graphics context away and give it back. WebKit
+draws in a graphics process of its own, and iOS ends that process when it uses
+too much memory. The context is restored at once, but every picture decoded
+before then has lost its pixels, and so has every text already drawn: the
+canvas shows only what is drawn from then on, over black.
+
+The graphics service owns the recovery, so no page handles it. On Route
+Graphics' `rendererContextRestored` event it:
+
+1. draws the last state with no elements, so nothing draws a picture while it
+   is replaced. The state's sounds stay, so they keep playing;
+2. unloads every loaded picture and loads it again from where it came: the
+   buffer manager's cached address or bytes, or the bytes the caller gave;
+3. draws the last state again, which makes its texts anew.
+
+It runs in the asset load queue, after a load already running and before one
+asked for later. A state asked for meanwhile is kept and only the last one is
+drawn afterwards. `renderComplete` is ignored meanwhile, so the empty stage does
+not count as a finished line. A failure goes to `onRenderError`.
+
+`bun run test:graphics-context-loss` draws two pictures and a text through the
+real service, loses the context, and checks that all three are back. In
+Chromium it uses `WEBGL_lose_context` and closes the decoded pictures. In
+WebKit it kills the graphics process, which is the real loss; that needs macOS,
+so CI runs Chromium only. Run the test on a Mac after changing the recovery.
+
+A picture can also be freed while the canvas still draws it. Pixi cannot draw
+such a frame, and Route Graphics names the elements in the error's
+`releasedTextureLabels`. Every later frame fails the same way while the
+picture stays on the stage, so the canvas is left black. When a draw fails
+like this, the graphics service empties the stage at once and then recovers
+as above. It does so once: a state that still fails after the pictures were
+loaded again goes to `onRenderError`, and the next failing draw is thrown to
+its caller. A successful draw allows the recovery again. The same test frees
+both pictures under the canvas and checks that they are drawn again.

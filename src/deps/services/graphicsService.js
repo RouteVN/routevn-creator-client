@@ -718,6 +718,20 @@ export const createGraphicsService = async ({
   let suppressedEngineRenderEffects = 0;
   let isEngineAudioMuted = false;
   let runtimeInteractionsEnabled = true;
+  // While true, the engine's Auto and Skip timers stand still.
+  let enginePlaybackHeld = false;
+  // The state drawn last, kept so it can be drawn again once the pictures
+  // are back after a lost graphics context.
+  let lastGraphicsRender;
+  // Pending while the pictures are loaded anew after a lost graphics context.
+  let pictureRestore;
+  let pictureRestoreRequested = false;
+  // Whether the pictures were already loaded anew for a state that failed on
+  // a released picture, until a state is drawn again.
+  let releasedPicturesReloaded = false;
+  // Pictures loaded from bytes handed over by the caller, which the buffer
+  // manager does not keep, by key.
+  let directPictureSources = new Map();
 
   const isBlobUrl = (url) => typeof url === "string" && url.startsWith("blob:");
 
@@ -783,6 +797,14 @@ export const createGraphicsService = async ({
     if (errors.length > 1) {
       throw new AggregateError(errors, "Unable to decode audio assets.");
     }
+  };
+
+  // The owner holds playback while it loads what the next line needs, so that
+  // Auto and Skip cannot enter a line before its scene has arrived. The
+  // timers run on the playback ticker, which callers that pass
+  // onPlaybackError get.
+  const setEnginePlaybackHeld = (value) => {
+    enginePlaybackHeld = value === true;
   };
 
   const setRuntimeInteractionsEnabled = (value) => {
@@ -1784,8 +1806,14 @@ export const createGraphicsService = async ({
     enableGlobalKeyboardBindings = true;
     beforeHandleActions = undefined;
     onPlaybackError = undefined;
+    enginePlaybackHeld = false;
     actionQueue = Promise.resolve();
     assetLoadQueue = Promise.resolve();
+    lastGraphicsRender = undefined;
+    pictureRestore = undefined;
+    pictureRestoreRequested = false;
+    releasedPicturesReloaded = false;
+    directPictureSources = new Map();
 
     const trackedVideoEntries = getTrackedVideoEntries();
 
@@ -1818,6 +1846,146 @@ export const createGraphicsService = async ({
     }
 
     return destroyRuntimePromise;
+  };
+
+  // Every state goes to Route Graphics through here. While the pictures are
+  // loaded anew the state is only kept, and the last one kept is drawn once
+  // they are back: drawn sooner, it would name pictures that are not there.
+  const drawGraphicsState = (renderState, options) => {
+    lastGraphicsRender = { renderState, options };
+    if (pictureRestore) {
+      return pictureRestore;
+    }
+    let rendered;
+    try {
+      rendered =
+        options === undefined
+          ? routeGraphics.render(renderState)
+          : routeGraphics.render(renderState, options);
+    } catch (error) {
+      return reloadReleasedPictures(error);
+    }
+    releasedPicturesReloaded = false;
+    return rendered;
+  };
+
+  // Route Graphics names the elements of a frame that failed because a
+  // picture they draw was released under them.
+  const isReleasedPictureError = (error) =>
+    Array.isArray(error?.releasedTextureLabels) &&
+    error.releasedTextureLabels.length > 0;
+
+  // A frame that draws a released picture fails, and so does every frame
+  // after it while the picture stays on the stage: the canvas is left black.
+  // The pictures are loaded anew, once, and the state is drawn again. A state
+  // that still fails then goes to the owner, as a failed restore does.
+  const reloadReleasedPictures = (error) => {
+    if (!isReleasedPictureError(error) || releasedPicturesReloaded) {
+      throw error;
+    }
+    releasedPicturesReloaded = true;
+    console.warn(
+      "[graphicsService] A picture was released under the canvas. Loading the pictures again.",
+      error,
+    );
+    // The restore is pending before the stage is emptied: Route Graphics can
+    // report the empty stage as complete within render, and that must not
+    // count as the line having finished, which would draw it again now.
+    const { renderState, options } = lastGraphicsRender;
+    const restore = restoreLostPictures();
+    // Emptied at once, before the next frame draws the stage again.
+    const emptyState = { ...renderState, elements: [], animations: [] };
+    if (options === undefined) {
+      routeGraphics.render(emptyState);
+    } else {
+      routeGraphics.render(emptyState, options);
+    }
+    return restore;
+  };
+
+  const reloadPictures = async (activeRouteGraphics, isCurrent) => {
+    const bufferMap = assetBufferManager?.getBufferMap?.() ?? {};
+    const pictures = {};
+    for (const [key, type] of loadedAssetTypes) {
+      const source = directPictureSources.get(key) ?? bufferMap[key];
+      if (type === "texture" && source) {
+        pictures[key] = { ...source };
+      }
+    }
+
+    // Nothing may still draw a picture while it is taken away.
+    const last = lastGraphicsRender;
+    if (last) {
+      const emptyState = { ...last.renderState, elements: [], animations: [] };
+      await (last.options === undefined
+        ? activeRouteGraphics.render(emptyState)
+        : activeRouteGraphics.render(emptyState, last.options));
+      await activeRouteGraphics.whenRenderReady?.().catch(() => {});
+    }
+
+    const keys = Object.keys(pictures);
+    if (keys.length === 0 || !isCurrent()) {
+      return;
+    }
+    await activeRouteGraphics.unloadAssets(keys);
+    if (!isCurrent()) {
+      return;
+    }
+    await activeRouteGraphics.loadAssets(pictures);
+  };
+
+  // The browser's graphics process can die, as it does on a phone or tablet
+  // that runs short of memory. The context then comes back, but every picture
+  // decoded before has lost its pixels, and so has every text already drawn:
+  // the canvas shows only what is drawn from then on, over black. So the
+  // pictures are read again from where they were loaded, and the last state
+  // is drawn again from an empty stage, which makes its texts anew too. A
+  // picture released under the canvas is brought back the same way.
+  const restoreLostPictures = () => {
+    pictureRestoreRequested = true;
+    if (pictureRestore) {
+      return pictureRestore;
+    }
+
+    const activeRouteGraphics = routeGraphics;
+    const runtimeVersion = assetLoadRuntimeVersion;
+    const isCurrent = () =>
+      routeGraphics === activeRouteGraphics &&
+      runtimeVersion === assetLoadRuntimeVersion;
+    // After the loads already running, and before any asked for later.
+    const reloaded = assetLoadQueue.then(async () => {
+      // A context lost again meanwhile takes the new pictures with it.
+      while (pictureRestoreRequested && isCurrent()) {
+        pictureRestoreRequested = false;
+        await reloadPictures(activeRouteGraphics, isCurrent);
+      }
+    });
+    assetLoadQueue = reloaded.catch(() => {});
+
+    const restore = reloaded
+      .then(() => {
+        if (pictureRestore === restore) {
+          pictureRestore = undefined;
+        }
+        const last = lastGraphicsRender;
+        if (last && isCurrent()) {
+          return drawGraphicsState(last.renderState, last.options);
+        }
+      })
+      .catch((error) => {
+        if (pictureRestore === restore) {
+          pictureRestore = undefined;
+        }
+        if (!isCurrent()) {
+          return;
+        }
+        if (!onRenderError) {
+          throw error;
+        }
+        onRenderError(error);
+      });
+    pictureRestore = restore;
+    return restore;
   };
 
   const loadBuffersWithRetry = async (
@@ -1980,6 +2148,11 @@ export const createGraphicsService = async ({
       ...loadedBufferMap,
       ...directBufferMap,
     };
+    for (const [key, bufferEntry] of Object.entries(directBufferMap)) {
+      if (classifyAsset(bufferEntry.type) === "texture") {
+        directPictureSources.set(key, bufferEntry);
+      }
+    }
 
     if (Object.keys(deltaBufferMap).length === 0) {
       return;
@@ -2134,6 +2307,8 @@ export const createGraphicsService = async ({
       add: (callback) => {
         const generation = engineGeneration;
         const wrapped = (frame) => {
+          // A held frame is not counted, so the timers resume where they were.
+          if (enginePlaybackHeld) return;
           try {
             callback(frame);
           } catch (error) {
@@ -2315,10 +2490,10 @@ export const createGraphicsService = async ({
 
     const rendered =
       engineAudioEffectsMode === "snapshot"
-        ? routeGraphics.render(nextRenderState, {
+        ? drawGraphicsState(nextRenderState, {
             audioEffectsMode: "snapshot",
           })
-        : routeGraphics.render(nextRenderState);
+        : drawGraphicsState(nextRenderState);
     // render() is async. Left alone, a failed render is only an anonymous
     // unhandled rejection, so hand it to the owner when there is one.
     Promise.resolve(rendered).catch((error) => {
@@ -2517,6 +2692,7 @@ export const createGraphicsService = async ({
           );
         beforeHandleActions = onBeforeHandleActions;
         onPlaybackError = options.onPlaybackError;
+        enginePlaybackHeld = false;
         actionQueue = Promise.resolve();
         assetLoadQueue = Promise.resolve();
         assetLoadRuntimeVersion += 1;
@@ -2524,6 +2700,11 @@ export const createGraphicsService = async ({
         clearAllPendingClickInteractions();
         runtimeInteractionsEnabled = true;
         loadedAssetTypes = new Map();
+        lastGraphicsRender = undefined;
+        pictureRestore = undefined;
+        pictureRestoreRequested = false;
+        releasedPicturesReloaded = false;
+        directPictureSources = new Map();
         assetBufferManager = createAssetBufferManager();
         // Media playback can remain pending until the browser produces audio.
         // It must not hold up canvas creation, asset loading, or teardown.
@@ -2557,6 +2738,10 @@ export const createGraphicsService = async ({
                       options.signal?.aborted
                     )
                       return;
+                    if (eventName === "rendererContextRestored") {
+                      void restoreLostPictures();
+                      return;
+                    }
                     const eventId = payload?._event?.id;
                     const actions = getRuntimeEventActions(payload);
                     const layoutEditorDragTarget =
@@ -2595,7 +2780,9 @@ export const createGraphicsService = async ({
                     }
 
                     if (eventName === "renderComplete") {
-                      if (payload?.aborted === true) {
+                      // While the pictures are loaded anew the stage is
+                      // empty, and that is not the line having finished.
+                      if (payload?.aborted === true || pictureRestore) {
                         return;
                       }
                       runEnginePlayback(() =>
@@ -2776,6 +2963,7 @@ export const createGraphicsService = async ({
       const routeEngineTicker = ensureTicker();
       engineGeneration += 1;
       const currentEngineGeneration = engineGeneration;
+      enginePlaybackHeld = false;
       routeEngineProjectData = projectData;
       engineAudioEffectsMode = options.audioEffectsMode;
       enableGlobalKeyboardBindings =
@@ -2943,6 +3131,7 @@ export const createGraphicsService = async ({
       engine.handleActions(actions, eventContext);
     },
     setEngineAudioMuted,
+    setEnginePlaybackHeld,
     setRuntimeInteractionsEnabled,
 
     setAnimationPlaybackMode: (mode) => {
@@ -2958,7 +3147,10 @@ export const createGraphicsService = async ({
       if (!audioAvailable) {
         renderState = { ...payload, audio: [], audioEffects: [] };
       }
-      return routeGraphics?.render(
+      if (!routeGraphics) {
+        return undefined;
+      }
+      return drawGraphicsState(
         omitUnloadedVideos(
           sanitizeRenderStateInteractionSoundVolumes(
             renderState,
