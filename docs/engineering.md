@@ -2492,3 +2492,13 @@ real service, loses the context, and checks that all three are back. In
 Chromium it uses `WEBGL_lose_context` and closes the decoded pictures. In
 WebKit it kills the graphics process, which is the real loss; that needs macOS,
 so CI runs Chromium only. Run the test on a Mac after changing the recovery.
+
+A picture can also be freed while the canvas still draws it. Pixi cannot draw
+such a frame, and Route Graphics names the elements in the error's
+`releasedTextureLabels`. Every later frame fails the same way while the
+picture stays on the stage, so the canvas is left black. When a draw fails
+like this, the graphics service empties the stage at once and then recovers
+as above. It does so once: a state that still fails after the pictures were
+loaded again goes to `onRenderError`, and the next failing draw is thrown to
+its caller. A successful draw allows the recovery again. The same test frees
+both pictures under the canvas and checks that they are drawn again.

@@ -14,6 +14,9 @@
 // One picture is loaded from a blob, as the web app loads them, and one from
 // an address, as the desktop and mobile apps do.
 //
+// A second run frees both pictures while the canvas still draws them, which
+// fails the next frame, and checks that the canvas draws them again.
+//
 //   bun run test:graphics-context-loss
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -24,8 +27,10 @@ import { chromium, webkit } from "playwright";
 
 const source = process.cwd();
 const fixtureEntry = `
+import { Assets } from "${source}/node_modules/route-graphics/dist/RouteGraphics.js";
 import { createGraphicsService } from "${source}/src/deps/services/graphicsService.js";
 window.createGraphicsService = createGraphicsService;
+window.pictureCache = Assets.cache;
 `;
 
 const WIDTH = 320;
@@ -218,6 +223,22 @@ const loseContextInPage = async () => {
   await restored;
 };
 
+// Runs in the page. Frees both pictures under the canvas, then asks for a
+// state that changes the text only, so the frame still draws both pictures.
+const releasePicturesAndDraw = async () => {
+  for (const key of ["picture-1", "picture-2"]) {
+    window.pictureCache.get(key).destroy(true);
+  }
+  const elements = window.sceneState.elements.map((element) =>
+    element.id === "text" ? { ...element, content: "WWWWWWWW" } : element,
+  );
+  try {
+    await window.graphicsService.render({ ...window.sceneState, elements });
+  } catch (error) {
+    window.renderErrors.push(String(error?.message));
+  }
+};
+
 const waitForScene = async (page, colors, description, messages) => {
   const deadline = Date.now() + RESTORE_TIMEOUT_MS;
   let scene;
@@ -234,67 +255,110 @@ const waitForScene = async (page, colors, description, messages) => {
   assert.fail(`${description}: ${JSON.stringify({ scene, canvas, messages })}`);
 };
 
+const COLORS = {
+  pictureColor: PICTURE_COLOR,
+  addressPictureColor: ADDRESS_PICTURE_COLOR,
+  textColor: TEXT_COLOR,
+};
+
+// A page that has drawn the scene, with what it logged and threw.
+const openScene = async ({ browser, fixture, name }) => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(30_000);
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  // Warnings and errors the page logged, for the message of a failed check.
+  const messages = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning" || message.type() === "error") {
+      messages.push(message.text().slice(0, 300));
+    }
+  });
+  let addressPicture;
+  await page.route("https://fixture.test/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/fixture.js") {
+      return route.fulfill({ contentType: "text/javascript", body: fixture });
+    }
+    if (pathname === new URL(ADDRESS_PICTURE_URL).pathname) {
+      return route.fulfill({
+        contentType: "image/png",
+        body: addressPicture,
+      });
+    }
+    return route.fulfill({
+      contentType: "text/html",
+      body: '<script type="module" src="/fixture.js"></script>',
+    });
+  });
+  await page.goto("https://fixture.test/");
+  await page.waitForFunction(() => window.createGraphicsService);
+  addressPicture = Buffer.from(
+    await page.evaluate(encodePicture, {
+      width: WIDTH,
+      height: HEIGHT / 2,
+      color: ADDRESS_PICTURE_COLOR,
+    }),
+    "base64",
+  );
+
+  await page.evaluate(drawScene, {
+    width: WIDTH,
+    height: HEIGHT,
+    addressPictureUrl: ADDRESS_PICTURE_URL,
+    ...COLORS,
+  });
+  const before = await waitForScene(
+    page,
+    COLORS,
+    `${name}: first drawing`,
+    messages,
+  );
+  return { page, pageErrors, messages, before };
+};
+
+const runReleasedPictures = async ({ browser, fixture, name }) => {
+  const { page, pageErrors, messages, before } = await openScene({
+    browser,
+    fixture,
+    name,
+  });
+
+  await page.evaluate(releasePicturesAndDraw);
+
+  const after = await waitForScene(
+    page,
+    COLORS,
+    `${name}: the freed pictures were not drawn again`,
+    messages,
+  );
+  assert.ok(
+    after.decodedPictures > before.decodedPictures,
+    `${name}: the freed picture was not read again`,
+  );
+  assert.ok(
+    messages.some((message) =>
+      message.includes("A picture was released under the canvas"),
+    ),
+    `${name}: the frame did not fail on the freed pictures: ${JSON.stringify(messages)}`,
+  );
+  assert.deepEqual(after.renderErrors, [], `${name} render errors`);
+  assert.deepEqual(pageErrors, [], `${name} page errors`);
+  console.log(`ok   ${name}: pictures freed under the canvas are drawn again`);
+  await page.close();
+};
+
 const runInBrowser = async ({ browserType, fixture }) => {
   const name = browserType.name();
   const otherGraphicsProcessIds = new Set(graphicsProcessIds());
   const browser = await browserType.launch({ headless: true });
   try {
-    const page = await browser.newPage();
-    page.setDefaultTimeout(30_000);
-    const pageErrors = [];
-    page.on("pageerror", (error) => pageErrors.push(error.message));
-    // Warnings and errors the page logged, for the message of a failed check.
-    const messages = [];
-    page.on("console", (message) => {
-      if (message.type() === "warning" || message.type() === "error") {
-        messages.push(message.text().slice(0, 300));
-      }
+    const colors = COLORS;
+    const { page, pageErrors, messages, before } = await openScene({
+      browser,
+      fixture,
+      name,
     });
-    let addressPicture;
-    await page.route("https://fixture.test/**", (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (pathname === "/fixture.js") {
-        return route.fulfill({ contentType: "text/javascript", body: fixture });
-      }
-      if (pathname === new URL(ADDRESS_PICTURE_URL).pathname) {
-        return route.fulfill({
-          contentType: "image/png",
-          body: addressPicture,
-        });
-      }
-      return route.fulfill({
-        contentType: "text/html",
-        body: '<script type="module" src="/fixture.js"></script>',
-      });
-    });
-    await page.goto("https://fixture.test/");
-    await page.waitForFunction(() => window.createGraphicsService);
-    addressPicture = Buffer.from(
-      await page.evaluate(encodePicture, {
-        width: WIDTH,
-        height: HEIGHT / 2,
-        color: ADDRESS_PICTURE_COLOR,
-      }),
-      "base64",
-    );
-
-    const colors = {
-      pictureColor: PICTURE_COLOR,
-      addressPictureColor: ADDRESS_PICTURE_COLOR,
-      textColor: TEXT_COLOR,
-    };
-    await page.evaluate(drawScene, {
-      width: WIDTH,
-      height: HEIGHT,
-      addressPictureUrl: ADDRESS_PICTURE_URL,
-      ...colors,
-    });
-    const before = await waitForScene(
-      page,
-      colors,
-      `${name}: first drawing`,
-      messages,
-    );
 
     const ownGraphicsProcessIds = graphicsProcessIds().filter(
       (id) => !otherGraphicsProcessIds.has(id),
@@ -331,6 +395,9 @@ const runInBrowser = async ({ browserType, fixture }) => {
           : "the context was lost and restored"
       }`,
     );
+    await page.close();
+
+    await runReleasedPictures({ browser, fixture, name });
   } finally {
     await browser.close();
   }
