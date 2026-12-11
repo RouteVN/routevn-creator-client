@@ -1733,7 +1733,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "Ten plik JSON używa tylko jednego pliku PNG. Wybierz tylko ten plik."
   sourceFileOption: "Z plików arkusza sprite’ów"
   unreadableFramesMessage: "Nie udało się odczytać niektórych obrazów, więc je pominięto."
-  unsupportedFramesMessage: "Klatkami mogą być tylko obrazy PNG, WebP i JPEG."
+  unsupportedFramesMessage: "Klatkami mogą być tylko obrazy PNG, WebP, JPEG i GIF."
   warningTitle: "Ostrzeżenie"
 spritesheetEditorPage:
   backButton: "Wstecz"

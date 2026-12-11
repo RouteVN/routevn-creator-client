@@ -1733,7 +1733,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "Цей JSON використовує лише один файл PNG. Виберіть тільки цей файл."
   sourceFileOption: "З файлів аркуша спрайтів"
   unreadableFramesMessage: "Деякі зображення не вдалося прочитати, тому їх пропущено."
-  unsupportedFramesMessage: "Кадрами можуть бути лише зображення PNG, WebP і JPEG."
+  unsupportedFramesMessage: "Кадрами можуть бути лише зображення PNG, WebP, JPEG і GIF."
   warningTitle: "Попередження"
 spritesheetEditorPage:
   backButton: "Назад"

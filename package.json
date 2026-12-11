@@ -38,6 +38,7 @@
     "construct-style-sheets-polyfill": "3.1.0",
     "file-type": "21.3.4",
     "fontkit": "2.0.4",
+    "gifuct-js": "2.1.2",
     "immer": "10.2.0",
     "insieme": "2.1.2",
     "jempl": "1.2.0",

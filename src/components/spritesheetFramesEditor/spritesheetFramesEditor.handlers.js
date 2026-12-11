@@ -9,8 +9,9 @@ import { selectI18nCopy } from "../../internal/ui/i18nCopy.js";
 import { showResourcePageError } from "../../internal/ui/resourcePages/resourcePageErrors.js";
 import { getInlineEndX } from "../../internal/textDirection.js";
 
-const FRAME_IMAGE_ACCEPT = ".png,.webp,.jpg,.jpeg";
-const FRAME_IMAGE_PATTERN = /\.(png|webp|jpe?g)$/i;
+// A GIF adds all its frames, with their timing.
+const FRAME_IMAGE_ACCEPT = ".png,.webp,.jpg,.jpeg,.gif";
+const FRAME_IMAGE_PATTERN = /\.(png|webp|jpe?g|gif)$/i;
 const INTERNAL_DRAG_TYPE = "application/x-routevn-spritesheet-frame";
 
 const selectCopy = (deps) =>

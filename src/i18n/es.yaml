@@ -1723,7 +1723,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "Este JSON usa un solo archivo PNG. Elige solo ese archivo."
   sourceFileOption: "Desde archivos de hoja de sprites"
   unreadableFramesMessage: "Algunas imágenes no se pudieron leer y se omitieron."
-  unsupportedFramesMessage: "Solo las imágenes PNG, WebP y JPEG pueden ser fotogramas."
+  unsupportedFramesMessage: "Solo las imágenes PNG, WebP, JPEG y GIF pueden ser fotogramas."
   warningTitle: "Advertencia"
 spritesheetEditorPage:
   backButton: "Volver"

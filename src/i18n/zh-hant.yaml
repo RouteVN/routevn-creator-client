@@ -1723,7 +1723,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "此 JSON 只使用一個 PNG 檔案。請只選擇該檔案。"
   sourceFileOption: "從圖集檔案"
   unreadableFramesMessage: "部分圖片無法讀取，已略過。"
-  unsupportedFramesMessage: "只有 PNG、WebP 和 JPEG 圖片可以作為影格。"
+  unsupportedFramesMessage: "只有 PNG、WebP、JPEG 和 GIF 圖片可以作為影格。"
   warningTitle: "警告"
 spritesheetEditorPage:
   backButton: "返回"

@@ -1739,7 +1739,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "يستخدم ملف JSON هذا ملف PNG واحدًا. يُرجى اختيار هذا الملف فقط."
   sourceFileOption: "من ملفات ورقة السبرايت"
   unreadableFramesMessage: "تعذّر قراءة بعض الصور، وتم تخطيها."
-  unsupportedFramesMessage: "يمكن استخدام صور PNG وWebP وJPEG فقط كإطارات."
+  unsupportedFramesMessage: "يمكن استخدام صور PNG وWebP وJPEG وGIF فقط كإطارات."
   warningTitle: "تحذير"
 spritesheetEditorPage:
   backButton: "رجوع"
