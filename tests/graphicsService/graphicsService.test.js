@@ -3985,7 +3985,7 @@ describe("graphicsService", () => {
 
     // A service that has loaded two pictures and a sound, with its calls to
     // Route Graphics recorded in order.
-    const startService = async (options = {}) => {
+    const startService = async (options = {}, initOptions = {}) => {
       audioAssetApi.getAsset = vi.fn((key) =>
         key === "theme-1" ? {} : undefined,
       );
@@ -4006,6 +4006,7 @@ describe("graphicsService", () => {
         canvas: { children: [], appendChild: vi.fn(), removeChild: vi.fn() },
         width: 1920,
         height: 1080,
+        ...initOptions,
       });
       await service.loadAssets({
         "background-1": { url: backgroundUrl, type: "image/png" },
@@ -4333,6 +4334,74 @@ describe("graphicsService", () => {
           ]);
           expect(onRenderError).not.toHaveBeenCalled();
         } finally {
+          await service.destroy();
+        }
+      });
+
+      it("does not take the emptied stage for the line having finished", async () => {
+        // Route Graphics reports a stage with nothing to animate as complete
+        // within render. The engine then marks the line completed and draws
+        // the line again, which here still names the released picture.
+        let effectsHandlerOptions;
+        createEffectsHandlerMock.mockImplementation((options) => {
+          effectsHandlerOptions = options;
+          return vi.fn();
+        });
+        const handleActions = vi.fn((actions) => {
+          if (actions?.markLineCompleted) {
+            effectsHandlerOptions.routeGraphics.render(lineOne);
+          }
+        });
+        createRouteEngineMock.mockReturnValue({
+          init: vi.fn(),
+          selectRenderState: vi.fn(() => lineOne),
+          selectPresentationState: vi.fn(() => undefined),
+          selectPresentationChanges: vi.fn(() => undefined),
+          selectSectionLineChanges: vi.fn(() => []),
+          handleActions,
+        });
+        const onPlaybackError = vi.fn();
+        const { service, calls } = await startService(
+          {},
+          { onPlaybackError },
+        );
+        try {
+          service.initRouteEngine({
+            screen: { width: 1920, height: 1080 },
+            story: { scenes: {} },
+            resources: {},
+          });
+          let picturesReleased = true;
+          routeGraphicsInstance.render.mockImplementation((renderState) => {
+            calls.push(["render", renderState]);
+            if (renderState.elements.length === 0) {
+              routeGraphicsInitOptions.eventHandler("renderComplete", {});
+              return;
+            }
+            if (picturesReleased) {
+              throw releasedPictureError();
+            }
+          });
+          routeGraphicsInstance.loadAssets.mockImplementation(async (assets) => {
+            calls.push(["load", assets]);
+            picturesReleased = false;
+          });
+          calls.length = 0;
+
+          service.engineRenderCurrentState();
+
+          await vi.waitFor(() =>
+            expect(calls.at(-1)).toEqual([
+              "render",
+              expect.objectContaining({ id: "line-1", elements: lineOne.elements }),
+            ]),
+          );
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          expect(onPlaybackError).not.toHaveBeenCalled();
+          expect(handleActions).not.toHaveBeenCalled();
+          expect(countCalls(calls, "load")).toBe(1);
+        } finally {
+          createEffectsHandlerMock.mockImplementation(() => vi.fn());
           await service.destroy();
         }
       });

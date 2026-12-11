@@ -1877,15 +1877,19 @@ export const createGraphicsService = async ({
       "[graphicsService] A picture was released under the canvas. Loading the pictures again.",
       error,
     );
-    // Emptied at once, before the next frame draws the stage again.
+    // The restore is pending before the stage is emptied: Route Graphics can
+    // report the empty stage as complete within render, and that must not
+    // count as the line having finished, which would draw it again now.
     const { renderState, options } = lastGraphicsRender;
+    const restore = restoreLostPictures();
+    // Emptied at once, before the next frame draws the stage again.
     const emptyState = { ...renderState, elements: [], animations: [] };
     if (options === undefined) {
       routeGraphics.render(emptyState);
     } else {
       routeGraphics.render(emptyState, options);
     }
-    return restoreLostPictures();
+    return restore;
   };
 
   const reloadPictures = async (activeRouteGraphics, isCurrent) => {
