@@ -1,3 +1,4 @@
+import { filterAssetUploadFiles } from "../../internal/ui/assetUploadValidation.js";
 import { warnIfAudioUnavailable } from "../../internal/ui/audioUnavailableNotice.js";
 import { generateId } from "../../internal/id.js";
 import { filter, tap } from "rxjs";
@@ -611,12 +612,22 @@ export const handleUploadClick = async (deps, payload) => {
 export const handleFilesDropped = async (deps, payload) => {
   const { appService } = deps;
   const copy = selectCopy(deps);
-  const { files, rejectedFiles, targetGroupId } = payload._event.detail;
+  const {
+    files: droppedFiles,
+    rejectedFiles,
+    targetGroupId,
+  } = payload._event.detail;
 
-  if ((!files || files.length === 0) && (rejectedFiles?.length ?? 0) > 0) {
+  if (
+    (!droppedFiles || droppedFiles.length === 0) &&
+    (rejectedFiles?.length ?? 0) > 0
+  ) {
     showUnsupportedFormatToast(appService, copy);
     return;
   }
+
+  const files = filterAssetUploadFiles(deps, droppedFiles ?? []);
+  if (!files.length) return;
 
   await createSoundsFromFiles({
     deps,

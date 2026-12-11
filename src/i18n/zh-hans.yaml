@@ -433,6 +433,8 @@ appPage:
   iosOnMyIphoneLocation: "我的 iPhone"
   iosOnMyIpadLocation: "我的 iPad"
   iosICloudDriveLocation: "iCloud 云盘"
+  assetFileSizeError: "{name} 超过了 50 MB 的大小限制。"
+  assetAudioSizeTip: "请尝试导出较小的 .ogg 文件。"
   filePickerImageUnreadable: "无法读取图片尺寸。"
   filePickerImageNotSquare: "图片必须是正方形。当前尺寸：{width} × {height}。"
   filePickerImageTooSmall: "图片尺寸至少需要 {minWidth} × {minHeight} 像素。当前尺寸：{width} × {height}。"

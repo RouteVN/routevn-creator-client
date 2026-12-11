@@ -1,3 +1,4 @@
+import { createFileSelectionService } from "../../src/deps/services/shared/fileSelectionService.js";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -48,6 +49,44 @@ describe("ios file picker", () => {
     globalThis.Blob = originalBlob;
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
+  });
+
+  it("reports an oversized native selection and cleans it up without fetching its contents", async () => {
+    globalThis.fetch = vi.fn();
+    mocked.callIOSBridge.mockImplementation((method, payload) => {
+      if (method === "openFilePicker") {
+        expect(payload.maxFileBytes).toBe(52_428_800);
+        window.__routeVNIOSFilePickerResult({
+          requestId: payload.requestId,
+          files: [
+            {
+              requestId: payload.requestId,
+              name: "theme.wav",
+              size: 52_428_801,
+            },
+          ],
+        });
+      }
+      return Promise.resolve(true);
+    });
+    const globalUI = { showAlert: vi.fn() };
+    const service = createFileSelectionService({
+      globalUI,
+      getAppCopy: () => ({}),
+      platformAdapter: {
+        selectFiles: ({ options }) =>
+          createIOSFilePicker().openFilePicker(options),
+      },
+    });
+    expect(await service.pickFiles({ accept: ".wav" })).toBeNull();
+    expect(globalUI.showAlert.mock.calls[0][0].message).toContain(
+      "theme.wav exceeds the 50 MB limit.",
+    );
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(mocked.callIOSBridge).toHaveBeenCalledWith(
+      "deletePickerRequest",
+      expect.any(Object),
+    );
   });
 
   it("clicks the VT fallback file input after appending it", async () => {
@@ -122,14 +161,14 @@ describe("ios file picker", () => {
 
     expect(file.name).toBe("hello.txt");
     expect(pickerPayload).toEqual({
-      requestId: "picker-1",
+      requestId: expect.stringMatching(/^picker-\d+$/),
       multiple: false,
       accept: "image/*",
     });
     expect(fetchedUrls).toEqual([
-      "routevn://app/ios-files/picker/picker-1/files/file-0",
+      `routevn://app/ios-files/picker/${pickerPayload.requestId}/files/file-0`,
     ]);
-    expect(deletedRequests).toEqual(["picker-1"]);
+    expect(deletedRequests).toEqual([pickerPayload.requestId]);
   });
 
   it("opens the native save picker when no bytes are supplied", async () => {

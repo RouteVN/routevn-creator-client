@@ -1,4 +1,9 @@
 import {
+  assetSizeAlert,
+  filterAssetFilesBySize,
+  MAX_ASSET_FILE_BYTES,
+} from "../../../internal/assetFileSize.js";
+import {
   validateIconDimensions,
   validateImageAspectRatio,
   validateImageMinimumDimensions,
@@ -106,18 +111,35 @@ export const createFileSelectionService = ({
         ? options.validations
         : [];
 
+      const pickerOptions = { ...options };
+      const filterSelection = (files) =>
+        filterAssetFilesBySize(
+          files,
+          (rejected) => {
+            globalUI.showAlert(assetSizeAlert(rejected, getAppCopy()));
+          },
+          options.requireAllFiles,
+        );
+      if (options.purpose !== "archive") {
+        pickerOptions.maxFileBytes = MAX_ASSET_FILE_BYTES;
+        // Mobile pickers can validate native descriptors before reading any blobs.
+        pickerOptions.filterSelection = filterSelection;
+      }
+
       const selection = await platformAdapter.selectFiles({
-        options,
+        options: pickerOptions,
         multiple,
         filePicker,
       });
 
-      const files = Array.isArray(selection)
+      const selected = Array.isArray(selection)
         ? selection
         : selection
           ? [selection]
           : [];
 
+      const files =
+        options.purpose === "archive" ? selected : filterSelection(selected);
       if (files.length === 0) {
         return multiple ? [] : null;
       }

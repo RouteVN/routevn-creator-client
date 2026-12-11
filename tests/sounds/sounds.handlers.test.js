@@ -6,6 +6,7 @@ vi.mock("../../src/internal/ui/audioUnavailableNotice.js", () => ({
 import { EN_I18N } from "../support/i18n.js";
 import {
   handleAfterMount,
+  handleFilesDropped,
   handleBlockedDeleteDialogClose,
   handleDataChanged,
   handleFileExplorerAction,
@@ -27,6 +28,22 @@ const USED_SOUND_USAGE = {
 };
 
 describe("sounds handlers", () => {
+  it("rejects oversized dropped audio before creating any processing cards", async () => {
+    const showAlert = vi.fn();
+    await handleFilesDropped(
+      { appService: { showAlert }, i18n: EN_I18N },
+      {
+        _event: {
+          detail: { files: [{ name: "theme.ogg", size: 52_428_801 }] },
+        },
+      },
+    );
+    expect(showAlert).toHaveBeenCalledTimes(1);
+    expect(showAlert.mock.calls[0][0].message).toBe(
+      "theme.ogg exceeds the 50 MB limit.\nTry exporting a smaller .ogg file.",
+    );
+  });
+
   it.each([
     ["refreshes the page after", async () => true, 1, 0],
     ["does not refresh the page after a skipped", async () => false, 0, 0],

@@ -429,6 +429,8 @@ appPage:
   iosOnMyIphoneLocation: "میرے iPhone پر"
   iosOnMyIpadLocation: "میرے iPad پر"
   iosICloudDriveLocation: "iCloud Drive"
+  assetFileSizeError: "{name} کا حجم 50 ایم بی کی حد سے زیادہ ہے۔"
+  assetAudioSizeTip: "چھوٹی ‎.ogg فائل ایکسپورٹ کرنے کی کوشش کریں۔"
   filePickerImageUnreadable: "تصویر کی پیمائش نہیں پڑھی جا سکی۔"
   filePickerImageNotSquare: "تصویر مربع ہونی چاہیے۔ موجودہ سائز: {width} × {height}۔"
   filePickerImageTooSmall: "تصویر کا سائز کم از کم {minWidth} × {minHeight} پکسل ہونا چاہیے۔ موجودہ سائز: {width} × {height}۔"

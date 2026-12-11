@@ -433,6 +433,8 @@ appPage:
   iosOnMyIphoneLocation: "Di iPhone Saya"
   iosOnMyIpadLocation: "Di iPad Saya"
   iosICloudDriveLocation: "iCloud Drive"
+  assetFileSizeError: "{name} melebihi batas 50 MB."
+  assetAudioSizeTip: "Coba ekspor file .ogg yang lebih kecil."
   filePickerImageUnreadable: "Tidak dapat membaca ukuran gambar."
   filePickerImageNotSquare: "Gambar harus berbentuk persegi. Ukuran saat ini: {width} × {height}."
   filePickerImageTooSmall: "Ukuran gambar harus minimal {minWidth} × {minHeight} piksel. Ukuran saat ini: {width} × {height}."

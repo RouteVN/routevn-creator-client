@@ -433,6 +433,8 @@ appPage:
   iosOnMyIphoneLocation: "このiPhone内"
   iosOnMyIpadLocation: "このiPad内"
   iosICloudDriveLocation: "iCloud Drive"
+  assetFileSizeError: "{name} は上限の 50 MB を超えています。"
+  assetAudioSizeTip: "サイズを小さくして .ogg 形式で書き出してください。"
   filePickerImageUnreadable: "画像サイズを読み取れませんでした。"
   filePickerImageNotSquare: "画像は正方形にしてください。現在のサイズ: {width} × {height}"
   filePickerImageTooSmall: "画像サイズは{minWidth} × {minHeight}ピクセル以上にしてください。現在のサイズ: {width} × {height}"

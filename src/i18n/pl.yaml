@@ -433,6 +433,8 @@ appPage:
   iosOnMyIphoneLocation: "Na moim iPhonie"
   iosOnMyIpadLocation: "Na moim iPadzie"
   iosICloudDriveLocation: "iCloud Drive"
+  assetFileSizeError: "Plik {name} przekracza limit 50 MB."
+  assetAudioSizeTip: "Spróbuj wyeksportować mniejszy plik .ogg."
   filePickerImageUnreadable: "Nie udało się odczytać wymiarów obrazu."
   filePickerImageNotSquare: "Obraz musi być kwadratowy. Obecne wymiary: {width} × {height} px."
   filePickerImageTooSmall: "Obraz musi mieć wymiary co najmniej {minWidth} × {minHeight} px. Obecne wymiary: {width} × {height} px."

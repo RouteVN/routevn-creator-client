@@ -433,6 +433,8 @@ appPage:
   iosOnMyIphoneLocation: "На моєму iPhone"
   iosOnMyIpadLocation: "На моєму iPad"
   iosICloudDriveLocation: "iCloud Drive"
+  assetFileSizeError: "Розмір файлу {name} перевищує обмеження в 50 МБ."
+  assetAudioSizeTip: "Спробуйте експортувати менший файл у форматі .ogg."
   filePickerImageUnreadable: "Не вдалося визначити розміри зображення."
   filePickerImageNotSquare: "Зображення має бути квадратним. Поточний розмір: {width} × {height}."
   filePickerImageTooSmall: "Розмір зображення має бути щонайменше {minWidth} × {minHeight} px. Поточний розмір: {width} × {height}."

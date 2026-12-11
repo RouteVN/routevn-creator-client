@@ -1,3 +1,4 @@
+import { assertAssetFilesFit } from "../../../internal/assetFileSize.js";
 import { getMaxTextureSize } from "../../clients/web/imageTexture.js";
 import {
   cropSpritesheetFrames,
@@ -258,14 +259,16 @@ export const createSpritesheetFramesService = ({
           frames: urls.map((url) => ({ url })),
           placements: merged.placements,
         });
-        return {
-          pngFile: new File([sheetBlob], `${baseName}.png`, {
-            type: PNG_MIME_TYPE,
-          }),
-          atlasFile: new File([JSON.stringify(merged.atlas)], atlasFile.name, {
-            type: "application/json",
-          }),
-        };
+        const pngFile = new File([sheetBlob], `${baseName}.png`, {
+          type: PNG_MIME_TYPE,
+        });
+        const mergedAtlas = new File(
+          [JSON.stringify(merged.atlas)],
+          atlasFile.name,
+          { type: "application/json" },
+        );
+        assertAssetFilesFit([pngFile, mergedAtlas]);
+        return { pngFile, atlasFile: mergedAtlas };
       } finally {
         urls.forEach((url) => URL.revokeObjectURL(url));
       }
@@ -300,6 +303,7 @@ export const createSpritesheetFramesService = ({
       const sheetFile = new File([sheetBlob], `${baseName}.png`, {
         type: PNG_MIME_TYPE,
       });
+      assertAssetFilesFit([sheetFile]);
       const newFrames = output.frames.filter((frame) => !frame.fileId);
       const frameUploads =
         newFrames.length > 0

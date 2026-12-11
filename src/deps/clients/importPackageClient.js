@@ -1,3 +1,5 @@
+import { MAX_ASSET_FILE_BYTES } from "../../internal/assetFileSize.js";
+
 import { PROJECT_TEMPLATE_MANIFEST_ENTRY } from "../../internal/projectTemplatePackage.js";
 import { ImportPackageClientError } from "./importPackageErrors.js";
 import {
@@ -13,7 +15,7 @@ const DEFAULT_LIMITS = Object.freeze({
   // A project template's manifest holds the whole project's state.
   projectTemplateManifestBytes: 8 * 1024 * 1024,
   directoryBytes: 4 * 1024 * 1024,
-  fileBytes: 50 * 1024 * 1024,
+  fileBytes: MAX_ASSET_FILE_BYTES,
   totalBytes: 200 * 1024 * 1024,
   manifestTimeoutMs: 15_000,
   fileTimeoutMs: 30_000,
