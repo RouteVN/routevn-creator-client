@@ -886,7 +886,7 @@ export const selectViewData = ({ state, i18n }) => {
   if (canUploadToPublisher(state.platform)) {
     exportOptions.push({
       id: "publisher",
-      icon: "upload",
+      image: "/public/routevn-publisher-icon.png",
       label: copy.exportPublisherOptionLabel,
     });
   }
