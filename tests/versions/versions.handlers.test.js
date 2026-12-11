@@ -369,36 +369,52 @@ describe("versions.handleMobileDetailSheetClose", () => {
 });
 
 describe("versions.handlePublisherUploadClick", () => {
-  it("opens the upload dialog for the version with its Web platform details", async () => {
+  const publisherOptionPayload = () => {
+    const payload = createVersionClickPayload();
+    payload._event.currentTarget.dataset.exportOption = "publisher";
+    return payload;
+  };
+
+  it("opens the upload dialog for the version without asking for platform details", async () => {
     const deps = createDeps();
+    // The project has no Web platform details.
+    deps.projectService.getCurrentPlatformDetails.mockResolvedValue(undefined);
 
-    await handlePublisherUploadClick(deps, createVersionClickPayload());
+    await handleExportOptionClick(deps, publisherOptionPayload());
 
-    expect(deps.projectService.getCurrentPlatformDetails).toHaveBeenCalledWith(
-      "web",
-    );
-    expect(deps.store.openPublisherUpload).toHaveBeenCalledWith({
+    expect(deps.store.openPublisherUpload).toHaveBeenCalledExactlyOnceWith({
       version: expect.objectContaining({ id: "version-1" }),
-      applicationInfo: expect.objectContaining({
-        applicationName: expect.any(String),
-      }),
     });
+    expect(deps.store.setSelectedItemId).toHaveBeenCalledWith({
+      itemId: "version-1",
+    });
+    expect(deps.store.closeExportOptions).toHaveBeenCalled();
+    expect(
+      deps.projectService.getCurrentPlatformDetails,
+    ).not.toHaveBeenCalled();
+    expect(deps.appService.showDialog).not.toHaveBeenCalled();
+    expect(deps.store.openPlatformDetailsDialog).not.toHaveBeenCalled();
     expect(deps.store.openExportConfirmation).not.toHaveBeenCalled();
   });
 
-  it("asks for the Web platform details first when they haven't been added", async () => {
+  it("stays closed while another export is being checked", async () => {
     const deps = createDeps();
-    deps.projectService.getCurrentPlatformDetails.mockResolvedValue(undefined);
+    deps.store.setExportConfirmationPending({ pending: true });
 
     await handlePublisherUploadClick(deps, createVersionClickPayload());
 
-    expect(deps.store.openPlatformDetailsDialog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        exportType: "publisher-upload",
-        platform: "web",
-        versionId: "version-1",
-      }),
-    );
+    expect(deps.store.openPublisherUpload).not.toHaveBeenCalled();
+  });
+
+  it("says the version is gone instead of opening the dialog", async () => {
+    const deps = createDeps();
+
+    await handlePublisherUploadClick(deps, createVersionClickPayload("gone"));
+
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message: "Version not found.",
+      title: "Error",
+    });
     expect(deps.store.openPublisherUpload).not.toHaveBeenCalled();
   });
 });

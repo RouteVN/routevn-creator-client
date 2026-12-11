@@ -18,10 +18,11 @@ export const getProjectExportTitle = ({
 };
 
 // A version's project as an export takes it: the bundle instructions at the
-// version's point in history, and the files they use. The Web export, and
-// uploads to RouteVN Publisher built from it, name the project with the Web
-// platform details and use the project's icon; native exports use their
-// platform's details.
+// version's point in history, and the files they use. The Web export names
+// the project with the Web platform details and uses the project's icon;
+// native exports use their platform's details. An upload to RouteVN
+// Publisher passes no platform, so the project's own name, icon and save
+// namespace name it.
 export const createVersionExportData = async ({
   appService,
   applicationInfo,

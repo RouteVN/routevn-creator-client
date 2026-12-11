@@ -8,9 +8,6 @@ propsSchema:
     version:
       type: object
       description: The version to upload, as the Versions page lists it.
-    applicationInfo:
-      type: object
-      description: The project's Web platform details, which name the build.
     assetPackId:
       type: string
       description: The asset pack to upload, as it is saved, when opened from its page instead of Versions.

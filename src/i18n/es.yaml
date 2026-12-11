@@ -288,6 +288,7 @@ publisherUploadDialog:
   rateLimitedError: "Demasiados intentos. Espera un minuto e inténtalo de nuevo."
   unavailableError: "No se pudo conectar con RouteVN. Revisa tu conexión e inténtalo de nuevo."
   visualNovelCodeError: "Este código es para una novela visual. Pégalo en la página Versiones."
+  directLinkCodeError: "Creator no puede subir a un canal de Enlace directo. Usa un código de un canal de Novelas visuales."
   assetPackCodeError: "Este código es para un paquete de recursos. Abre el paquete de recursos y súbelo desde allí."
   projectTemplateCodeError: "Este código es para una plantilla de proyecto. Usa “Exportar como plantilla” en la página Proyecto."
   buildFailedError: "Creator no pudo generar el archivo para subir."

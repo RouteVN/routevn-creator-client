@@ -50,14 +50,6 @@ fn is_cancelled(upload_id: &str) -> bool {
         .is_ok_and(|cancelled| cancelled.as_deref() == Some(upload_id))
 }
 
-/// What is built: the Web export's `package.bin`, or the whole Web export ZIP.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum BuildKind {
-    Package,
-    Zip,
-}
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Build {
@@ -160,14 +152,11 @@ pub fn digest_files(
     Ok(digests)
 }
 
+/// What a version's `package.bin` is made of: the project's files on disk and
+/// the bundle instructions.
 pub struct BuildSource {
-    pub kind: BuildKind,
     pub assets: Vec<ZipAssetInput>,
     pub instructions_json: String,
-    pub index_html: Option<String>,
-    pub main_js: Option<String>,
-    pub manifest_json: Option<String>,
-    pub web_icon_file_id: Option<String>,
 }
 
 // A new, empty file in `folder` for a build.
@@ -197,18 +186,14 @@ fn build_in(
     result
 }
 
-/// Writes a version's build to a new file in `folder` and reads its size and
-/// SHA-256, as `build_in` does.
+/// Writes a version's `package.bin` to a new file in `folder` and reads its
+/// size and SHA-256, as `build_in` does.
 pub fn create_build(
     folder: &Path,
     source: BuildSource,
     on_progress: &(dyn Fn(ZipExportProgress) + Send + Sync),
 ) -> Result<Build, String> {
-    let suffix = match source.kind {
-        BuildKind::Package => ".bin",
-        BuildKind::Zip => ".zip",
-    };
-    build_in(folder, suffix, |path| {
+    build_in(folder, ".bin", |path| {
         write_build(path, source, on_progress)
     })
 }
@@ -326,27 +311,13 @@ fn write_build(
     source: BuildSource,
     on_progress: &(dyn Fn(ZipExportProgress) + Send + Sync),
 ) -> Result<(), String> {
-    match source.kind {
-        BuildKind::Package => routevn_exporter::create_package_bin_file_with_progress(
-            path,
-            &source.assets,
-            &source.instructions_json,
-            Some(on_progress),
-        )
-        .map(|_| ()),
-        BuildKind::Zip => routevn_exporter::create_distribution_zip_streamed_sync_with_progress(
-            path.to_string_lossy().into_owned(),
-            source.assets,
-            source.instructions_json,
-            source.index_html,
-            source.main_js,
-            source.manifest_json,
-            source.web_icon_file_id,
-            false,
-            Some(on_progress),
-        )
-        .map(|_| ()),
-    }
+    routevn_exporter::create_package_bin_file_with_progress(
+        path,
+        &source.assets,
+        &source.instructions_json,
+        Some(on_progress),
+    )
+    .map(|_| ())
     .map_err(|error| err(BUILD_FAILED, error))
 }
 
@@ -500,28 +471,17 @@ pub async fn upload_build(
     send_form(&client, upload_id, url, fields, &path, progress).await
 }
 
-/// Builds the file to upload, `kind` as the publication takes it, and returns
-/// its path, size and SHA-256.
-#[allow(clippy::too_many_arguments)]
+/// Builds a version's `package.bin` to upload, and returns its path, size and
+/// SHA-256.
 #[tauri::command]
 pub async fn create_publisher_build(
-    kind: BuildKind,
     assets: Vec<ZipAssetInput>,
     instructions_json: String,
-    index_html: Option<String>,
-    main_js: Option<String>,
-    manifest_json: Option<String>,
-    web_icon_file_id: Option<String>,
     on_progress: Channel<ZipExportProgress>,
 ) -> Result<Build, String> {
     let source = BuildSource {
-        kind,
         assets,
         instructions_json,
-        index_html,
-        main_js,
-        manifest_json,
-        web_icon_file_id,
     };
     tauri::async_runtime::spawn_blocking(move || {
         create_build(&builds_folder(), source, &throttled_progress(on_progress))
@@ -953,13 +913,8 @@ mod tests {
     fn a_package_build_is_written_hashed_and_kept_in_the_folder() {
         let folder = folder();
         let source = BuildSource {
-            kind: BuildKind::Package,
             assets: Vec::new(),
             instructions_json: r#"{"projectData":{}}"#.to_string(),
-            index_html: None,
-            main_js: None,
-            manifest_json: None,
-            web_icon_file_id: None,
         };
 
         let build = create_build(folder.path(), source, &|_| {}).unwrap();

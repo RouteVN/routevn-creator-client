@@ -288,6 +288,7 @@ publisherUploadDialog:
   rateLimitedError: "Terlalu banyak percobaan. Tunggu satu menit, lalu coba lagi."
   unavailableError: "Tidak dapat terhubung ke RouteVN. Periksa koneksi internet, lalu coba lagi."
   visualNovelCodeError: "Kode ini untuk visual novel. Tempelkan di halaman Versi."
+  directLinkCodeError: "Creator tidak dapat mengunggah ke kanal Tautan Langsung. Gunakan kode dari kanal Toko Visual Novel."
   assetPackCodeError: "Kode ini untuk paket aset. Buka paket aset tersebut dan unggah dari sana."
   projectTemplateCodeError: "Kode ini untuk template proyek. Gunakan “Ekspor sebagai template” di halaman Proyek."
   buildFailedError: "Creator tidak dapat membuat file untuk diunggah."

@@ -288,6 +288,7 @@ publisherUploadDialog:
   rateLimitedError: "Thử quá nhiều lần. Hãy chờ một phút rồi thử lại."
   unavailableError: "Không kết nối được với RouteVN. Hãy kiểm tra kết nối rồi thử lại."
   visualNovelCodeError: "Mã này dành cho visual novel. Hãy dán mã vào trang Phiên bản."
+  directLinkCodeError: "Creator không thể tải lên kênh Liên kết trực tiếp. Hãy dùng mã từ kênh Cửa hàng visual novel."
   assetPackCodeError: "Mã này dành cho gói tài nguyên. Hãy mở gói tài nguyên và tải lên từ đó."
   projectTemplateCodeError: "Mã này dành cho mẫu dự án. Hãy dùng “Xuất thành mẫu” trên trang Dự án."
   buildFailedError: "Creator không tạo được tệp để tải lên."

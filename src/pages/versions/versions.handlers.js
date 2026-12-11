@@ -845,14 +845,6 @@ const checkAndOpenExportConfirmation = async (
   if (!applicationInfo) {
     return;
   }
-  // The upload dialog asks for the code and confirms where the build goes.
-  if (exportType === "publisher-upload") {
-    store.closeDropdownMenu();
-    store.setSelectedItemId({ itemId: versionId });
-    store.openPublisherUpload({ version, applicationInfo });
-    render();
-    return;
-  }
   if (exportType === "android-apk" && !(await loadAndroidSigningStatus(deps))) {
     return;
   }
@@ -1146,13 +1138,28 @@ export const handleDownloadZipClick = (deps, payload) =>
     platform: "web",
   });
 
-// The build is made from the Web export, so it needs the Web platform
-// details.
-export const handlePublisherUploadClick = (deps, payload) =>
-  prepareExportConfirmation(deps, payload, {
-    exportType: "publisher-upload",
-    platform: "web",
-  });
+// The upload dialog asks for the code and confirms where the build goes.
+// The build is named by the project, so no platform's details are needed.
+// An export still being checked keeps it closed, as it does other exports.
+export const handlePublisherUploadClick = (deps, payload) => {
+  const { appService, i18n, render, store } = deps;
+  payload._event.stopPropagation();
+  if (store.selectExportConfirmationPending()) return;
+  const versionId = resolveVersionIdFromPayload(payload);
+  const version = store.selectVersion(versionId);
+  if (!version) {
+    const copy = selectVersionsPageCopy(i18n);
+    appService.showAlert({
+      message: copy.versionNotFound,
+      title: copy.errorTitle,
+    });
+    return;
+  }
+  store.closeDropdownMenu();
+  store.setSelectedItemId({ itemId: versionId });
+  store.openPublisherUpload({ version });
+  render();
+};
 
 export const handlePublisherUploadClose = (deps) => {
   const { store, render } = deps;

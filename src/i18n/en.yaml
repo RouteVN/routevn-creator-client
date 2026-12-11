@@ -288,6 +288,7 @@ publisherUploadDialog:
   rateLimitedError: "Too many tries. Wait a minute, then try again."
   unavailableError: "RouteVN couldn't be reached. Check your connection and try again."
   visualNovelCodeError: "This code is for a visual novel. Paste it on the Versions page instead."
+  directLinkCodeError: "Creator can't upload to a Direct Link listing. Use a code from a Visual Novel Store listing."
   assetPackCodeError: "This code is for an asset pack. Open the asset pack and upload it from there."
   projectTemplateCodeError: "This code is for a project template. Use Export as template on the Project page instead."
   buildFailedError: "Creator couldn't build the file to upload."

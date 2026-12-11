@@ -288,6 +288,7 @@ publisherUploadDialog:
   rateLimitedError: "嘗試次數過多。請等一分鐘後再試一次。"
   unavailableError: "無法連線到 RouteVN。請檢查網路連線，然後再試一次。"
   visualNovelCodeError: "這個上傳碼適用於視覺小說。請改為貼到「版本」頁面。"
+  directLinkCodeError: "Creator 無法上傳到「直接連結」發布管道。請使用「視覺小說商店」發布管道的上傳碼。"
   assetPackCodeError: "這個上傳碼適用於素材包。請開啟該素材包，並從那裡上傳。"
   projectTemplateCodeError: "這個上傳碼適用於專案範本。請改用「專案」頁面中的「匯出為範本」。"
   buildFailedError: "Creator 無法建置要上傳的檔案。"

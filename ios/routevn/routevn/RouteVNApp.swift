@@ -1694,24 +1694,12 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         }
     }
 
-    /// A version's build, made from the Web export as the desktop app makes
-    /// it: package.bin on its own (`kind: "package"`) or the whole Web export
-    /// ZIP (`kind: "zip"`), each project file copied from disk.
+    /// A version's package.bin, as the desktop app makes it, each project
+    /// file copied from disk.
     private func createPublisherBuild(_ payload: [String: Any]) throws -> [String: Any] {
         let projectId = try storage.safePathSegment(requiredString(payload, "projectId"))
-        let kind = try requiredString(payload, "kind")
-        guard kind == "package" || kind == "zip" else {
-            throw CodedError("buildFailed", "unknown build kind \(kind)")
-        }
         let progress = publisherProgress(payload, phase: "writePackage")
-        return try PublisherBuilds.build(suffix: kind == "zip" ? ".zip" : ".bin") { url in
-            if kind == "zip" {
-                var zipPayload = payload
-                zipPayload["uri"] = url.absoluteString
-                zipPayload["usePartFile"] = false
-                _ = try createDistributionZipStreamedToUri(zipPayload, progress: progress)
-                return
-            }
+        return try PublisherBuilds.build(suffix: ".bin") { url in
             let plan = try createDistributionPackagePlan(
                 projectId: projectId,
                 fileEntries: payload["fileEntries"] as? [[String: Any]] ?? [],

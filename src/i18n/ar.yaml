@@ -284,6 +284,7 @@ publisherUploadDialog:
   rateLimitedError: "محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى."
   unavailableError: "تعذّر الوصول إلى RouteVN. تحقق من اتصالك وحاول مرة أخرى."
   visualNovelCodeError: "هذا الرمز خاص برواية مرئية. الصقه في صفحة «الإصدارات» بدلاً من ذلك."
+  directLinkCodeError: "لا يمكن لـ Creator الرفع إلى قناة «رابط مباشر». استخدم رمزًا من قناة «متجر الروايات المرئية»."
   assetPackCodeError: "هذا الرمز خاص بحزمة موارد. افتح حزمة الموارد وارفعها من هناك."
   projectTemplateCodeError: "هذا الرمز خاص بقالب مشروع. استخدم «تصدير كقالب» في صفحة المشروع بدلاً من ذلك."
   buildFailedError: "تعذّر على Creator بناء الملف المطلوب رفعه."

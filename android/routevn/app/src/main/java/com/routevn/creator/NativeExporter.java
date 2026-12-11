@@ -118,10 +118,7 @@ final class NativeExporter {
         );
     }
 
-    /**
-     * Writes a Publisher build to {outputPath}: the Web export's package.bin
-     * (kind "package") or its whole ZIP (kind "zip").
-     */
+    /** Writes a version's package.bin to {outputPath} as a Publisher build. */
     static void createPublisherBuild(
         JSONObject payload,
         ProgressListener listener

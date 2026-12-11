@@ -288,6 +288,7 @@ publisherUploadDialog:
   rateLimitedError: "Troppi tentativi. Attendi un minuto, poi riprova."
   unavailableError: "Impossibile raggiungere RouteVN. Controlla la connessione a internet e riprova."
   visualNovelCodeError: "Questo codice è per una visual novel. Incollalo invece nella pagina Versioni."
+  directLinkCodeError: "Creator non può caricare su un canale Link diretto. Usa un codice di un canale Store di visual novel."
   assetPackCodeError: "Questo codice è per un pacchetto di risorse. Apri il pacchetto di risorse e caricalo da lì."
   projectTemplateCodeError: "Questo codice è per un modello di progetto. Usa invece “Esporta come modello” nella pagina Progetto."
   buildFailedError: "Creator non è riuscito a creare il file da caricare."

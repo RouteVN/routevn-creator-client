@@ -288,6 +288,7 @@ publisherUploadDialog:
   rateLimitedError: "試行回数が多すぎます。1分ほど待ってから、もう一度お試しください。"
   unavailableError: "RouteVNに接続できませんでした。接続を確認して、もう一度お試しください。"
   visualNovelCodeError: "このコードはノベルゲーム用です。代わりに「バージョン」ページに貼り付けてください。"
+  directLinkCodeError: "Creatorからダイレクトリンクの掲載先にはアップロードできません。ノベルゲームストアの掲載先のコードを使ってください。"
   assetPackCodeError: "このコードは素材パッケージ用です。素材パッケージを開いて、そこからアップロードしてください。"
   projectTemplateCodeError: "このコードはプロジェクトテンプレート用です。代わりに「プロジェクト」ページの「テンプレートとして出力」を使ってください。"
   buildFailedError: "Creatorがアップロード用のファイルをビルドできませんでした。"

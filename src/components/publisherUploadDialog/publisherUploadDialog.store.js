@@ -18,7 +18,6 @@ const STAGES = ["build", "upload", "check"];
 const UPLOADS = {
   version: {
     VISUAL_NOVEL_STORE: { buildKind: "package" },
-    VISUAL_NOVEL_DIRECT: { buildKind: "zip" },
   },
   assetPack: {
     ASSET_PACK: { buildKind: "assetPack" },
@@ -29,10 +28,11 @@ const UPLOADS = {
 };
 
 // A code for a publication the source can't build is uploaded from
-// elsewhere. RouteVN refuses it on prepare, before reserving an upload.
+// elsewhere. RouteVN refuses it on prepare, before reserving an upload. A
+// Direct Link listing takes a build Creator doesn't upload.
 const ELSEWHERE_ERRORS = {
   VISUAL_NOVEL_STORE: "visualNovelCode",
-  VISUAL_NOVEL_DIRECT: "visualNovelCode",
+  VISUAL_NOVEL_DIRECT: "directLinkCode",
   ASSET_PACK: "assetPackCode",
   PROJECT_TEMPLATE: "projectTemplateCode",
 };
@@ -92,7 +92,6 @@ const uploadFor = (state) =>
 export const createInitialState = () => ({
   open: false,
   version: undefined,
-  applicationInfo: undefined,
   assetPackId: undefined,
   projectTemplate: undefined,
   step: "code",
@@ -114,14 +113,12 @@ export const syncFromProps = ({ state }, { props }) => {
   const opening = props.open && !state.open;
   state.open = props.open ?? false;
   state.version = props.version;
-  state.applicationInfo = props.applicationInfo;
   state.assetPackId = props.assetPackId;
   state.projectTemplate = props.projectTemplate;
   if (!opening) return;
   Object.assign(state, createInitialState(), {
     open: true,
     version: props.version,
-    applicationInfo: props.applicationInfo,
     assetPackId: props.assetPackId,
     projectTemplate: props.projectTemplate,
   });
@@ -217,7 +214,6 @@ export const selectRunId = ({ state }) => state.runId;
 export const selectStage = ({ state }) => state.stage;
 export const selectBuild = ({ state }) => state.build;
 export const selectVersion = ({ state }) => state.version;
-export const selectApplicationInfo = ({ state }) => state.applicationInfo;
 export const selectAssetPackId = ({ state }) => state.assetPackId;
 export const selectProjectTemplate = ({ state }) => state.projectTemplate;
 // The publications a code may be for, opened from this source.

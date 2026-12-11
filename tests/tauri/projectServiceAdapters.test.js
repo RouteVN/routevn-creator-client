@@ -439,6 +439,65 @@ describe("tauri project service adapters preflight reads", () => {
     });
   });
 
+  it("builds a version's package.bin for RouteVN Publisher with no player files", async () => {
+    const build = {
+      path: "/tmp/routevn-publisher-builds/build-one.bin",
+      sizeBytes: 4,
+      sha256: "b".repeat(64),
+    };
+    mocked.exists.mockResolvedValue(true);
+    mocked.invoke.mockImplementation(async (command, payload) => {
+      if (command === "create_publisher_build") {
+        payload.onProgress.messageHandler({
+          phase: "writePackage",
+          current: 2,
+          total: 4,
+        });
+      }
+      return build;
+    });
+    const onProgress = vi.fn();
+    const { fileAdapter } = createTauriProjectServiceAdapters({
+      collabLog: () => {},
+      creatorVersion: 2,
+    });
+    const projectData = {
+      bundleMetadata: { project: { namespace: "namespace-one" } },
+    };
+
+    await expect(
+      fileAdapter.createPublisherBuild({
+        projectData,
+        fileEntries: [{ fileId: "image-1", mimeType: "image/png" }],
+        options: { onProgress },
+        getCurrentReference: () => ({
+          projectPath: "/projects/demo",
+          cacheKey: "/projects/demo",
+        }),
+      }),
+    ).resolves.toEqual(build);
+
+    expect(mocked.invoke).toHaveBeenCalledExactlyOnceWith(
+      "create_publisher_build",
+      {
+        assets: [
+          {
+            id: "image-1",
+            path: "/projects/demo/files/image-1",
+            mime: "image/png",
+          },
+        ],
+        instructionsJson: JSON.stringify(projectData),
+        onProgress: mocked.channels[0],
+      },
+    );
+    expect(onProgress).toHaveBeenCalledWith({
+      phase: "writePackage",
+      current: 2,
+      total: 4,
+    });
+  });
+
   it("forwards all Windows release metadata to portable and installer exports", async () => {
     mocked.exists.mockResolvedValue(true);
     mocked.resolveResource.mockResolvedValue(
