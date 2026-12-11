@@ -24,10 +24,6 @@ const build = {
 };
 
 const version = { id: "v1", name: "0.2.0", actionIndex: 12 };
-const applicationInfo = {
-  applicationIdentifier: "com.example.storyone",
-  applicationName: "Story One",
-};
 
 // As the desktop app's build and upload reject.
 const nativeError = (code, message) =>
@@ -46,7 +42,7 @@ const deferred = () => {
 const createDeps = ({
   appService = {},
   projectService = {},
-  props = { open: true, version, applicationInfo },
+  props = { open: true, version },
 } = {}) => {
   const state = dialogStore.createInitialState();
   const store = Object.fromEntries(
@@ -146,7 +142,7 @@ describe("publisherUploadDialog handlers", () => {
       [
         {
           code: "K7QM4XRT",
-          publicationTypes: ["VISUAL_NOVEL_STORE", "VISUAL_NOVEL_DIRECT"],
+          publicationTypes: ["VISUAL_NOVEL_STORE"],
         },
       ],
     ]);
@@ -197,7 +193,8 @@ describe("publisherUploadDialog handlers", () => {
       deps.projectService.createPublisherBuild.mock.calls[0];
     expect(projectData).toEqual({ projectData: "story" });
     expect(fileEntries).toEqual([{ fileId: "image-one" }]);
-    expect(options.kind).toBe("package");
+    // A version's build is always package.bin, with no player files.
+    expect(options).toEqual({ onProgress: expect.any(Function) });
     expect(deps.projectService.uploadPublisherBuild).toHaveBeenCalledWith(
       expect.objectContaining({
         path: build.path,
@@ -221,21 +218,25 @@ describe("publisherUploadDialog handlers", () => {
     });
   });
 
-  it("builds the whole Web export ZIP for a Direct Link code", async () => {
+  it("says Creator can't upload to a Direct Link listing", async () => {
     const deps = createDeps({
       appService: {
-        prepareBuildUpload: vi.fn(async () =>
-          prepared({ publicationType: "VISUAL_NOVEL_DIRECT" }),
-        ),
+        prepareBuildUpload: vi.fn(async () => {
+          const error = new CreatorUploadError("wrongType", "wrong type");
+          error.publicationType = "VISUAL_NOVEL_DIRECT";
+          throw error;
+        }),
       },
     });
+
     await continueWith(deps, "K7QM4XRT");
 
-    await handlers.handleUploadClick(deps);
-
-    expect(deps.projectService.createPublisherBuild.mock.calls[0][2].kind).toBe(
-      "zip",
+    const view = deps.store.selectViewData();
+    expect(view.isCodeStep).toBe(true);
+    expect(view.errorMessage).toBe(
+      "Creator can't upload to a Direct Link listing. Use a code from a Visual Novel Store listing.",
     );
+    expect(deps.projectService.createPublisherBuild).not.toHaveBeenCalled();
   });
 
   it("prepares again when the form's ten minutes pass before the upload starts", async () => {
@@ -408,7 +409,6 @@ describe("publisherUploadDialog handlers", () => {
 
     await handlers.handleDifferentCodeClick(deps);
     expect(deps.store.selectViewData().isCodeStep).toBe(true);
-    // A new code may be for a Direct Link, which takes another file.
     expect(deps.projectService.discardPublisherBuild).toHaveBeenCalledWith({
       path: build.path,
     });

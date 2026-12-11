@@ -899,6 +899,9 @@ and native save-identity concepts:
   - `projectId` must not be exposed into the exported bundle for this purpose
   - runtime may fall back to `bundle:${window.location.pathname}` only for
     older bundles that do not carry namespace metadata
+  - a version uploaded to RouteVN Publisher is not a Web export: its
+    `package.bin` takes `projectInfo.namespace`, so it needs no Web platform
+    details (see [Uploading to RouteVN Publisher](publisher-uploads.md))
 
 - native Windows player save identity
   - source of truth is the stable Tauri application identifier

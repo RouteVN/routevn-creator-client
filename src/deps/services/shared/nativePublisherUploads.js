@@ -12,8 +12,6 @@ export const publisherUploadError = (rejection) => {
   return error;
 };
 
-const STATIC_FILE_KEYS = ["indexHtml", "mainJs", "manifestJson"];
-
 // Building and uploading a build for RouteVN Publisher on the Android and iOS
 // apps. Native code writes the build to the app's own folder, copying each
 // project file from disk, reads its size and SHA-256, and POSTs it from disk,
@@ -46,19 +44,15 @@ export const createNativePublisherUploads = ({
     }
   };
 
-  // The Web export's package.bin (`kind: "package"`) or its whole ZIP
-  // (`kind: "zip"`). Resolves to `{ path, sizeBytes, sha256 }`.
+  // A version's package.bin. Resolves to `{ path, sizeBytes, sha256 }`.
   const createPublisherBuild = async ({
-    kind,
     projectData,
     fileEntries,
-    staticFiles,
     options,
     getCurrentReference,
   }) => {
     const payload = {
       exportId: generateId(),
-      kind,
       projectId: resolveProjectId(getCurrentReference()),
       fileEntries: normalizeExportFileEntries(fileEntries).map((fileEntry) => {
         const entry = { id: assertSafeFileId(fileEntry.id) };
@@ -69,15 +63,6 @@ export const createNativePublisherUploads = ({
       }),
       instructionsJson: JSON.stringify(projectData),
     };
-    // Only the Direct Link ZIP carries the player's static files.
-    if (staticFiles) {
-      for (const key of STATIC_FILE_KEYS) {
-        payload[key] = staticFiles[key];
-      }
-      if (staticFiles.webIconFileId) {
-        payload.webIconFileId = assertSafeFileId(staticFiles.webIconFileId);
-      }
-    }
     return callWithProgress(
       "createPublisherBuild",
       payload,

@@ -526,17 +526,12 @@ export const createInitialState = () => ({
   publisherUpload: {
     isOpen: false,
     version: undefined,
-    applicationInfo: undefined,
   },
 });
 
-export const openPublisherUpload = (
-  { state },
-  { version, applicationInfo } = {},
-) => {
+export const openPublisherUpload = ({ state }, { version } = {}) => {
   state.publisherUpload.isOpen = true;
   state.publisherUpload.version = version;
-  state.publisherUpload.applicationInfo = applicationInfo;
 };
 
 export const closePublisherUpload = ({ state }) => {
@@ -882,8 +877,8 @@ export const selectViewData = ({ state, i18n }) => {
   const exportOptions = [
     { id: "web", icon: "website", label: platformDetailsCopy.webTabLabel },
   ];
-  // The Web export can go to a draft in RouteVN Publisher with an upload
-  // code, on the platforms that build and send it from disk.
+  // A version can go to a draft in RouteVN Publisher with an upload code,
+  // on the platforms that build and send it from disk.
   if (canUploadToPublisher(state.platform)) {
     exportOptions.push({
       id: "publisher",
@@ -949,7 +944,6 @@ export const selectViewData = ({ state, i18n }) => {
     platformDetailsDialogPlatform: state.platformDetailsDialog.platform,
     isPublisherUploadOpen: state.publisherUpload.isOpen,
     publisherUploadVersion: state.publisherUpload.version,
-    publisherUploadApplicationInfo: state.publisherUpload.applicationInfo,
     isExportOptionsOpen: state.exportOptions.isOpen,
     exportOptionsVersionId: state.exportOptions.versionId,
     exportOptions,

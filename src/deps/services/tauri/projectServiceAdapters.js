@@ -803,14 +803,11 @@ export const createTauriProjectServiceAdapters = ({
     return outputPath;
   };
 
-  // A build for RouteVN Publisher, written to the app's temporary folder:
-  // the Web export's package.bin (`kind: "package"`) or its whole ZIP
-  // (`kind: "zip"`). Resolves to `{ path, sizeBytes, sha256 }`.
+  // A version's package.bin for RouteVN Publisher, written to the app's
+  // temporary folder. Resolves to `{ path, sizeBytes, sha256 }`.
   const createPublisherBuild = async ({
-    kind,
     projectData,
     fileEntries,
-    staticFiles,
     options = {},
     getCurrentReference,
   }) => {
@@ -823,13 +820,8 @@ export const createTauriProjectServiceAdapters = ({
       progressChannel.onmessage = options.onProgress;
     }
     return invoke("create_publisher_build", {
-      kind,
       assets,
       instructionsJson: JSON.stringify(projectData),
-      indexHtml: staticFiles?.indexHtml ?? null,
-      mainJs: staticFiles?.mainJs ?? null,
-      manifestJson: staticFiles?.manifestJson ?? null,
-      webIconFileId: staticFiles?.webIconFileId ?? null,
       onProgress: progressChannel,
     }).catch((rejection) => {
       throw publisherUploadError(rejection);
