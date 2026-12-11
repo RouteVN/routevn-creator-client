@@ -259,11 +259,11 @@ describe("commandLineConditional.store", () => {
       "neq",
       "in",
     ]);
-    expect(viewData.canSaveBranch).toBe(true);
+    expect(viewData.saveBranchDisabled).toBe(false);
 
     setTempBranch({ state }, { op: "gt" });
 
-    expect(selectViewData({ state, i18n: EN_I18N }).canSaveBranch).toBe(false);
+    expect(selectViewData({ state, i18n: EN_I18N }).saveBranchDisabled).toBe(true);
   });
 
   it("edits and summarizes one-of conditions with type-valid values", () => {
@@ -325,7 +325,7 @@ describe("commandLineConditional.store", () => {
     expect(jaViewData.addValueButton).toBe("値を追加");
     const zhHansViewData = selectViewData({ state, i18n: ZH_HANS_I18N });
     expect(zhHansViewData.addValueButton).toBe("添加值");
-    expect(viewData.canSaveBranch).toBe(true);
+    expect(viewData.saveBranchDisabled).toBe(false);
 
     setTempBranch({ state }, { value: ["happy"] });
     expect(
@@ -333,10 +333,10 @@ describe("commandLineConditional.store", () => {
     ).toBe("visibility: hidden;");
 
     setTempBranch({ state }, { value: ["happy", "happy"] });
-    expect(selectViewData({ state, i18n: EN_I18N }).canSaveBranch).toBe(false);
+    expect(selectViewData({ state, i18n: EN_I18N }).saveBranchDisabled).toBe(true);
 
     setTempBranch({ state }, { value: ["happy", "unknown"] });
-    expect(selectViewData({ state, i18n: EN_I18N }).canSaveBranch).toBe(false);
+    expect(selectViewData({ state, i18n: EN_I18N }).saveBranchDisabled).toBe(true);
   });
 
   it("allows unsupported condition drafts to save without variable controls", () => {
@@ -363,7 +363,7 @@ describe("commandLineConditional.store", () => {
 
     expect(viewData.isEditingUnsupportedCondition).toBe(true);
     expect(viewData.showValueField).toBe(false);
-    expect(viewData.canSaveBranch).toBe(true);
+    expect(viewData.saveBranchDisabled).toBe(false);
   });
 
   it("inserts new conditional branches before an existing default branch", () => {

@@ -85,4 +85,4 @@ template:
                               - rtgl-input#fieldEditMaxLength data-name=maxLength type=number min=0 step=1 w=f value=${editFieldForm.maxLength}: null
               - 'rtgl-view d=h av=c ah=e w=f g=lg ph=md pt=md style="flex: 0 0 auto;"':
                   - rtgl-button#cancelFieldEditButton v=ol: ${cancelButtonLabel}
-                  - rtgl-button#saveFieldEditButton ?disabled=${!canSaveEditField}: ${saveFieldButtonLabel}
+                  - rtgl-button#saveFieldEditButton ?disabled=${saveFieldEditDisabled}: ${saveFieldButtonLabel}

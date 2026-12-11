@@ -644,7 +644,7 @@ export const selectViewData = ({ state, props, i18n }) => {
     editFieldForm,
     fieldVariableOptions,
     booleanOptions: localizeCommandLineOptions(BOOLEAN_OPTIONS, copy),
-    canSaveEditField: selectCanSaveEditField({ state }),
+    saveFieldEditDisabled: !selectCanSaveEditField({ state }),
     submitDisabled: !selectCanSubmit({ state }),
     noInputFieldsLabel: localizeCommandLineText("No input fields found.", copy),
     submitButtonLabel: localizeCommandLineText("Submit", copy),

@@ -203,7 +203,7 @@ describe("commandLineUpdateVariable.handlers", () => {
         { value: "happy", label: "happy" },
         { value: "sad", label: "sad" },
       ],
-      canSaveOperation: true,
+      saveOperationDisabled: false,
     });
 
     setTempOperation(
@@ -213,7 +213,7 @@ describe("commandLineUpdateVariable.handlers", () => {
       },
     );
 
-    expect(selectViewData({ state, i18n }).canSaveOperation).toBe(false);
+    expect(selectViewData({ state, i18n }).saveOperationDisabled).toBe(true);
   });
 
   it("normalizes enum set operations to a selectable enum value", () => {
@@ -342,7 +342,7 @@ describe("commandLineUpdateVariable.handlers", () => {
       tempOperation: {
         roundToValue: 2,
       },
-      canSaveOperation: true,
+      saveOperationDisabled: false,
     });
 
     handleRoundToInputChange(
@@ -364,7 +364,7 @@ describe("commandLineUpdateVariable.handlers", () => {
         roundTo: "4",
         roundToValue: "4",
       },
-      canSaveOperation: true,
+      saveOperationDisabled: false,
     });
   });
 

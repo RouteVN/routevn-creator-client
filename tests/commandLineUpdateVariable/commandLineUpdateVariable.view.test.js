@@ -53,7 +53,25 @@ const randomFieldIds = (html, state) => {
     );
 };
 
+// Whether the opening tag of the element with this id has disabled.
+const isDisabled = (html, id) => /\sdisabled[\s=>]/.test(elementTag(html, id));
+
 describe("commandLineUpdateVariable view", () => {
+  it("disables Submit with no operation and Save Operation until it is complete", async () => {
+    const { deps, state } = await mountEditor();
+
+    expect(isDisabled(render(state), "submitButton")).toBe(true);
+
+    handlers.handleAddOperationClick(deps, clickEvent());
+    expect(isDisabled(render(state), "saveOperationButton")).toBe(true);
+    handlers.handleVariableSelectChange(deps, valueEvent("lucky"));
+    handlers.handleOperationSelectChange(deps, valueEvent("toggle"));
+    expect(isDisabled(render(state), "saveOperationButton")).toBe(false);
+
+    handlers.handleSaveOperationClick(deps, clickEvent());
+    expect(isDisabled(render(state), "submitButton")).toBe(false);
+  });
+
   it("offers Set to random last for number, boolean and text variables only", async () => {
     const { deps, state } = await mountEditor();
     const operationValues = (variableId) => {

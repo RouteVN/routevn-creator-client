@@ -1,6 +1,6 @@
 ---
 title: Scene Random Variable Operation Workflow
-description: Covers the Set to random operation of an Update Variable action, from a number range and a weighted list to the saved operation and its summary.
+description: Covers the Set to random operation of an Update Variable action, from a number range and a weighted list to the saved operation and its summary. Submit stays disabled until there is an operation, and Save Operation until it has a variable and an operation.
 url: /projects
 skipInitialScreenshot: true
 viewport:
@@ -164,6 +164,14 @@ steps:
     selector: "rvn-command-line-update-variable#commandLineUpdateVariable #addOperationButton"
     state: visible
     timeoutMs: 10000
+  # No operation yet: Submit is disabled.
+  - action: waitFor
+    selector: "rvn-command-line-update-variable#commandLineUpdateVariable #submitButton[disabled]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
   - action: select
     selector: "rvn-command-line-update-variable#commandLineUpdateVariable #addOperationButton"
     steps:
@@ -172,6 +180,14 @@ steps:
     selector: "rvn-command-line-update-variable#commandLineUpdateVariable rtgl-select#variableSelect [data-testid='select-button']"
     state: visible
     timeoutMs: 10000
+  # No variable or operation yet: Save Operation is disabled.
+  - action: waitFor
+    selector: "rvn-command-line-update-variable#commandLineUpdateVariable #saveOperationButton[disabled]"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
   - action: select
     selector: "rvn-command-line-update-variable#commandLineUpdateVariable rtgl-select#variableSelect [data-testid='select-button']"
     steps:
@@ -235,7 +251,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "rvn-command-line-update-variable#commandLineUpdateVariable #submitButton"
+    selector: "rvn-command-line-update-variable#commandLineUpdateVariable #submitButton:not([disabled])"
     state: visible
     timeoutMs: 10000
   - action: wait
