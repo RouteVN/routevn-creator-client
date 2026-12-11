@@ -255,9 +255,9 @@ projectTemplateDialog:
   openTemplateFileButton: "فائل کھولیں"
 publisherUploadDialog:
   title: "RouteVN Publisher پر اپ لوڈ کریں"
-  codeIntro: "RouteVN Publisher میں اپنے ڈرافٹ ورژن سے ملا اپ لوڈ کوڈ یہاں پیسٹ کریں۔"
+  codeIntro: "{publisher} میں اپنے ڈرافٹ ورژن سے ملا اپ لوڈ کوڈ یہاں پیسٹ کریں۔"
   codeLabel: "اپ لوڈ کوڈ"
-  codeHint: "ایک کوڈ 30 منٹ تک کام کرتا ہے اور اس سے ایک بلڈ اپ لوڈ ہو سکتا ہے۔"
+  docsLink: "دستاویزات پڑھیں"
   continueButton: "جاری رکھیں"
   checkingCodeButton: "کوڈ چیک ہو رہا ہے…"
   cancelButton: "منسوخ کریں"

@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Otwórz plik"
 publisherUploadDialog:
   title: "Prześlij do RouteVN Publisher"
-  codeIntro: "Wklej kod przesyłania z wersji roboczej w RouteVN Publisher."
+  codeIntro: "Wklej kod przesyłania z wersji roboczej w {publisher}."
   codeLabel: "Kod przesyłania"
-  codeHint: "Kod działa przez 30 minut i pozwala przesłać jedną kompilację."
+  docsLink: "Przeczytaj dokumentację"
   continueButton: "Kontynuuj"
   checkingCodeButton: "Sprawdzanie kodu…"
   cancelButton: "Anuluj"

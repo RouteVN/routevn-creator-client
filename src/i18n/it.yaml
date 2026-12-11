@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Apri file"
 publisherUploadDialog:
   title: "Carica su RouteVN Publisher"
-  codeIntro: "Incolla il codice di caricamento della tua versione in bozza su RouteVN Publisher."
+  codeIntro: "Incolla il codice di caricamento della tua versione in bozza su {publisher}."
   codeLabel: "Codice di caricamento"
-  codeHint: "Un codice vale 30 minuti e permette di caricare una sola esportazione."
+  docsLink: "Leggi la documentazione"
   continueButton: "Continua"
   checkingCodeButton: "Verifica del codice…"
   cancelButton: "Annulla"

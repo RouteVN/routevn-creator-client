@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "開啟檔案"
 publisherUploadDialog:
   title: "上傳到 RouteVN Publisher"
-  codeIntro: "貼上你在 RouteVN Publisher 草稿版本中取得的上傳碼。"
+  codeIntro: "貼上你在 {publisher} 草稿版本中取得的上傳碼。"
   codeLabel: "上傳碼"
-  codeHint: "每個上傳碼有效 30 分鐘，只能上傳一個建置檔。"
+  docsLink: "閱讀說明文件"
   continueButton: "繼續"
   checkingCodeButton: "正在驗證上傳碼…"
   cancelButton: "取消"

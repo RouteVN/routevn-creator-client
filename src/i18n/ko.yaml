@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "파일 열기"
 publisherUploadDialog:
   title: "RouteVN Publisher에 업로드"
-  codeIntro: "RouteVN Publisher의 초안 버전에서 받은 업로드 코드를 붙여 넣으세요."
+  codeIntro: "{publisher}의 초안 버전에서 받은 업로드 코드를 붙여 넣으세요."
   codeLabel: "업로드 코드"
-  codeHint: "코드는 30분 동안 유효하며 빌드 하나만 업로드할 수 있어요."
+  docsLink: "문서 읽기"
   continueButton: "계속"
   checkingCodeButton: "코드 확인 중…"
   cancelButton: "취소"

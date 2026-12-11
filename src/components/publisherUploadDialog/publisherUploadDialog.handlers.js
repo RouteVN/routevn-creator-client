@@ -237,3 +237,19 @@ export const handleCancelClick = closeDialog;
 export const handleCloseClick = closeDialog;
 
 export const handleDialogClose = closeDialog;
+
+// RouteVN Publisher and its documentation open in the system browser.
+export const handleLinkClick = (deps, payload) => {
+  const { appService } = deps;
+  appService.openUrl(payload._event.currentTarget.dataset.url);
+};
+
+// Enter opens a link once; holding Enter down does not open it again.
+export const handleLinkKeyDown = (deps, payload) => {
+  const { appService } = deps;
+  const { _event } = payload;
+  if (_event.key !== "Enter") return;
+  _event.preventDefault();
+  if (_event.repeat) return;
+  appService.openUrl(_event.currentTarget.dataset.url);
+};

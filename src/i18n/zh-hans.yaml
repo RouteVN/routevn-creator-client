@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "打开文件"
 publisherUploadDialog:
   title: "上传到 RouteVN Publisher"
-  codeIntro: "粘贴你在 RouteVN Publisher 草稿版本中获取的上传码。"
+  codeIntro: "粘贴你在 {publisher} 草稿版本中获取的上传码。"
   codeLabel: "上传码"
-  codeHint: "每个上传码有效期为 30 分钟，只能上传一个构建包。"
+  docsLink: "阅读文档"
   continueButton: "继续"
   checkingCodeButton: "正在验证上传码……"
   cancelButton: "取消"

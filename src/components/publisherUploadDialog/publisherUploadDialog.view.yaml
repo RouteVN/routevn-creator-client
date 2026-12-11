@@ -33,6 +33,18 @@ refs:
     eventListeners:
       click:
         handler: handleCloseClick
+  publisherLink:
+    eventListeners:
+      click:
+        handler: handleLinkClick
+      keydown:
+        handler: handleLinkKeyDown
+  docsLink:
+    eventListeners:
+      click:
+        handler: handleLinkClick
+      keydown:
+        handler: handleLinkKeyDown
 styles:
   # A step that has not started, and the running step's turning arc, the
   # same as the native exports' progress steps.
@@ -59,20 +71,26 @@ template:
       - rtgl-view slot=content w=f p=lg g=lg:
           - rtgl-view d=v g=xs w=f:
               - rtgl-text s=lg: ${copy.title}
+              # RouteVN Publisher opens in the browser, so its name is
+              # underlined as a link.
               - $if isCodeStep:
-                  - rtgl-text c=mu-fg: ${copy.codeIntro}
+                  - rtgl-text c=mu-fg:
+                      - span: ${codeIntroStart}
+                      - 'span#publisherLink role=link tabindex=0 data-url="${publisherUrl}" style="color: var(--primary); text-decoration: underline; cursor: pointer;"': ${publisherName}
+                      - span: ${codeIntroEnd}
               - $if isUploadStep:
                   - rtgl-text c=mu-fg: ${destination}
           # The code, until RouteVN says where it goes.
           - $if isCodeStep:
               - rtgl-view d=v g=sm w=f:
                   - rtgl-text s=sm: ${copy.codeLabel}
-                  - 'rtgl-input#codeInput w=f placeholder="K7QM4XRT" spellcheck=false aria-label="${copy.codeLabel}" value=${codeInput}': null
+                  - 'rtgl-input#codeInput w=f spellcheck=false aria-label="${copy.codeLabel}" value=${codeInput}': null
                   - $if errorMessage:
                       - rtgl-text s=sm c=de role=alert: ${errorMessage}
-                    $else:
-                      - rtgl-text s=sm c=mu-fg: ${copy.codeHint}
-              - rtgl-view w=f d=h ah=e g=sm:
+              - rtgl-view w=f d=h av=c g=sm:
+                  - rtgl-view w=1fg ah=s:
+                      - 'rtgl-view#docsLink role=link tabindex=0 data-url="${docsUrl}" cur=pointer':
+                          - 'rtgl-text s=sm c=pr style="text-decoration: underline;"': ${copy.docsLink}
                   - rtgl-button#cancelButton v=se: ${copy.cancelButton}
                   - $if preparing:
                       - rtgl-button v=pr ?disabled=${true}: ${copy.checkingCodeButton}

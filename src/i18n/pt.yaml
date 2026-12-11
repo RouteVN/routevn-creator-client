@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Abrir arquivo"
 publisherUploadDialog:
   title: "Enviar para o RouteVN Publisher"
-  codeIntro: "Cole o código de upload da sua versão em rascunho no RouteVN Publisher."
+  codeIntro: "Cole o código de upload da sua versão em rascunho no {publisher}."
   codeLabel: "Código de upload"
-  codeHint: "Cada código é válido durante 30 minutos e serve para enviar uma exportação."
+  docsLink: "Ler a documentação"
   continueButton: "Continuar"
   checkingCodeButton: "A verificar o código…"
   cancelButton: "Cancelar"

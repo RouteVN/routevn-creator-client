@@ -1,6 +1,9 @@
 const ROUTEVN_CREATOR_DOCS_BASE_URL = "https://routevn.com/en/creator/docs";
 
 export const ROUTEVN_CONTACT_URL = "https://routevn.com/en/contact/";
+export const ROUTEVN_PUBLISHER_URL = "https://publisher.routevn.com/";
+export const ROUTEVN_PUBLISHER_DOCS_URL =
+  "https://routevn.com/en/publisher/docs/introduction/";
 // Chat support channels, offered on About and from the help button.
 export const ROUTEVN_WHATSAPP_URL = "https://wa.me/6589113417";
 export const ROUTEVN_TELEGRAM_URL = "https://t.me/routevn";

@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Відкрити файл"
 publisherUploadDialog:
   title: "Надсилання до RouteVN Publisher"
-  codeIntro: "Вставте код надсилання з чернетки версії в RouteVN Publisher."
+  codeIntro: "Вставте код надсилання з чернетки версії в {publisher}."
   codeLabel: "Код надсилання"
-  codeHint: "Код діє 30 хвилин і дає змогу надіслати одну збірку."
+  docsLink: "Читати документацію"
   continueButton: "Продовжити"
   checkingCodeButton: "Перевірка коду…"
   cancelButton: "Скасувати"

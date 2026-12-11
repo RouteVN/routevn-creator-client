@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Buka file"
 publisherUploadDialog:
   title: "Unggah ke RouteVN Publisher"
-  codeIntro: "Tempel kode unggah dari versi draf Anda di RouteVN Publisher."
+  codeIntro: "Tempel kode unggah dari versi draf Anda di {publisher}."
   codeLabel: "Kode unggah"
-  codeHint: "Kode berlaku 30 menit dan hanya bisa dipakai untuk mengunggah satu build."
+  docsLink: "Baca dokumentasi"
   continueButton: "Lanjutkan"
   checkingCodeButton: "Memeriksa kode…"
   cancelButton: "Batal"

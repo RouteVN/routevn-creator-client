@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Ouvrir un fichier"
 publisherUploadDialog:
   title: "Envoyer vers RouteVN Publisher"
-  codeIntro: "Collez le code d’envoi de votre version brouillon dans RouteVN Publisher."
+  codeIntro: "Collez le code d’envoi de votre version brouillon dans {publisher}."
   codeLabel: "Code d’envoi"
-  codeHint: "Un code reste valable 30 minutes et permet d’envoyer un seul export."
+  docsLink: "Lire la documentation"
   continueButton: "Continuer"
   checkingCodeButton: "Vérification du code…"
   cancelButton: "Annuler"

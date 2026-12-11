@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Open File"
 publisherUploadDialog:
   title: "Upload to RouteVN Publisher"
-  codeIntro: "Paste the upload code from your draft version in RouteVN Publisher."
+  codeIntro: "Paste the upload code from your draft version in {publisher}."
   codeLabel: "Upload code"
-  codeHint: "A code works for 30 minutes and uploads one build."
+  docsLink: "Read documentation"
   continueButton: "Continue"
   checkingCodeButton: "Checking Code…"
   cancelButton: "Cancel"

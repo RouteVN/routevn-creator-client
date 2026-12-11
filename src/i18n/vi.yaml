@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Mở tệp"
 publisherUploadDialog:
   title: "Tải lên RouteVN Publisher"
-  codeIntro: "Dán mã tải lên từ phiên bản nháp của bạn trong RouteVN Publisher."
+  codeIntro: "Dán mã tải lên từ phiên bản nháp của bạn trong {publisher}."
   codeLabel: "Mã tải lên"
-  codeHint: "Mỗi mã dùng được trong 30 phút và chỉ tải lên được một bản xuất."
+  docsLink: "Đọc tài liệu"
   continueButton: "Tiếp tục"
   checkingCodeButton: "Đang kiểm tra mã…"
   cancelButton: "Hủy"

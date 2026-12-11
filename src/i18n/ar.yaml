@@ -255,9 +255,9 @@ projectTemplateDialog:
   openTemplateFileButton: "فتح ملف"
 publisherUploadDialog:
   title: "الرفع إلى RouteVN Publisher"
-  codeIntro: "الصق رمز الرفع من مسودة الإصدار في RouteVN Publisher."
+  codeIntro: "الصق رمز الرفع من مسودة الإصدار في {publisher}."
   codeLabel: "رمز الرفع"
-  codeHint: "يعمل الرمز لمدة 30 دقيقة ويُستخدم لرفع بنية واحدة فقط."
+  docsLink: "اقرأ الوثائق"
   continueButton: "متابعة"
   checkingCodeButton: "جارٍ التحقق من الرمز…"
   cancelButton: "إلغاء"

@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "ファイルを開く"
 publisherUploadDialog:
   title: "RouteVN Publisherにアップロード"
-  codeIntro: "RouteVN Publisherの下書きバージョンで取得したアップロードコードを貼り付けてください。"
+  codeIntro: "{publisher}の下書きバージョンで取得したアップロードコードを貼り付けてください。"
   codeLabel: "アップロードコード"
-  codeHint: "コードの有効期限は30分で、アップロードできるビルドは1つです。"
+  docsLink: "ドキュメントを読む"
   continueButton: "続ける"
   checkingCodeButton: "コードを確認中…"
   cancelButton: "キャンセル"

@@ -259,9 +259,9 @@ projectTemplateDialog:
   openTemplateFileButton: "Открыть файл"
 publisherUploadDialog:
   title: "Загрузка в RouteVN Publisher"
-  codeIntro: "Вставьте код загрузки из черновика версии в RouteVN Publisher."
+  codeIntro: "Вставьте код загрузки из черновика версии в {publisher}."
   codeLabel: "Код загрузки"
-  codeHint: "Код действует 30 минут и подходит для загрузки одной сборки."
+  docsLink: "Читать документацию"
   continueButton: "Продолжить"
   checkingCodeButton: "Проверка кода…"
   cancelButton: "Отмена"

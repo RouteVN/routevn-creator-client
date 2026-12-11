@@ -1,4 +1,8 @@
 import { formatFileSize } from "../../internal/files.js";
+import {
+  ROUTEVN_PUBLISHER_DOCS_URL,
+  ROUTEVN_PUBLISHER_URL,
+} from "../../internal/routevnUrls.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 
 // Uploading a version, an asset pack or the project as a template to RouteVN
@@ -286,9 +290,17 @@ export const selectViewData = ({ state, i18n }) => {
     publication: prepared?.publicationName,
     version: prepared?.versionName,
   };
+  // The intro names RouteVN Publisher as a link, wherever the language puts
+  // it in the sentence.
+  const [codeIntroStart, codeIntroEnd] = copy.codeIntro.split("{publisher}");
   return {
     open: state.open,
     copy,
+    codeIntroStart,
+    codeIntroEnd,
+    publisherName: "RouteVN Publisher",
+    publisherUrl: ROUTEVN_PUBLISHER_URL,
+    docsUrl: ROUTEVN_PUBLISHER_DOCS_URL,
     isCodeStep: step === "code",
     isConfirmStep: step === "confirm",
     isUploadStep: step === "upload",
