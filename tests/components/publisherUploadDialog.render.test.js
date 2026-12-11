@@ -118,4 +118,29 @@ describe("publisher upload dialog rendering", () => {
     ]);
     dialog.remove();
   });
+
+  it("lets the desktop app open both links", () => {
+    // The desktop app opens only the addresses its opener permission lists.
+    const { permissions } = JSON.parse(
+      readFileSync("src-tauri/capabilities/default.json", "utf8"),
+    );
+    const { allow } = permissions.find(
+      (permission) => permission.identifier === "opener:allow-open-url",
+    );
+    const isAllowed = (href) =>
+      allow.some(({ url }) =>
+        url.endsWith("*") ? href.startsWith(url.slice(0, -1)) : href === url,
+      );
+    const dialog = openDialog();
+    const links = ["#publisherLink", "#docsLink"].map(
+      (selector) => dialog.shadowRoot.querySelector(selector).dataset.url,
+    );
+
+    expect(links).toEqual([
+      "https://publisher.routevn.com/",
+      "https://routevn.com/en/publisher/docs/introduction/",
+    ]);
+    expect(links.filter((href) => !isAllowed(href))).toEqual([]);
+    dialog.remove();
+  });
 });
