@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "Periksa"
   uploadProgress: "{sent} dari {total}"
   checkDetail: "RouteVN memeriksa build. Proses ini bisa memakan waktu beberapa menit."
-  checkingNote: "Jendela ini boleh ditutup. Build akan ditambahkan setelah lolos pemeriksaan."
   doneTitle: "Berhasil diunggah"
   openPublisherButton: "Buka RouteVN Publisher"
   errorDetailsLabel: "Detail:"

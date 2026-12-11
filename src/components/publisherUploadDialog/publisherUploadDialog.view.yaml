@@ -142,8 +142,8 @@ template:
           - $if canCancel:
               - rtgl-view w=f d=h ah=e:
                   - rtgl-button#cancelButton v=se: ${copy.cancelButton}
+          # The check goes on without the dialog, so it can be closed.
           - $if isChecking:
-              - rtgl-text s=sm c=mu-fg: ${copy.checkingNote}
               - rtgl-view w=f d=h ah=e:
                   - rtgl-button#closeButton v=se: ${copy.closeButton}
           # The build is in Publisher: its button opens Publisher to go on

@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "Weryfikacja"
   uploadProgress: "{sent} z {total}"
   checkDetail: "RouteVN weryfikuje kompilację. Może to potrwać kilka minut."
-  checkingNote: "Możesz zamknąć to okno. Kompilacja zostanie dodana po pomyślnej weryfikacji."
   doneTitle: "Przesłano"
   openPublisherButton: "Otwórz RouteVN Publisher"
   errorDetailsLabel: "Szczegóły:"

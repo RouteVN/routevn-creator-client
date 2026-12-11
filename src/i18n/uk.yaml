@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "Перевірка"
   uploadProgress: "{sent} з {total}"
   checkDetail: "RouteVN перевіряє збірку. Це може тривати кілька хвилин."
-  checkingNote: "Це вікно можна закрити. Збірку буде додано, коли вона пройде перевірку."
   doneTitle: "Надіслано"
   openPublisherButton: "Відкрити RouteVN Publisher"
   errorDetailsLabel: "Докладно:"

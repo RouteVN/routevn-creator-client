@@ -119,9 +119,6 @@ describe("publisherUploadDialog store", () => {
     ]);
     expect(view.canCancel).toBe(false);
     expect(view.isChecking).toBe(true);
-    expect(view.copy.checkingNote).toBe(
-      "You can close this. The build attaches when the check passes.",
-    );
   });
 
   it("says the upload was successful", () => {

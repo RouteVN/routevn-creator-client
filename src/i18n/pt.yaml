@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "Verificar"
   uploadProgress: "{sent} de {total}"
   checkDetail: "O RouteVN verifica a exportação. Isto pode demorar alguns minutos."
-  checkingNote: "Pode fechar esta janela. A exportação é adicionada quando passar na verificação."
   doneTitle: "Envio concluído"
   openPublisherButton: "Abrir o RouteVN Publisher"
   errorDetailsLabel: "Detalhes:"

@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "Check"
   uploadProgress: "{sent} of {total}"
   checkDetail: "RouteVN checks the build. This can take a few minutes."
-  checkingNote: "You can close this. The build attaches when the check passes."
   doneTitle: "Upload successful"
   openPublisherButton: "Open RouteVN Publisher"
   errorDetailsLabel: "Details:"

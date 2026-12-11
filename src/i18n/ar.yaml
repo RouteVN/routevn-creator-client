@@ -273,7 +273,6 @@ publisherUploadDialog:
   checkStep: "الفحص"
   uploadProgress: "{sent} من {total}"
   checkDetail: "يفحص RouteVN البنية. قد يستغرق ذلك بضع دقائق."
-  checkingNote: "يمكنك إغلاق هذه النافذة. ستُضاف البنية عند اجتياز الفحص."
   doneTitle: "تم الرفع بنجاح"
   openPublisherButton: "فتح RouteVN Publisher"
   errorDetailsLabel: "التفاصيل:"

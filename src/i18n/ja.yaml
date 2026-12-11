@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "チェック"
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVNがビルドをチェックします。数分かかることがあります。"
-  checkingNote: "このダイアログは閉じてもかまいません。チェックに通るとビルドが追加されます。"
   doneTitle: "アップロードが完了しました"
   openPublisherButton: "RouteVN Publisherを開く"
   errorDetailsLabel: "詳細:"

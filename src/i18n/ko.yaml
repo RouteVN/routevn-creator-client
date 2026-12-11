@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "검사"
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVN이 빌드를 검사해요. 몇 분 정도 걸릴 수 있어요."
-  checkingNote: "이 창을 닫아도 돼요. 검사를 통과하면 빌드가 추가돼요."
   doneTitle: "업로드 완료"
   openPublisherButton: "RouteVN Publisher 열기"
   errorDetailsLabel: "세부 정보:"

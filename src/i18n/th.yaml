@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "ตรวจสอบ"
   uploadProgress: "{sent} จาก {total}"
   checkDetail: "RouteVN จะตรวจสอบบิลด์ ซึ่งอาจใช้เวลาสองสามนาที"
-  checkingNote: "ปิดหน้าต่างนี้ได้ บิลด์จะถูกเพิ่มเมื่อผ่านการตรวจสอบ"
   doneTitle: "อัปโหลดสำเร็จ"
   openPublisherButton: "เปิด RouteVN Publisher"
   errorDetailsLabel: "รายละเอียด:"

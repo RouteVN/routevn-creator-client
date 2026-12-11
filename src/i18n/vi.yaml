@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "Kiểm tra"
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVN sẽ kiểm tra bản xuất. Việc này có thể mất vài phút."
-  checkingNote: "Bạn có thể đóng hộp thoại này. Bản xuất sẽ được thêm khi vượt qua bước kiểm tra."
   doneTitle: "Tải lên thành công"
   openPublisherButton: "Mở RouteVN Publisher"
   errorDetailsLabel: "Chi tiết:"

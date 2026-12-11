@@ -176,7 +176,7 @@ describe("publisher upload dialog rendering", () => {
     dialog.remove();
   });
 
-  it("shows the check's note on the step's line, after its label", () => {
+  it("shows the check's note on the step's line, and no note about closing", () => {
     const dialog = openDialog();
     dialog.store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
     dialog.store.startRun({ runId: "run-1" });
@@ -196,6 +196,9 @@ describe("publisher upload dialog rendering", () => {
       "RouteVN checks the build. This can take a few minutes.",
     ]);
     expect(texts[1].getAttribute("style")).toContain("margin-left: auto");
+    // The dialog can be closed during the check, without a note saying so.
+    expect(dialog.shadowRoot.textContent).not.toContain("You can close this");
+    expect(dialog.shadowRoot.querySelector("#closeButton")).not.toBeNull();
     dialog.remove();
   });
 

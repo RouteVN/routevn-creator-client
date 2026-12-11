@@ -277,7 +277,6 @@ publisherUploadDialog:
   checkStep: "檢查"
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVN 會檢查建置檔，這可能需要幾分鐘。"
-  checkingNote: "你可以關閉這個視窗。檢查通過後，建置檔就會加入。"
   doneTitle: "上傳成功"
   openPublisherButton: "開啟 RouteVN Publisher"
   errorDetailsLabel: "詳細資訊："
