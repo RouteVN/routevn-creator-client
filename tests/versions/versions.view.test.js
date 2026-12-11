@@ -117,6 +117,13 @@ describe("versions view export actions", () => {
       'rtgl-view#exportOptionRef${i} data-export-option="${option.id}" data-version-id="${exportOptionsVersionId}"',
     );
     expect(versionsView).toContain("rtgl-svg svg=${option.icon} wh=56");
+    expect(versionsView).toContain("$if option.image:");
+    expect(versionsView).toContain(
+      'rtgl-view wh=56 style="border-radius: 22.5%; overflow: hidden;"',
+    );
+    expect(versionsView).toContain(
+      "rtgl-image src=${option.image} wh=56 of=cov",
+    );
     expect(versionsView).toContain("handler: handleExportOptionClick");
     expect(versionsView).toContain("handler: handleExportOptionsClose");
   });

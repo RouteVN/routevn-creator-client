@@ -1,4 +1,8 @@
 import { formatFileSize } from "../../internal/files.js";
+import {
+  ROUTEVN_PUBLISHER_DOCS_URL,
+  ROUTEVN_PUBLISHER_URL,
+} from "../../internal/routevnUrls.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 
 // Uploading a version, an asset pack or the project as a template to RouteVN
@@ -8,30 +12,18 @@ import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 
 const STAGES = ["build", "upload", "check"];
 
-// What each source can upload, by publication type, and how the dialog names
-// it. A version is opened from Versions, an asset pack from its page, and a
-// project template from the Project page's Export as template.
+// What each source can upload, by publication type. A version is opened from
+// Versions, an asset pack from its page, and a project template from the
+// Project page's Export as template.
 const UPLOADS = {
   version: {
-    VISUAL_NOVEL_STORE: {
-      buildKind: "package",
-      listingKey: "visualNovelStoreListing",
-      sendsKey: "sendsPackage",
-    },
+    VISUAL_NOVEL_STORE: { buildKind: "package" },
   },
   assetPack: {
-    ASSET_PACK: {
-      buildKind: "assetPack",
-      listingKey: "assetPackListing",
-      sendsKey: "sendsAssetPack",
-    },
+    ASSET_PACK: { buildKind: "assetPack" },
   },
   projectTemplate: {
-    PROJECT_TEMPLATE: {
-      buildKind: "projectTemplate",
-      listingKey: "projectTemplateListing",
-      sendsKey: "sendsProjectTemplate",
-    },
+    PROJECT_TEMPLATE: { buildKind: "projectTemplate" },
   },
 };
 
@@ -278,9 +270,17 @@ export const selectViewData = ({ state, i18n }) => {
     publication: prepared?.publicationName,
     version: prepared?.versionName,
   };
+  // The intro names RouteVN Publisher as a link, wherever the language puts
+  // it in the sentence.
+  const [codeIntroStart, codeIntroEnd] = copy.codeIntro.split("{publisher}");
   return {
     open: state.open,
     copy,
+    codeIntroStart,
+    codeIntroEnd,
+    publisherName: "RouteVN Publisher",
+    publisherUrl: ROUTEVN_PUBLISHER_URL,
+    docsUrl: ROUTEVN_PUBLISHER_DOCS_URL,
     isCodeStep: step === "code",
     isConfirmStep: step === "confirm",
     isUploadStep: step === "upload",
@@ -292,8 +292,6 @@ export const selectViewData = ({ state, i18n }) => {
       ? [
           { label: copy.publicationLabel, value: prepared.publicationName },
           { label: copy.versionLabel, value: prepared.versionName },
-          { label: copy.listingLabel, value: copy[type.listingKey] },
-          { label: copy.sendsLabel, value: copy[type.sendsKey] },
         ]
       : [],
     destination: formatI18nCopy(copy.destination, destinationNames),
@@ -314,6 +312,5 @@ export const selectViewData = ({ state, i18n }) => {
       !isFinal(error),
     needsNewCode:
       error !== undefined && NEW_CODE_REASONS.includes(error.reason),
-    doneMessage: formatI18nCopy(copy.doneMessage, destinationNames),
   };
 };

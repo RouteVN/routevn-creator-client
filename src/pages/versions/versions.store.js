@@ -85,10 +85,10 @@ const getExportConfirmationTitle = (exportType, copy, offersInstaller) => {
 
 const getExportConfirmationButtonLabel = (exportType, copy) => {
   if (exportType === "windows-executable") {
-    return copy.exportWindowsExecutableButton ?? "Export Windows EXE (Beta)";
+    return copy.exportWindowsExecutableButton ?? "Export Windows EXE";
   }
   if (exportType === "macos-application") {
-    return copy.exportMacosApplicationButton ?? "Export macOS App (Beta)";
+    return copy.exportMacosApplicationButton ?? "Export macOS App";
   }
   if (exportType === "android-apk") return copy.exportAndroidButton;
   if (exportType === "ios-application") return copy.exportIosApplicationButton;
@@ -168,7 +168,7 @@ const createMacosExportForm = (copy, notarization) => ({
         id: "submit",
         variant: "pr",
         validate: true,
-        label: copy.exportMacosApplicationButton ?? "Export macOS App (Beta)",
+        label: copy.exportMacosApplicationButton ?? "Export macOS App",
       },
     ],
   },
@@ -873,15 +873,15 @@ export const selectViewData = ({ state, i18n }) => {
     canExportWindowsInstaller;
 
   // The platforms this host can export for, in the order the dialog shows.
-  // Every export except RouteVN Publisher and Web is in beta, and its box
-  // says so.
+  // RouteVN Publisher is in beta, and its box says so.
   const exportOptions = [];
   // A version can go to a draft in RouteVN Publisher with an upload code,
   // on the platforms that build and send it from disk. It comes first.
   if (canUploadToPublisher(state.platform)) {
     exportOptions.push({
       id: "publisher",
-      icon: "upload",
+      beta: true,
+      image: "/public/routevn-publisher-icon.png",
       label: copy.exportPublisherOptionLabel,
     });
   }
@@ -893,7 +893,6 @@ export const selectViewData = ({ state, i18n }) => {
   if (canExportWindowsExecutable) {
     exportOptions.push({
       id: "windows",
-      beta: true,
       icon: "windows",
       label: platformDetailsCopy.windowsTabLabel,
     });
@@ -901,7 +900,6 @@ export const selectViewData = ({ state, i18n }) => {
   if (canExportMacosApplication) {
     exportOptions.push({
       id: "macos",
-      beta: true,
       icon: "apple",
       label: platformDetailsCopy.macosTabLabel,
     });
@@ -909,7 +907,6 @@ export const selectViewData = ({ state, i18n }) => {
   if (canExportAndroidApk) {
     exportOptions.push({
       id: "android",
-      beta: true,
       icon: "android",
       label: platformDetailsCopy.androidTabLabel,
     });
@@ -917,7 +914,6 @@ export const selectViewData = ({ state, i18n }) => {
   if (canExportIosApplication) {
     exportOptions.push({
       id: "ios",
-      beta: true,
       icon: "apple",
       label: copy.exportIosOptionLabel,
     });
@@ -1003,7 +999,7 @@ export const selectViewData = ({ state, i18n }) => {
     loadingMessage: copy.loadingMessage ?? "Loading...",
     noVersionsMessage: copy.noVersionsMessage ?? "No versions",
     exportWindowsInstallerButton:
-      copy.exportWindowsInstallerButton ?? "Export Windows Installer (Beta)",
+      copy.exportWindowsInstallerButton ?? "Export Windows Installer",
     canExportWindowsExecutable,
     canExportWindowsInstaller,
     canExportMacosApplication,
