@@ -1,3 +1,4 @@
+import { createFileSelectionService } from "../../src/deps/services/shared/fileSelectionService.js";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,6 +53,44 @@ describe("android file picker", () => {
     vi.restoreAllMocks();
   });
 
+  it("reports an oversized native selection and cleans it up without fetching its contents", async () => {
+    globalThis.fetch = vi.fn();
+    mocked.callAndroidBridge.mockImplementation((method, payload) => {
+      if (method === "openFilePicker") {
+        expect(payload.maxFileBytes).toBe(52_428_800);
+        window.__routeVNAndroidFilePickerResult({
+          requestId: payload.requestId,
+          files: [
+            {
+              requestId: payload.requestId,
+              name: "theme.wav",
+              size: 52_428_801,
+            },
+          ],
+        });
+      }
+      return Promise.resolve(true);
+    });
+    const globalUI = { showAlert: vi.fn() };
+    const service = createFileSelectionService({
+      globalUI,
+      getAppCopy: () => ({}),
+      platformAdapter: {
+        selectFiles: ({ options }) =>
+          createAndroidFilePicker().openFilePicker(options),
+      },
+    });
+    expect(await service.pickFiles({ accept: ".wav" })).toBeNull();
+    expect(globalUI.showAlert.mock.calls[0][0].message).toContain(
+      "theme.wav exceeds the 50 MB limit.",
+    );
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(mocked.callAndroidBridge).toHaveBeenCalledWith(
+      "deletePickerRequest",
+      expect.any(Object),
+    );
+  });
+
   it("clicks the VT fallback file input after appending it", async () => {
     window.RTGL_VT_RESET_APP_STATE = true;
     const clickSpy = vi
@@ -80,6 +119,7 @@ describe("android file picker", () => {
   });
 
   it("cleans native picker request files after reading descriptors", async () => {
+    let pickerPayload;
     const fetchedUrls = [];
     const deletedRequests = [];
     globalThis.fetch = vi.fn(async (url) => {
@@ -90,6 +130,7 @@ describe("android file picker", () => {
     });
     mocked.callAndroidBridge.mockImplementation((method, payload) => {
       if (method === "openFilePicker") {
+        pickerPayload = payload;
         expect(payload.source).toBe("gallery");
         Promise.resolve().then(() => {
           window.__routeVNAndroidFilePickerResult({
@@ -123,9 +164,9 @@ describe("android file picker", () => {
 
     expect(file.name).toBe("hello.txt");
     expect(fetchedUrls).toEqual([
-      "https://appassets.androidplatform.net/android-files/picker/picker-1/files/file-0",
+      `https://appassets.androidplatform.net/android-files/picker/${pickerPayload.requestId}/files/file-0`,
     ]);
-    expect(deletedRequests).toEqual(["picker-1"]);
+    expect(deletedRequests).toEqual([pickerPayload.requestId]);
   });
 
   it("opens the native save picker when no bytes are supplied", async () => {

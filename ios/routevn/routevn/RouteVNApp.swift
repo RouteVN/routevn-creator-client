@@ -1836,7 +1836,8 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             requestId: requestId,
             multiple: boolValue(payload["multiple"]),
             writable: false,
-            contentTypes: contentTypes
+            contentTypes: contentTypes,
+            maxFileBytes: payload["maxFileBytes"] as? Int
         )
 
         if contentTypes.allSatisfy({ $0.conforms(to: .image) || $0.conforms(to: .movie) }) {
@@ -1875,7 +1876,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         guard let pending = pendingDocumentPicker else { return }
         let picker = UIDocumentPickerViewController(
             forOpeningContentTypes: pending.contentTypes,
-            asCopy: true
+            asCopy: pending.maxFileBytes == nil
         )
         picker.allowsMultipleSelection = pending.multiple
         picker.delegate = self
@@ -1909,26 +1910,32 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             do {
                 var files: [[String: Any]] = []
                 for (index, result) in selectedResults.enumerated() {
-                    if result.itemProvider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
-                        files.append(try await createPickedVideoResult(
+                    do {
+                        if result.itemProvider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
+                            files.append(try await createPickedVideoResult(
+                                result.itemProvider,
+                                pending: pending,
+                                index: index
+                            ))
+                            continue
+                        }
+                        let photo = try await readPickedPhoto(
                             result.itemProvider,
-                            pending: pending,
+                            contentTypes: pending.contentTypes,
+                            maxFileBytes: pending.maxFileBytes,
+                            index: index
+                        )
+                        files.append(try createPickerFileResult(
+                            requestId: pending.requestId,
+                            data: photo.data,
+                            maxFileBytes: pending.maxFileBytes,
+                            displayName: photo.filename,
+                            mimeType: photo.mimeType,
                             index: index
                         ))
-                        continue
+                    } catch let oversized as OversizedPickerFile {
+                        files.append(oversized.descriptor(requestId: pending.requestId))
                     }
-                    let photo = try await readPickedPhoto(
-                        result.itemProvider,
-                        contentTypes: pending.contentTypes,
-                        index: index
-                    )
-                    files.append(try createPickerFileResult(
-                        requestId: pending.requestId,
-                        data: photo.data,
-                        displayName: photo.filename,
-                        mimeType: photo.mimeType,
-                        index: index
-                    ))
                 }
                 sendFilePickerResult(["requestId": pending.requestId, "files": files])
             } catch {
@@ -1954,6 +1961,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
                     if let error { throw error }
                     guard let url else { throw RouteVNError.message("The selected video is unavailable.") }
                     // The provider deletes its URL after this callback returns.
+                    try OversizedPickerFile.check(url, name: url.lastPathComponent, limit: pending.maxFileBytes)
                     let copyURL = temporaryDirectory.appendingPathComponent(url.lastPathComponent)
                     try FileManager.default.copyItem(at: url, to: copyURL)
                     continuation.resume(returning: copyURL)
@@ -1965,7 +1973,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
 
         if let sourceType = UTType(filenameExtension: sourceURL.pathExtension),
            pending.contentTypes.contains(where: { sourceType.conforms(to: $0) }) {
-            return try createPickerFileResult(requestId: pending.requestId, sourceURL: sourceURL, index: index)
+            return try createPickerFileResult(requestId: pending.requestId, sourceURL: sourceURL, index: index, maxFileBytes: pending.maxFileBytes)
         }
 
         // Camera videos are commonly MOV; the Videos page accepts MP4 only.
@@ -1983,12 +1991,13 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         guard exporter.status == .completed else {
             throw exporter.error ?? RouteVNError.message("The selected video could not be converted to MP4.")
         }
-        return try createPickerFileResult(requestId: pending.requestId, sourceURL: outputURL, index: index)
+        return try createPickerFileResult(requestId: pending.requestId, sourceURL: outputURL, index: index, maxFileBytes: pending.maxFileBytes)
     }
 
     private func readPickedPhoto(
         _ provider: NSItemProvider,
         contentTypes: [UTType],
+        maxFileBytes: Int?,
         index: Int
     ) async throws -> PickedPhoto {
         let supportedTypes: [UTType] = [.jpeg, .png, .webP]
@@ -2006,34 +2015,32 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         let filename = "\(baseName).\(outputType.preferredFilenameExtension ?? "jpg")"
         let mimeType = outputType.preferredMIMEType ?? "image/jpeg"
 
+        let sourceType = availableType ?? provider.registeredTypeIdentifiers.compactMap { UTType($0) }
+            .first { $0.conforms(to: .image) }
+        guard let sourceType else {
+            throw RouteVNError.message("The selected photo is unavailable.")
+        }
         return try await withCheckedThrowingContinuation { continuation in
-            if let availableType {
-                provider.loadFileRepresentation(forTypeIdentifier: availableType.identifier) { url, error in
-                    do {
-                        if let error { throw error }
-                        guard let url else { throw RouteVNError.message("The selected photo is unavailable.") }
-                        // This provider URL is only valid until the callback returns.
-                        let data = try Data(contentsOf: url)
-                        continuation.resume(returning: PickedPhoto(data: data, filename: filename, mimeType: mimeType))
-                    } catch {
-                        continuation.resume(throwing: error)
+            provider.loadFileRepresentation(forTypeIdentifier: sourceType.identifier) { url, error in
+                do {
+                    if let error { throw error }
+                    guard let url else { throw RouteVNError.message("The selected photo is unavailable.") }
+                    try OversizedPickerFile.check(url, name: filename, limit: maxFileBytes)
+                    let data: Data
+                    if availableType != nil {
+                        data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    } else {
+                        // Convert other Photos formats only after checking the source file.
+                        guard let image = UIImage(contentsOfFile: url.path),
+                              let converted = outputType == .png ? image.pngData() : image.jpegData(compressionQuality: 0.95) else {
+                            throw RouteVNError.message("The selected photo could not be decoded.")
+                        }
+                        data = converted
                     }
-                }
-                return
-            }
-
-            // Convert HEIC/HEIF and other Photos formats to an accepted JPEG or PNG.
-            provider.loadObject(ofClass: UIImage.self) { object, error in
-                if let error {
+                    continuation.resume(returning: PickedPhoto(data: data, filename: filename, mimeType: mimeType))
+                } catch {
                     continuation.resume(throwing: error)
-                    return
                 }
-                guard let image = object as? UIImage,
-                      let data = outputType == .png ? image.pngData() : image.jpegData(compressionQuality: 0.95) else {
-                    continuation.resume(throwing: RouteVNError.message("The selected photo could not be decoded."))
-                    return
-                }
-                continuation.resume(returning: PickedPhoto(data: data, filename: filename, mimeType: mimeType))
             }
         }
     }
@@ -2146,7 +2153,11 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
                 let selectedURLs = pending.multiple ? urls : Array(urls.prefix(1))
                 var files: [[String: Any]] = []
                 for (index, url) in selectedURLs.enumerated() {
-                    files.append(try createPickerFileResult(requestId: pending.requestId, sourceURL: url, index: index))
+                    do {
+                        files.append(try createPickerFileResult(requestId: pending.requestId, sourceURL: url, index: index, maxFileBytes: pending.maxFileBytes))
+                    } catch let oversized as OversizedPickerFile {
+                        files.append(oversized.descriptor(requestId: pending.requestId))
+                    }
                 }
                 sendFilePickerResult([
                     "requestId": pending.requestId,
@@ -2235,7 +2246,7 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         ]
     }
 
-    private func createPickerFileResult(requestId: String, sourceURL: URL, index: Int) throws -> [String: Any] {
+    private func createPickerFileResult(requestId: String, sourceURL: URL, index: Int, maxFileBytes: Int?) throws -> [String: Any] {
         let displayName = sourceURL.lastPathComponent.isEmpty ? "file-\(index)" : sourceURL.lastPathComponent
         let mimeType = mimeTypeForURL(sourceURL, fallbackName: displayName)
         let didAccess = sourceURL.startAccessingSecurityScopedResource()
@@ -2245,10 +2256,12 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
             }
         }
 
-        let data = try Data(contentsOf: sourceURL)
+        try OversizedPickerFile.check(sourceURL, name: displayName, limit: maxFileBytes)
+        let data = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
         return try createPickerFileResult(
             requestId: requestId,
             data: data,
+            maxFileBytes: maxFileBytes,
             displayName: displayName,
             mimeType: mimeType,
             index: index
@@ -2258,10 +2271,14 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
     private func createPickerFileResult(
         requestId: String,
         data: Data,
+        maxFileBytes: Int?,
         displayName: String,
         mimeType: String,
         index: Int
     ) throws -> [String: Any] {
+        if let maxFileBytes, data.count > maxFileBytes {
+            throw OversizedPickerFile(name: displayName, size: data.count)
+        }
         let fileId = try storage.safePathSegment("file-\(index)")
         try storage.writePickerFile(
             requestId: requestId,
@@ -3000,6 +3017,23 @@ private struct PendingDocumentPicker {
     let multiple: Bool
     let writable: Bool
     let contentTypes: [UTType]
+    var maxFileBytes: Int?
+}
+
+private struct OversizedPickerFile: Error {
+    let name: String
+    let size: Int
+
+    func descriptor(requestId: String) -> [String: Any] {
+        ["requestId": requestId, "name": name, "size": size]
+    }
+
+    static func check(_ url: URL, name: String, limit: Int?) throws {
+        guard let limit else { return }
+        if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limit {
+            throw Self(name: name, size: size)
+        }
+    }
 }
 
 private struct PickedPhoto {

@@ -155,3 +155,63 @@ describe("fileSelectionService.pickFiles validations", () => {
     });
   });
 });
+
+describe("project asset size at selection", () => {
+  const limit = 52_428_800;
+  const pick = async (files, options) => {
+    const showAlert = vi.fn();
+    const uploadFiles = vi.fn(async () => []);
+    const service = createFileSelectionService({
+      globalUI: { showAlert },
+      projectService: { uploadFiles },
+      platformAdapter: { selectFiles: async () => files },
+      getAppCopy: () => EN_I18N.appPage,
+    });
+    const result = await service.pickFiles(options);
+    return { result, showAlert, uploadFiles };
+  };
+
+  it("uploads the exact-limit file and names every oversized song in one alert", async () => {
+    const files = [
+      { name: "theme.ogg", size: limit },
+      { name: "voice.wav", size: limit + 1 },
+      { name: "music.mp3", size: limit * 2 },
+    ];
+    const { result, showAlert, uploadFiles } = await pick(files, {
+      multiple: true,
+      upload: true,
+    });
+    expect(uploadFiles).toHaveBeenCalledWith([files[0]]);
+    expect(result).toEqual([files[0]]);
+    expect(showAlert).toHaveBeenCalledTimes(1);
+    expect(showAlert.mock.calls[0][0].message).toMatch(
+      /voice\.wav[\s\S]*music\.mp3[\s\S]*\.ogg/,
+    );
+  });
+
+  it("rejects a replacement before opening the image for validation", async () => {
+    const { result, showAlert, uploadFiles } = await pick(
+      [{ name: "wide.png", size: limit + 1 }],
+      { validations: MIN_SIZE_VALIDATIONS, upload: true },
+    );
+    expect(result).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(uploadFiles).not.toHaveBeenCalled();
+    expect(showAlert.mock.calls[0][0].message).toContain("50 MB");
+    expect(showAlert.mock.calls[0][0].message).not.toContain(".ogg");
+  });
+
+  it("keeps a multipart atlas together and lets archive imports use their own limits", async () => {
+    const atlas = [
+      { name: "a.png", size: limit },
+      { name: "b.png", size: limit + 1 },
+    ];
+    expect(
+      (await pick(atlas, { multiple: true, requireAllFiles: true })).result,
+    ).toEqual([]);
+    const archive = { name: "template.zip", size: limit * 2 };
+    const { result, showAlert } = await pick([archive], { purpose: "archive" });
+    expect(result).toBe(archive);
+    expect(showAlert).not.toHaveBeenCalled();
+  });
+});

@@ -433,6 +433,8 @@ appPage:
   iosOnMyIphoneLocation: "나의 iPhone"
   iosOnMyIpadLocation: "나의 iPad"
   iosICloudDriveLocation: "iCloud Drive"
+  assetFileSizeError: "{name} 파일이 50MB 제한을 초과했어요."
+  assetAudioSizeTip: "더 작은 .ogg 파일로 내보내 보세요."
   filePickerImageUnreadable: "이미지 크기를 읽지 못했어요."
   filePickerImageNotSquare: "이미지는 정사각형이어야 해요. 현재 크기: {width} × {height}."
   filePickerImageTooSmall: "이미지 크기는 {minWidth} × {minHeight}px 이상이어야 해요. 현재 크기: {width} × {height}."

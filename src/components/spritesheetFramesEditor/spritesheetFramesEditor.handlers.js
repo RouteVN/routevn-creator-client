@@ -1,3 +1,4 @@
+import { filterAssetUploadFiles } from "../../internal/ui/assetUploadValidation.js";
 import { describeError } from "../../internal/errorDetails.js";
 import { normalizeSpritesheetFps } from "../../internal/spritesheets.js";
 import { getSpritesheetFrameDisplayName } from "../../internal/spritesheetAtlas.js";
@@ -142,11 +143,12 @@ const addFrameFiles = async (deps, { files = [], afterEntryKey } = {}) => {
     return;
   }
 
+  const acceptedFiles = filterAssetUploadFiles(deps, files);
   const imageFiles = sortFrameFilesByName(
-    files.filter((file) => FRAME_IMAGE_PATTERN.test(file?.name ?? "")),
+    acceptedFiles.filter((file) => FRAME_IMAGE_PATTERN.test(file?.name ?? "")),
   );
 
-  if (imageFiles.length < files.length) {
+  if (imageFiles.length < acceptedFiles.length) {
     appService.showToast({
       message: copy.unsupportedFramesMessage,
       status: "warning",

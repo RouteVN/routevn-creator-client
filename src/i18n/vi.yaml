@@ -433,6 +433,8 @@ appPage:
   iosOnMyIphoneLocation: "Trên iPhone"
   iosOnMyIpadLocation: "Trên iPad"
   iosICloudDriveLocation: "iCloud Drive"
+  assetFileSizeError: "{name} vượt quá giới hạn 50 MB."
+  assetAudioSizeTip: "Hãy thử xuất một tệp .ogg nhỏ hơn."
   filePickerImageUnreadable: "Không đọc được kích thước hình ảnh."
   filePickerImageNotSquare: "Hình ảnh phải là hình vuông. Kích thước hiện tại: {width} × {height}."
   filePickerImageTooSmall: "Hình ảnh phải có kích thước ít nhất {minWidth} × {minHeight} pixel. Kích thước hiện tại: {width} × {height}."

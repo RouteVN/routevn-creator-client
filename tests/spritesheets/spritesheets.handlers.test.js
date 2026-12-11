@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EN_I18N } from "../support/i18n.js";
 import {
   handleAfterMount,
+  handleFilesDropped,
   handleBlockedDeleteDialogClose,
   handleDialogAtlasSourceClick,
   handleDialogFormAction,
@@ -172,6 +173,25 @@ const submitDialog = (deps, values) =>
   });
 
 describe("spritesheets dialog form action", () => {
+  it.each(["sheet.png", "atlas.json"])(
+    "rejects a dropped atlas as a unit when %s is oversized",
+    async (oversized) => {
+      const files = ["sheet.png", "atlas.json"].map((name) => ({
+        name,
+        size: name === oversized ? 52_428_801 : 5,
+      }));
+      const showAlert = vi.fn();
+      await handleFilesDropped(
+        { appService: { showAlert }, i18n: EN_I18N },
+        { _event: { detail: { files } } },
+      );
+      expect(showAlert).toHaveBeenCalledTimes(1);
+      expect(showAlert.mock.calls[0][0].message).toBe(
+        `${oversized} exceeds the 50 MB limit.`,
+      );
+    },
+  );
+
   it("removes the default frame size when editing with empty size fields", async () => {
     const deps = createDialogDeps({
       dialogMode: "edit",
