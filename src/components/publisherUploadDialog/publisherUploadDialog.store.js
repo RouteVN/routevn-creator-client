@@ -270,17 +270,14 @@ export const selectViewData = ({ state, i18n }) => {
     publication: prepared?.publicationName,
     version: prepared?.versionName,
   };
-  // The intro and the done note name RouteVN Publisher as a link, wherever
-  // the language puts it in the sentence.
+  // The intro names RouteVN Publisher as a link, wherever the language puts
+  // it in the sentence.
   const [codeIntroStart, codeIntroEnd] = copy.codeIntro.split("{publisher}");
-  const [doneNoteStart, doneNoteEnd] = copy.doneNote.split("{publisher}");
   return {
     open: state.open,
     copy,
     codeIntroStart,
     codeIntroEnd,
-    doneNoteStart,
-    doneNoteEnd,
     publisherName: "RouteVN Publisher",
     publisherUrl: ROUTEVN_PUBLISHER_URL,
     docsUrl: ROUTEVN_PUBLISHER_DOCS_URL,

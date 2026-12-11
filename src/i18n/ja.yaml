@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVNがビルドをチェックします。数分かかることがあります。"
   doneTitle: "アップロードが完了しました"
-  doneNote: "{publisher}で続けてください。"
+  doneNote: "RouteVN Publisherで続けてください。"
   errorDetailsLabel: "詳細:"
   codeFormatError: "RouteVN Publisherで取得した8文字のコードを入力してください。"
   codeNotFoundError: "このコードは使えません。入力ミスか、置き換えられたか、すでに使用された可能性があります。RouteVN Publisherの下書きバージョンで新しいコードを取得してください。"

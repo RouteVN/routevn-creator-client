@@ -274,7 +274,7 @@ publisherUploadDialog:
   uploadProgress: "{total} میں سے {sent}"
   checkDetail: "RouteVN بلڈ کی جانچ کرتا ہے۔ اس میں چند منٹ لگ سکتے ہیں۔"
   doneTitle: "اپ لوڈ کامیاب رہا"
-  doneNote: "{publisher} میں جاری رکھیں۔"
+  doneNote: "RouteVN Publisher میں جاری رکھیں۔"
   errorDetailsLabel: "تفصیلات:"
   codeFormatError: "RouteVN Publisher سے ملا آٹھ حروف کا کوڈ درج کریں۔"
   codeNotFoundError: "یہ کوڈ کام نہیں کر رہا۔ ہو سکتا ہے یہ غلط لکھا گیا ہو، بدل دیا گیا ہو یا پہلے ہی استعمال ہو چکا ہو۔ RouteVN Publisher میں ڈرافٹ ورژن سے نیا کوڈ حاصل کریں۔"

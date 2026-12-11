@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} z {total}"
   checkDetail: "RouteVN weryfikuje kompilację. Może to potrwać kilka minut."
   doneTitle: "Przesłano"
-  doneNote: "Kontynuuj w {publisher}."
+  doneNote: "Kontynuuj w RouteVN Publisher."
   errorDetailsLabel: "Szczegóły:"
   codeFormatError: "Wpisz ośmioznakowy kod z RouteVN Publisher."
   codeNotFoundError: "Ten kod nie działa. Mógł zostać błędnie wpisany, zastąpiony lub już użyty. Pobierz nowy kod z wersji roboczej w RouteVN Publisher."

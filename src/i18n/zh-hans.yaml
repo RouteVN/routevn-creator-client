@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVN 会检查构建包，这可能需要几分钟。"
   doneTitle: "上传成功"
-  doneNote: "请在 {publisher} 中继续。"
+  doneNote: "请在 RouteVN Publisher 中继续。"
   errorDetailsLabel: "详细信息："
   codeFormatError: "请输入 RouteVN Publisher 提供的 8 位上传码。"
   codeNotFoundError: "此上传码无效。可能输入有误、已被替换或已使用。请在 RouteVN Publisher 的草稿版本中获取新的上传码。"

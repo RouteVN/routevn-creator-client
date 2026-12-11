@@ -202,7 +202,7 @@ describe("publisher upload dialog rendering", () => {
     dialog.remove();
   });
 
-  it("says the upload was successful, with RouteVN Publisher as a link in a quiet note", () => {
+  it("says the upload was successful, with a quiet note to continue in RouteVN Publisher", () => {
     const dialog = openDialog();
     dialog.store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
     dialog.store.startRun({ runId: "run-1" });
@@ -223,13 +223,10 @@ describe("publisher upload dialog rendering", () => {
       ),
     ).toEqual(["closeButton"]);
 
-    const link = dialog.shadowRoot.querySelector("#donePublisherLink");
-    expect(link.textContent).toBe("RouteVN Publisher");
-    expect(link.getAttribute("role")).toBe("link");
-    link.click();
-    expect(appService.openUrl).toHaveBeenCalledWith(
-      "https://publisher.routevn.com/",
-    );
+    // The note is plain text: nothing in it is a link.
+    expect(note.querySelector("[role='link'], span")).toBeNull();
+    note.click();
+    expect(appService.openUrl).not.toHaveBeenCalled();
     dialog.remove();
   });
 });
