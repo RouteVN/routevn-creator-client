@@ -116,6 +116,29 @@ steps:
   - action: assert
     type: hidden
     selector: "rvn-resource-import-action #menuButton"
+  # The Asset Store button is the first toolbar action, before Zoom and Filter.
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - |
+        (() => {
+          const deepQuery = (root, selector) => {
+            const direct = root.querySelector(selector);
+            if (direct) return direct;
+            for (const node of root.querySelectorAll('*')) {
+              const found = node.shadowRoot && deepQuery(node.shadowRoot, selector);
+              if (found) return found;
+            }
+          };
+          const toolbar = deepQuery(document, 'rvn-media-resources-view#groupview').shadowRoot;
+          const action = toolbar.querySelector('rvn-resource-import-action');
+          const storeButton = action.shadowRoot.querySelector('#storeButton').getBoundingClientRect();
+          const zoomButton = toolbar.querySelector('#zoomButton').getBoundingClientRect();
+          const filterButton = toolbar.querySelector('#tagFilterButton').getBoundingClientRect();
+          return storeButton.right <= zoomButton.left && zoomButton.right <= filterButton.left;
+        })()
+    value: true
   - action: select
     selector: "rvn-resource-import-action #storeButton"
     steps:

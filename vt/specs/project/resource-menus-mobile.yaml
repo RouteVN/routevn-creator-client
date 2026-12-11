@@ -1,6 +1,6 @@
 ---
 title: Mobile Resource Menus
-description: Verifies compact mobile headers, the Asset Store button after the Zoom and Filter menu, popover handoff, file explorers, and primary long-press actions without opening the selected-item sheet.
+description: Verifies compact mobile headers, the Asset Store button before the Zoom and Filter menu, popover handoff, file explorers, and primary long-press actions without opening the selected-item sheet.
 url: /projects?vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:
@@ -80,7 +80,7 @@ steps:
     selector: "rvn-images rvn-resource-import-action #storeButton"
     state: visible
     timeoutMs: 10000
-  # The Asset Store button is the last toolbar action, as on wide layouts.
+  # The Asset Store button is the first toolbar action, as on wide layouts.
   - action: assert
     type: js
     fn: eval
@@ -99,7 +99,7 @@ steps:
           const action = deepQuery(page.shadowRoot, 'rvn-resource-import-action');
           const menuButton = action.shadowRoot.querySelector('#menuButton').getBoundingClientRect();
           const storeButton = action.shadowRoot.querySelector('#storeButton').getBoundingClientRect();
-          return storeButton.left >= menuButton.right;
+          return storeButton.right <= menuButton.left;
         })()
     value: true
   - action: assert

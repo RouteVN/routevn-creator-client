@@ -25,10 +25,10 @@ describe("resourceImportAction.view", () => {
     expect(html).toContain('aria-haspopup="dialog"');
   });
 
-  // On wide layouts the Asset Store button comes after Zoom and Filter. On
-  // narrow layouts those move into the three-dot menu, so the button comes
-  // after the menu and stays at the trailing end on both.
-  it("puts the Asset Store button after the three-dot menu", () => {
+  // The Asset Store button is the first toolbar action on every layout. On
+  // narrow layouts Zoom and Filter move into the three-dot menu, which comes
+  // after it.
+  it("puts the Asset Store button before the three-dot menu", () => {
     const html = renderToolbarAction({
       additionalMenuItems: [
         { label: "Zoom", type: "item", value: "zoom" },
@@ -37,8 +37,8 @@ describe("resourceImportAction.view", () => {
     });
 
     expect(renderedElementIds(html)).toEqual([
-      "menuButton",
       "storeButton",
+      "menuButton",
       "menu",
       "importDialog",
     ]);
