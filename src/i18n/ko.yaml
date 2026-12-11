@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVN이 빌드를 검사해요. 몇 분 정도 걸릴 수 있어요."
   doneTitle: "업로드 완료"
-  openPublisherButton: "RouteVN Publisher 열기"
+  doneNote: "{publisher}에서 계속하세요."
   errorDetailsLabel: "세부 정보:"
   codeFormatError: "RouteVN Publisher에서 받은 8자리 코드를 입력해 주세요."
   codeNotFoundError: "이 코드는 사용할 수 없어요. 잘못 입력했거나, 다른 코드로 바뀌었거나, 이미 사용된 코드일 수 있어요. RouteVN Publisher의 초안 버전에서 새 코드를 받으세요."

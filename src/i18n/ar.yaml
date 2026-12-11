@@ -274,7 +274,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} من {total}"
   checkDetail: "يفحص RouteVN البنية. قد يستغرق ذلك بضع دقائق."
   doneTitle: "تم الرفع بنجاح"
-  openPublisherButton: "فتح RouteVN Publisher"
+  doneNote: "تابع في {publisher}."
   errorDetailsLabel: "التفاصيل:"
   codeFormatError: "أدخل الرمز المكوّن من ثمانية أحرف من RouteVN Publisher."
   codeNotFoundError: "هذا الرمز لا يعمل. ربما كُتب بشكل خاطئ أو استُبدل أو استُخدم من قبل. احصل على رمز جديد من مسودة الإصدار في RouteVN Publisher."

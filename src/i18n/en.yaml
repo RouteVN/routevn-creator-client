@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} of {total}"
   checkDetail: "RouteVN checks the build. This can take a few minutes."
   doneTitle: "Upload successful"
-  openPublisherButton: "Open RouteVN Publisher"
+  doneNote: "Continue in {publisher}."
   errorDetailsLabel: "Details:"
   codeFormatError: "Enter the eight-character code from RouteVN Publisher."
   codeNotFoundError: "This code doesn't work. It may be mistyped, replaced or already used. Get a new code from the draft version in RouteVN Publisher."

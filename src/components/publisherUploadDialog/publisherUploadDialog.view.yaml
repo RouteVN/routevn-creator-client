@@ -45,10 +45,12 @@ refs:
         handler: handleLinkClick
       keydown:
         handler: handleLinkKeyDown
-  openPublisherButton:
+  donePublisherLink:
     eventListeners:
       click:
-        handler: handleOpenPublisherClick
+        handler: handleLinkClick
+      keydown:
+        handler: handleLinkKeyDown
 styles:
   # A step that has not started, and the running step's turning arc, the
   # same as the native exports' progress steps.
@@ -146,10 +148,14 @@ template:
           - $if isChecking:
               - rtgl-view w=f d=h ah=e:
                   - rtgl-button#closeButton v=se: ${copy.closeButton}
-          # The build is in Publisher: its button opens Publisher to go on
-          # with the draft there.
+          # The build is in Publisher, where the draft goes on: a quiet line
+          # under the title names it as a link.
           - $if isDone:
-              - rtgl-text role=status: ${copy.doneTitle}
-              - rtgl-view w=f d=h ah=e g=sm:
-                  - rtgl-button#closeButton v=se: ${copy.closeButton}
-                  - 'rtgl-button#openPublisherButton v=pr data-url="${publisherUrl}"': ${copy.openPublisherButton}
+              - rtgl-view d=v g=xs w=f role=status:
+                  - rtgl-text: ${copy.doneTitle}
+                  - rtgl-text s=sm c=mu-fg:
+                      - span: ${doneNoteStart}
+                      - 'span#donePublisherLink role=link tabindex=0 data-url="${publisherUrl}" style="color: var(--primary); text-decoration: underline; cursor: pointer;"': ${publisherName}
+                      - span: ${doneNoteEnd}
+              - rtgl-view w=f d=h ah=e:
+                  - rtgl-button#closeButton v=pr: ${copy.closeButton}

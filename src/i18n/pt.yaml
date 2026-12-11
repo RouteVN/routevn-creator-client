@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} de {total}"
   checkDetail: "O RouteVN verifica a exportação. Isto pode demorar alguns minutos."
   doneTitle: "Envio concluído"
-  openPublisherButton: "Abrir o RouteVN Publisher"
+  doneNote: "Continue no {publisher}."
   errorDetailsLabel: "Detalhes:"
   codeFormatError: "Introduza o código de oito caracteres do RouteVN Publisher."
   codeNotFoundError: "Este código não funciona. Pode estar mal escrito, ter sido substituído ou já ter sido usado. Obtenha um novo código na versão em rascunho no RouteVN Publisher."

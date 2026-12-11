@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} з {total}"
   checkDetail: "RouteVN перевіряє збірку. Це може тривати кілька хвилин."
   doneTitle: "Надіслано"
-  openPublisherButton: "Відкрити RouteVN Publisher"
+  doneNote: "Продовжте в {publisher}."
   errorDetailsLabel: "Докладно:"
   codeFormatError: "Введіть восьмисимвольний код із RouteVN Publisher."
   codeNotFoundError: "Цей код не підходить. Можливо, його введено з помилкою, замінено або вже використано. Отримайте новий код у чернетці версії в RouteVN Publisher."

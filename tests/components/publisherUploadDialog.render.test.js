@@ -202,7 +202,7 @@ describe("publisher upload dialog rendering", () => {
     dialog.remove();
   });
 
-  it("says only that the upload was successful, and opens RouteVN Publisher", async () => {
+  it("says the upload was successful, with RouteVN Publisher as a link in a quiet note", () => {
     const dialog = openDialog();
     dialog.store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
     dialog.store.startRun({ runId: "run-1" });
@@ -210,19 +210,26 @@ describe("publisher upload dialog rendering", () => {
     dialog.render();
     const status = dialog.shadowRoot.querySelector("[role='status']");
 
-    expect(status.textContent).toBe("Upload successful");
+    const [title, note] = status.children;
+    expect(title.textContent).toBe("Upload successful");
+    expect(note.textContent).toBe("Continue in RouteVN Publisher.");
+    expect(note.getAttribute("s")).toBe("sm");
+    expect(note.getAttribute("c")).toBe("mu-fg");
     expect(dialog.shadowRoot.textContent).not.toContain("has its build");
-    expect(dialog.shadowRoot.querySelector("#closeButton")).not.toBeNull();
+    // Close is the only button.
+    expect(
+      [...dialog.shadowRoot.querySelectorAll("rtgl-button")].map(
+        (button) => button.id,
+      ),
+    ).toEqual(["closeButton"]);
 
-    const closed = vi.fn();
-    dialog.addEventListener("close", closed);
-    const openButton = dialog.shadowRoot.querySelector("#openPublisherButton");
-    expect(openButton.textContent).toBe("Open RouteVN Publisher");
-    openButton.click();
+    const link = dialog.shadowRoot.querySelector("#donePublisherLink");
+    expect(link.textContent).toBe("RouteVN Publisher");
+    expect(link.getAttribute("role")).toBe("link");
+    link.click();
     expect(appService.openUrl).toHaveBeenCalledWith(
       "https://publisher.routevn.com/",
     );
-    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
     dialog.remove();
   });
 });

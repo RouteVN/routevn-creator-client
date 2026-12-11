@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} dari {total}"
   checkDetail: "RouteVN memeriksa build. Proses ini bisa memakan waktu beberapa menit."
   doneTitle: "Berhasil diunggah"
-  openPublisherButton: "Buka RouteVN Publisher"
+  doneNote: "Lanjutkan di {publisher}."
   errorDetailsLabel: "Detail:"
   codeFormatError: "Masukkan kode delapan karakter dari RouteVN Publisher."
   codeNotFoundError: "Kode ini tidak bisa digunakan. Mungkin salah ketik, sudah diganti, atau sudah dipakai. Dapatkan kode baru dari versi draf di RouteVN Publisher."

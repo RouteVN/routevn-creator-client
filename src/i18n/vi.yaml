@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVN sẽ kiểm tra bản xuất. Việc này có thể mất vài phút."
   doneTitle: "Tải lên thành công"
-  openPublisherButton: "Mở RouteVN Publisher"
+  doneNote: "Tiếp tục trong {publisher}."
   errorDetailsLabel: "Chi tiết:"
   codeFormatError: "Nhập mã gồm tám ký tự từ RouteVN Publisher."
   codeNotFoundError: "Mã này không dùng được. Có thể mã bị nhập sai, đã được thay thế hoặc đã được dùng. Hãy lấy mã mới từ phiên bản nháp trong RouteVN Publisher."

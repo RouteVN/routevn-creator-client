@@ -278,7 +278,7 @@ publisherUploadDialog:
   uploadProgress: "{sent} / {total}"
   checkDetail: "RouteVN 會檢查建置檔，這可能需要幾分鐘。"
   doneTitle: "上傳成功"
-  openPublisherButton: "開啟 RouteVN Publisher"
+  doneNote: "請在 {publisher} 中繼續。"
   errorDetailsLabel: "詳細資訊："
   codeFormatError: "請輸入 RouteVN Publisher 提供的 8 字元上傳碼。"
   codeNotFoundError: "這個上傳碼無法使用。可能是輸入錯誤、已被取代或已使用過。請在 RouteVN Publisher 的草稿版本中取得新的上傳碼。"

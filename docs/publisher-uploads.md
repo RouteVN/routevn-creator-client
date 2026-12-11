@@ -28,8 +28,9 @@ no platform details: the build is named by the project itself (see
    Cancel stops the build or the upload. During the check, the dialog can be
    closed: the build still attaches to the version once the check passes.
 
-4. **Done.** "Upload successful", with Close and Open RouteVN Publisher,
-   which opens Publisher in the browser and closes the dialog.
+4. **Done.** "Upload successful", and under it "Continue in RouteVN
+   Publisher." with RouteVN Publisher as a link that opens it in the
+   browser. Close is the only button.
 
 A version goes to a Visual Novel Store listing only. A code for a Direct
 Link listing doesn't get past the code step, and the dialog says Creator
