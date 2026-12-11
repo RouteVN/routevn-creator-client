@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Subject } from "rxjs";
 import { applyBackgroundTransformResizeChange } from "../../src/internal/ui/sceneEditor/backgroundTransformEditor.js";
 import { selectSceneEditorCopy } from "../../src/internal/ui/sceneEditor/sceneEditorCopy.js";
 import {
@@ -59,6 +60,7 @@ import {
   ZH_HANS_I18N,
 } from "../support/i18n.js";
 import { createRetainedEditHistoryService } from "../../src/deps/services/shared/retainedEditHistoryService.js";
+import { mountSceneEditorSubscriptions } from "../../src/internal/ui/sceneEditor/runtime.js";
 
 // The real store module's selectors and actions, bound to a plain state.
 const bindStore = (state) =>
@@ -387,7 +389,7 @@ describe("sceneEditorLexical.handlers canvas download", () => {
       },
       subject: {
         dispatch: vi.fn((_action, payload) => {
-          calls.push("render");
+          calls.push("wait");
           payload.completion.resolve();
         }),
       },
@@ -396,18 +398,16 @@ describe("sceneEditorLexical.handlers canvas download", () => {
 
     await handleDownloadCanvasClick(deps);
 
-    expect(calls).toEqual(["render", "capture"]);
+    expect(calls).toEqual(["wait", "capture"]);
     expect(deps.subject.dispatch).toHaveBeenCalledWith(
       "sceneEditor.renderCanvas",
-      expect.objectContaining({
+      {
         flush: true,
-        preserveAnimationPlayback: true,
-        skipAnimations: true,
-        skipRender: true,
-        syncPresentationState: true,
-      }),
+        waitOnly: true,
+        completion: expect.any(Object),
+      },
     );
-    expect(deps.graphicsService.extractBase64).toHaveBeenCalledWith("story");
+    expect(deps.graphicsService.extractBase64).toHaveBeenCalledWith();
     expect(deps.refs.previewCanvasHost.getCanvasRoot).toHaveBeenCalledOnce();
     expect(saveFilePicker).toHaveBeenCalledOnce();
     const [blob, defaultPath, options] = saveFilePicker.mock.calls[0];
@@ -422,6 +422,82 @@ describe("sceneEditorLexical.handlers canvas download", () => {
       message: "Canvas downloaded.",
       status: "success",
     });
+  });
+
+  // The canvas subscriptions the scene editor page mounts, with a store whose
+  // first read in a canvas render records that a render ran.
+  const mountCanvasDownload = () => {
+    const calls = [];
+    const subject = new Subject();
+    subject.dispatch = (action, payload) => {
+      subject.next({ action, payload });
+    };
+    const unmount = mountSceneEditorSubscriptions({
+      subject,
+      store: {
+        selectIsScenePageLoading: () => {
+          calls.push("render");
+          return true;
+        },
+      },
+    });
+    const deps = {
+      i18n: EN_I18N,
+      graphicsService: {
+        extractBase64: vi.fn(async () => {
+          calls.push("capture");
+          return "data:image/png;base64,aGVsbG8=";
+        }),
+      },
+      appService: {
+        ...createRetainedEditHistoryService(),
+        saveFilePicker: vi.fn(async (_blob, defaultPath) => defaultPath),
+        showToast: vi.fn(),
+      },
+      refs: {
+        previewCanvasHost: {
+          getCanvasRoot: () => ({}),
+        },
+      },
+      subject,
+      store: { selectIsCanvasUnavailable: () => false },
+    };
+    return { calls, deps, unmount };
+  };
+
+  it("saves the canvas as shown without starting it again from the selected line", async () => {
+    // A menu opened by clicking in the canvas is not part of the selected
+    // line. Rendering the canvas again before the capture closed it.
+    const { calls, deps, unmount } = mountCanvasDownload();
+
+    try {
+      await handleDownloadCanvasClick(deps);
+    } finally {
+      unmount();
+    }
+
+    expect(calls).toEqual(["capture"]);
+    expect(deps.appService.saveFilePicker).toHaveBeenCalledOnce();
+  });
+
+  it("renders an edit still waiting for the canvas before saving it", async () => {
+    vi.useFakeTimers();
+    const { calls, deps, unmount } = mountCanvasDownload();
+
+    try {
+      deps.subject.dispatch("sceneEditor.renderCanvas", {
+        debounceMs: 100,
+        skipRender: true,
+      });
+      await handleDownloadCanvasClick(deps);
+      await vi.advanceTimersByTimeAsync(100);
+    } finally {
+      unmount();
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+
+    expect(calls).toEqual(["render", "capture"]);
   });
 
   it("shows user-facing feedback when the current canvas cannot be captured", async () => {

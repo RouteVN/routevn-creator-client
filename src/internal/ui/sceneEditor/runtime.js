@@ -314,7 +314,7 @@ export const createSceneEditorRenderQueue = (renderCanvas) => {
     return activeRenderPromise;
   };
 
-  return (payload) => {
+  const queueRender = (payload) => {
     pendingPayload = payload;
     if (!activeRenderPromise) {
       return start();
@@ -322,6 +322,16 @@ export const createSceneEditorRenderQueue = (renderCanvas) => {
 
     return activeRenderPromise;
   };
+  // Waits for the render running now, and any queued after it, without asking
+  // for another. A failed render is reported by whoever asked for it.
+  queueRender.waitForIdle = async () => {
+    try {
+      await activeRenderPromise;
+    } catch {
+      // Reported by the render's own caller.
+    }
+  };
+  return queueRender;
 };
 
 const toCanvasRenderPayload = (payload = {}) => {
@@ -339,6 +349,21 @@ export const flushSceneEditorCanvasRender = (subject, renderPayload = {}) => {
     payload.flush = true;
     payload.completion = { resolve, reject };
     subject.dispatch("sceneEditor.renderCanvas", payload);
+  });
+};
+
+// Waits until the canvas shows every change asked for so far: a render still
+// waiting out its debounce runs now, and one already running is finished.
+// Unlike a flush, it does not start the canvas again from the selected line
+// when nothing is waiting, so a menu or other screen opened by clicking in the
+// canvas stays on screen.
+export const waitForSceneEditorCanvasRender = (subject) => {
+  return new Promise((resolve, reject) => {
+    subject.dispatch("sceneEditor.renderCanvas", {
+      flush: true,
+      waitOnly: true,
+      completion: { resolve, reject },
+    });
   });
 };
 
@@ -2737,13 +2762,19 @@ export const mountSceneEditorSubscriptions = (deps) => {
   const queueRenderCanvas = createSceneEditorRenderQueue((payload) =>
     renderSceneEditorCanvas(deps, payload),
   );
+  // The render still waiting out its debounce. A wait for the canvas cuts the
+  // debounce short, so it runs this render instead of dropping it.
+  let debouncedRenderPayload = NO_PENDING_CANVAS_RENDER;
 
   const streams = [
     subject.pipe(
       filter(({ action }) => action === "sceneEditor.renderCanvas"),
       tap(({ payload }) => {
-        if (payload?.rebuildAfterPlaybackFailure !== true) {
-          canvasRebuiltAfterPlaybackFailure = false;
+        if (payload?.waitOnly !== true) {
+          debouncedRenderPayload = payload;
+          if (payload?.rebuildAfterPlaybackFailure !== true) {
+            canvasRebuiltAfterPlaybackFailure = false;
+          }
         }
         emitSceneEditorTiming("runtime.render-canvas.event", {
           phase: "received",
@@ -2765,16 +2796,26 @@ export const mountSceneEditorSubscriptions = (deps) => {
       tap(async ({ payload }) => {
         const queueStartedAt = getDebugNow();
         const completion = payload?.completion;
+        const renderPayload =
+          payload?.waitOnly === true ? debouncedRenderPayload : payload;
+        debouncedRenderPayload = NO_PENDING_CANVAS_RENDER;
 
         try {
-          await queueRenderCanvas(toCanvasRenderPayload(payload));
+          if (renderPayload === NO_PENDING_CANVAS_RENDER) {
+            await queueRenderCanvas.waitForIdle();
+            completion?.resolve();
+            return;
+          }
+
+          await queueRenderCanvas(toCanvasRenderPayload(renderPayload));
           emitSceneEditorTiming("runtime.render-canvas.event", {
             phase: "queued-complete",
             durationMs: getDebugDurationMs(queueStartedAt),
-            skipRender: payload?.skipRender === true,
-            skipAnimations: payload?.skipAnimations ?? true,
-            skipCanvasPaint: payload?.skipCanvasPaint === true,
-            syncPresentationState: payload?.syncPresentationState === true,
+            skipRender: renderPayload?.skipRender === true,
+            skipAnimations: renderPayload?.skipAnimations ?? true,
+            skipCanvasPaint: renderPayload?.skipCanvasPaint === true,
+            syncPresentationState:
+              renderPayload?.syncPresentationState === true,
           });
           canvasFailureAlerted = false;
           completion?.resolve();
