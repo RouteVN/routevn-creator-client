@@ -287,7 +287,7 @@ export const selectViewData = ({ state, i18n }) => {
     isDone: step === "done",
     codeInput: state.codeInput,
     preparing: state.preparing,
-    canContinue: state.codeInput.trim() !== "" && !state.preparing,
+    continueDisabled: state.codeInput.trim() === "",
     destinationRows: type
       ? [
           { label: copy.publicationLabel, value: prepared.publicationName },

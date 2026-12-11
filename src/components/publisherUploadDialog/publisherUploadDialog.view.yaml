@@ -63,6 +63,10 @@ styles:
     border-radius: 50%
     flex-shrink: "0"
     animation: publisherUploadStepSpin 0.8s linear infinite
+  # A step's label keeps its width beside a long note. rtgl-text clears an
+  # inline flex-shrink as it connects, so it is set here.
+  ".stepLabel":
+    flex-shrink: "0"
   "@keyframes publisherUploadStepSpin":
     to:
       transform: rotate(360deg)
@@ -91,10 +95,12 @@ template:
                       - rtgl-text s=sm c=de role=alert: ${errorMessage}
               - rtgl-view w=f d=h ah=e g=sm:
                   - rtgl-button#cancelButton v=se: ${copy.cancelButton}
+                  # A ?disabled binding takes a view data path: the template
+                  # renders ${!x} and ${true} as empty text, which is false.
                   - $if preparing:
-                      - rtgl-button v=pr ?disabled=${true}: ${copy.checkingCodeButton}
+                      - rtgl-button v=pr disabled: ${copy.checkingCodeButton}
                     $else:
-                      - rtgl-button#continueButton v=pr ?disabled=${!canContinue}: ${copy.continueButton}
+                      - rtgl-button#continueButton v=pr ?disabled=${continueDisabled}: ${copy.continueButton}
           # Where the build goes, before anything is built.
           - $if isConfirmStep:
               - rtgl-view d=v g=md w=f bw=xs bc=bo br=md p=md:
@@ -121,7 +127,7 @@ template:
                                   - div.stepRing: null
                           - $if step.state == "failed":
                               - rtgl-svg svg=x wh=20 c=de aria-hidden=true: null
-                          - 'rtgl-text c=${step.labelColor} style="flex-shrink: 0;"': ${step.label}
+                          - rtgl-text.stepLabel c=${step.labelColor}: ${step.label}
                           - $if step.detail:
                               - 'rtgl-text c=mu-fg style="margin-left: auto; min-width: 0; text-align: end; font-variant-numeric: tabular-nums;"': ${step.detail}
           - $if isFailed:
