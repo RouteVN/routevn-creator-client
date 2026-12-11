@@ -2248,6 +2248,40 @@ to check files changed externally during an editing session.
 `node tests/assetLoadFeedback/imageIntegrity.browser.mjs` verifies that a valid,
 decodable image with a mismatched saved hash is omitted in both preview surfaces.
 
+### Fullscreen Preview Scene Loading
+
+Fullscreen preview starts with the lines and pictures of the scene it opens on
+and of the scenes that scene jumps to. Every other scene is loaded when the
+story enters the scene before it, in the background.
+
+The engine drops a jump into a section whose lines it does not have, and a
+picture that has not arrived is not drawn. So the story never enters a line
+before the scenes and sections its actions name are there:
+
+- A tap, or any other action from an element, passes through
+  `beforeHandleActions`. It waits, with the loading indicator shown, for the
+  targets of the actions themselves and of the line after the current one.
+- Auto and Skip advance on the engine's timers instead. When the story enters a
+  line whose next line names a target that is not there, the preview holds the
+  timers with `graphicsService.setEnginePlaybackHeld(true)` until it is.
+- A jump lands on a first line, whose own actions may jump again at once. The
+  targets of those first lines are loaded together with the target.
+
+Each hydration reads the loaded scenes again with the new ones and replaces
+the project data, so hydrations run one after another: two at once would each
+drop what the other loaded. Scene pictures are also loaded one request at a
+time, so a wait joins a background load of the same scene instead of reading
+its files twice.
+
+A target is waited for once. A scene that is still empty afterwards has no
+lines to wait for, and a picture that failed to load has been reported.
+
+`bun run test:preview-scene-loading` plays a chain of short scenes in the
+built app faster than they load, by tapping and in Auto mode, and checks that
+every scene is entered in order with its picture shown. It needs `build:web`
+first, or `PREVIEW_TEST_ORIGIN` set to a running `watch:web`. WebKit is run on
+macOS only.
+
 ### Asset Failure Policy
 
 Keep errors explicit at the service boundary; recover at the UI boundary only

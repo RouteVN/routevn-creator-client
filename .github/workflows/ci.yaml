@@ -89,6 +89,9 @@ jobs:
       - name: Build Web
         run: bun run build:web
 
+      - name: Preview scene loading tests
+        run: bun run test:preview-scene-loading
+
       - name: Desktop startup regression tests
         run: |
           bun run build:tauri

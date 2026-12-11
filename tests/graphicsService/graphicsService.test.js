@@ -2577,6 +2577,43 @@ describe("graphicsService", () => {
       await service.destroy();
     });
 
+    it("does not run Auto and Skip steps while playback is held", async () => {
+      const { service, ticker } = await startPlayback({
+        onPlaybackError: vi.fn(),
+      });
+      const step = vi.fn();
+      ticker.add(step);
+      const [tick] = tickerCallbacks;
+
+      service.setEnginePlaybackHeld(true);
+      tick({ deltaMS: 16 });
+      tick({ deltaMS: 16 });
+      expect(step).not.toHaveBeenCalled();
+
+      // The held frames are not handed over later: the timers resume where
+      // they were.
+      service.setEnginePlaybackHeld(false);
+      tick({ deltaMS: 16 });
+      expect(step.mock.calls).toEqual([[{ deltaMS: 16 }]]);
+      await service.destroy();
+    });
+
+    it("starts a new engine with playback not held", async () => {
+      const { service, ticker } = await startPlayback({
+        onPlaybackError: vi.fn(),
+      });
+      const step = vi.fn();
+      ticker.add(step);
+      const [tick] = tickerCallbacks;
+      service.setEnginePlaybackHeld(true);
+
+      service.initRouteEngine(projectData);
+      tick({ deltaMS: 16 });
+
+      expect(step).toHaveBeenCalledTimes(1);
+      await service.destroy();
+    });
+
     it("does not report a failure from a replaced engine", async () => {
       const onPlaybackError = vi.fn();
       const { service, ticker } = await startPlayback({ onPlaybackError });

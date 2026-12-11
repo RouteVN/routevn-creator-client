@@ -91,6 +91,7 @@
     "test:export-bundle": "node scripts/test-export-bundle-pipeline.js",
     "test:player-lookahead": "bun run build:bundle && node tests/services/playerAssetLookahead.browser.mjs",
     "test:graphics-context-loss": "node tests/graphicsService/contextLoss.browser.mjs",
+    "test:preview-scene-loading": "node tests/vnPreview/sceneJumpLoading.browser.mjs",
     "test:convergence": "node scripts/test-convergence.js",
     "test:integration": "node scripts/test-integration.js",
     "test:collab-adapters": "node scripts/test-collab-adapters.js",
