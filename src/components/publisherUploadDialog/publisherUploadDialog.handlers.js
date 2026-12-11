@@ -238,6 +238,14 @@ export const handleCloseClick = closeDialog;
 
 export const handleDialogClose = closeDialog;
 
+// After an upload, RouteVN Publisher opens in the system browser to go on
+// with the draft there, and the dialog closes.
+export const handleOpenPublisherClick = async (deps, payload) => {
+  const { appService } = deps;
+  appService.openUrl(payload._event.currentTarget.dataset.url);
+  await closeDialog(deps);
+};
+
 // RouteVN Publisher and its documentation open in the system browser.
 export const handleLinkClick = (deps, payload) => {
   const { appService } = deps;

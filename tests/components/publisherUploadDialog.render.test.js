@@ -48,6 +48,16 @@ beforeEach(async () => {
   await i18nRuntime.set("en");
 });
 
+// Where RouteVN says a Visual Novel Store code's build goes.
+const prepared = () => ({
+  publicationType: "VISUAL_NOVEL_STORE",
+  publicationName: "Story One",
+  versionName: "0.2.0",
+  storageKey: "Xk4bP9sLq2Wm7TzA",
+  upload: { url: "https://uploads.example/", fields: {} },
+  expiresAt: 1796644800000,
+});
+
 const openDialog = () => {
   const dialog = document.createElement(
     "rvn-publisher-upload-dialog-render-test",
@@ -141,6 +151,75 @@ describe("publisher upload dialog rendering", () => {
       "https://routevn.com/en/publisher/docs/introduction/",
     ]);
     expect(links.filter((href) => !isAllowed(href))).toEqual([]);
+    dialog.remove();
+  });
+
+  it("shows where the build goes with only Cancel and Upload", async () => {
+    const dialog = openDialog();
+    dialog.store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
+    dialog.render();
+    const text = dialog.shadowRoot.textContent;
+
+    expect(text).toContain("Story One");
+    expect(text).toContain("0.2.0");
+    expect(text).not.toContain("Listing");
+    expect(text).not.toContain("Creator sends");
+    expect(text).not.toContain("package.bin");
+    expect(text).not.toContain("replaces");
+    expect(dialog.shadowRoot.querySelector("#differentCodeButton")).toBeNull();
+    expect(dialog.shadowRoot.querySelector("#uploadButton")).not.toBeNull();
+
+    const closed = vi.fn();
+    dialog.addEventListener("close", closed);
+    dialog.shadowRoot.querySelector("#cancelButton").click();
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
+    dialog.remove();
+  });
+
+  it("shows the check's note on the step's line, after its label", () => {
+    const dialog = openDialog();
+    dialog.store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
+    dialog.store.startRun({ runId: "run-1" });
+    dialog.store.setStage({ stage: "check" });
+    dialog.render();
+    const row = dialog.shadowRoot.querySelector(
+      "[role='listitem']:nth-child(3)",
+    );
+    const texts = [...row.children].filter(
+      (child) => child.tagName === "RTGL-TEXT",
+    );
+
+    expect(row.getAttribute("d")).toBe("h");
+    expect(row.getAttribute("av")).toBe("c");
+    expect(texts.map((text) => text.textContent)).toEqual([
+      "Check",
+      "RouteVN checks the build. This can take a few minutes.",
+    ]);
+    expect(texts[1].getAttribute("style")).toContain("margin-left: auto");
+    dialog.remove();
+  });
+
+  it("says only that the upload was successful, and opens RouteVN Publisher", async () => {
+    const dialog = openDialog();
+    dialog.store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
+    dialog.store.startRun({ runId: "run-1" });
+    dialog.store.finishRun();
+    dialog.render();
+    const status = dialog.shadowRoot.querySelector("[role='status']");
+
+    expect(status.textContent).toBe("Upload successful");
+    expect(dialog.shadowRoot.textContent).not.toContain("has its build");
+    expect(dialog.shadowRoot.querySelector("#closeButton")).not.toBeNull();
+
+    const closed = vi.fn();
+    dialog.addEventListener("close", closed);
+    const openButton = dialog.shadowRoot.querySelector("#openPublisherButton");
+    expect(openButton.textContent).toBe("Open RouteVN Publisher");
+    openButton.click();
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://publisher.routevn.com/",
+    );
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
     dialog.remove();
   });
 });

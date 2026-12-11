@@ -45,6 +45,10 @@ refs:
         handler: handleLinkClick
       keydown:
         handler: handleLinkKeyDown
+  openPublisherButton:
+    eventListeners:
+      click:
+        handler: handleOpenPublisherClick
 styles:
   # A step that has not started, and the running step's turning arc, the
   # same as the native exports' progress steps.
@@ -95,22 +99,22 @@ template:
                       - rtgl-button v=pr ?disabled=${true}: ${copy.checkingCodeButton}
                     $else:
                       - rtgl-button#continueButton v=pr ?disabled=${!canContinue}: ${copy.continueButton}
-          # Where the build goes and what Creator sends, before anything is
-          # built.
+          # Where the build goes, before anything is built.
           - $if isConfirmStep:
               - rtgl-view d=v g=md w=f bw=xs bc=bo br=md p=md:
                   - $for row, i in destinationRows:
                       - rtgl-view d=h w=f g=md:
                           - rtgl-text w=140 c=mu-fg: ${row.label}
                           - 'rtgl-text w=1fg style="min-width: 0; overflow-wrap: anywhere;"': ${row.value}
-              - rtgl-text s=sm c=mu-fg: ${copy.replaceNote}
               - rtgl-view w=f d=h ah=e g=sm:
-                  - rtgl-button#differentCodeButton v=se: ${copy.differentCodeButton}
+                  - rtgl-button#cancelButton v=se: ${copy.cancelButton}
                   - rtgl-button#uploadButton v=pr pre=upload: ${copy.uploadButton}
           - $if isUploadStep || isDone:
               - rtgl-view d=v g=md w=f role=list:
                   - $for step, i in steps:
-                      - rtgl-view d=h g=md w=f av=s role=listitem:
+                      # Icon, label and detail on one line, the detail at the
+                      # end, as the export progress steps have them.
+                      - rtgl-view d=h g=md w=f av=c role=listitem:
                           - $if step.state == "done":
                               - rtgl-svg svg=check wh=20 c=pr aria-hidden=true: null
                           - $if step.state == "active":
@@ -121,10 +125,9 @@ template:
                                   - div.stepRing: null
                           - $if step.state == "failed":
                               - rtgl-svg svg=x wh=20 c=de aria-hidden=true: null
-                          - rtgl-view d=v g=xs w=1fg:
-                              - rtgl-text c=${step.labelColor}: ${step.label}
-                              - $if step.detail:
-                                  - rtgl-text s=sm c=mu-fg: ${step.detail}
+                          - 'rtgl-text c=${step.labelColor} style="flex-shrink: 0;"': ${step.label}
+                          - $if step.detail:
+                              - 'rtgl-text c=mu-fg style="margin-left: auto; min-width: 0; text-align: end; font-variant-numeric: tabular-nums;"': ${step.detail}
           - $if isFailed:
               - rtgl-view d=v g=xs w=f:
                   - rtgl-text c=de role=alert: ${errorMessage}
@@ -143,9 +146,10 @@ template:
               - rtgl-text s=sm c=mu-fg: ${copy.checkingNote}
               - rtgl-view w=f d=h ah=e:
                   - rtgl-button#closeButton v=se: ${copy.closeButton}
+          # The build is in Publisher: its button opens Publisher to go on
+          # with the draft there.
           - $if isDone:
-              - rtgl-view d=v g=xs w=f role=status:
-                  - rtgl-text: ${copy.doneTitle}
-                  - rtgl-text s=sm c=mu-fg: ${doneMessage}
-              - rtgl-view w=f d=h ah=e:
-                  - rtgl-button#closeButton v=pr: ${copy.closeButton}
+              - rtgl-text role=status: ${copy.doneTitle}
+              - rtgl-view w=f d=h ah=e g=sm:
+                  - rtgl-button#closeButton v=se: ${copy.closeButton}
+                  - 'rtgl-button#openPublisherButton v=pr data-url="${publisherUrl}"': ${copy.openPublisherButton}

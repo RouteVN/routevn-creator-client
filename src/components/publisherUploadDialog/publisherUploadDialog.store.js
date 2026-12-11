@@ -12,35 +12,19 @@ import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 
 const STAGES = ["build", "upload", "check"];
 
-// What each source can upload, by publication type, and how the dialog names
-// it. A version is opened from Versions, an asset pack from its page, and a
-// project template from the Project page's Export as template.
+// What each source can upload, by publication type. A version is opened from
+// Versions, an asset pack from its page, and a project template from the
+// Project page's Export as template.
 const UPLOADS = {
   version: {
-    VISUAL_NOVEL_STORE: {
-      buildKind: "package",
-      listingKey: "visualNovelStoreListing",
-      sendsKey: "sendsPackage",
-    },
-    VISUAL_NOVEL_DIRECT: {
-      buildKind: "zip",
-      listingKey: "directLinkListing",
-      sendsKey: "sendsZip",
-    },
+    VISUAL_NOVEL_STORE: { buildKind: "package" },
+    VISUAL_NOVEL_DIRECT: { buildKind: "zip" },
   },
   assetPack: {
-    ASSET_PACK: {
-      buildKind: "assetPack",
-      listingKey: "assetPackListing",
-      sendsKey: "sendsAssetPack",
-    },
+    ASSET_PACK: { buildKind: "assetPack" },
   },
   projectTemplate: {
-    PROJECT_TEMPLATE: {
-      buildKind: "projectTemplate",
-      listingKey: "projectTemplateListing",
-      sendsKey: "sendsProjectTemplate",
-    },
+    PROJECT_TEMPLATE: { buildKind: "projectTemplate" },
   },
 };
 
@@ -312,8 +296,6 @@ export const selectViewData = ({ state, i18n }) => {
       ? [
           { label: copy.publicationLabel, value: prepared.publicationName },
           { label: copy.versionLabel, value: prepared.versionName },
-          { label: copy.listingLabel, value: copy[type.listingKey] },
-          { label: copy.sendsLabel, value: copy[type.sendsKey] },
         ]
       : [],
     destination: formatI18nCopy(copy.destination, destinationNames),
@@ -334,6 +316,5 @@ export const selectViewData = ({ state, i18n }) => {
       !isFinal(error),
     needsNewCode:
       error !== undefined && NEW_CODE_REASONS.includes(error.reason),
-    doneMessage: formatI18nCopy(copy.doneMessage, destinationNames),
   };
 };

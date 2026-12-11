@@ -59,7 +59,7 @@ describe("publisherUploadDialog store", () => {
     expect(view.errorMessage).toBeUndefined();
   });
 
-  it("shows where a Visual Novel Store code's build goes, and that package.bin is sent", () => {
+  it("shows where a Visual Novel Store code's build goes, and builds package.bin", () => {
     const { store } = createStore();
     store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
 
@@ -68,8 +68,6 @@ describe("publisherUploadDialog store", () => {
     expect(view.destinationRows).toEqual([
       { label: "Publication", value: "Story One" },
       { label: "Version", value: "0.2.0" },
-      { label: "Listing", value: "Visual Novel Store" },
-      { label: "Creator sends", value: "The Web export's package.bin" },
     ]);
     expect(store.selectBuildKind()).toBe("package");
   });
@@ -81,9 +79,9 @@ describe("publisherUploadDialog store", () => {
       prepared: prepared({ publicationType: "VISUAL_NOVEL_DIRECT" }),
     });
 
-    expect(store.selectViewData().destinationRows.slice(2)).toEqual([
-      { label: "Listing", value: "Direct Link" },
-      { label: "Creator sends", value: "The whole Web export ZIP" },
+    expect(store.selectViewData().destinationRows).toEqual([
+      { label: "Publication", value: "Story One" },
+      { label: "Version", value: "0.2.0" },
     ]);
     expect(store.selectBuildKind()).toBe("zip");
   });
@@ -142,7 +140,7 @@ describe("publisherUploadDialog store", () => {
     );
   });
 
-  it("says the upload was successful, offering only Close", () => {
+  it("says the upload was successful", () => {
     const { store } = createStore();
     store.setPrepared({ code: "K7QM4XRT", prepared: prepared() });
     store.startRun({ runId: "run-1" });
@@ -233,8 +231,6 @@ describe("publisherUploadDialog store", () => {
       expect(view.destinationRows).toEqual([
         { label: "Publication", value: "Pack One" },
         { label: "Version", value: "1.0.0" },
-        { label: "Listing", value: "Asset pack" },
-        { label: "Creator sends", value: "The asset pack ZIP" },
       ]);
       expect(store.selectBuildKind()).toBe("assetPack");
       expect(store.selectAssetPackId()).toBe("pack-1");
@@ -303,8 +299,6 @@ describe("publisherUploadDialog store", () => {
       expect(view.destinationRows).toEqual([
         { label: "Publication", value: "Template One" },
         { label: "Version", value: "1.0.0" },
-        { label: "Listing", value: "Project template" },
-        { label: "Creator sends", value: "The project template ZIP" },
       ]);
       expect(store.selectBuildKind()).toBe("projectTemplate");
       expect(store.selectProjectTemplate()).toEqual(projectTemplate);

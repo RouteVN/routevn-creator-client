@@ -18,8 +18,7 @@ first.
    spaces and dashes. Anything that isn't then eight characters from
    `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` is refused without calling RouteVN.
 2. **Destination.** Continue calls `creator.prepareBuildUpload` once. The
-   dialog shows the publication, version and listing, and what Creator will
-   send. Use a Different Code goes back.
+   dialog shows the publication and version, with Cancel and Upload.
 3. **Build, Upload, Check.** Upload runs three steps:
    - Build writes the file to the app's temporary folder and reads its size
      and SHA-256.
@@ -30,7 +29,8 @@ first.
    Cancel stops the build or the upload. During the check, the dialog can be
    closed: the build still attaches to the version once the check passes.
 
-4. **Done.** "Upload successful", with Close.
+4. **Done.** "Upload successful", with Close and Open RouteVN Publisher,
+   which opens Publisher in the browser and closes the dialog.
 
 What is built depends on the listing:
 
