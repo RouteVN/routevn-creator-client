@@ -461,8 +461,11 @@ export const selectViewData = ({ state, props, i18n }) => {
   const oneOfValues = Array.isArray(state.tempBranch.value)
     ? state.tempBranch.value
     : [];
-  const oneOfRemoveButtonStyle =
-    oneOfValues.length === 1 ? "visibility: hidden;" : "";
+  // The only value cannot be removed: its button is hidden and disabled.
+  const removeOneOfValueDisabled = oneOfValues.length === 1;
+  const oneOfRemoveButtonStyle = removeOneOfValueDisabled
+    ? "visibility: hidden;"
+    : "";
   const isEditingUnsupportedCondition =
     state.tempBranch.conditionKind === "unsupported";
   const actionCount = countActions(state.tempBranch.actions);
@@ -557,6 +560,7 @@ export const selectViewData = ({ state, props, i18n }) => {
     showOneOfValueFields,
     oneOfValues,
     oneOfRemoveButtonStyle,
+    removeOneOfValueDisabled,
     valueInputType: selectedType,
     branchActions: state.tempBranch.actions,
     branchActionsSummary:
@@ -564,8 +568,8 @@ export const selectViewData = ({ state, props, i18n }) => {
         ? formatCommandLineActionCount(actionCount, copy, i18n.dateTime)
         : localizeCommandLineText(NO_BRANCH_ACTIONS_LABEL, copy),
     branchActionAllowedModes: BRANCH_ACTION_ALLOWED_MODES,
-    hasBranches: state.branches.length > 0,
-    canSaveBranch,
+    submitDisabled: state.branches.length === 0,
+    saveBranchDisabled: !canSaveBranch,
     isEditingDefault: state.tempBranch.conditionKind === "default",
     isEditingUnsupportedCondition,
     hiddenModes: getHiddenModes(props),

@@ -442,12 +442,13 @@ export const selectViewData = ({ state, i18n }) => {
     valueTextPlaceholder: localizeCommandLineText("Enter text...", copy),
     variableLabel: localizeCommandLineText("Variable", copy),
     variablePlaceholder: localizeCommandLineText("Choose a variable...", copy),
-    hasOperations: state.operations.length > 0,
-    canSaveOperation:
+    submitDisabled: state.operations.length === 0,
+    saveOperationDisabled: !(
       state.tempOperation.variableId &&
       state.tempOperation.op &&
       (!showRoundToField || isValidRoundToValue(roundToValue)) &&
       (!showEnumValueSelect ||
-        selectedEnumValues.includes(state.tempOperation.value)),
+        selectedEnumValues.includes(state.tempOperation.value))
+    ),
   };
 };

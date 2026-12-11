@@ -52,6 +52,7 @@ export const selectViewData = ({ state, i18n = {} }) => {
       state.description ?? copy.cropImageDescription ?? DEFAULT_DESCRIPTION,
     confirmLabel:
       state.confirmLabel ?? copy.useCropButton ?? DEFAULT_CONFIRM_LABEL,
-    isCropReady: state.isCropReady,
+    // Use Crop waits until the cropper has the image.
+    confirmDisabled: !state.isCropReady,
   };
 };

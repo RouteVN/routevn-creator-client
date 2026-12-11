@@ -13,6 +13,19 @@ import {
   updateEditFieldConfig,
 } from "../../src/components/commandLineInput/commandLineInput.store.js";
 import { EN_I18N, FR_I18N } from "../support/i18n.js";
+import { renderViewTree, viewElements } from "../support/renderView.js";
+
+// Whether the rendered Save button of the field editor is disabled.
+const isSaveFieldEditDisabled = (viewData) => {
+  const button = viewElements(
+    renderViewTree(
+      "src/components/commandLineInput/commandLineInput.view.yaml",
+      viewData,
+    ),
+  ).find((node) => node.data?.attrs?.id === "saveFieldEditButton");
+  expect(button).toBeDefined();
+  return Object.hasOwn(button.data.attrs, "disabled");
+};
 
 const inputLayout = {
   id: "profile-form-layout",
@@ -353,7 +366,8 @@ describe("commandLineInput.store", () => {
     });
 
     expect(selectCanSaveEditField({ state })).toBe(false);
-    expect(viewData.canSaveEditField).toBe(false);
+    expect(viewData.saveFieldEditDisabled).toBe(true);
+    expect(isSaveFieldEditDisabled(viewData)).toBe(true);
 
     updateEditFieldConfig(
       { state },
@@ -369,7 +383,8 @@ describe("commandLineInput.store", () => {
     });
 
     expect(selectCanSaveEditField({ state })).toBe(true);
-    expect(viewData.canSaveEditField).toBe(true);
+    expect(viewData.saveFieldEditDisabled).toBe(false);
+    expect(isSaveFieldEditDisabled(viewData)).toBe(false);
   });
 
   it("starts editing from a proxied field config", () => {

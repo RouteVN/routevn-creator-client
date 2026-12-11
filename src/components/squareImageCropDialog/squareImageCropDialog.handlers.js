@@ -10,25 +10,9 @@ const propsChanged = (oldProps = {}, newProps = {}) => {
   );
 };
 
-const syncConfirmButtonState = ({ refs }, isReady) => {
-  const confirmButton = refs.confirmButton;
-  if (!confirmButton) {
-    return;
-  }
-
-  confirmButton.disabled = isReady !== true;
-  if (isReady === true) {
-    confirmButton.removeAttribute("disabled");
-    return;
-  }
-
-  confirmButton.setAttribute("disabled", "");
-};
-
 export const handleBeforeMount = (deps) => {
   const { store, props } = deps;
   store.syncFromProps({ props });
-  syncConfirmButtonState(deps, store.selectIsCropReady());
 };
 
 export const handleOnUpdate = (deps, payload = {}) => {
@@ -42,7 +26,6 @@ export const handleOnUpdate = (deps, payload = {}) => {
 
   store.syncFromProps({ props: newProps });
   render();
-  syncConfirmButtonState(deps, store.selectIsCropReady());
 };
 
 export const handleDialogClose = ({ dispatchEvent }) => {
@@ -55,7 +38,7 @@ export const handleDialogClose = ({ dispatchEvent }) => {
 };
 
 export const handleCropperReadyStateChanged = (deps, payload) => {
-  const { store } = deps;
+  const { store, render } = deps;
   const isReady = payload._event.detail?.isReady === true;
 
   if (store.selectIsCropReady() === isReady) {
@@ -63,7 +46,7 @@ export const handleCropperReadyStateChanged = (deps, payload) => {
   }
 
   store.setCropReady({ isReady });
-  syncConfirmButtonState(deps, isReady);
+  render();
 };
 
 export const handleConfirmClick = ({ dispatchEvent, store }) => {
