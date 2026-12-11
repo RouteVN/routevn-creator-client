@@ -259,7 +259,7 @@ projectTemplateDialog:
   openTemplateFileButton: "開啟檔案"
 publisherUploadDialog:
   title: "上傳到 RouteVN Publisher"
-  codeIntro: "貼上你在 {publisher} 草稿版本中取得的上傳碼。"
+  codeIntro: "貼上你在 {publisher} 中取得的上傳碼。"
   codeLabel: "上傳碼"
   docsLink: "閱讀說明文件"
   continueButton: "繼續"

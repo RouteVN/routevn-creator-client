@@ -259,7 +259,7 @@ projectTemplateDialog:
   openTemplateFileButton: "เปิดไฟล์"
 publisherUploadDialog:
   title: "อัปโหลดไปยัง RouteVN Publisher"
-  codeIntro: "วางรหัสอัปโหลดจากเวอร์ชันฉบับร่างของคุณใน {publisher}"
+  codeIntro: "วางรหัสอัปโหลดจาก {publisher}"
   codeLabel: "รหัสอัปโหลด"
   docsLink: "อ่านเอกสาร"
   continueButton: "ดำเนินการต่อ"

@@ -69,7 +69,7 @@ describe("publisher upload dialog rendering", () => {
     expect(link.getAttribute("role")).toBe("link");
     expect(link.getAttribute("style")).toContain("text-decoration: underline");
     expect(link.parentElement.textContent).toBe(
-      "Paste the upload code from your draft version in RouteVN Publisher.",
+      "Paste the upload code from RouteVN Publisher.",
     );
     const codeInput = dialog.shadowRoot.querySelector("#codeInput");
     expect(codeInput.hasAttribute("placeholder")).toBe(false);
@@ -92,7 +92,7 @@ describe("publisher upload dialog rendering", () => {
 
     expect(link.textContent).toBe("RouteVN Publisher");
     expect(link.parentElement.textContent).toBe(
-      "RouteVN Publisherの下書きバージョンで取得したアップロードコードを貼り付けてください。",
+      "RouteVN Publisherで取得したアップロードコードを貼り付けてください。",
     );
     dialog.remove();
   });

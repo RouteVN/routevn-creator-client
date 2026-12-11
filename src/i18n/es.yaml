@@ -259,7 +259,7 @@ projectTemplateDialog:
   openTemplateFileButton: "Abrir archivo"
 publisherUploadDialog:
   title: "Subir a RouteVN Publisher"
-  codeIntro: "Pega el código de subida de tu versión en borrador en {publisher}."
+  codeIntro: "Pega el código de subida de {publisher}."
   codeLabel: "Código de subida"
   docsLink: "Leer la documentación"
   continueButton: "Continuar"

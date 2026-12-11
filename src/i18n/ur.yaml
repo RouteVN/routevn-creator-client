@@ -255,7 +255,7 @@ projectTemplateDialog:
   openTemplateFileButton: "فائل کھولیں"
 publisherUploadDialog:
   title: "RouteVN Publisher پر اپ لوڈ کریں"
-  codeIntro: "{publisher} میں اپنے ڈرافٹ ورژن سے ملا اپ لوڈ کوڈ یہاں پیسٹ کریں۔"
+  codeIntro: "{publisher} سے ملا اپ لوڈ کوڈ یہاں پیسٹ کریں۔"
   codeLabel: "اپ لوڈ کوڈ"
   docsLink: "دستاویزات پڑھیں"
   continueButton: "جاری رکھیں"
