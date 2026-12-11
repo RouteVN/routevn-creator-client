@@ -11,10 +11,12 @@ import {
   getSpritesheetFramesDraftError,
   getSpritesheetSizeLimitError,
   getUnusedFrameKeys,
+  holdForFrameDelay,
   layoutSpritesheetCells,
   moveArrayItem,
   normalizeFrameHold,
   resolveAutoFrameSize,
+  resolveFpsForFrameDelays,
   resolveFrameCellSizes,
   sortFrameFilesByName,
 } from "../../src/internal/spritesheetFrames.js";
@@ -578,5 +580,55 @@ describe("clipsFromAnimations", () => {
       { name: "older", fps: 12, loop: true },
       { name: "unset", fps: 24, loop: false },
     ]);
+  });
+});
+
+describe("frame delays", () => {
+  const holdsFor = (delays) => {
+    const fps = resolveFpsForFrameDelays(delays);
+    return {
+      fps,
+      holds: delays.map((delay) => holdForFrameDelay({ delay, fps })),
+    };
+  };
+
+  it("plays delays that share a tick exactly, at the tick's rate", () => {
+    expect(holdsFor([40, 40, 40])).toEqual({ fps: 25, holds: [1, 1, 1] });
+    expect(holdsFor([100, 100, 200, 100, 50, 300])).toEqual({
+      fps: 20,
+      holds: [2, 2, 4, 2, 1, 6],
+    });
+    // A tick that is not a whole rate is shown to two decimals.
+    expect(holdsFor([60, 60, 60])).toEqual({ fps: 16.67, holds: [1, 1, 1] });
+    expect(holdsFor([70, 70])).toEqual({ fps: 14.29, holds: [1, 1] });
+  });
+
+  it("picks the slowest whole FPS that keeps each frame close when the tick is over 60 FPS", () => {
+    // 10 ms fits every delay, which would be 100 FPS. At 12 FPS each frame is
+    // within 7 ms.
+    expect(holdsFor([330, 330, 90, 330, 250, 80, 340, 160])).toEqual({
+      fps: 12,
+      holds: [4, 4, 1, 4, 3, 1, 4, 2],
+    });
+    expect(holdsFor([70, 100])).toEqual({ fps: 28, holds: [2, 3] });
+    // A short frame may only be off by a tenth of its delay.
+    expect(holdsFor([30, 30, 2000])).toEqual({ fps: 31, holds: [1, 1, 62] });
+  });
+
+  it("uses the exact tick up to 100 FPS when no slower rate fits", () => {
+    expect(holdsFor([30, 40, 50, 60, 80])).toEqual({
+      fps: 100,
+      holds: [3, 4, 5, 6, 8],
+    });
+  });
+
+  it("keeps every hold within the most a frame can hold", () => {
+    expect(holdsFor([10000, 100])).toEqual({ fps: 9, holds: [90, 1] });
+    expect(holdForFrameDelay({ delay: 10000, fps: 12 })).toBe(99);
+    expect(holdForFrameDelay({ delay: 10, fps: 12 })).toBe(1);
+  });
+
+  it("has no FPS without delays", () => {
+    expect(resolveFpsForFrameDelays([])).toBeUndefined();
   });
 });

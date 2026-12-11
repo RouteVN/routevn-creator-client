@@ -17,9 +17,11 @@ import {
   SPRITESHEET_FRAMES_CLIP_NAME,
   clipsFromAnimations,
   getUnusedFrameKeys,
+  holdForFrameDelay,
   moveArrayItem,
   normalizeFrameHold,
   resolveAutoFrameSize,
+  resolveFpsForFrameDelays,
   selectClipFrames,
 } from "../../internal/spritesheetFrames.js";
 import {
@@ -204,22 +206,30 @@ export const loadDraft = (
   state.editHistoryBaseline = state.savedContent;
 };
 
-// New pictures go after the frame `afterEntryKey`, or at the end.
+// New pictures go after the frame `afterEntryKey`, or at the end. A frame
+// from an animated GIF has the `delay` it showed for: an empty clip takes the
+// FPS that plays those delays best, and each such frame gets the hold closest
+// to its delay at the clip's FPS.
 export const addFrames = ({ state }, { frames = [], afterEntryKey } = {}) => {
   if (frames.length === 0) {
     return;
   }
 
   const clip = ensureSelectedClip(state);
+  const delays = frames.map((frame) => frame.delay).filter((delay) => delay);
+  if (clip.entries.length === 0 && delays.length > 0) {
+    clip.fps = resolveFpsForFrameDelays(delays);
+  }
+
   const afterIndex = findEntryIndex(clip, afterEntryKey);
   const insertIndex = afterIndex >= 0 ? afterIndex + 1 : clip.entries.length;
-  const newEntries = frames.map((frame) => {
+  const newEntries = frames.map(({ delay, ...frame }) => {
     const key = createKey(state, "frame");
     state.frames.push({ ...frame, key });
     return {
       key: createKey(state, "entry"),
       frameKey: key,
-      hold: 1,
+      hold: delay ? holdForFrameDelay({ delay, fps: clip.fps }) : 1,
     };
   });
 

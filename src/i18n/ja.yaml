@@ -1723,7 +1723,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "このJSONが使うPNGファイルは1つです。そのファイルだけを選んでください。"
   sourceFileOption: "スプライトシートのファイルから作成する"
   unreadableFramesMessage: "一部の画像を読み込めなかったため、スキップしました。"
-  unsupportedFramesMessage: "フレームに使用できるのは、PNG、WebP、JPEG形式の画像のみです。"
+  unsupportedFramesMessage: "フレームに使用できるのは、PNG、WebP、JPEG、GIF形式の画像のみです。"
   warningTitle: "警告"
 spritesheetEditorPage:
   backButton: "戻る"

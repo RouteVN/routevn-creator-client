@@ -1723,7 +1723,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "JSON นี้ใช้ไฟล์ PNG เพียงไฟล์เดียว โปรดเลือกเฉพาะไฟล์นั้น"
   sourceFileOption: "จากไฟล์สไปรต์ชีต"
   unreadableFramesMessage: "อ่านรูปภาพบางภาพไม่ได้ จึงข้ามรูปภาพเหล่านั้นไป"
-  unsupportedFramesMessage: "ใช้ได้เฉพาะรูปภาพ PNG WebP และ JPEG เป็นเฟรม"
+  unsupportedFramesMessage: "ใช้ได้เฉพาะรูปภาพ PNG WebP JPEG และ GIF เป็นเฟรม"
   warningTitle: "คำเตือน"
 spritesheetEditorPage:
   backButton: "กลับ"

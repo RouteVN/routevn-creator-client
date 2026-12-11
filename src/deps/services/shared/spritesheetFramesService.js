@@ -1,9 +1,11 @@
 import { getMaxTextureSize } from "../../clients/web/imageTexture.js";
 import {
   cropSpritesheetFrames,
+  encodePngFromPixels,
   readImageSizeFromUrl,
   renderSpritesheetImage,
 } from "../../clients/web/spritesheetCanvas.js";
+import { isGifHeader, readGifFrames } from "../../../internal/gifFrames.js";
 import { processWithConcurrency } from "../../../internal/processWithConcurrency.js";
 import {
   getSpritesheetAtlasImageNames,
@@ -13,6 +15,7 @@ import {
   mergeSpritesheetAtlasPages,
 } from "../../../internal/spritesheetAtlas.js";
 import {
+  MAX_SPRITESHEET_CANVAS_AREA,
   SPRITESHEET_FRAME_PADDING,
   buildSpritesheetFramesOutput,
   getSpritesheetFrameCrops,
@@ -68,6 +71,50 @@ const createOwnedFrame = async ({ blob, name, file, fileId, size }) => {
   }
 };
 
+const isGifFile = async (file) =>
+  isGifHeader(new Uint8Array(await file.slice(0, 6).arrayBuffer()));
+
+// A GIF gives one frame per GIF frame, as the browser shows it at that point,
+// named after the file and numbered. Each frame of an animated GIF also
+// carries `delay`, how many milliseconds it shows for. A GIF larger than any
+// sheet can be is refused before its frames are made.
+const readGifFrameFiles = async (file) => {
+  const gif = readGifFrames(await file.arrayBuffer(), {
+    maxArea: MAX_SPRITESHEET_CANVAS_AREA,
+  });
+  const baseName = getSpritesheetFrameDisplayName(file.name) || "frame";
+  const size = { width: gif.width, height: gif.height };
+  const frames = [];
+  try {
+    for (const { pixels, delay } of gif.frames()) {
+      const name =
+        gif.frameCount > 1 ? `${baseName}_${frames.length + 1}` : baseName;
+      const frameFile = new File(
+        [await encodePngFromPixels({ ...size, pixels })],
+        `${toSafeFileBaseName(name)}.png`,
+        { type: PNG_MIME_TYPE },
+      );
+      const frame = await createOwnedFrame({
+        blob: frameFile,
+        file: frameFile,
+        name,
+        size,
+      });
+      if (gif.frameCount > 1) {
+        frame.delay = delay;
+      }
+      frames.push(frame);
+    }
+  } catch (error) {
+    for (const frame of frames) {
+      URL.revokeObjectURL(frame.url);
+    }
+    throw error;
+  }
+
+  return frames;
+};
+
 export const createSpritesheetFramesService = ({
   getFileContent,
   uploadFiles,
@@ -101,20 +148,24 @@ export const createSpritesheetFramesService = ({
     });
 
   return {
-    // Reads picked or dropped pictures. Pictures that cannot be read are
-    // returned in `failedFiles` instead of stopping the others.
+    // Reads picked or dropped pictures, in order; a GIF gives all its
+    // frames. Pictures that cannot be read are returned in `failedFiles`
+    // instead of stopping the others.
     async readSpritesheetFrameFiles({ files = [] } = {}) {
       const results = await processWithConcurrency(
         files,
         async (file) => {
           try {
-            return {
-              frame: await createOwnedFrame({
-                blob: file,
-                file,
-                name: getSpritesheetFrameDisplayName(file.name),
-              }),
-            };
+            if (await isGifFile(file)) {
+              return { frames: await readGifFrameFiles(file) };
+            }
+
+            const frame = await createOwnedFrame({
+              blob: file,
+              file,
+              name: getSpritesheetFrameDisplayName(file.name),
+            });
+            return { frames: [frame] };
           } catch {
             return { failedFile: file };
           }
@@ -123,7 +174,7 @@ export const createSpritesheetFramesService = ({
       );
 
       return {
-        frames: results.map((result) => result.frame).filter(Boolean),
+        frames: results.flatMap((result) => result.frames ?? []),
         failedFiles: results.map((result) => result.failedFile).filter(Boolean),
       };
     },

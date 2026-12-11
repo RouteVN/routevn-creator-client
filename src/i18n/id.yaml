@@ -1723,7 +1723,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "JSON ini hanya menggunakan satu file PNG. Pilih file itu saja."
   sourceFileOption: "Dari file lembar sprite"
   unreadableFramesMessage: "Beberapa gambar tidak dapat dibaca dan dilewati."
-  unsupportedFramesMessage: "Hanya gambar PNG, WebP, dan JPEG yang dapat dijadikan frame."
+  unsupportedFramesMessage: "Hanya gambar PNG, WebP, JPEG, dan GIF yang dapat dijadikan frame."
   warningTitle: "Peringatan"
 spritesheetEditorPage:
   backButton: "Kembali"

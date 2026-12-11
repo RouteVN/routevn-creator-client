@@ -1723,7 +1723,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "JSON này chỉ dùng một tệp PNG. Hãy chỉ chọn tệp đó."
   sourceFileOption: "Từ tệp bảng sprite"
   unreadableFramesMessage: "Không đọc được một số hình ảnh nên đã bỏ qua."
-  unsupportedFramesMessage: "Chỉ hình ảnh PNG, WebP và JPEG mới dùng được làm khung hình."
+  unsupportedFramesMessage: "Chỉ hình ảnh PNG, WebP, JPEG và GIF mới dùng được làm khung hình."
   warningTitle: "Cảnh báo"
 spritesheetEditorPage:
   backButton: "Quay lại"

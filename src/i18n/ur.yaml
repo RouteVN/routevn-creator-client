@@ -1719,7 +1719,7 @@ spritesheetFramesEditor:
   singleSheetImageMessage: "یہ JSON ایک PNG فائل استعمال کرتا ہے۔ صرف وہی فائل منتخب کریں۔"
   sourceFileOption: "اسپرائٹ شیٹ فائلوں سے"
   unreadableFramesMessage: "کچھ تصاویر پڑھی نہیں جا سکیں اور چھوڑ دی گئیں۔"
-  unsupportedFramesMessage: "صرف PNG،‏ WebP اور JPEG تصاویر فریم بن سکتی ہیں۔"
+  unsupportedFramesMessage: "صرف PNG،‏ WebP،‏ JPEG اور GIF تصاویر فریم بن سکتی ہیں۔"
   warningTitle: "انتباہ"
 spritesheetEditorPage:
   backButton: "واپس جائیں"
