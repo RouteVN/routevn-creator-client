@@ -85,6 +85,16 @@ describe("versions view export actions", () => {
     expect(versionsView).not.toContain("detailWindowsExeBtn");
   });
 
+  it("shows the Export button at the default size in both details", () => {
+    const exportButtons = versionsView.match(
+      /rtgl-button#detailExportBtn [^\n]*/g,
+    );
+    expect(exportButtons).toHaveLength(2);
+    for (const button of exportButtons) {
+      expect(button).not.toMatch(/ s=\w+/);
+    }
+  });
+
   it("offers to finish a macOS export in the desktop and mobile details", () => {
     expect(
       versionsView.match(/\$if pendingMacosNotarizationId:/g),

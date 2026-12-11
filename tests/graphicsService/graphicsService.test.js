@@ -4022,7 +4022,7 @@ describe("graphicsService", () => {
 
     // A service that has loaded two pictures and a sound, with its calls to
     // Route Graphics recorded in order.
-    const startService = async (options = {}) => {
+    const startService = async (options = {}, initOptions = {}) => {
       audioAssetApi.getAsset = vi.fn((key) =>
         key === "theme-1" ? {} : undefined,
       );
@@ -4043,6 +4043,7 @@ describe("graphicsService", () => {
         canvas: { children: [], appendChild: vi.fn(), removeChild: vi.fn() },
         width: 1920,
         height: 1080,
+        ...initOptions,
       });
       await service.loadAssets({
         "background-1": { url: backgroundUrl, type: "image/png" },
@@ -4320,6 +4321,221 @@ describe("graphicsService", () => {
       } finally {
         await service.destroy();
       }
+    });
+
+    describe("and when a frame fails on a released picture", () => {
+      const releasedPictureError = () => {
+        const error = new TypeError(
+          `null is not an object (evaluating 'e.naturalWidth') [Route Graphics: released texture on "background"]`,
+        );
+        error.releasedTextureLabels = ["background"];
+        return error;
+      };
+      // Draws like Route Graphics, but fails the given number of states that
+      // draw anything.
+      const failDrawing = (calls, failures) => {
+        let failuresLeft = failures;
+        routeGraphicsInstance.render.mockImplementation((renderState) => {
+          calls.push(["render", renderState]);
+          if (renderState.elements.length > 0 && failuresLeft > 0) {
+            failuresLeft -= 1;
+            throw releasedPictureError();
+          }
+        });
+      };
+      const emptyLineOne = { ...lineOne, elements: [], animations: [] };
+      const loadedPictures = {
+        "background-1": pictureSources["background-1"],
+        "sprite-1": pictureSources["sprite-1"],
+      };
+
+      it("empties the stage, loads the pictures again and draws the state again", async () => {
+        const onRenderError = vi.fn();
+        const { service, calls } = await startService({ onRenderError });
+        try {
+          failDrawing(calls, 1);
+
+          const drawn = service.render(lineOne);
+
+          // Emptied in the same turn, before another frame draws the stage.
+          expect(calls).toEqual([
+            ["render", lineOne],
+            ["render", emptyLineOne],
+          ]);
+          await drawn;
+          expect(calls.slice(2)).toEqual([
+            ["render", emptyLineOne],
+            ["unload", ["background-1", "sprite-1"]],
+            ["load", loadedPictures],
+            ["render", lineOne],
+          ]);
+          expect(onRenderError).not.toHaveBeenCalled();
+        } finally {
+          await service.destroy();
+        }
+      });
+
+      it("does not take the emptied stage for the line having finished", async () => {
+        // Route Graphics reports a stage with nothing to animate as complete
+        // within render. The engine then marks the line completed and draws
+        // the line again, which here still names the released picture.
+        let effectsHandlerOptions;
+        createEffectsHandlerMock.mockImplementation((options) => {
+          effectsHandlerOptions = options;
+          return vi.fn();
+        });
+        const handleActions = vi.fn((actions) => {
+          if (actions?.markLineCompleted) {
+            effectsHandlerOptions.routeGraphics.render(lineOne);
+          }
+        });
+        createRouteEngineMock.mockReturnValue({
+          init: vi.fn(),
+          selectRenderState: vi.fn(() => lineOne),
+          selectPresentationState: vi.fn(() => undefined),
+          selectPresentationChanges: vi.fn(() => undefined),
+          selectSectionLineChanges: vi.fn(() => []),
+          handleActions,
+        });
+        const onPlaybackError = vi.fn();
+        const { service, calls } = await startService(
+          {},
+          { onPlaybackError },
+        );
+        try {
+          service.initRouteEngine({
+            screen: { width: 1920, height: 1080 },
+            story: { scenes: {} },
+            resources: {},
+          });
+          let picturesReleased = true;
+          routeGraphicsInstance.render.mockImplementation((renderState) => {
+            calls.push(["render", renderState]);
+            if (renderState.elements.length === 0) {
+              routeGraphicsInitOptions.eventHandler("renderComplete", {});
+              return;
+            }
+            if (picturesReleased) {
+              throw releasedPictureError();
+            }
+          });
+          routeGraphicsInstance.loadAssets.mockImplementation(async (assets) => {
+            calls.push(["load", assets]);
+            picturesReleased = false;
+          });
+          calls.length = 0;
+
+          service.engineRenderCurrentState();
+
+          await vi.waitFor(() =>
+            expect(calls.at(-1)).toEqual([
+              "render",
+              expect.objectContaining({ id: "line-1", elements: lineOne.elements }),
+            ]),
+          );
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          expect(onPlaybackError).not.toHaveBeenCalled();
+          expect(handleActions).not.toHaveBeenCalled();
+          expect(countCalls(calls, "load")).toBe(1);
+        } finally {
+          createEffectsHandlerMock.mockImplementation(() => vi.fn());
+          await service.destroy();
+        }
+      });
+
+      it("tells the owner when the state still fails after the pictures were loaded again", async () => {
+        const onRenderError = vi.fn();
+        const { service, calls } = await startService({ onRenderError });
+        try {
+          failDrawing(calls, Infinity);
+
+          await service.render(lineOne);
+
+          expect(countCalls(calls, "load")).toBe(1);
+          expect(onRenderError).toHaveBeenCalledTimes(1);
+          expect(onRenderError.mock.calls[0][0].releasedTextureLabels).toEqual([
+            "background",
+          ]);
+        } finally {
+          await service.destroy();
+        }
+      });
+
+      it("throws a state that fails again to its caller, without loading again", async () => {
+        const { service, calls } = await startService({
+          onRenderError: vi.fn(),
+        });
+        try {
+          failDrawing(calls, Infinity);
+          await service.render(lineOne);
+          calls.length = 0;
+
+          expect(() => service.render(lineTwo)).toThrow("released texture");
+          expect(calls).toEqual([["render", lineTwo]]);
+        } finally {
+          await service.destroy();
+        }
+      });
+
+      it("loads the pictures again for a later failure once a state was drawn", async () => {
+        const { service, calls } = await startService({
+          onRenderError: vi.fn(),
+        });
+        try {
+          failDrawing(calls, 1);
+          await service.render(lineOne);
+          failDrawing(calls, 1);
+
+          await service.render(lineTwo);
+
+          expect(countCalls(calls, "load")).toBe(2);
+          expect(calls.at(-1)).toEqual(["render", lineTwo]);
+        } finally {
+          await service.destroy();
+        }
+      });
+
+      it("draws a state asked for while the pictures load instead of the failed one", async () => {
+        const { service, calls } = await startService();
+        try {
+          failDrawing(calls, 1);
+          const release = holdPictureLoads(calls);
+          const drawn = service.render(lineOne);
+          await vi.waitFor(() => expect(countCalls(calls, "load")).toBe(1));
+
+          service.render(lineTwo);
+          release();
+          await drawn;
+
+          expect(calls.at(-1)).toEqual(["render", lineTwo]);
+          expect(
+            calls.filter(
+              ([name, state]) => name === "render" && state === lineOne,
+            ),
+          ).toHaveLength(1);
+        } finally {
+          await service.destroy();
+        }
+      });
+
+      it("throws any other failure to its caller and loads nothing again", async () => {
+        const { service, calls } = await startService();
+        try {
+          routeGraphicsInstance.render.mockImplementation((renderState) => {
+            calls.push(["render", renderState]);
+            throw new Error("Shader failed to compile");
+          });
+
+          expect(() => service.render(lineOne)).toThrow(
+            "Shader failed to compile",
+          );
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          expect(calls).toEqual([["render", lineOne]]);
+        } finally {
+          routeGraphicsInstance.render.mockReset();
+          await service.destroy();
+        }
+      });
     });
 
     it("leaves graphics that were shut down alone", async () => {
