@@ -70,23 +70,21 @@ describe("Android publisher uploads", () => {
 
     await expect(
       createFileAdapter().createPublisherBuild({
-        kind: "package",
         projectData: { story: { initialSceneId: "scene-1" } },
         fileEntries: [
           { fileId: "file-1", mimeType: "image/png" },
           { fileId: "file-2" },
         ],
-        staticFiles: undefined,
         options: { onProgress },
         getCurrentReference,
       }),
     ).resolves.toEqual(BUILD);
 
+    // package.bin is all a version sends: no build kind, no player files.
     expect(mocked.callAndroidBridge).toHaveBeenCalledExactlyOnceWith(
       "createPublisherBuild",
       {
         exportId: expect.any(String),
-        kind: "package",
         projectId: "project-1",
         fileEntries: [
           { id: "file-1", mimeType: "image/png" },
@@ -102,35 +100,6 @@ describe("Android publisher uploads", () => {
       total: 4,
       elapsedMs: 5,
     });
-  });
-
-  it("builds a Direct Link's whole Web export ZIP with the player's files", async () => {
-    mocked.callAndroidBridge.mockResolvedValue(BUILD);
-
-    await createFileAdapter().createPublisherBuild({
-      kind: "zip",
-      projectData: { story: {} },
-      fileEntries: [{ fileId: "icon-1", mimeType: "image/png" }],
-      staticFiles: {
-        indexHtml: "<!doctype html>",
-        mainJs: "console.log('player');",
-        manifestJson: '{"name":"Project One"}',
-        webIconFileId: "icon-1",
-      },
-      getCurrentReference,
-    });
-
-    expect(mocked.callAndroidBridge).toHaveBeenCalledWith(
-      "createPublisherBuild",
-      expect.objectContaining({
-        kind: "zip",
-        indexHtml: "<!doctype html>",
-        mainJs: "console.log('player');",
-        manifestJson: '{"name":"Project One"}',
-        webIconFileId: "icon-1",
-      }),
-      NO_TIMEOUT,
-    );
   });
 
   it("writes a listed ZIP natively, naming project files by id", async () => {

@@ -9,10 +9,9 @@ credential.
 
 ## Uploading a version
 
-Versions > Export > **RouteVN Publisher** opens the upload dialog. Like the
-Web export, it needs the project's Web platform details, since the build is
-made from the Web export; without them it opens the platform details form
-first.
+Versions > Export > **RouteVN Publisher** opens the upload dialog. It needs
+no platform details: the build is named by the project itself (see
+[What a version sends](#what-a-version-sends)).
 
 1. **Code.** The member pastes the code. Creator uppercases it and drops
    spaces and dashes. Anything that isn't then eight characters from
@@ -32,23 +31,39 @@ first.
 
 4. **Done.** "Upload successful", with Close.
 
-What is built depends on the listing:
-
-| Listing            | Creator sends                  |
-| ------------------ | ------------------------------ |
-| Visual Novel Store | The Web export's `package.bin` |
-| Direct Link        | The whole Web export ZIP       |
-
-A code for an asset pack or a project template doesn't get past the code step:
-the dialog says where to upload it instead. The dialog sends the publication
-types it can build with the code, and RouteVN refuses a code for any other
-before it reserves an upload, so a code pasted in the wrong place doesn't hold
-up the publisher's other uploads.
+A version goes to a Visual Novel Store listing only. A code for a Direct
+Link listing doesn't get past the code step, and the dialog says Creator
+can't upload there. A code for an asset pack or a project template doesn't
+either: the dialog says where to upload it instead. The dialog sends the
+publication types it can build with the code, and RouteVN refuses a code for
+any other before it reserves an upload, so a code pasted in the wrong place
+doesn't hold up the publisher's other uploads.
 
 The desktop, Android and iOS apps offer the upload. Each builds and sends a
 version's file from disk, so a build of up to 2 GB never passes through the
 webview. On Android, the build is written to the app's cache folder and
 deleted once the upload ends or is dropped.
+
+### What a version sends
+
+Creator sends the version's `package.bin`: the story's bundle instructions as
+they were at the version, with the files they use and the project's icon. It
+carries no player: RouteVN plays it. The bundle metadata names the project
+with fields of the project's own:
+
+| Bundle metadata      | From                    |
+| -------------------- | ----------------------- |
+| `project.title`      | The project's name      |
+| `project.namespace`  | `projectInfo.namespace` |
+| `project.iconFileId` | The project's icon      |
+
+The namespace names the browser storage the player keeps saves in, unless
+the page hosting the player supplies its own save storage (see
+[Engineering](engineering.md)). Every project has one from when it is created
+or first opened, and Creator never changes it, so every version of a project
+uploads with the same namespace and players keep their saves from one version
+to the next. The Web platform details, which name the Web export, play no
+part.
 
 ## Uploading an asset pack
 
@@ -91,8 +106,7 @@ version.
   saved picks make the same ZIP. Nor does a project template RouteVN can't
   open, or one over the limits: the member changes the project, then
   uploads it again.
-- Use a Different Code drops the build, since another code may be for a
-  listing that takes the other file.
+- Use a Different Code drops the build; Upload makes it again.
 - A code that was mistyped, replaced, used or expired, or that was replaced
   during the upload, asks for a new code.
 - A rejection is named as Publisher names it: a file that didn't arrive
@@ -134,9 +148,8 @@ The iOS app's native code does what the desktop app's does, with the same
 progress and error codes. JavaScript passes project file IDs, never paths or
 file bytes; only the manifest and previews Creator makes cross the bridge.
 
-- A version's `package.bin` is written on its own, and the Direct Link ZIP
-  with the writer the Web export uses. An asset pack's or template's ZIP is
-  written stored, each project file copied from disk.
+- A version's `package.bin` is written on its own. An asset pack's or
+  template's ZIP is written stored, each project file copied from disk.
 - Builds go to `tmp/routevn-publisher-builds/` in the app container. Only a
   regular file directly in that folder can be uploaded or discarded, never
   the folder itself or another folder in it.

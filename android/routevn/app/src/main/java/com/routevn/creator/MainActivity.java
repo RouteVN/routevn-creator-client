@@ -4225,18 +4225,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    // The Web export's package.bin (kind "package") or its whole ZIP (kind
-    // "zip"), made by the exporter from the project's files on disk.
+    // A version's package.bin, made by the exporter from the project's files
+    // on disk.
     private PublisherBuilds.Build createPublisherBuild(
         JSONObject payload,
         NativeExporter.ProgressListener progress
     ) throws Exception {
-        String kind = payload.getString("kind");
-        if (!"package".equals(kind) && !"zip".equals(kind)) {
-            throw new IllegalArgumentException("Unsupported build kind.");
-        }
         JSONObject nativePayload = new JSONObject();
-        nativePayload.put("kind", kind);
         nativePayload.put(
             "assets",
             buildDistributionZipAssets(
@@ -4245,21 +4240,12 @@ public class MainActivity extends Activity {
             )
         );
         nativePayload.put("instructionsJson", payload.getString("instructionsJson"));
-        for (String key : new String[] { "indexHtml", "mainJs", "manifestJson", "webIconFileId" }) {
-            String value = optionalJsonString(payload, key);
-            if (value != null) {
-                nativePayload.put(key, value);
-            }
-        }
-        return publisherBuilds.create("package".equals(kind) ? ".bin" : ".zip", file -> {
+        return publisherBuilds.create(".bin", file -> {
             nativePayload.put("outputPath", file.getAbsolutePath());
             try {
                 NativeExporter.createPublisherBuild(nativePayload, progress);
             } catch (NativeExporter.ExportFailure error) {
                 throw publisherFailure(error);
-            }
-            if ("zip".equals(kind)) {
-                validateDistributionZip(file, true);
             }
         });
     }

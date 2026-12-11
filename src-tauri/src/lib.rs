@@ -72,16 +72,10 @@ mod publisher_upload {
 
     const UNAVAILABLE: &str = "uploads are unavailable on this platform";
 
-    #[allow(clippy::too_many_arguments)]
     #[tauri::command]
     pub async fn create_publisher_build(
-        _kind: Value,
         _assets: Vec<Value>,
         _instructions_json: String,
-        _index_html: Option<String>,
-        _main_js: Option<String>,
-        _manifest_json: Option<String>,
-        _web_icon_file_id: Option<String>,
         _on_progress: tauri::ipc::Channel<Value>,
     ) -> Result<Value, String> {
         Err(format!("buildFailed: {UNAVAILABLE}"))

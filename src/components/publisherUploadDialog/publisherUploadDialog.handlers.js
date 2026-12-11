@@ -35,29 +35,21 @@ const prepareAgain = async ({ appService, store }) => {
   return prepared;
 };
 
+// The version's package.bin. The project's name, icon and save namespace
+// name it, so no platform's details are needed.
 const buildVersion = async (deps, { isCurrent }) => {
   const { appService, projectService, store, render } = deps;
-  const applicationInfo = store.selectApplicationInfo();
   const { transformedData, fileEntries } = await createVersionExportData({
     appService,
-    applicationInfo,
-    platform: "web",
     projectService,
     version: store.selectVersion(),
   });
   return projectService.createPublisherBuild(transformedData, fileEntries, {
-    kind: store.selectBuildKind(),
     // Packing the story's files is the long part of a build.
     onProgress: ({ phase, current, total }) => {
       if (!isCurrent() || phase !== "writePackage") return;
       store.setProgress({ current, total });
       render();
-    },
-    webScreens: {
-      loadingBackgroundFileId: applicationInfo.loadingBackgroundFileId,
-      startBackgroundFileId: applicationInfo.startBackgroundFileId,
-      loadingFadeDuration: applicationInfo.loadingFadeDuration,
-      startFadeDuration: applicationInfo.startFadeDuration,
     },
   });
 };
@@ -224,7 +216,7 @@ export const handleUploadClick = (deps) => runUpload(deps);
 
 export const handleRetryClick = (deps) => runUpload(deps, { retry: true });
 
-// A new code may be for another listing, which takes another file.
+// Going back for another code drops the build; Upload makes it again.
 export const handleDifferentCodeClick = async (deps) => {
   const { store, render } = deps;
   await discardBuild(deps);

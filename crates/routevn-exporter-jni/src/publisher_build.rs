@@ -1,6 +1,6 @@
-//! Writing a build for RouteVN Publisher to a file the app gave: the Web
-//! export's `package.bin` or its whole ZIP, or a ZIP Creator lists itself,
-//! such as an asset pack's or a project template's. Each project file is
+//! Writing a build for RouteVN Publisher to a file the app gave: a version's
+//! `package.bin`, or a ZIP Creator lists itself, such as an asset pack's or a
+//! project template's. Each project file is
 //! copied from disk a chunk at a time. The app reads the written file's size
 //! and SHA-256 and uploads it from disk.
 //!
@@ -53,55 +53,26 @@ fn respond(task: impl FnOnce() -> Result<(), Failure>) -> String {
     .to_string()
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-enum BuildKind {
-    Package,
-    Zip,
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BuildRequest {
-    kind: BuildKind,
     output_path: String,
     assets: Vec<ZipAssetInput>,
     instructions_json: String,
-    index_html: Option<String>,
-    main_js: Option<String>,
-    manifest_json: Option<String>,
-    web_icon_file_id: Option<String>,
 }
 
-/// Writes a version's build, `kind` as the publication takes it, to
-/// `outputPath`.
+/// Writes a version's `package.bin` to `outputPath`.
 pub fn create_build(payload: &str, on_progress: Option<&ZipExportProgressCallback<'_>>) -> String {
     respond(|| {
         let request: BuildRequest = serde_json::from_str(payload).map_err(failed)?;
-        let written = match request.kind {
-            BuildKind::Package => routevn_exporter::create_package_bin_file_with_progress(
-                Path::new(&request.output_path),
-                &request.assets,
-                &request.instructions_json,
-                on_progress,
-            )
-            .map(|_| ()),
-            BuildKind::Zip => {
-                routevn_exporter::create_distribution_zip_streamed_sync_with_progress(
-                    request.output_path,
-                    request.assets,
-                    request.instructions_json,
-                    request.index_html,
-                    request.main_js,
-                    request.manifest_json,
-                    request.web_icon_file_id,
-                    false,
-                    on_progress,
-                )
-                .map(|_| ())
-            }
-        };
-        written.map_err(failed)
+        routevn_exporter::create_package_bin_file_with_progress(
+            Path::new(&request.output_path),
+            &request.assets,
+            &request.instructions_json,
+            on_progress,
+        )
+        .map(|_| ())
+        .map_err(failed)
     })
 }
 
@@ -279,7 +250,6 @@ mod tests {
         std::fs::write(&image, [1u8, 2, 3]).unwrap();
         let output = folder.path().join("build.bin");
         let payload = json!({
-            "kind": "package",
             "outputPath": output,
             "assets": [{ "id": "file-1", "path": image, "mime": "application/octet-stream" }],
             "instructionsJson": "{\"projectData\":{}}",

@@ -78,7 +78,6 @@ describe("iOS publisher build and upload", () => {
 
     await expect(
       createFileAdapter().createPublisherBuild({
-        kind: "package",
         projectData: { story: "One" },
         fileEntries: [
           { id: "image-1", mimeType: "image/png" },
@@ -90,8 +89,8 @@ describe("iOS publisher build and upload", () => {
     ).resolves.toEqual(build);
 
     const [, payload] = mocked.callIOSBridge.mock.calls[0];
+    // package.bin is all a version sends: no build kind, no player files.
     expect(payload).toEqual({
-      kind: "package",
       projectId: "project-1",
       fileEntries: [
         { id: "image-1", mimeType: "image/png" },
@@ -105,35 +104,9 @@ describe("iOS publisher build and upload", () => {
     ]);
   });
 
-  it("writes a Direct Link build as the whole Web export ZIP", async () => {
-    answerWithProgress("createPublisherBuild", build);
-
-    await createFileAdapter().createPublisherBuild({
-      kind: "zip",
-      projectData: {},
-      fileEntries: [{ id: "icon-1", mimeType: "image/png" }],
-      staticFiles: {
-        indexHtml: "<html></html>",
-        mainJs: "main();",
-        manifestJson: "{}",
-        webIconFileId: "icon-1",
-      },
-      getCurrentReference,
-    });
-
-    expect(mocked.callIOSBridge.mock.calls[0][1]).toMatchObject({
-      kind: "zip",
-      indexHtml: "<html></html>",
-      mainJs: "main();",
-      manifestJson: "{}",
-      webIconFileId: "icon-1",
-    });
-  });
-
   it("refuses a file ID that isn't a project file's before calling native code", async () => {
     await expect(
       createFileAdapter().createPublisherBuild({
-        kind: "package",
         projectData: {},
         fileEntries: [{ id: "../project.db" }],
         getCurrentReference,

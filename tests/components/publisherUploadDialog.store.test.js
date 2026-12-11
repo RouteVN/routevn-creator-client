@@ -34,10 +34,7 @@ const stepStates = (view) =>
 
 describe("publisherUploadDialog store", () => {
   it.each([
-    [
-      { open: true, version: { id: "v1" } },
-      ["VISUAL_NOVEL_STORE", "VISUAL_NOVEL_DIRECT"],
-    ],
+    [{ open: true, version: { id: "v1" } }, ["VISUAL_NOVEL_STORE"]],
     [{ open: true, assetPackId: "pack-1" }, ["ASSET_PACK"]],
     [
       { open: true, projectTemplate: { name: "Project One", description: "" } },
@@ -69,26 +66,13 @@ describe("publisherUploadDialog store", () => {
       { label: "Publication", value: "Story One" },
       { label: "Version", value: "0.2.0" },
       { label: "Listing", value: "Visual Novel Store" },
-      { label: "Creator sends", value: "The Web export's package.bin" },
+      { label: "Creator sends", value: "The version's package.bin" },
     ]);
     expect(store.selectBuildKind()).toBe("package");
   });
 
-  it("sends the whole Web export ZIP for a Direct Link", () => {
-    const { store } = createStore();
-    store.setPrepared({
-      code: "K7QM4XRT",
-      prepared: prepared({ publicationType: "VISUAL_NOVEL_DIRECT" }),
-    });
-
-    expect(store.selectViewData().destinationRows.slice(2)).toEqual([
-      { label: "Listing", value: "Direct Link" },
-      { label: "Creator sends", value: "The whole Web export ZIP" },
-    ]);
-    expect(store.selectBuildKind()).toBe("zip");
-  });
-
   it.each([
+    ["VISUAL_NOVEL_DIRECT", /can't upload to a Direct Link listing/],
     ["ASSET_PACK", /asset pack/],
     ["PROJECT_TEMPLATE", /Export as template/],
   ])(
@@ -242,7 +226,7 @@ describe("publisherUploadDialog store", () => {
 
     it.each([
       ["VISUAL_NOVEL_STORE", /Versions/],
-      ["VISUAL_NOVEL_DIRECT", /Versions/],
+      ["VISUAL_NOVEL_DIRECT", /can't upload to a Direct Link listing/],
       ["PROJECT_TEMPLATE", /Export as template/],
     ])(
       "names where a %s code goes when RouteVN refuses it for this source",
@@ -312,7 +296,7 @@ describe("publisherUploadDialog store", () => {
 
     it.each([
       ["VISUAL_NOVEL_STORE", /Versions/],
-      ["VISUAL_NOVEL_DIRECT", /Versions/],
+      ["VISUAL_NOVEL_DIRECT", /can't upload to a Direct Link listing/],
       ["ASSET_PACK", /asset pack/],
     ])(
       "names where a %s code goes when RouteVN refuses it for this source",

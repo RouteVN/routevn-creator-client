@@ -12,6 +12,8 @@ export const BUILD_CHECK_INTERVAL_MS = 3000;
 // minute of them, before the wait gives up.
 const MAX_FAILED_CHECK_CALLS = 20;
 
+// The publications RouteVN names. Creator uploads to all but a Direct Link,
+// whose code it names only to say it can't upload there.
 const PUBLICATION_TYPES = [
   "VISUAL_NOVEL_STORE",
   "VISUAL_NOVEL_DIRECT",
