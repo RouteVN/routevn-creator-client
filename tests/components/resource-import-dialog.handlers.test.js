@@ -5,6 +5,12 @@ import {
   handleAssetPreviewOverlayClick,
   handleBeforeMount,
   handleCatalogRetry,
+  handleCharacterBack,
+  handleCharacterGroupKeyDown,
+  handleCharacterGroupToggle,
+  handleCharacterSheetClose,
+  handleCharacterSpriteClick,
+  handleCharacterSpriteKeyDown,
   handleCreatorBack,
   handleCreatorLinkClick,
   handleCreatorRetry,
@@ -59,6 +65,7 @@ const createDeps = () => {
       },
       store: {
         selectStep: vi.fn(() => "selection"),
+        selectIsCharacterSheetOpen: vi.fn(() => false),
         selectPlan: vi.fn(() => plan),
         selectPlanPackId: vi.fn(() => "pack-1"),
         selectReviewValues: vi.fn(() => ({})),
@@ -440,6 +447,9 @@ const createStoreDeps = () => {
     store,
     subject: new Subject(),
     props: { open: false },
+    refs: { packScroll: { scrollTop: 0 } },
+    // A wide window; tests set a phone's width.
+    browserEventsClient: { getViewportWidth: vi.fn(() => 1280) },
     appService: {
       getDocumentDirection: () => "ltr",
       listAssetStorePacks: vi.fn(),
@@ -1382,6 +1392,139 @@ describe("resource-import-dialog asset store", () => {
     handlePackAssetClick(deps, { _event: { composedPath: () => [{}] } });
     expect(state.previewAssetSourceId).toBe("images:image-1");
     expect(deps.render).toHaveBeenCalledTimes(3);
+  });
+
+  it("opens a character's page from its card, picks sprites from their cards, and steps back to the pack where it was", () => {
+    const { state, deps } = createStoreDeps();
+    const pack = {
+      ...storePack("pack-1"),
+      description: [],
+    };
+    deps.store.startOpeningPack({ operationId: "operation-1", pack });
+    deps.store.setPackDetails({ pack });
+    deps.store.setPackPage({
+      plan: {
+        planId: "plan-1",
+        package: {},
+        resources: [
+          {
+            sourceId: "characters:character-1",
+            resourceType: "characters",
+            type: "character",
+            name: "Character One",
+            spriteCount: 3,
+            spriteSections: [
+              {
+                id: undefined,
+                folderNames: [],
+                sprites: [
+                  { id: "sprite-plain", name: "Plain" },
+                  { id: "sprite-happy", name: "Happy" },
+                ],
+              },
+              {
+                id: "folder-faces",
+                folderNames: ["Faces"],
+                sprites: [{ id: "sprite-sad", name: "Sad" }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    deps.refs.packScroll.scrollTop = 480;
+    // The page's sprites' cards.
+    const cards = ["sprite-plain", "sprite-happy", "sprite-sad"].map(
+      (spriteId) => ({ dataset: { spriteId } }),
+    );
+
+    // The card opens the page on the first sprite.
+    const characterCard = {
+      dataset: { assetSourceId: "characters:character-1" },
+    };
+    handlePackAssetClick(deps, {
+      _event: { composedPath: () => [{}, characterCard, {}] },
+    });
+    expect(state.step).toBe("character");
+    expect(state.previewAssetSourceId).toBeUndefined();
+    expect(state.characterSpriteId).toBe("sprite-plain");
+    expect(deps.render).toHaveBeenCalled();
+
+    handleCharacterSpriteClick(deps, {
+      _event: { composedPath: () => [{}, cards[1], {}] },
+    });
+    expect(state.characterSpriteId).toBe("sprite-happy");
+    handleCharacterSpriteClick(deps, { _event: { composedPath: () => [{}] } });
+    expect(state.characterSpriteId).toBe("sprite-happy");
+
+    const press = (key, card) => {
+      const _event = {
+        key,
+        composedPath: () => [card],
+        preventDefault: vi.fn(),
+      };
+      handleCharacterSpriteKeyDown(deps, { _event });
+      return _event;
+    };
+    expect(press("Tab", cards[0]).preventDefault).not.toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-happy");
+    expect(press("Enter", cards[0]).preventDefault).toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-plain");
+    expect(press(" ", cards[1]).preventDefault).toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-happy");
+
+    expect(press("Enter", cards[2]).preventDefault).toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-sad");
+    // The details are beside the sprites, so no sheet opens.
+    expect(state.isCharacterSheetOpen).toBe(false);
+
+    // On a phone, a sprite's card, or Enter on it, opens its details in a
+    // sheet. A tap outside it closes it, and Back closes it before the store.
+    deps.browserEventsClient.getViewportWidth.mockReturnValue(768);
+    handleCharacterSpriteClick(deps, {
+      _event: { composedPath: () => [{}, cards[1], {}] },
+    });
+    expect(state.characterSpriteId).toBe("sprite-happy");
+    expect(state.isCharacterSheetOpen).toBe(true);
+    handleCharacterSheetClose(deps);
+    expect(state.isCharacterSheetOpen).toBe(false);
+    expect(press("Enter", cards[2]).preventDefault).toHaveBeenCalled();
+    expect(state.characterSpriteId).toBe("sprite-sad");
+    expect(state.isCharacterSheetOpen).toBe(true);
+    handleDialogClose(deps);
+    expect(state.isCharacterSheetOpen).toBe(false);
+    expect(state.step).toBe("character");
+    expect(deps.dispatchEvent).not.toHaveBeenCalled();
+    deps.browserEventsClient.getViewportWidth.mockReturnValue(769);
+    handleCharacterSpriteClick(deps, {
+      _event: { composedPath: () => [{}, cards[1], {}] },
+    });
+    expect(state.isCharacterSheetOpen).toBe(false);
+
+    // A group's header collapses it, by click, Enter or Space.
+    const toggle = { dataset: { groupId: "folder-faces" } };
+    handleCharacterGroupToggle(deps, { _event: { currentTarget: toggle } });
+    expect(state.characterCollapsedGroupIds).toEqual(["folder-faces"]);
+    const pressToggle = (key) => {
+      const _event = { key, currentTarget: toggle, preventDefault: vi.fn() };
+      handleCharacterGroupKeyDown(deps, { _event });
+      return _event;
+    };
+    expect(pressToggle("Tab").preventDefault).not.toHaveBeenCalled();
+    expect(state.characterCollapsedGroupIds).toEqual(["folder-faces"]);
+    expect(pressToggle("Enter").preventDefault).toHaveBeenCalled();
+    expect(state.characterCollapsedGroupIds).toEqual([]);
+
+    // The pack page comes back scrolled to where it was, once rendered.
+    deps.refs.packScroll.scrollTop = 0;
+    deps.render.mockClear();
+    deps.render.mockImplementation(() => {
+      expect(deps.refs.packScroll.scrollTop).toBe(0);
+    });
+    handleCharacterBack(deps);
+    expect(state.step).toBe("pack");
+    expect(deps.render).toHaveBeenCalledTimes(1);
+    expect(deps.refs.packScroll.scrollTop).toBe(480);
   });
 
   it("keeps a preview open for clicks on its controls, such as a sound's player", () => {

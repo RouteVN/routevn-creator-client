@@ -827,6 +827,73 @@ const getPreviewData = ({ item, config, files }) => {
   return {};
 };
 
+// A character's sprites, as its page in the asset store shows them, in
+// groups by folder: those outside a folder first, then each folder's own, in
+// the character's order. A card shows a sprite's thumbnail, or else its
+// image, and the details its image.
+const getCharacterSpriteSections = ({ item, files }) => {
+  const spriteItems = item.sprites?.items ?? {};
+  const sections = [];
+  const visit = (nodes, folders) => {
+    const section = {
+      id: folders.at(-1)?.id,
+      folderNames: folders.map((folder) => folder.name),
+      sprites: [],
+    };
+    sections.push(section);
+    for (const node of nodes ?? []) {
+      const sprite = spriteItems[node.id];
+      if (sprite.type === "folder") {
+        visit(node.children ?? [], [
+          ...folders,
+          { id: node.id, name: sprite.name },
+        ]);
+        continue;
+      }
+      const file = files[sprite.fileId];
+      section.sprites.push({
+        id: node.id,
+        name: sprite.name,
+        description: sprite.description,
+        previewSourceId: sprite.thumbnailFileId ?? sprite.fileId,
+        largePreviewSourceId: sprite.fileId,
+        fileType: sprite.fileType ?? file.mimeType,
+        fileSize: sprite.fileSize ?? file.size,
+        width: sprite.width,
+        height: sprite.height,
+      });
+    }
+  };
+  visit(item.sprites?.tree, []);
+  return sections.filter((section) => section.sprites.length > 0);
+};
+
+// A character's card shows its avatar, or else its first sprite. Its page
+// shows the avatar when it has no sprites.
+const getCharacterPreviewData = ({ item, config, files }) => {
+  const spriteSections = getCharacterSpriteSections({ item, files });
+  const previewData = getPreviewData({ item, config, files });
+  const avatarSourceId = previewData.previewSourceId;
+  if (avatarSourceId === undefined) {
+    const firstSprite = spriteSections[0]?.sprites[0];
+    if (firstSprite) {
+      previewData.previewSourceId = firstSprite.previewSourceId;
+      previewData.previewKind = "image";
+      previewData.previewMimeType =
+        files[firstSprite.previewSourceId].mimeType.toLowerCase();
+    }
+  }
+  return {
+    ...previewData,
+    avatarSourceId,
+    spriteSections,
+    spriteCount: spriteSections.reduce(
+      (count, section) => count + section.sprites.length,
+      0,
+    ),
+  };
+};
+
 const deepFreeze = (value) => {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) {
     return value;
@@ -1314,16 +1381,22 @@ export const createAssetImportPlan = ({
     const item = (
       entry.dependency ? manifest.dependencies : manifest.repository
     )[entry.resourceType].items[entry.packageSourceId];
+    const previewOptions = {
+      item,
+      config,
+      files: manifest.repository.files.items,
+    };
+    // A character's preview also carries its sprites, for its page.
+    const previewData =
+      item.type === "character"
+        ? getCharacterPreviewData(previewOptions)
+        : getPreviewData(previewOptions);
     const resource = {
       ...entry,
       type: config.itemType,
       name: item.name,
       description: item.description ?? "",
-      ...getPreviewData({
-        item,
-        config,
-        files: manifest.repository.files.items,
-      }),
+      ...previewData,
     };
     resource.largePreviewSourceId = getLargePreviewSourceId({
       item,
@@ -1376,6 +1449,12 @@ export const createAssetImportPlan = ({
         .flatMap((resource) => [
           resource.previewSourceId,
           resource.largePreviewSourceId,
+          ...(resource.spriteSections ?? []).flatMap((section) =>
+            section.sprites.flatMap((sprite) => [
+              sprite.previewSourceId,
+              sprite.largePreviewSourceId,
+            ]),
+          ),
         ])
         .filter(Boolean),
     ),

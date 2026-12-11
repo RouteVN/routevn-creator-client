@@ -201,10 +201,10 @@ describe("resource-import-dialog.view", () => {
       "rtgl-grid cols=4 md-cols=3 sm-cols=2 w=f pt=md pb=sm mb=lg g=md",
     );
     expect(viewSource).toContain("key=pack-${resource.previewSourceId}");
-    // A card shows only the name, and a color its value; the description
-    // waits for the preview.
+    // A card shows only the name, a color its value and a character its
+    // sprite count; the description waits for the preview.
     expect(viewSource).toMatch(
-      /rtgl-view d=v w=f g=xs p=md:\n +- rtgl-text s=xs c=mu-fg ellipsis w=f: \$\{resource\.name\}\n +- \$if resource\.colorHex:\n +- rtgl-text s=xs c=mu-fg: \$\{resource\.colorHex\}\n +- 'rtgl-view#packInfo/,
+      /rtgl-view d=v w=f g=xs p=md:\n +- rtgl-text s=xs c=mu-fg ellipsis w=f: \$\{resource\.name\}\n +- \$if resource\.colorHex:\n +- rtgl-text s=xs c=mu-fg: \$\{resource\.colorHex\}\n +- \$if resource\.spriteCountLabel:\n +- rtgl-text s=xs c=mu-fg: \$\{resource\.spriteCountLabel\}\n +- 'rtgl-view#packInfo/,
     );
     expect(viewSource).toContain("handler: handlePackBack");
     expect(viewSource).toContain("handler: handlePackImport");

@@ -1497,3 +1497,183 @@ describe("character sprite tags in v3 packages", () => {
     );
   });
 });
+
+describe("character sprites in packages", () => {
+  // A character with an avatar, a sprite outside a folder, a folder with a
+  // sprite and a subfolder, and a sprite with a thumbnail of its own.
+  const createCharacterManifest = ({ avatar = true } = {}) => {
+    const manifest = createManifest();
+    const file = (id) => {
+      manifest.repository.files.items[id] = {
+        id,
+        mimeType: "image/png",
+        source: { url: `./files/${id}` },
+      };
+    };
+    for (const id of [
+      "file-avatar",
+      "file-plain",
+      "file-happy",
+      "file-happy-thumbnail",
+      "file-coat",
+    ]) {
+      file(id);
+    }
+    manifest.repository.files.items["file-happy"].size = 2048;
+    const character = {
+      id: "character-1",
+      type: "character",
+      name: "Character One",
+      sprites: {
+        items: {
+          "folder-faces": { id: "folder-faces", type: "folder", name: "Faces" },
+          "sprite-happy": {
+            id: "sprite-happy",
+            type: "image",
+            name: "Happy",
+            description: "A smile.",
+            fileId: "file-happy",
+            thumbnailFileId: "file-happy-thumbnail",
+            width: 698,
+            height: 945,
+          },
+          "folder-outfits": {
+            id: "folder-outfits",
+            type: "folder",
+            name: "Outfits",
+          },
+          "sprite-coat": {
+            id: "sprite-coat",
+            type: "image",
+            name: "Coat",
+            fileId: "file-coat",
+          },
+          "sprite-plain": {
+            id: "sprite-plain",
+            type: "image",
+            name: "Plain",
+            fileId: "file-plain",
+          },
+        },
+        tree: [
+          {
+            id: "folder-faces",
+            children: [
+              {
+                id: "folder-outfits",
+                children: [{ id: "sprite-coat", children: [] }],
+              },
+              { id: "sprite-happy", children: [] },
+            ],
+          },
+          { id: "sprite-plain", children: [] },
+        ],
+      },
+    };
+    if (avatar) character.fileId = "file-avatar";
+    manifest.repository.characters.items["character-1"] = character;
+    manifest.repository.characters.tree[0].children = [{ id: "character-1" }];
+    return manifest;
+  };
+  const plan = (manifest) => {
+    let id = 0;
+    return createAssetImportPlan({
+      manifest,
+      repositoryState: {},
+      createId: () => `generated-${++id}`,
+    });
+  };
+  const findCharacter = (resources) =>
+    resources.find(({ sourceId }) => sourceId === "characters:character-1");
+
+  it("lists a character's sprites outside a folder first, then each folder's under its path", () => {
+    const character = findCharacter(plan(createCharacterManifest()).resources);
+
+    expect(character.spriteCount).toBe(3);
+    expect(character.spriteSections).toEqual([
+      {
+        id: undefined,
+        folderNames: [],
+        sprites: [
+          {
+            id: "sprite-plain",
+            name: "Plain",
+            previewSourceId: "file-plain",
+            largePreviewSourceId: "file-plain",
+            fileType: "image/png",
+          },
+        ],
+      },
+      {
+        id: "folder-faces",
+        folderNames: ["Faces"],
+        sprites: [
+          {
+            id: "sprite-happy",
+            name: "Happy",
+            description: "A smile.",
+            previewSourceId: "file-happy-thumbnail",
+            largePreviewSourceId: "file-happy",
+            fileType: "image/png",
+            fileSize: 2048,
+            width: 698,
+            height: 945,
+          },
+        ],
+      },
+      {
+        id: "folder-outfits",
+        folderNames: ["Faces", "Outfits"],
+        sprites: [
+          {
+            id: "sprite-coat",
+            name: "Coat",
+            previewSourceId: "file-coat",
+            largePreviewSourceId: "file-coat",
+            fileType: "image/png",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("lets the store preview every sprite's image and thumbnail", () => {
+    const previewSourceIds = plan(createCharacterManifest()).previewFiles.map(
+      ({ sourceId }) => sourceId,
+    );
+
+    expect(previewSourceIds).toEqual(
+      expect.arrayContaining([
+        "file-avatar",
+        "file-plain",
+        "file-happy",
+        "file-happy-thumbnail",
+        "file-coat",
+      ]),
+    );
+  });
+
+  it("shows a character's avatar on its card, or else its first sprite", () => {
+    const withAvatar = findCharacter(plan(createCharacterManifest()).resources);
+    expect(withAvatar.previewSourceId).toBe("file-avatar");
+    expect(withAvatar.avatarSourceId).toBe("file-avatar");
+
+    const withoutAvatar = findCharacter(
+      plan(createCharacterManifest({ avatar: false })).resources,
+    );
+    expect(withoutAvatar.previewSourceId).toBe("file-plain");
+    expect(withoutAvatar.previewKind).toBe("image");
+    expect(withoutAvatar.previewMimeType).toBe("image/png");
+    expect(withoutAvatar.avatarSourceId).toBeUndefined();
+  });
+
+  it("counts no sprites for a character without any", () => {
+    const manifest = createCharacterManifest();
+    delete manifest.repository.characters.items["character-1"].sprites;
+    const character = findCharacter(plan(manifest).resources);
+
+    expect(character.spriteCount).toBe(0);
+    expect(character.spriteSections).toEqual([]);
+    expect(character.previewSourceId).toBe("file-avatar");
+  });
+});

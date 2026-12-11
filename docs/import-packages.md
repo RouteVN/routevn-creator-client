@@ -456,7 +456,21 @@ assets come last, from the package's manifest, which the details carry; Import
 waits for them. Back while
 the page loads cancels its requests. Clicking an asset previews it full screen,
 with its whole description, using its full-size preview file when the pack has
-one. The pack's creator opens the creator page: avatar, name, bio, profile
+one. A character's card shows its avatar, or its first sprite when it has no
+avatar, and counts its sprites under its name, as it does on Choose Resources.
+Clicking it opens the character's page in place of the pack page, in a
+centered column up to 1200 px wide, as the pack page's content is. It has no
+file explorer. Under Back and the character's name come its description and its
+sprites as cards in groups by folder, such as Faces > Outfits, with those
+outside a folder first under Sprites. A group's header collapses it. Beside
+them are the details of the picked sprite, at first the first one: its image,
+description, file type, size and dimensions. A sprite's card picks it. Phones,
+768 px wide or less, have no room for the details beside the sprites: there a
+sprite's card opens its details in a sheet, as on the Images page, which a tap
+outside it or Back closes. A sprite's card shows its thumbnail, or else its image, and the
+details its image. A character without sprites says so, and its details show
+its avatar. Back returns to the pack page, scrolled to where it was. The page
+reads only the files it shows, as the pack page does. The pack's creator opens the creator page: avatar, name, bio, profile
 links, which open in the system browser, and the creator's packs, newest first,
 which load with the profile in one request. Import on a pack page continues with
 the import flow below, whose resource choice sits in a centered column up to
