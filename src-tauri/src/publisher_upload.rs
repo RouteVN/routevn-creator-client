@@ -39,6 +39,7 @@ const MAX_BUILD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const FOLDER_NAME: &str = "routevn-publisher-builds";
 const CHUNK_BYTES: usize = 256 * 1024;
 const CANCEL_POLL: Duration = Duration::from_millis(200);
+const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The upload `cancel_publisher_upload` last named. The upload with that ID
 /// stops with `cancelled`, even when the request came before it started.
@@ -374,14 +375,19 @@ fn check_fields(fields: &[(String, String)]) -> Result<(), String> {
 }
 
 async fn send_form(
-    client: &reqwest::Client,
     upload_id: &str,
     url: Url,
     fields: &[(String, String)],
     path: &Path,
     progress: &mut ProgressSink,
+    idle_timeout: Duration,
 ) -> Result<(), String> {
     check_fields(fields)?;
+    // A read timeout starts before the POST body has finished streaming.
+    // A large build can take much longer than that to send.
+    let client = download::http_client_builder()
+        .build()
+        .map_err(|error| err(UPLOAD_FAILED, error))?;
     let file = tokio::fs::File::open(path)
         .await
         .map_err(|error| err(UPLOAD_FAILED, error))?;
@@ -430,20 +436,29 @@ async fn send_form(
         .header(reqwest::header::CONTENT_LENGTH, length)
         .body(reqwest::Body::wrap_stream(body))
         .send();
-    // Progress is read and cancelling checked while the request runs, so a
-    // stalled connection can still be stopped.
+    // Track the bytes the HTTP client pulls from the stream. Once the
+    // body ends, the same idle limit bounds the wait for response headers.
     let watch = async {
+        let mut last_sent = 0;
+        let mut last_progress = tokio::time::Instant::now();
         loop {
             tokio::time::sleep(CANCEL_POLL).await;
-            progress.report(sent.load(Ordering::Relaxed), size);
             if is_cancelled(upload_id) {
-                return;
+                return err(CANCELLED, "the upload was cancelled");
             }
+            let current = sent.load(Ordering::Relaxed);
+            if current != last_sent {
+                last_sent = current;
+                last_progress = tokio::time::Instant::now();
+            } else if last_progress.elapsed() >= idle_timeout {
+                return err(UPLOAD_FAILED, "the upload timed out");
+            }
+            progress.report(current, size);
         }
     };
     let response = match select(Box::pin(request), Box::pin(watch)).await {
         Either::Left((response, _)) => response.map_err(|error| err(UPLOAD_FAILED, error))?,
-        Either::Right(((), _)) => return Err(err(CANCELLED, "the upload was cancelled")),
+        Either::Right((error, _)) => return Err(error),
     };
     let status = response.status();
     if !status.is_success() {
@@ -464,11 +479,10 @@ pub async fn upload_build(
     let path = owned_build(folder, path)?;
     let url = Url::parse(url).map_err(|error| err(UPLOAD_FAILED, error))?;
     download::validate_url(&url)?;
-    let client = download::build_http_client().map_err(|error| err(UPLOAD_FAILED, error))?;
     if is_cancelled(upload_id) {
         return Err(err(CANCELLED, "the upload was cancelled"));
     }
-    send_form(&client, upload_id, url, fields, &path, progress).await
+    send_form(upload_id, url, fields, &path, progress, UPLOAD_IDLE_TIMEOUT).await
 }
 
 /// Builds a version's `package.bin` to upload, and returns its path, size and
@@ -592,6 +606,13 @@ mod tests {
     // Accepts one request, reads its whole body by Content-Length, answers
     // with `status`, and sends back what it read.
     fn spawn_form_server(status: &'static str) -> (String, mpsc::Receiver<(String, Vec<u8>)>) {
+        spawn_paced_form_server(status, Duration::ZERO)
+    }
+
+    fn spawn_paced_form_server(
+        status: &'static str,
+        delay: Duration,
+    ) -> (String, mpsc::Receiver<(String, Vec<u8>)>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = mpsc::channel();
@@ -616,8 +637,15 @@ mod tests {
                 })
                 .unwrap();
             while request.len() < head_end + length {
-                let read = stream.read(&mut buffer).unwrap();
-                request.extend_from_slice(&buffer[..read]);
+                if !delay.is_zero() {
+                    std::thread::sleep(delay);
+                }
+                let chunk = (head_end + length - request.len()).min(CHUNK_BYTES);
+                let offset = request.len();
+                request.resize(offset + chunk, 0);
+                if stream.read_exact(&mut request[offset..]).is_err() {
+                    return;
+                }
             }
             let reply =
                 format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -835,6 +863,80 @@ mod tests {
     }
 
     #[test]
+    fn an_upload_can_outlast_the_timeout_while_making_progress() {
+        let folder = folder();
+        let path = build_file(folder.path(), &vec![0; 16 * 1024 * 1024]);
+        // A 256 KiB read every 25 ms takes at least 1.6 s to receive 16 MiB.
+        let (url, requests) = spawn_paced_form_server("204 No Content", Duration::from_millis(25));
+        let (mut sink, _) = recording();
+        let timeout = Duration::from_secs(1);
+        let started = std::time::Instant::now();
+        let result = tauri::async_runtime::block_on(send_form(
+            "upload-paced",
+            Url::parse(&url).unwrap(),
+            &fields(),
+            Path::new(&path),
+            &mut sink,
+            timeout,
+        ));
+
+        assert_eq!(result, Ok(()));
+        assert!(started.elapsed() > timeout);
+        let (_, body) = requests.recv().unwrap();
+        assert!(body.len() > 16 * 1024 * 1024);
+    }
+
+    #[test]
+    #[ignore = "uses the full 30-second timeout"]
+    fn a_steady_upload_can_take_more_than_thirty_seconds() {
+        let folder = folder();
+        let path = build_file(folder.path(), &vec![0; 16 * 1024 * 1024]);
+        let (url, _requests) =
+            spawn_paced_form_server("204 No Content", Duration::from_millis(520));
+        let started = std::time::Instant::now();
+
+        let (result, _) = run_upload(folder.path(), &path, &url);
+
+        assert_eq!(result, Ok(()));
+        assert!(started.elapsed() > Duration::from_secs(30));
+    }
+
+    // Leave the connection queued. A large build stalls mid-body
+    // and a small build waits for the HTTP response.
+    fn stalled_upload(upload_id: &str, size: usize, sink: &mut ProgressSink) -> Result<(), String> {
+        let folder = folder();
+        let path = build_file(folder.path(), &vec![0; size]);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}/upload", listener.local_addr().unwrap())).unwrap();
+        tauri::async_runtime::block_on(async {
+            let fields = fields();
+            let post = send_form(
+                upload_id,
+                url,
+                &fields,
+                Path::new(&path),
+                sink,
+                Duration::from_millis(500),
+            );
+            tokio::time::timeout(Duration::from_secs(4), post)
+                .await
+                .unwrap()
+        })
+    }
+
+    #[test]
+    fn an_upload_times_out_when_the_server_stops_reading_or_never_answers() {
+        for size in [16 * 1024 * 1024, 1024] {
+            let (mut sink, _) = recording();
+            let result = stalled_upload("upload-stalled", size, &mut sink);
+            assert_eq!(
+                result,
+                Err("uploadFailed: the upload timed out".to_string())
+            );
+        }
+    }
+
+    #[test]
     fn a_refused_post_fails_the_upload() {
         let folder = folder();
         let path = build_file(folder.path(), b"Project One build");
@@ -845,8 +947,27 @@ mod tests {
         assert_eq!(result, Err("uploadFailed: HTTP 403 Forbidden".to_string()));
     }
 
+    // Only the last cancelled ID is kept, so serialize cancellation tests.
+    static CANCEL_TEST: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_stalled_upload_can_be_cancelled_before_it_times_out() {
+        let _guard = CANCEL_TEST.lock().unwrap();
+        let mut sink = ProgressSink::new(|event| {
+            if event.current > 0 {
+                cancel_publisher_upload("upload-cancel".to_string());
+            }
+        });
+        let result = stalled_upload("upload-cancel", 1024, &mut sink);
+        assert_eq!(
+            result,
+            Err("cancelled: the upload was cancelled".to_string())
+        );
+    }
+
     #[test]
     fn a_cancel_that_comes_before_the_upload_starts_stops_it() {
+        let _guard = CANCEL_TEST.lock().unwrap();
         let folder = folder();
         let path = build_file(folder.path(), b"Project One build");
         let (url, requests) = spawn_form_server("204 No Content");
