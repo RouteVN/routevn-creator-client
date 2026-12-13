@@ -26,14 +26,11 @@ const discardBuild = async ({ projectService, store }) => {
   }
 };
 
-const prepareAgain = async ({ appService, store }) => {
-  const prepared = await appService.prepareBuildUpload({
+const prepareAgain = ({ appService, store }) =>
+  appService.prepareBuildUpload({
     code: store.selectCode(),
     publicationTypes: store.selectPublicationTypes(),
   });
-  store.replacePrepared({ prepared });
-  return prepared;
-};
 
 // The version's package.bin. The project's name, icon and save namespace
 // name it, so no platform's details are needed.
@@ -94,7 +91,12 @@ const runUpload = async (deps, { retry = false } = {}) => {
   store.startRun({ runId });
   render();
   try {
-    let prepared = retry ? await prepareAgain(deps) : store.selectPrepared();
+    let prepared = store.selectPrepared();
+    if (retry) {
+      prepared = await prepareAgain(deps);
+      if (!isCurrent()) return;
+      store.replacePrepared({ prepared });
+    }
     let build = store.selectBuild();
     if (!build) {
       build = await createBuild(deps, { isCurrent });
@@ -104,10 +106,10 @@ const runUpload = async (deps, { retry = false } = {}) => {
       }
       store.setBuild({ build });
     }
-    if (!isCurrent()) return;
     if (isUploadFormExpiring(prepared, Date.now())) {
       prepared = await prepareAgain(deps);
       if (!isCurrent()) return;
+      store.replacePrepared({ prepared });
     }
     store.setStage({ stage: "upload" });
     render();
@@ -183,22 +185,26 @@ export const handleCodeInput = (deps, payload) => {
 export const handleContinueClick = async (deps) => {
   const { appService, store, render } = deps;
   // Enter and Continue both land here; a code is prepared once.
-  if (store.selectPreparing()) return;
+  if (store.selectPrepareId()) return;
   const code = normalizeUploadCode(store.selectCodeInput());
   if (!code) {
     store.showCodeError({ reason: "codeFormat" });
     render();
     return;
   }
-  store.startPrepare();
+  // Even the same code can have a new upload form after reopening.
+  const prepareId = generateId();
+  store.startPrepare({ prepareId });
   render();
   try {
     const prepared = await appService.prepareBuildUpload({
       code,
       publicationTypes: store.selectPublicationTypes(),
     });
+    if (store.selectPrepareId() !== prepareId) return;
     store.setPrepared({ code, prepared });
   } catch (error) {
+    if (store.selectPrepareId() !== prepareId) return;
     store.showCodeError({
       reason: error.reason ?? "unavailable",
       publicationType: error.publicationType,
