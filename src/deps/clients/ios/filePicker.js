@@ -274,6 +274,7 @@ const requestNativeIOSFilePicker = (options = {}) => {
       requestId,
       multiple: options.multiple ?? false,
       accept: resolveAccept(options),
+      maxFileBytes: options.maxFileBytes,
     }).catch((error) => {
       pendingIOSFilePickers.delete(requestId);
       reject(error);
@@ -387,10 +388,13 @@ const cleanupNativePickedFiles = (descriptors = []) => {
   }
 };
 
-const readNativePickedFiles = async (descriptors) => {
+const readNativePickedFiles = async (descriptors, filterSelection) => {
   const files = [];
   try {
-    for (const descriptor of descriptors) {
+    const selected = filterSelection
+      ? filterSelection(descriptors)
+      : descriptors;
+    for (const descriptor of selected) {
       files.push(await readNativePickedFile(descriptor));
     }
   } finally {
@@ -401,7 +405,10 @@ const readNativePickedFiles = async (descriptors) => {
 
 const openNativeFilePicker = async (options = {}) => {
   const descriptors = await requestNativeIOSFilePicker(options);
-  const files = await readNativePickedFiles(descriptors);
+  const files = await readNativePickedFiles(
+    descriptors,
+    options.filterSelection,
+  );
   return options.multiple ? files : files[0] || null;
 };
 
@@ -426,7 +433,10 @@ const openInputFilePicker = async (options = {}) => {
       const files = event.target.files ? Array.from(event.target.files) : [];
 
       try {
-        const clonedFiles = await clonePickedFiles(files);
+        const selected = options.filterSelection
+          ? options.filterSelection(files)
+          : files;
+        const clonedFiles = await clonePickedFiles(selected);
         resolve(options.multiple ? clonedFiles : clonedFiles[0] || null);
       } catch (error) {
         reject(error);

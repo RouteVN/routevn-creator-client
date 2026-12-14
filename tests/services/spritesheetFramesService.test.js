@@ -116,6 +116,32 @@ describe("spritesheetFramesService", () => {
     ]);
   });
 
+  it("rejects an oversized generated PNG before uploading its source frames", async () => {
+    const { service, uploadFiles } = createService();
+    const chunk = new Blob([new Uint8Array(1024 * 1024)]);
+    renderSpritesheetImage.mockResolvedValueOnce(new Blob(Array(51).fill(chunk)));
+    await expect(
+      service.buildSpritesheetFromFrames({
+        frames: [
+          {
+            key: "a",
+            name: "a",
+            width: 16,
+            height: 16,
+            url: "blob:a",
+            file: new File(["a"], "a.png"),
+          },
+        ],
+        clips: [clip([{ key: "e1", frameKey: "a", hold: 1 }])],
+        name: "Sheet One",
+      }),
+    ).rejects.toMatchObject({
+      code: "asset_file_too_large",
+      fileName: "Sheet One.png",
+    });
+    expect(uploadFiles).not.toHaveBeenCalled();
+  });
+
   it("refuses a sheet larger than the device can show", async () => {
     const { service, uploadFiles } = createService();
 

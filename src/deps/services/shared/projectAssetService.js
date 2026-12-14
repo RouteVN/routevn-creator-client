@@ -1,3 +1,4 @@
+import { assertAssetFilesFit } from "../../../internal/assetFileSize.js";
 import {
   getMaxTextureSize,
   assertImageTextureDimensions,
@@ -616,6 +617,7 @@ export const createProjectAssetService = ({
 
     async uploadFiles(files, options = {}) {
       const fileArray = Array.isArray(files) ? files : Array.from(files);
+      assertAssetFilesFit(fileArray);
       const results = await processWithConcurrency(
         fileArray,
         async (file) => {

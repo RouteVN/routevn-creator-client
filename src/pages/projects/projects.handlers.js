@@ -445,6 +445,7 @@ export const handleTemplateFileOpen = async (deps) => {
   try {
     file = await appService.pickFiles({
       accept: TEMPLATE_FILE_ACCEPT,
+      purpose: "archive",
       multiple: false,
     });
   } catch {

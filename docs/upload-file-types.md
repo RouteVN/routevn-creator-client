@@ -33,6 +33,19 @@ If an uploadable file type changes, update this document in the same PR.
    The pending card's `resolvedItemId` and the created repository item's id
    must match.
 
+## File size
+
+A project asset can be up to 52,428,800 bytes (shown as 50 MB). Creator checks
+each selected or dropped file before decoding, previewing, or storing it.
+One alert names the oversized files. For audio, it suggests exporting a
+smaller `.ogg` file. Independent files within the limit continue, even when
+their combined size exceeds 50 MB.
+
+A spritesheet atlas JSON and its PNG pages are one import. An oversized member
+blocks that import. A rejected replacement keeps the current asset. Asset packs
+and project templates use their own archive limits and check individual members
+separately.
+
 ## Validation Layers
 
 ### 1. Picker / Drop Surface

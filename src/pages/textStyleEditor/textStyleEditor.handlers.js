@@ -1,3 +1,4 @@
+import { filterAssetUploadFiles } from "../../internal/ui/assetUploadValidation.js";
 import { concatMap, debounceTime, filter, from } from "rxjs";
 import { buildFontResourceDataFromUploadResult } from "../../deps/services/shared/resourceImports.js";
 import {
@@ -573,7 +574,10 @@ const showInvalidFontFormatAlert = (deps) => {
 export const handleFontFileSelected = async (deps, payload) => {
   const { appService, projectService, render, store } = deps;
   const copy = selectCopy(deps);
-  const [file] = payload._event.detail.files ?? [];
+  const [file] = filterAssetUploadFiles(
+    deps,
+    payload._event.detail.files ?? [],
+  );
   if (!file) {
     return;
   }

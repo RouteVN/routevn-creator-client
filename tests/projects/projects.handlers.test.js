@@ -702,6 +702,7 @@ describe("projects create dialog", () => {
 
     expect(deps.appService.pickFiles).toHaveBeenCalledWith({
       accept: ".zip,application/zip",
+      purpose: "archive",
       multiple: false,
     });
     expect(deps.appService.readProjectTemplateFileInfo).toHaveBeenCalledWith({
