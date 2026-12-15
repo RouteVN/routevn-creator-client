@@ -216,6 +216,11 @@ const readAssetCounts = (assetCounts) =>
     isPositiveInteger(assetCounts[assetType]),
   ).map((assetType) => ({ assetType, count: assetCounts[assetType] }));
 
+const readCategories = (categories) =>
+  Array.isArray(categories)
+    ? Object.keys(ASSET_CATEGORIES).filter((id) => categories.includes(id))
+    : [];
+
 // The app has no purchases, so it shows and opens free packs only. A card
 // carries the title, summary, cover, asset counts, release date and creator.
 // The description comes with the pack's details. The creator's avatar comes
@@ -243,11 +248,7 @@ const readPack = (
     title: data.title,
     // A pack published without a summary has none.
     summary: typeof data.summary === "string" ? data.summary.trim() : "",
-    categories: Array.isArray(data.categories)
-      ? Object.keys(ASSET_CATEGORIES).filter((id) =>
-          data.categories.includes(id),
-        )
-      : [],
+    categories: readCategories(data.categories),
     assetCounts,
     assetCount: assetCounts.reduce((total, { count }) => total + count, 0),
     coverUrl: fileUrls.get(data.coverFileId),
@@ -497,7 +498,13 @@ export const createAssetStoreClient = ({
   return {
     // `query` matches pack titles and creator names; empty lists every pack.
     // `assetTypes` lists packs with assets of any of the types.
-    async listAssetPacks({ cursor, query, category, assetTypes = [] } = {}) {
+    async listAssetPacks({
+      cursor,
+      query,
+      category,
+      categories,
+      assetTypes = [],
+    } = {}) {
       if (
         category != null &&
         (typeof category !== "string" ||
@@ -505,9 +512,19 @@ export const createAssetStoreClient = ({
       ) {
         throw unavailable(new Error("Invalid asset category."));
       }
+      const selected = readCategories(categories);
+      if (
+        categories !== undefined &&
+        (category != null ||
+          selected.length === 0 ||
+          selected.length !== categories.length)
+      ) {
+        throw unavailable(new Error("Invalid asset categories."));
+      }
       const trimmedQuery = query?.trim().slice(0, MAX_QUERY_LENGTH);
       const result = await call("assetStore.listAssetPacks", {
-        category,
+        category: selected.length === 1 ? selected[0] : category,
+        categories: selected.length > 1 ? selected : undefined,
         query: trimmedQuery ? trimmedQuery : null,
         pricingType: "FREE",
         assetTypes: assetTypes.length > 0 ? assetTypes : null,
@@ -518,13 +535,16 @@ export const createAssetStoreClient = ({
       }
       // Cards draw their cover and avatar small.
       const fileUrls = readFileUrls(result.files, { small: true });
-      return {
+      const page = {
         packs: result.items
           .filter(isObject)
           .map((item) => readPack(item, fileUrls))
           .filter(Boolean),
         nextCursor: isText(result.nextCursor) ? result.nextCursor : undefined,
       };
+      if (cursor == null)
+        page.availableCategories = readCategories(result.availableCategories);
+      return page;
     },
 
     // A person opening the pack's page: the pack, its package's manifest

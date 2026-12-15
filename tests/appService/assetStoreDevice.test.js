@@ -110,6 +110,27 @@ describe("asset store views and downloads", () => {
     },
   );
 
+  it.each(["web", "tauri"])(
+    "keeps multiple categories in one search through the %s service",
+    async (platform) => {
+      const { appService, sent } = startApp({ platform, userAgent: WINDOWS });
+      await appService.listAssetStorePacks({
+        query: "  Door ",
+        categories: ["soundEffects", "itemsProps"],
+        cursor: "next",
+      });
+      expect(sent()).toEqual([
+        {
+          query: "Door",
+          categories: ["itemsProps", "soundEffects"],
+          assetTypes: null,
+          pricingType: "FREE",
+          page: { cursor: "next", limit: 20 },
+        },
+      ]);
+    },
+  );
+
   it("names the desktop app, its channel and its version on a pack's view", async () => {
     const { appService, sent } = startApp({
       platform: "tauri",

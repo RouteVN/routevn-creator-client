@@ -195,8 +195,20 @@ export const createAppServiceCore = ({
     },
 
     // Free packs from the RouteVN asset store, newest first.
-    listAssetStorePacks({ cursor, query, category, assetTypes } = {}) {
-      return assetStore.listAssetPacks({ cursor, query, category, assetTypes });
+    listAssetStorePacks({
+      cursor,
+      query,
+      category,
+      categories,
+      assetTypes,
+    } = {}) {
+      return assetStore.listAssetPacks({
+        cursor,
+        query,
+        category,
+        categories,
+        assetTypes,
+      });
     },
 
     // An asset store creator's profile (name, avatar, bio and links) and

@@ -289,7 +289,42 @@ describe("assetStoreClient", () => {
       cursor: null,
       limit: 20,
     });
-    expect(page).toEqual({ packs: [], nextCursor: undefined });
+    expect(page).toEqual({
+      packs: [],
+      availableCategories: [],
+      nextCursor: undefined,
+    });
+  });
+
+  it("reads available categories independently of matches for a single selection", async () => {
+    const { client, fetchImpl } = createClient(() =>
+      rpcResponse({
+        result: {
+          items: [],
+          files: [],
+          availableCategories: [
+            "itemsProps",
+            "future",
+            "itemsProps",
+            "backgrounds",
+          ],
+        },
+      }),
+    );
+    const page = await client.listAssetPacks({
+      categories: ["itemsProps"],
+      query: "Nothing",
+    });
+    expect(page.availableCategories).toEqual(["backgrounds", "itemsProps"]);
+    expect(sentParams(fetchImpl)).toEqual([
+      {
+        query: "Nothing",
+        category: "itemsProps",
+        pricingType: "FREE",
+        assetTypes: null,
+        page: { cursor: null, limit: 20 },
+      },
+    ]);
   });
 
   it("sends a trimmed search query of at most 100 characters", async () => {
@@ -344,6 +379,23 @@ describe("assetStoreClient", () => {
       expect(fetchImpl).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    { categories: [] },
+    { categories: null },
+    { categories: "soundEffects" },
+    { categories: ["soundEffects", "soundEffects"] },
+    { categories: ["unknown", "soundEffects"] },
+    { category: "fonts", categories: ["soundEffects"] },
+  ])("refuses an ambiguous category selection %j", async (options) => {
+    const { client, fetchImpl } = createClient(() =>
+      rpcResponse({ result: { items: [], files: [] } }),
+    );
+    await expect(client.listAssetPacks(options)).rejects.toMatchObject({
+      code: "asset_store_unavailable",
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
 
   it("sends the chosen asset types", async () => {
     const { client, fetchImpl } = createClient(() =>
