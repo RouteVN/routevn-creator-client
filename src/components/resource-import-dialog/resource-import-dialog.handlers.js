@@ -101,16 +101,23 @@ const loadCatalog = async (deps, { cursor } = {}) => {
       categories: store.selectCatalogCategories(),
     });
     if (store.selectCatalogRequestId() !== requestId) return;
-    if (
-      cursor === undefined &&
-      page.availableCategories &&
-      !store.selectPickerOpen()
-    ) {
+    if (cursor === undefined && page.availableCategories) {
       store.setAvailableCategories({ ids: page.availableCategories });
-      const categories = store.selectStockedSelection();
-      if (!sameCategories(categories, store.selectCatalogCategories())) {
-        store.setCatalogCategories({ categories });
-        return loadCatalog(deps);
+      if (!store.selectPickerOpen()) {
+        const current = store.selectCatalogCategories();
+        const categories = store.selectStockedSelection({
+          categories: current,
+        });
+        if (
+          !store.selectHasChoices() &&
+          refs.categoryButton?.matches(":focus")
+        ) {
+          refs.storeSearchInput.focus();
+        }
+        if (!sameCategories(categories, current)) {
+          store.setCatalogCategories({ categories });
+          return loadCatalog(deps);
+        }
       }
     }
     store.setCatalogPage({ packs: page.packs, nextCursor: page.nextCursor });
@@ -333,11 +340,17 @@ export const handleCategoryOpen = (deps) => {
   refs.categoryPicker.querySelector('[aria-pressed="true"]').focus();
 };
 
-export const handleCategoryDismiss = (deps) => {
+const finishCategoryPicker = (deps, categories) => {
   const { store, refs, render } = deps;
   store.closeCategoryPicker();
   render();
-  refs.categoryButton.focus();
+  (refs.categoryButton ?? refs.storeSearchInput).focus();
+  return changeCategories(deps, store.selectStockedSelection({ categories }));
+};
+
+export const handleCategoryDismiss = (deps) => {
+  const { store } = deps;
+  return finishCategoryPicker(deps, store.selectCatalogCategories());
 };
 
 export const handleCategoryFocus = (deps, payload) => {
@@ -358,14 +371,12 @@ export const handleCategoryToggle = ({ store, render }) => {
 
 export const handleCategoryApply = (deps) => {
   const { store } = deps;
-  const categories = store.selectAppliedDraft();
-  handleCategoryDismiss(deps);
-  return changeCategories(deps, categories);
+  return finishCategoryPicker(deps, store.selectAppliedDraft());
 };
 
 export const handleCategoryClear = (deps) => {
   const { refs } = deps;
-  refs.categoryButton.focus();
+  (refs.categoryButton ?? refs.storeSearchInput).focus();
   return changeCategories(deps, undefined);
 };
 
@@ -390,7 +401,10 @@ export const handleLoadMorePacks = (deps) => {
 // counts none. Each import started counts one download.
 const openPack = async (deps, packId, previous) => {
   const { appService, projectService, store, render, refs } = deps;
-  if (store.selectStep() === "creator") stopCreatorLoad(deps);
+  if (store.selectStep() === "creator") {
+    store.setCreatorScrollTop({ scrollTop: refs.creatorScroll.scrollTop });
+    stopCreatorLoad(deps);
+  }
   if (store.selectStep() === "store") {
     store.setCatalogScrollTop({ scrollTop: refs.catalogScroll.scrollTop });
   }
@@ -469,6 +483,7 @@ export const handlePackBack = (deps) => {
   store.returnFromPackPage();
   if (store.selectStep() === "creator") {
     resumeCreator(deps);
+    refs.creatorScroll.scrollTop = store.selectCreatorScrollTop();
   } else {
     render();
   }
@@ -477,7 +492,7 @@ export const handlePackBack = (deps) => {
   }
   const grid =
     store.selectStep() === "store" ? refs.packGrid : refs.creatorPackGrid;
-  const cards = [...grid.querySelectorAll("[data-pack-id]")];
+  const cards = Array.from(grid?.querySelectorAll("[data-pack-id]") ?? []);
   const origin = cards.find((card) => card.dataset.packId === packId);
   const target =
     origin ?? cards[0] ?? refs.categoryButton ?? refs.storeSearchInput;
@@ -529,15 +544,19 @@ const resumeCreator = (deps) => {
 };
 
 const openCreator = (deps, creatorId) => {
-  const { store } = deps;
+  const { store, refs } = deps;
+  let loading;
   if (
     store.selectCreatorId() === creatorId &&
     store.selectCreatorStatus() === "ready"
   ) {
     store.reopenCreatorPage();
-    return resumeCreator(deps);
+    loading = resumeCreator(deps);
+  } else {
+    loading = loadCreator(deps, creatorId);
   }
-  return loadCreator(deps, creatorId);
+  refs.creatorScroll.focus();
+  return loading;
 };
 
 export const handlePackCreatorClick = (deps) => {
@@ -620,12 +639,13 @@ export const handleDialogContentPointerDown = (deps, payload) => {
 };
 
 export const handleCreatorBack = (deps) => {
-  const { store, render } = deps;
+  const { store, render, refs } = deps;
   const previous = store.selectPackToRestore();
   stopCreatorLoad(deps);
   store.returnFromCreatorPage();
   if (previous?.pack) return openPack(deps, previous.pack.id, previous);
   render();
+  refs.packHeading.focus();
 };
 
 export const handleCreatorRetry = (deps) => {

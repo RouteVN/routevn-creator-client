@@ -453,7 +453,8 @@ const createStoreDeps = () => {
     refs: {
       packScroll: { scrollTop: 0 },
       catalogScroll: { scrollTop: 0 },
-      categoryButton: { focus: vi.fn() },
+      categoryButton: { focus: vi.fn(), matches: vi.fn() },
+      creatorScroll: { focus: vi.fn(), scrollTop: 0 },
       categoryPicker: { querySelector: () => ({ focus: vi.fn() }) },
       storeSearchInput: { focus: vi.fn() },
       packHeading: { focus: vi.fn() },

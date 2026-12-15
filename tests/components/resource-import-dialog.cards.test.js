@@ -43,36 +43,18 @@ const pack = {
   creator,
 };
 
-// How a card clips its summary: the line clamp and the overflow of the
-// element that clamps it, between the summary text and the card. An element's
-// inline style is read as rtgl-text leaves it once connected; its class's
-// rules come from the view's styles, which jsdom does not apply.
-const summaryClip = (card) => {
-  const summaryText = [...card.querySelectorAll("rtgl-text")].find(
-    (text) => text.textContent.trim() === longSummary,
+// jsdom does not apply the constructed stylesheet. Check the rule against
+// the elements rendered by both real grids.
+const expectClamped = (element) => {
+  const rule = Object.keys(view.styles).find(
+    (selector) =>
+      selector.includes(".cardSummary") && element.matches(selector),
   );
-  for (
-    let element = summaryText;
-    element !== card;
-    element = element.parentElement
-  ) {
-    const style = { ...view.styles[`.${element.classList[0]}`] };
-    for (const declaration of (element.getAttribute("style") ?? "").split(
-      ";",
-    )) {
-      const [property, value] = declaration
-        .split(":")
-        .map((part) => part.trim());
-      if (property) style[property] = value;
-    }
-    if (style["-webkit-line-clamp"]) {
-      return {
-        lines: String(style["-webkit-line-clamp"]),
-        overflow: style.overflow ?? "visible",
-      };
-    }
-  }
-  return undefined;
+  expect(rule).toBeDefined();
+  expect(view.styles[rule]).toMatchObject({
+    "-webkit-line-clamp": "2",
+    overflow: "hidden",
+  });
 };
 
 beforeAll(() => {
@@ -112,7 +94,7 @@ describe("resource-import-dialog store cards", () => {
   it("keeps the picker title inset at the inline start in RTL on desktop and phone", () => {
     const styles = view.styles;
     for (const [rules, inset] of [
-      [styles, "24px 18px"],
+      [styles, "24px 14px"],
       [styles["@media (max-width: 768px)"], "16px 10px"],
     ]) {
       expect(rules[".pickerHeader"]["padding-inline"]).toBe(inset);
@@ -120,7 +102,7 @@ describe("resource-import-dialog store cards", () => {
     }
   });
 
-  it("gives every card's summary two lines' space, so the creator sits at the same place with one line, two or none", () => {
+  it("omits blank summaries and aligns creator bylines within a row", () => {
     const dialog = document.createElement(
       "rvn-resource-import-dialog-cards-test",
     );
@@ -155,23 +137,17 @@ describe("resource-import-dialog store cards", () => {
       expect(Object.keys(boxes)).toEqual(["pack-1", "pack-2", "pack-3"]);
       expect(boxes["pack-1"].textContent.trim()).toBe(longSummary);
       expect(boxes["pack-2"].textContent.trim()).toBe("One line.");
-      expect(boxes["pack-3"].textContent).toBe("");
-      // Each box comes right before the creator.
-      for (const box of Object.values(boxes)) {
+      expect(boxes["pack-3"]).toBeNull();
+      for (const box of [boxes["pack-1"], boxes["pack-2"]]) {
         expect(box.nextElementSibling.textContent).toContain("Creator One");
       }
     }
-    // Two lines of the summary's text, however many it fills.
-    expect(view.styles[".cardSummary"]).toMatchObject({
-      height: "calc(2 * var(--sm-line-height))",
-      "line-height": "var(--sm-line-height)",
-      flex: "0 0 auto",
-    });
+    expect(view.styles[".cardByline"]["margin-top"]).toBe("auto");
 
     dialog.remove();
   });
 
-  it("keeps a long title and a long creator name to one line each, ending in an ellipsis, on the store list and a creator page", () => {
+  it("allows two title lines and truncates the creator on both grids", () => {
     const dialog = document.createElement(
       "rvn-resource-import-dialog-cards-test",
     );
@@ -198,16 +174,11 @@ describe("resource-import-dialog store cards", () => {
       textOverflow: "ellipsis",
       minWidth: "0",
     };
-    const expectOneLineTitleAndCreator = (card) => {
-      const texts = [...card.querySelectorAll("rtgl-text")];
-      const title = texts[0];
-      const creatorName = texts.at(-1);
+    const expectTitleAndCreator = (card) => {
+      const title = card.querySelector(".cardTitle");
+      const creatorName = card.querySelector(".cardByline rtgl-text");
       expect(title.textContent).toBe(longPack.title);
-      expect(lineOf(title)).toMatchObject({
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-      });
+      expectClamped(title);
       expect(creatorName.textContent).toBe(longCreator.name);
       // The name shrinks beside the avatar, so its ellipsis shows.
       expect(lineOf(creatorName)).toEqual(oneLine);
@@ -216,7 +187,7 @@ describe("resource-import-dialog store cards", () => {
     dialog.store.startCatalogLoad({ requestId: "request-1" });
     dialog.store.setCatalogPage({ packs: [longPack] });
     dialog.render();
-    expectOneLineTitleAndCreator(
+    expectTitleAndCreator(
       dialog.shadowRoot.querySelector("#packGrid [data-pack-id]"),
     );
 
@@ -229,7 +200,7 @@ describe("resource-import-dialog store cards", () => {
       packs: [longPack],
     });
     dialog.render();
-    expectOneLineTitleAndCreator(
+    expectTitleAndCreator(
       dialog.shadowRoot.querySelector("#creatorPackGrid [data-pack-id]"),
     );
 
@@ -247,7 +218,7 @@ describe("resource-import-dialog store cards", () => {
 
     const card = dialog.shadowRoot.querySelector("#packGrid [data-pack-id]");
     expect(card.textContent).toContain("Creator One");
-    expect(summaryClip(card)).toEqual({ lines: "2", overflow: "hidden" });
+    expectClamped(card.querySelector(".cardSummary"));
 
     dialog.remove();
   });
@@ -271,7 +242,7 @@ describe("resource-import-dialog store cards", () => {
       "#creatorPackGrid [data-pack-id]",
     );
     expect(card.textContent).toContain("Creator One");
-    expect(summaryClip(card)).toEqual({ lines: "2", overflow: "hidden" });
+    expectClamped(card.querySelector(".cardSummary"));
 
     dialog.remove();
   });

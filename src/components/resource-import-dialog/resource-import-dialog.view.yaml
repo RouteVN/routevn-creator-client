@@ -157,6 +157,7 @@ refs:
         handler: handleLicenseHintBlur
       click:
         handler: handleLicenseHintShow
+  creatorScroll: {}
   creatorBackButton:
     eventListeners:
       click:
@@ -232,6 +233,8 @@ styles:
     '#packInfo':
       position: static
       order: -1
+  '#catalogStatus + #catalogScroll':
+    padding-top: 10px
   '#catalogStatus':
     position: absolute
     width: 1px
@@ -328,7 +331,7 @@ styles:
     flex: none
     gap: 9px
     padding: 0 11px
-    border: 1px solid color-mix(in srgb, var(--ring) 85%, var(--background))
+    border: 1px solid var(--ring)
     border-radius: 6px
   '.storeSearch':
     color: var(--muted-foreground)
@@ -462,6 +465,8 @@ styles:
     outline: 2px solid var(--ring)
     outline-offset: 2px
   '@media (max-width: 768px)':
+    '#catalogStatus + #catalogScroll':
+      padding-top: 0
     '.storeFilters':
       width: 100%
       flex-direction: row
@@ -753,7 +758,7 @@ template:
                                   - rtgl-button#packImportButton v=pr w=f ?disabled=${pack.importDisabled}: ${pack.importLabel}
                       - 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
           - $if isCreatorStep && !isBusy:
-              - 'rtgl-view d=v w=f h=1fg ah=c sv sbv=touch style="min-height: 0;"':
+              - 'rtgl-view#creatorScroll tabindex=-1 d=v w=f h=1fg ah=c sv sbv=touch style="min-height: 0;"':
                   - 'rtgl-view d=v g=xl p=lg style="box-sizing: border-box; width: 100%; max-width: 1200px;"':
                       - rtgl-view d=h w=f av=c:
                           - 'rtgl-button#creatorBackButton sq pre=chevronLeft v=ol aria-label="${creator.backLabel}" title="${creator.backLabel}"': null

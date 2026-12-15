@@ -59,6 +59,7 @@ const createCreatorState = () => ({
   id: undefined,
   requestId: undefined,
   profile: undefined,
+  scrollTop: 0,
   nextCursor: undefined,
   error: undefined,
   packs: [],
@@ -462,6 +463,7 @@ export const createInitialState = () => ({
   // The URL typed on the URL step, kept when the step shows again.
   urlValue: "",
   availableCategories: [],
+  pendingCategories: undefined,
   categoryDraft: undefined,
   catalog: createCatalogState(),
   planPackId: undefined,
@@ -510,6 +512,7 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.sourceName = undefined;
     state.urlValue = "";
     state.availableCategories = [];
+    state.pendingCategories = undefined;
     state.categoryDraft = undefined;
     state.catalog = createCatalogState({
       categories: initialCategories(props.storeContext),
@@ -536,6 +539,7 @@ export const endCatalogSession = ({ state }) => {
   state.history = [];
   state.catalog = createCatalogState();
   state.availableCategories = [];
+  state.pendingCategories = undefined;
   state.categoryDraft = undefined;
 };
 
@@ -562,7 +566,11 @@ export const setCatalogCategories = ({ state }, { categories }) => {
 };
 
 export const setAvailableCategories = ({ state }, { ids }) => {
-  state.availableCategories = stockedCategories(ids);
+  const available = stockedCategories(ids);
+  // A pending search can finish during editing. Keep the buttons stable
+  // until the user applies or dismisses the draft.
+  if (state.categoryDraft) state.pendingCategories = available;
+  else state.availableCategories = available;
 };
 
 export const openCategoryPicker = ({ state }) => {
@@ -573,6 +581,10 @@ export const openCategoryPicker = ({ state }) => {
 
 export const closeCategoryPicker = ({ state }) => {
   state.categoryDraft = undefined;
+  if (state.pendingCategories) {
+    state.availableCategories = state.pendingCategories;
+    state.pendingCategories = undefined;
+  }
 };
 
 export const toggleAllCategories = ({ state }) => {
@@ -867,6 +879,10 @@ export const startCreatorLoad = (
   state.creator.requestId = requestId;
 };
 
+export const setCreatorScrollTop = ({ state }, { scrollTop }) => {
+  state.creator.scrollTop = scrollTop;
+};
+
 export const cancelCreatorLoad = ({ state }) => {
   state.creator.requestId = undefined;
 };
@@ -1048,12 +1064,14 @@ export const selectSearchPending = ({ state }) =>
   state.catalog.status === "typing";
 export const selectCatalogScrollTop = ({ state }) => state.catalog.scrollTop;
 export const selectCatalogCategories = ({ state }) => state.catalog.categories;
+export const selectHasChoices = ({ state }) =>
+  state.availableCategories.length > 0;
 export const selectPickerOpen = ({ state }) =>
   state.categoryDraft !== undefined;
 export const selectAppliedDraft = ({ state }) =>
   appliedCategories(state.availableCategories, state.categoryDraft);
-export const selectStockedSelection = ({ state }) =>
-  appliedCategories(state.availableCategories, state.catalog.categories);
+export const selectStockedSelection = ({ state }, { categories }) =>
+  appliedCategories(state.availableCategories, categories);
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
@@ -1069,6 +1087,7 @@ export const selectKeepPackOnBack = ({ state }) =>
 export const selectPackToRestore = ({ state }) =>
   state.pack ? undefined : state.history.at(-1);
 export const selectPack = ({ state }) => state.pack;
+export const selectCreatorScrollTop = ({ state }) => state.creator.scrollTop;
 export const selectCreatorId = ({ state }) => state.creator.id;
 export const selectCreatorStatus = ({ state }) => state.creator.status;
 export const selectCreatorNextCursor = ({ state }) => state.creator.nextCursor;

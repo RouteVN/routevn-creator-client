@@ -186,6 +186,54 @@ describe("Asset Store from the resource toolbar", () => {
     expect(find('[data-pack-id="legacy"]')).not.toBeNull();
     expect(find("#catalogStatus").textContent).toContain("1");
   });
+  it("can clear a default before the inventory request completes", async () => {
+    let finish;
+    const list = (appService.listAssetStorePacks = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValue({ packs: [pack("all")], availableCategories: [] }));
+    const { find, root } = await openStore(resourceAction("characters", false));
+    find("#categoryClear").click();
+    await settle();
+    finish({ packs: [pack("stale")], availableCategories });
+    await settle();
+    expect(root.activeElement).toBe(find("#storeSearchInput"));
+    expect(find("#categoryHeading")).toBeNull();
+    expect(find("[data-pack-id=all]")).not.toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the draft stable and reconciles new inventory on dismissal", async () => {
+    let finish;
+    appService.listAssetStorePacks = vi
+      .fn()
+      .mockResolvedValueOnce({ packs: [pack("first")], availableCategories })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+    const { find, root } = await openStore();
+    await settle();
+    const input = find("#storeSearchInput");
+    input.value = "sound";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    find("#categoryButton").click();
+    finish({ packs: [pack("second")], availableCategories: [] });
+    await settle();
+    expect(find("[data-category=soundEffects]")).not.toBeNull();
+    find("#categoryClose").click();
+    expect(root.activeElement).toBe(input);
+    expect(find("#categoryButton")).toBeNull();
+    expect(find("[data-pack-id=second]")).not.toBeNull();
+    expect(input.value).toBe("sound");
+  });
+
   it.each([
     ["characters", "characters", "Characters"],
     ["characterSprites", "characters", "Characters"],
@@ -544,10 +592,16 @@ describe("Asset Store from the resource toolbar", () => {
       requestId: expect.any(String),
     });
     expect(find("#creatorPackGrid .cardCategories")).toBeNull();
+    expect(root.activeElement).toBe(find("#creatorScroll"));
+    find("#creatorScroll").scrollTop = 820;
     find('#creatorPackGrid [data-pack-id="legacy"]').click();
     await settle();
     expect(find("#packCategories")).toBeNull();
     find("#packBackButton").click();
+    expect(find("#creatorScroll").scrollTop).toBe(820);
+    expect(root.activeElement).toBe(
+      find('#creatorPackGrid [data-pack-id="legacy"]'),
+    );
     find("#creatorBackButton").click();
     await settle();
     expect(find("#packCategories").textContent).toContain("Sound Effects");
