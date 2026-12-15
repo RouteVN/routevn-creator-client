@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { createComponent } from "@rettangoli/fe";
+import { createComponent, createI18nRuntime } from "@rettangoli/fe";
 import yaml from "js-yaml";
 import { parse } from "jempl";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -8,11 +8,17 @@ import * as dialogHandlers from "../../src/components/resource-import-dialog/res
 import * as dialogStore from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
 import * as actionHandlers from "../../src/components/resourceImportAction/resourceImportAction.handlers.js";
 import * as actionStore from "../../src/components/resourceImportAction/resourceImportAction.store.js";
+import { renderViewYaml } from "../support/renderView.js";
 import Subject from "../../src/deps/subject.js";
 
+const i18nRuntime = createI18nRuntime({
+  defaultLocale: "en",
+  locales: ["en"],
+  initialCatalogs: { en: yaml.load(readFileSync("src/i18n/en.yaml", "utf8")) },
+});
 const appService = {};
 const projectService = {};
-const mountComponent = (name, handlers, store) => {
+const mountComponent = (name, handlers, store, methods) => {
   const read = (type) => {
     const file = `../../src/components/${name}/${name}.${type}.yaml`;
     return yaml.load(readFileSync(new URL(file, import.meta.url), "utf8"));
@@ -23,27 +29,64 @@ const mountComponent = (name, handlers, store) => {
   customElements.define(
     schema.componentName,
     createComponent(
-      { handlers, schema, store, view },
-      { appService, projectService, subject: new Subject() },
+      { handlers, methods, schema, store, view },
+      {
+        appService,
+        projectService,
+        __rtglI18nRuntime: i18nRuntime,
+        subject: new Subject(),
+      },
     ),
   );
 };
 
-beforeAll(() => {
+beforeAll(async () => {
   globalThis.CSSStyleSheet = class CSSStyleSheet {
     replaceSync() {}
   };
   mountComponent("resource-import-dialog", dialogHandlers, dialogStore);
   mountComponent("resourceImportAction", actionHandlers, actionStore);
+  for (const name of [
+    "mediaResourcesView",
+    "catalogResourcesView",
+    "charactersResourcesView",
+    "textStyleResourcesView",
+    "groupVariablesView",
+  ]) {
+    const handlers = await import(
+      `../../src/components/${name}/${name}.handlers.js`
+    );
+    const store = await import(`../../src/components/${name}/${name}.store.js`);
+    const methods =
+      name === "charactersResourcesView"
+        ? undefined
+        : await import(`../../src/components/${name}/${name}.methods.js`);
+    mountComponent(name, handlers, store, methods);
+  }
 });
 
 afterEach(() => document.body.replaceChildren());
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const openStore = async () => {
+const resourceAction = (page, showMobileTopTabs) => {
+  if (page && page !== "other") {
+    const template = document.createElement("template");
+    template.innerHTML = renderViewYaml(`src/pages/${page}/${page}.view.yaml`, {
+      showMobileTopTabs,
+    });
+    const toolbar = template.content.querySelector(
+      "rvn-media-resources-view,rvn-catalog-resources-view,rvn-characters-resources-view,rvn-text-style-resources-view,rvn-group-variables-view",
+    );
+    document.body.append(toolbar);
+    return toolbar.shadowRoot.querySelector("rvn-resource-import-action");
+  }
   const action = document.createElement("rvn-resource-import-action");
+  if (page) action.setAttribute("store-context", page);
   document.body.append(action);
+  return action;
+};
+const openStore = async (action = resourceAction()) => {
   action.shadowRoot.querySelector("#storeButton").click();
   const root = action.shadowRoot.querySelector("#importDialog").shadowRoot;
   const find = (selector) => root.querySelector(selector);
@@ -58,6 +101,99 @@ const pack = (id) => ({
 });
 
 describe("Asset Store from the resource toolbar", () => {
+  it.each([
+    ["characters", "characters", "Characters"],
+    ["characterSprites", "characters", "Characters"],
+    ["fonts", "fonts", "Fonts"],
+    ["videos", "videos", "Videos"],
+    ["layouts", "uiIcons", "UI & Icons"],
+    ["animations", "visualEffects", "Visual Effects"],
+    ["particles", "visualEffects", "Visual Effects"],
+    ...[
+      "sounds",
+      "images",
+      "spritesheets",
+      "textStyles",
+      "colors",
+      "transforms",
+      "variables",
+      "other",
+      undefined,
+    ].map((page) => [page, undefined, "All Assets"]),
+  ])(
+    "opens from %s with the matching first page",
+    async (page, category, label) => {
+      const list = (appService.listAssetStorePacks = vi.fn(
+        async ({ category }) => ({
+          packs: [pack(category ?? "everything")],
+        }),
+      ));
+      for (const mobile of [false, true]) {
+        list.mockClear();
+        const { find } = await openStore(resourceAction(page, mobile));
+        await settle();
+        expect(find("#categoryHeading").textContent).toBe(label);
+        expect(list).toHaveBeenCalledExactlyOnceWith({
+          category,
+          query: "",
+          cursor: undefined,
+        });
+        expect(find("[data-pack-id]").dataset.packId).toBe(
+          category ?? "everything",
+        );
+        document.body.replaceChildren();
+      }
+    },
+  );
+
+  it("lets an empty default change and ignores an old search after reopening", async () => {
+    let finish;
+    const late = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const list = (appService.listAssetStorePacks = vi
+      .fn()
+      .mockResolvedValueOnce({ packs: [] })
+      .mockResolvedValueOnce({ packs: [pack("all")], nextCursor: "more" })
+      .mockReturnValueOnce(late)
+      .mockResolvedValueOnce({ packs: [pack("video")] }));
+    const action = resourceAction("fonts", false);
+    const { find } = await openStore(action);
+    await settle();
+    find("#showAllAssets").click();
+    await settle();
+    expect(find("#categoryHeading").textContent).toBe("All Assets");
+    const input = find("#storeSearchInput");
+    input.value = "waves";
+    input.dispatchEvent(new Event("input"));
+    find("#categoryButton").click();
+    find('[data-category="ambience"]').click();
+    expect(list).toHaveBeenLastCalledWith({
+      query: "waves",
+      category: "ambience",
+      cursor: undefined,
+    });
+    action.storeContext = "videos";
+    await settle();
+    expect(find("#categoryHeading").textContent).toBe("Ambience");
+    find("#dialogCloseButton").click();
+    await settle();
+    await vi.waitFor(() => expect(find("#dialog[open]")).toBeNull());
+    const fresh = await openStore(action);
+    finish({ packs: [pack("late")], nextCursor: "old" });
+    await settle();
+    expect(list).toHaveBeenCalledTimes(4);
+    expect(list).toHaveBeenLastCalledWith({
+      query: "",
+      category: "videos",
+      cursor: undefined,
+    });
+    expect(fresh.find("#categoryHeading").textContent).toBe("Videos");
+    expect(fresh.find("#storeSearchInput").value).toBe("");
+    expect(fresh.find("[data-pack-id]").dataset.packId).toBe("video");
+    expect(fresh.find("#loadMorePacksButton")).toBeNull();
+  });
+
   it("shows the current category, keeps focus and loaded pages on dismissal or reselect", async () => {
     const list = (appService.listAssetStorePacks = vi
       .fn()

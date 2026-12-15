@@ -35,6 +35,17 @@ const FIRST_STEP_BY_SOURCE = Object.freeze({
   url: URL_STEP,
 });
 
+// Only unambiguous entry points narrow the first page of a new session.
+const INITIAL_CATEGORY = new Map([
+  ["characters", "characters"],
+  ["characterSprites", "characters"],
+  ["fonts", "fonts"],
+  ["videos", "videos"],
+  ["layouts", "uiIcons"],
+  ["animations", "visualEffects"],
+  ["particles", "visualEffects"],
+]);
+
 const createCatalogState = ({ category, searchText = "" } = {}) => ({
   status: "idle",
   category,
@@ -502,7 +513,9 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.sourceName = undefined;
     state.urlValue = "";
     state.categoryPickerOpen = false;
-    state.catalog = createCatalogState();
+    state.catalog = createCatalogState({
+      category: INITIAL_CATEGORY.get(props.storeContext),
+    });
     state.planPackId = undefined;
     state.pack = undefined;
     state.packStatus = "idle";

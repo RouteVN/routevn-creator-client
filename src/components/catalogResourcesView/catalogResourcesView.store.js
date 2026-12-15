@@ -375,6 +375,7 @@ export const selectViewData = ({ state, props, i18n = {} }) => {
   });
 
   return {
+    storeContext: props.storeContext,
     navTitle: props.navTitle,
     groups,
     selectedItemId: props.selectedItemId,

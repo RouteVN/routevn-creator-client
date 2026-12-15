@@ -99,7 +99,7 @@ template:
                   - $if navTitle:
                       - rtgl-text: ${navTitle}
               - $if showResourceImportAction:
-                  - rvn-resource-import-action#resourceImportAction :additionalMenuItems=${resourceImportMenuItems} :showImport=${showImport}: null
+                  - rvn-resource-import-action#resourceImportAction :storeContext=${storeContext} :additionalMenuItems=${resourceImportMenuItems} :showImport=${showImport}: null
               - $if showZoomPopoverButton:
                   - 'rtgl-button#zoomButton sq pre=zoomIn v=ol aria-label="${zoomButtonLabel}" title="${zoomButtonLabel}"': null
               - $if showSearch:
