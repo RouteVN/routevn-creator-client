@@ -1,0 +1,141 @@
+---
+title: Asset Store Category Filter
+description: Choose Sound Effects, search, then clear the search and explore an empty category.
+url: /projects?vt-store=1
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: keypress
+    key: g
+  - action: wait
+    ms: 120
+  - action: keypress
+    key: i
+  - action: waitFor
+    selector: rvn-images
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='mixed']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: select
+    selector: "#categoryButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryPicker [data-category='all'][aria-pressed='true']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "[data-category='soundEffects']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryHeading:has-text('Sound Effects')"
+    state: visible
+  - action: waitFor
+    selector: "[data-pack-id='mixed']"
+    state: visible
+  - action: assert
+    type: hidden
+    selector: "[data-pack-id='untagged']"
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#storeSearchInput"
+    steps:
+      - action: write
+        value: Storm
+  - action: waitFor
+    selector: "#storeSearchClearButton:has-text('Clear Search')"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#storeSearchClearButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='mixed']"
+    state: visible
+  - action: select
+    selector: "#categoryButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryPicker [data-category='soundEffects'][aria-pressed='true']"
+    state: visible
+  - action: select
+    selector: "[data-category='ambience']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#catalogScroll :text('No packs in Ambience yet.')"
+    state: visible
+  - action: waitFor
+    selector: "#showAllAssets"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#showAllAssets"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='untagged']"
+    state: visible
+---
