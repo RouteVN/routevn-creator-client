@@ -50,6 +50,8 @@ refs:
         handler: handleCategoryDismiss
   categoryOption*:
     eventListeners:
+      focus:
+        handler: handleCategoryFocus
       click:
         handler: handleCategoryChoice
   categoryClear:
@@ -363,7 +365,8 @@ styles:
   '.pickerContent':
     flex-direction: column
     width: min(680px, calc(100dvw - 34px))
-    max-height: calc(100dvh - 34px)
+    # Allow for the dialog’s 40px top and bottom margins and 1px border.
+    max-height: calc(100dvh - 82px)
   '.pickerHeader':
     justify-content: space-between
     padding: 15px 18px 14px 24px
@@ -380,6 +383,7 @@ styles:
     overflow-y: auto
     overscroll-behavior: contain
   '.pickerContent .categoryTile':
+    scroll-margin-block: 4px
     position: relative
     flex-direction: column
     gap: 13px

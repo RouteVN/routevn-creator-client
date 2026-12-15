@@ -30,6 +30,7 @@ const mountComponent = (name, handlers, store) => {
 };
 
 beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
   globalThis.CSSStyleSheet = class CSSStyleSheet {
     replaceSync() {}
   };
