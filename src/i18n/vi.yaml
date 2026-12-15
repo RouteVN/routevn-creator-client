@@ -3496,6 +3496,7 @@ resourceImport:
   previewAssetLabel: "Xem trước {name}"
   creatorLoading: "Đang tải thông tin người tạo"
   creatorPacksTitle: "Gói tài nguyên"
+  creatorMoreFailed: "Không tải được thêm gói tài nguyên."
   creatorNoPacks: "Người tạo này chưa có gói tài nguyên nào."
   openCreatorLabel: "Xem {name}"
   selectResourcesTitle: "Chọn tài nguyên"

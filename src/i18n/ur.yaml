@@ -3492,6 +3492,7 @@ resourceImport:
   previewAssetLabel: "{name} کا پیش منظر"
   creatorLoading: "تخلیق کار کی معلومات لوڈ ہو رہی ہیں…"
   creatorPacksTitle: "اثاثہ پیک"
+  creatorMoreFailed: "مزید اثاثہ پیک لوڈ نہیں ہو سکے۔"
   creatorNoPacks: "اس تخلیق کار کا ابھی تک کوئی اثاثہ پیک نہیں۔"
   openCreatorLabel: "{name} دیکھیں"
   selectResourcesTitle: "اثاثے منتخب کریں"

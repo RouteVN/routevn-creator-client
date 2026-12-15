@@ -3496,6 +3496,7 @@ resourceImport:
   previewAssetLabel: "預覽「{name}」"
   creatorLoading: "正在載入創作者資訊…"
   creatorPacksTitle: "素材包"
+  creatorMoreFailed: "無法載入更多素材包。"
   creatorNoPacks: "這位創作者還沒有素材包。"
   openCreatorLabel: "查看「{name}」"
   selectResourcesTitle: "選擇素材"

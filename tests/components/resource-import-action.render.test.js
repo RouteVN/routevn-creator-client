@@ -541,6 +541,7 @@ describe("Asset Store from the resource toolbar", () => {
     await settle();
     expect(appService.getAssetStoreCreator).toHaveBeenCalledWith({
       creatorId: "one",
+      requestId: expect.any(String),
     });
     expect(find("#creatorPackGrid .cardCategories")).toBeNull();
     find('#creatorPackGrid [data-pack-id="legacy"]').click();

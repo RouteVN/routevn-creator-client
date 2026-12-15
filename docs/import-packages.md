@@ -414,15 +414,25 @@ pack's title. Closing the dialog, by Back or otherwise, frees what was read.
 
 ## Asset store
 
-Import opens the RouteVN asset store in a large dialog, 32 px from each window
-edge and at most 1600 px wide, or full screen in windows up to 768 px wide, under a header that stays in
-place with its title and a close button at its right: a sidebar with a Search
-field, and free packs, newest first, 20 at a time, each card with its
-cover, title, summary (at most two lines, ending in an ellipsis when cut, and
-left out when the pack has none) and creator. Search matches pack titles and creator names once
-typing pauses for 300 ms; closing the store drops a search still waiting. The store has no asset type filter for now: it
-lists every pack, whichever page it was opened from. Choosing a pack opens its
-page: its description, the current
+Import opens the Asset Store in a dialog up to 1600 px wide, or full screen
+in windows up to 768 px wide. Free packs appear newest first, 20 at a time.
+Cards show the cover, title, optional summary and creator. Search matches
+pack titles and creator names after a 300 ms pause in typing.
+
+Open Categories below search, or use the filter icon beside search on a
+phone. The picker offers categories with published free packs, independent
+of the current query. Selecting several matches packs in any of them, once
+per pack. Selecting every category also includes packs without a label.
+Apply commits the selection. Closing the picker discards changes. Clearing
+filters keeps the search, and clearing the search keeps the filters.
+
+Characters and Character Sprites start in Characters, and Animations and
+Particles in Animation & Effects, when available. Other entry points open
+the unrestricted list. The store hides the picker if there are no available
+categories. Returning from a pack restores the loaded results and position.
+Closing the store ends the session and cancels any pending search.
+
+A pack page shows the categories assigned to the pack, its description, the current
 version's release notes under "What's new", with their line breaks, when it has
 any, and every asset in the pack, read from its manifest. Only the author's picks show; dependencies do not. Assets are grouped as on the resource pages: a group for each
 type's own assets and one for each folder, labelled with its path such as
@@ -470,22 +480,21 @@ sprite's card opens its details in a sheet, as on the Images page, which a tap
 outside it or Back closes. A sprite's card shows its thumbnail, or else its image, and the
 details its image. A character without sprites says so, and its details show
 its avatar. Back returns to the pack page, scrolled to where it was. The page
-reads only the files it shows, as the pack page does. The pack's creator opens the creator page: avatar, name, bio, profile
-links, which open in the system browser, and the creator's packs, newest first,
-which load with the profile in one request. Import on a pack page continues with
-the import flow below, whose resource choice sits in a centered column up to
-1200 px wide, as the pack page does. Back, the square button beside each page's title, steps
-from the resource choice to the pack page, keeping the choices made there, from
-a pack page to the list or creator page it was opened from, and from the creator
-page to the pack page it was opened from, or to the list. A page that no longer
-shows what it showed, such as a pack page left with Back or replaced by another
-pack opened from the creator page, is skipped, so Back always reaches the list.
-Back from a pack page drops the choices made for it, and the pack loads again
-when reopened; going to its creator's page and back, or reopening it from
-there, keeps them. The app has no
-purchases, so it requests and shows free packs only; the creator page leaves out
-the creator's other packs, and a creator with none free shows that they have no
-packs yet.
+reads only the files it shows, as the pack page does.
+
+Opening the creator shows their avatar, name, bio, profile links and free
+packs, independent of catalog filters. Links open in the system browser.
+The first page appears with the profile. Older packs appear as each page
+arrives, newest first. If a page fails, the existing cards remain available
+and Try Again retries that page. Leaving cancels the pending request.
+Returning resumes at the same cursor. Only a complete profile with no free
+packs shows the empty message.
+
+Import opens the resource choice in a centered column up to 1200 px wide.
+Back returns to the previous page. The pack keeps its choices when returning
+from the resource choice or creator profile. Opening another pack from the
+profile preserves the first pack’s choices for the return trip, while keeping
+one import plan active at a time. Returning to the catalog discards the plan.
 
 The client calls four JSON-RPC methods at `https://api1.routevn.com/asset-store/rpc`,
 with the `X-RouteVN-RPC: 1` header and no credentials:
@@ -495,7 +504,14 @@ with the `X-RouteVN-RPC: 1` header and no credentials:
 | `assetStore.listAssetPacks`          | `{query, pricingType: "FREE", assetTypes, page: {cursor, limit}}` | Pack cards. Each item carries `data`, with the title, `summary` (one line of 0 to 300 characters, trimmed; `""` when missing or not text), cover, pricing, `assetCounts` and listing date, and its `creator`; `files` maps cover and avatar IDs to URLs. `assetTypes` is `null` or a list of asset types, such as `IMAGES`. `assetCounts` maps each asset type the pack has to its count, such as `{"IMAGES": 30, "SOUNDS": 20}`; types the app does not know and counts that are not positive are left out.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `assetStore.getAssetPackById`        | `{assetPackId, language, device}`                                 | The pack page's details: the card fields, including `summary`, the rich-text description, the version, its plain-text `releaseNotes` and last update, and `license`, the stored `{type}`, absent without one; `licenseLabels`, beside `assetPack`, what the License row shows: `null` without a license, else `{name, url, summary}`, where the optional `summary` is up to 10 `{label, value, hint}` lines, `label` and `value` each text at most 80 characters and the optional `hint` text at most 500 characters (an older store sends no `licenseLabels`, and `license` as `{type, name, url}` or `null`); `manifest`, the package's `asset-package.json`; and `mediaFiles`, `[{id, url}]`, a public URL for each of the package's image, audio and video files, by its ID in the manifest. The description shows as plain paragraphs and its images, each by its `files` URL; a malformed block is left out. The answer may be up to 4 MiB. It also carries `data.package` for older versions of the app, which this one does not read. |
 | `assetStore.getAssetPackDownloadUrl` | `{assetPackId, device}`                                           | Import: `downloadUrl`, a signed URL of the package's ZIP that allows byte ranges and stops working at `expiresAt`; `size`, its byte size; `directoryOffset` and `directorySize`, where its central directory starts and how long it is; and `versionName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `assetStore.getCreatorById`          | `{creatorId}`                                                     | The creator page: the profile and `assetPacks`, up to 100 of the creator's packs, newest first, each with the card fields and no `creator` of its own; `files` maps the avatar and covers to URLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `assetStore.getCreatorById`          | `{creatorId}`                                                     | The creator page: the profile and `assetPacks`, up to 100 of the creator's packs per page, each with the card fields and no `creator` of its own; `files` maps the avatar and covers to URLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+`listAssetPacks` accepts a single `category` or a nonempty list of distinct
+`categories`. An unrestricted request omits both. The first page can include
+`availableCategories` for the full eligible catalog. A pack’s optional
+`data.categories` labels the listing as a whole. The client ignores unknown
+IDs. When `getCreatorById` returns a `nextCursor`, the next request includes
+`page: {cursor: nextCursor, limit: 100}`.
 
 The asset store accepts an optional `language` for what a page shows, such
 as a license's labels. A pack's or template's page sends the app's active

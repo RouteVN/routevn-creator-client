@@ -468,6 +468,7 @@ const createStoreDeps = () => {
       getAssetStorePack: vi.fn(),
       getAssetStorePackDownload: vi.fn(),
       getAssetStoreCreator: vi.fn(),
+      cancelAssetStoreCreator: vi.fn(),
       openUrl: vi.fn(),
       getPath: vi.fn(() => "/project/scenes"),
       showToast: vi.fn(),
@@ -1609,6 +1610,7 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.appService.getAssetStoreCreator).toHaveBeenCalledTimes(1);
     expect(deps.appService.getAssetStoreCreator).toHaveBeenCalledWith({
       creatorId: "creator-1",
+      requestId: expect.any(String),
     });
     expect(deps.appService.listAssetStorePacks).not.toHaveBeenCalled();
     expect(state.creator).toMatchObject({
@@ -1630,6 +1632,79 @@ describe("resource-import-dialog asset store", () => {
     handlePackCreatorClick(deps);
     expect(state.step).toBe("creator");
     expect(deps.appService.getAssetStoreCreator).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["pack", "back", "close"])(
+    "stops profile continuations on %s and ignores late pages",
+    async (exit) => {
+      const { state, deps } = createStoreDeps();
+      const { appService } = deps;
+      appService.listAssetStorePacks.mockResolvedValue({
+        packs: [storePack("pack-1")],
+      });
+      await openDialog(deps);
+      await openPackPage(deps);
+      const pending = deferred();
+      appService.getAssetStoreCreator
+        .mockResolvedValueOnce({ ...creatorPage(), nextCursor: "more" })
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValueOnce(creatorPage([creatorPack("pack-3")]));
+      const loading = handlePackCreatorClick(deps);
+      await settle();
+      const continuation = appService.getAssetStoreCreator.mock.calls[1][0];
+      expect(continuation.cursor).toBe("more");
+      if (exit === "pack") await clickPack(deps, "pack-1");
+      if (exit === "back") await handleCreatorBack(deps);
+      if (exit === "close") closeDialog(deps);
+      expect(appService.cancelAssetStoreCreator).toHaveBeenCalledWith({
+        requestId: continuation.requestId,
+      });
+      pending.resolve({
+        ...creatorPage([creatorPack("stale")]),
+        nextCursor: "later",
+      });
+      await loading;
+      expect(appService.getAssetStoreCreator).toHaveBeenCalledTimes(2);
+      if (exit === "close") return;
+      if (exit === "pack") await handlePackBack(deps);
+      if (exit === "back") await handlePackCreatorClick(deps);
+      await settle();
+      expect(appService.getAssetStoreCreator.mock.calls[2][0].cursor).toBe(
+        "more",
+      );
+      expect(state.step).toBe("creator");
+      expect(state.creator.packs.map((pack) => pack.id)).toEqual([
+        "pack-1",
+        "pack-2",
+        "pack-3",
+      ]);
+    },
+  );
+
+  it("keeps an empty first page open until the first free pack arrives", async () => {
+    const { state, deps } = createStoreDeps();
+    deps.appService.listAssetStorePacks.mockResolvedValue({
+      packs: [storePack("pack-1")],
+    });
+    await openDialog(deps);
+    await openPackPage(deps);
+    const pending = deferred();
+    deps.appService.getAssetStoreCreator
+      .mockResolvedValueOnce({ ...creatorPage([]), nextCursor: "a" })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ ...creatorPage([]), nextCursor: "a" });
+    const loading = handlePackCreatorClick(deps);
+    await settle();
+    expect(dialogStore.selectViewData({ state }).creator).toMatchObject({
+      hasNoPacks: false,
+      isLoadingMore: true,
+    });
+    pending.resolve({ ...creatorPage([creatorPack("free")]), nextCursor: "b" });
+    await loading;
+    expect(deps.appService.getAssetStoreCreator).toHaveBeenCalledTimes(3);
+    const view = dialogStore.selectViewData({ state }).creator;
+    expect(view.isFailed).toBe(true);
+    expect(view.packs.map((pack) => pack.id)).toEqual(["free"]);
   });
 
   it("drops a creator page that arrives after a newer request", async () => {

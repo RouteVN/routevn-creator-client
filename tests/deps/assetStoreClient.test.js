@@ -1007,9 +1007,16 @@ describe("assetStoreClient", () => {
       });
     });
     const page = await client.getCreatorById({ creatorId });
-    expect(page.packs).toHaveLength(101);
-    expect(page.packs.at(-2).categories).toEqual(["voice"]);
-    expect(page.packs.at(-1).categories).toEqual(["fonts"]);
+    expect(requests).toEqual([{ creatorId }]);
+    expect(page.packs).toHaveLength(99);
+    expect(page.nextCursor).toBe("next");
+    const next = await client.getCreatorById({
+      creatorId,
+      cursor: page.nextCursor,
+    });
+    expect(next.packs.at(-2).categories).toEqual(["voice"]);
+    expect(next.packs.at(-1).categories).toEqual(["fonts"]);
+    expect(next.nextCursor).toBeUndefined();
     expect(requests).toEqual([
       { creatorId },
       { creatorId, page: { cursor: "next", limit: 100 } },
@@ -1030,7 +1037,7 @@ describe("assetStoreClient", () => {
       }),
     );
     await expect(
-      client.getCreatorById({ creatorId: creator.id }),
+      client.getCreatorById({ creatorId: creator.id, cursor: "repeated" }),
     ).rejects.toThrow();
   });
 

@@ -256,28 +256,23 @@ describe("resource-import-dialog rendering", () => {
       "pack-1",
       "pack-2",
     ]);
-    expect(cards[0].getAttribute("aria-label")).toBe("Open Pack One");
-    expect(cards[0].textContent).toContain("Creator One");
-    // The summary sits under the title, at most two lines; a pack without
-    // one shows no text there.
-    const texts = (card) =>
-      [...card.querySelectorAll("rtgl-text")].map((text) =>
-        text.textContent.trim(),
-      );
-    expect(texts(cards[0]).slice(0, 3)).toEqual([
-      "Pack One",
+    expect(cards[0].getAttribute("aria-label")).toBe(
+      "Open Pack One, Creator One",
+    );
+    expect(cards[0].querySelector(".cardTitle").textContent).toBe("Pack One");
+    expect(cards[0].querySelector(".cardSummary").textContent).toBe(
       "Forest backgrounds for every season.",
+    );
+    expect(cards[0].querySelector(".cardByline").textContent).toContain(
       "Creator One",
-    ]);
-    expect(
-      [...cards[0].querySelectorAll("rtgl-text")][1].closest(".cardSummary"),
-    ).not.toBeNull();
-    expect(texts(cards[1]).slice(0, 2)).toEqual([
+    );
+    expect(cards[1].querySelector(".cardTitle").textContent).toBe(
       "Coverless Pack",
+    );
+    expect(cards[1].querySelector(".cardSummary")).toBeNull();
+    expect(cards[1].querySelector(".cardByline").textContent).toContain(
       "Creator One",
-    ]);
-    // A card shows no asset count.
-    expect(texts(cards[0])).toHaveLength(3);
+    );
     expect(cards[0].textContent).not.toContain("42");
     expect(cards[0].querySelector("[role=listitem]")).toBeNull();
     expect(cards[1].textContent).not.toContain("3 assets");
@@ -1454,6 +1449,58 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
+  it("keeps profile cards visible while loading and retrying an older page", async () => {
+    let fail;
+    const deferred = new Promise((_resolve, reject) => {
+      fail = reject;
+    });
+    const first = card("pack-1", "Pack One");
+    appService.getAssetStoreCreator = vi
+      .fn()
+      .mockResolvedValueOnce({ creator, packs: [first], nextCursor: "older" })
+      .mockReturnValueOnce(deferred)
+      .mockResolvedValueOnce({
+        creator,
+        packs: [first, card("pack-2", "Pack Two")],
+      });
+    projectService.createResourceImportPlan = vi.fn(async () => ({
+      valid: true,
+      plan: createPlan(),
+    }));
+    const dialog = await openPack({});
+    const find = (selector) => dialog.shadowRoot.querySelector(selector);
+    const ids = () =>
+      [
+        ...dialog.shadowRoot.querySelectorAll(
+          "#creatorPackGrid [data-pack-id]",
+        ),
+      ].map((item) => item.dataset.packId);
+    clickAt(find("#packCreatorButton"));
+    await settle();
+    expect(ids()).toEqual(["pack-1"]);
+    expect(find('[role="status"]').textContent).toContain(
+      "Loading asset packs",
+    );
+    fail(
+      Object.assign(new Error("network"), { code: "asset_store_unavailable" }),
+    );
+    await settle();
+    expect(ids()).toEqual(["pack-1"]);
+    expect(find('[role="alert"]').textContent).toContain(
+      "Could not load more packs.",
+    );
+    clickAt(find("#creatorRetryButton"));
+    await settle();
+    expect(ids()).toEqual(["pack-1", "pack-2"]);
+    expect(find("#creatorRetryButton")).toBeNull();
+    expect(
+      appService.getAssetStoreCreator.mock.calls.map(
+        ([request]) => request.cursor,
+      ),
+    ).toEqual([undefined, "older", "older"]);
+    dialog.remove();
+  });
+
   it("renders a creator page's profile and packs from one request", async () => {
     appService.listAssetStorePacks = vi.fn();
     appService.getAssetStoreCreator = vi.fn(async () => ({
@@ -1484,6 +1531,7 @@ describe("resource-import-dialog rendering", () => {
     expect(appService.getAssetStoreCreator).toHaveBeenCalledTimes(1);
     expect(appService.getAssetStoreCreator).toHaveBeenCalledWith({
       creatorId: "creator-1",
+      requestId: expect.any(String),
     });
     expect(appService.listAssetStorePacks).not.toHaveBeenCalled();
     expect(dialog.shadowRoot.textContent).toContain("Makes transitions.");

@@ -3534,6 +3534,7 @@ resourceImport:
   previewAssetLabel: "Попередній перегляд ресурсу «{name}»"
   creatorLoading: "Завантаження сторінки автора…"
   creatorPacksTitle: "Пакети ресурсів"
+  creatorMoreFailed: "Не вдалося завантажити решту пакетів."
   creatorNoPacks: "У цього автора ще немає пакетів ресурсів."
   openCreatorLabel: "Відкрити сторінку автора: {name}"
   selectResourcesTitle: "Вибір ресурсів"
