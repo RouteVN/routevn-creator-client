@@ -79,10 +79,12 @@ const syncFromProps = (deps, props, { reset = false } = {}) => {
 // Loads the first page of the store, or the page after `cursor`. A response
 // that arrives after a newer request, or after the dialog reopened, is dropped.
 const loadCatalog = async (deps, { cursor } = {}) => {
-  const { appService, store, render } = deps;
+  const { appService, store, render, refs } = deps;
   const requestId = generateId();
   store.startCatalogLoad({ requestId, cursor });
   render();
+  // Reopening the store can reuse the previous session's scroll panel.
+  if (cursor === undefined) refs.catalogScroll.scrollTop = 0;
   try {
     const page = await appService.listAssetStorePacks({
       cursor,
@@ -280,17 +282,15 @@ export const handleStoreSearchKeyDown = (deps, payload) => {
 };
 
 export const handleStoreSearchClear = (deps) => {
-  const { store, refs } = deps;
+  const { store } = deps;
   store.setSearchText({ value: "" });
-  refs.catalogScroll.scrollTop = 0;
   return submitSearch(deps);
 };
 
 const changeCategory = (deps, category) => {
-  const { store, refs } = deps;
+  const { store } = deps;
   if (store.selectCatalogCategory() === category) return;
   store.setCatalogCategory({ category });
-  refs.catalogScroll.scrollTop = 0;
   return loadCatalog(deps);
 };
 

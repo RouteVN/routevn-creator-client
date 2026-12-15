@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  createInitialState,
+  selectViewData,
+} from "../../src/components/mediaResourcesView/mediaResourcesView.store.js";
+import { renderViewTree, viewElements } from "../support/renderView.js";
 
 describe("mediaResourcesView view", () => {
   it("distinguishes grid background clicks from cards and controls", () => {
@@ -55,9 +60,24 @@ describe("mediaResourcesView view", () => {
 
     expect(view).toContain("resourceImportAction:");
     expect(view).toContain("handler: handleResourceImportMenuAction");
-    expect(view).toContain(
-      "rvn-resource-import-action#resourceImportAction :additionalMenuItems=${resourceImportMenuItems}",
+    const props = {
+      storeContext: "videos",
+      mobileLayout: true,
+      showZoomControls: true,
+      zoomControlMode: "columns",
+      showTagFilter: true,
+    };
+    const tree = renderViewTree(
+      "src/components/mediaResourcesView/mediaResourcesView.view.yaml",
+      selectViewData({ state: createInitialState({ props }), props }),
     );
+    const action = viewElements(tree).find(
+      (node) => node.data?.attrs?.id === "resourceImportAction",
+    );
+    expect(action.data.props.storeContext).toBe("videos");
+    expect(
+      action.data.props.additionalMenuItems.map((item) => item.value),
+    ).toEqual(["zoom", "filter"]);
     expect(view).toContain("$if showZoomPopover:");
   });
 

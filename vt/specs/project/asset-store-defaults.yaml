@@ -111,4 +111,22 @@ steps:
   - action: wait
     ms: 300
   - action: screenshot
+  # The cleared category applies only to this session.
+  - action: select
+    selector: "#dialogCloseButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryHeading"
+    state: hidden
+  - action: select
+    selector: "rvn-characters rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryHeading:has-text('Characters')"
+    state: visible
+  - action: waitFor
+    selector: "#showAllAssets"
+    state: visible
 ---

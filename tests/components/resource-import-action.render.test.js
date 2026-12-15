@@ -195,6 +195,40 @@ describe("Asset Store from the resource toolbar", () => {
     expect(fresh.find("#loadMorePacksButton")).toBeNull();
   });
 
+  it("reopens the same toolbar at the top of its default first page", async () => {
+    const list = (appService.listAssetStorePacks = vi
+      .fn()
+      .mockResolvedValueOnce({ packs: [pack("font")] })
+      .mockResolvedValueOnce({ packs: [pack("old")], nextCursor: "more" })
+      .mockResolvedValueOnce({ packs: [pack("later")], nextCursor: "last" })
+      .mockResolvedValueOnce({ packs: [pack("fresh")] }));
+    const action = resourceAction("fonts", true);
+    const { find } = await openStore(action);
+    find("#categoryClear").click();
+    await vi.waitFor(() => expect(find("#loadMorePacksButton")).not.toBeNull());
+    find("#loadMorePacksButton").click();
+    await vi.waitFor(() =>
+      expect(find('[data-pack-id="later"]')).not.toBeNull(),
+    );
+    find("#catalogScroll").scrollTop = 720;
+    find("#dialogCloseButton").click();
+    await vi.waitFor(() => expect(find("#dialog[open]")).toBeNull());
+
+    const fresh = await openStore(action);
+    await vi.waitFor(() =>
+      expect(fresh.find('[data-pack-id="fresh"]')).not.toBeNull(),
+    );
+    expect(list).toHaveBeenLastCalledWith({
+      query: "",
+      category: "fonts",
+      cursor: undefined,
+    });
+    expect(fresh.find("#categoryHeading").textContent).toBe("Fonts");
+    expect(fresh.find("#catalogScroll").scrollTop).toBe(0);
+    expect(fresh.find("#loadMorePacksButton")).toBeNull();
+    expect(fresh.find('[data-pack-id="later"]')).toBeNull();
+  });
+
   it("shows the current category, keeps focus and loaded pages on dismissal or reselect", async () => {
     const list = (appService.listAssetStorePacks = vi
       .fn()
