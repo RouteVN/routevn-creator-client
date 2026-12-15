@@ -439,6 +439,12 @@ template:
                                           - $if pack.creatorAvatarUrl:
                                               - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
                                           - rtgl-text c=pr: ${pack.creatorName}
+                                  - $if pack.categories.length > 0:
+                                      - rtgl-view#packCategories d=v w=f g=xs:
+                                          - rtgl-text s=sm c=mu-fg: ${pack.categoriesLabel}
+                                          - rtgl-view d=h w=f g=xs wrap:
+                                              - $for category in pack.categories:
+                                                  - rtgl-tag s=sm v=mu: ${category}
                                   - $if pack.versionName:
                                       - rtgl-view d=v g=xs:
                                           - rtgl-text s=sm c=mu-fg: ${pack.versionLabel}

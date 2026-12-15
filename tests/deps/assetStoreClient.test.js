@@ -210,6 +210,12 @@ describe("assetStoreClient", () => {
               // counts that are not positive are left out.
               ...packItem("AsPkPackOne00001", {
                 assetCounts: { SOUNDS: 2, LATER_TYPE: 9, IMAGES: 40, FONTS: 0 },
+                categories: [
+                  "soundEffects",
+                  "backgroundMusic",
+                  "soundEffects",
+                  "future",
+                ],
               }),
             },
           ],
@@ -247,6 +253,7 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackOne00001",
           summary: "Hand-drawn forest backgrounds.",
           ...packCounts,
+          categories: ["backgroundMusic", "soundEffects"],
           coverUrl: "https://files.example/FiPackCover00001",
           releasedAt: 1786492800000,
           creator: {
@@ -355,6 +362,7 @@ describe("assetStoreClient", () => {
         title: "Pack AsPkNoCover00001",
         summary: "",
         ...packCounts,
+        categories: [],
         coverUrl: undefined,
         releasedAt: 1786492800000,
         creator: { id: creator.id, name: creator.name, avatarUrl: undefined },
@@ -916,6 +924,7 @@ describe("assetStoreClient", () => {
               data: packItem("AsPkPackOne00001", {
                 coverFileId: null,
                 summary: "  Padded summary.  ",
+                categories: ["ambience"],
               }).data,
             },
             "not a pack",
@@ -951,6 +960,7 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackTwo00001",
           summary: "Hand-drawn forest backgrounds.",
           ...packCounts,
+          categories: [],
           coverUrl: "https://files.example/FiPackCover00001",
           releasedAt: 1786492800000,
           creator: packCreator,
@@ -960,6 +970,7 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackOne00001",
           summary: "Padded summary.",
           ...packCounts,
+          categories: ["ambience"],
           coverUrl: undefined,
           releasedAt: 1786492800000,
           creator: packCreator,

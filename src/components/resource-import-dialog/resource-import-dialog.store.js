@@ -2,6 +2,7 @@ import {
   formatI18nCopy,
   selectPluralCopy,
 } from "../../internal/ui/i18nCopy.js";
+import { ASSET_CATEGORIES } from "../../internal/assetCategories.js";
 import { USE_PACK_DEPENDENCY } from "../../internal/assetImportPlan.js";
 import {
   formatCalendarDate,
@@ -615,6 +616,7 @@ export const startOpeningPack = ({ state }, { operationId, pack } = {}) => {
     id: pack.id,
     title: pack.title,
     coverUrl: pack.coverUrl,
+    categories: pack.categories,
     assetCounts: pack.assetCounts,
     assetCount: pack.assetCount,
     creator: pack.creator,
@@ -1209,7 +1211,7 @@ const getPackGroups = ({
   return groups;
 };
 
-const getPackViewData = ({ state, copy, dateTime }) => {
+const getPackViewData = ({ state, copy, dateTime, assetCategories }) => {
   const { pack } = state;
   if (!pack) return undefined;
   const formatDay = (epochMs) =>
@@ -1220,6 +1222,10 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     summary: pack.summary ?? "",
     coverUrl: pack.coverUrl,
     description: pack.description,
+    categoriesLabel: copy.categoriesLabel ?? "Categories",
+    categories: (pack.categories ?? []).map(
+      (id) => assetCategories?.[id] ?? ASSET_CATEGORIES[id],
+    ),
     creatorName: pack.creator.name,
     creatorAvatarUrl: pack.creator.avatarUrl,
     versionName: pack.versionName,
@@ -1415,7 +1421,12 @@ export const selectViewData = ({ state, i18n = {} }) => {
     errorMessage: state.error?.message,
     catalog: getCatalogViewData({ state, copy }),
     searchPopover: state.searchPopover,
-    pack: getPackViewData({ state, copy, dateTime: i18n.dateTime }),
+    pack: getPackViewData({
+      state,
+      copy,
+      dateTime: i18n.dateTime,
+      assetCategories: i18n.assetCategories,
+    }),
     licenseHint: state.licenseHint,
     isAssetPreviewOpen: previewResource !== undefined,
     assetPreview: previewResource && {

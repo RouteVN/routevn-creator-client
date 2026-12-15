@@ -378,6 +378,7 @@ describe("resource-import-dialog.store", () => {
           title: "Pack One",
           coverUrl: "https://files.example/cover.png",
           releasedAt: 1786492800000,
+          categories: ["backgrounds", "characters"],
           assetCounts: [{ assetType: "IMAGES", count: 12 }],
           assetCount: 12,
           creator,
@@ -402,6 +403,10 @@ describe("resource-import-dialog.store", () => {
       importDisabled: true,
       assetsLoadingLabel: "Loading assets",
       assetPlaceholders: [0, 1, 2, 3, 4, 5, 6, 7],
+    });
+    expect(selectViewData({ state, i18n: JA_I18N }).pack).toMatchObject({
+      categoriesLabel: "カテゴリー",
+      categories: ["背景", "キャラクター"],
     });
     expect(view.packGroups).toEqual([]);
 
@@ -434,6 +439,7 @@ describe("resource-import-dialog.store", () => {
     expect(view.pack).not.toHaveProperty("screenshotUrls");
     expect(view.pack).toMatchObject({
       id: "pack-1",
+      categories: [],
       description: [
         { text: "First paragraph." },
         { text: "Second paragraph." },

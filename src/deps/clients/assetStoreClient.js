@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION } from "@routevn/creator-model";
+import { ASSET_CATEGORIES } from "../../internal/assetCategories.js";
 import {
   describeOlderContentLicense,
   isContentLicenseUrl,
@@ -242,6 +243,11 @@ const readPack = (
     title: data.title,
     // A pack published without a summary has none.
     summary: typeof data.summary === "string" ? data.summary.trim() : "",
+    categories: Array.isArray(data.categories)
+      ? Object.keys(ASSET_CATEGORIES).filter((id) =>
+          data.categories.includes(id),
+        )
+      : [],
     assetCounts,
     assetCount: assetCounts.reduce((total, { count }) => total + count, 0),
     coverUrl: fileUrls.get(data.coverFileId),

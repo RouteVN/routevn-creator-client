@@ -379,7 +379,7 @@ describe("resource-import-dialog rendering", () => {
   // Opens Pack One from its card. The asset store answers its details with
   // `licenseLabels` beside the pack and `license` in its data, each left out
   // when undefined, and the store client reads them as the app does.
-  const openPack = async ({ licenseLabels, license } = {}) => {
+  const openPack = async ({ categories, licenseLabels, license } = {}) => {
     const assetStore = createAssetStoreClient({
       url: "http://127.0.0.1:3100/asset-store/rpc",
       fetchImpl: async () =>
@@ -397,6 +397,7 @@ describe("resource-import-dialog rendering", () => {
                   listedAt: 1786492800000,
                   versionName: "1.0.0",
                   lastUpdatedAt: 1786579200000,
+                  categories,
                   license,
                 },
               },
@@ -429,6 +430,30 @@ describe("resource-import-dialog rendering", () => {
     await settle();
     return dialog;
   };
+
+  it("shows all the pack's categories and hides the section after a correction clears them", async () => {
+    projectService.createResourceImportPlan = () => new Promise(() => {});
+    for (const [categories, labels] of [
+      [
+        ["soundEffects", "backgroundMusic"],
+        ["Background Music", "Sound Effects"],
+      ],
+      [["soundEffects"], ["Sound Effects"]],
+      [[], []],
+      [undefined, []],
+    ]) {
+      const dialog = await openPack({ categories });
+      const info = dialog.shadowRoot.querySelector("#packInfo");
+      expect(info.textContent).toContain("1.0.0");
+      expect(info.textContent.includes("Categories")).toBe(labels.length > 0);
+      expect(
+        [...info.querySelectorAll("#packCategories rtgl-tag")].map(
+          (tag) => tag.textContent,
+        ),
+      ).toEqual(labels);
+      dialog.remove();
+    }
+  });
 
   // The License row's texts, in order.
   const licenseTexts = (dialog) =>

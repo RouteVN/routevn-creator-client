@@ -1,0 +1,120 @@
+---
+title: Asset Store Pack Details on a Phone
+description: Open a mixed pack and an untagged pack from Images. Only the mixed pack shows categories.
+url: /projects?vt-store=1&vt-input-mode=touch
+skipInitialScreenshot: true
+viewport:
+  id: mobile
+  width: 360
+  height: 800
+steps:
+  - action: waitFor
+    selector: "#mobileCreateMenuButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileCreateMenuButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-button[data-action-id=submit]
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#mobileTabItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-mobile-sidebar [data-item-id='images']
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: rvn-mobile-sidebar [data-item-id='images']
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-images
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-images rvn-resource-import-action #menuButton"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='mixed']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "[data-pack-id='mixed']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#packCategories :text('Sound Effects')"
+    state: visible
+  - action: waitFor
+    selector: "#packImportButton:not([disabled])"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#packBackButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='untagged']"
+    state: visible
+  - action: select
+    selector: "[data-pack-id='untagged']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#packImportButton:not([disabled])"
+    state: visible
+  - action: assert
+    type: hidden
+    selector: "#packCategories"
+  - action: wait
+    ms: 300
+  - action: screenshot
+---
