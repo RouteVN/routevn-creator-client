@@ -23,35 +23,40 @@ refs:
         handler: handleLoadingCancel
   storeSearchInput:
     eventListeners:
-      value-input:
-        handler: handleStoreSearchInput
-  storeSearchButton:
-    eventListeners:
-      click:
-        handler: handleStoreSearchButtonClick
-  storeSearchPopover:
-    eventListeners:
-      positioned:
-        handler: handleStoreSearchPopoverPositioned
-        targetOnly: true
-      # Kept from the dialog, which would close the store on it.
-      close:
-        handler: handleStoreSearchPopoverClose
-        stopPropagation: true
-  storeSearchPopoverInput:
-    eventListeners:
-      value-input:
+      input:
         handler: handleStoreSearchInput
       keydown:
-        handler: handleStoreSearchPopoverKeyDown
+        handler: handleStoreSearchKeyDown
   storeSearchClearButton:
     eventListeners:
       click:
         handler: handleStoreSearchClear
-  storeSearchSubmitButton:
+  showAllAssets:
     eventListeners:
       click:
-        handler: handleStoreSearchSubmit
+        handler: handleCategoryClear
+  categoryButton:
+    eventListeners:
+      click:
+        handler: handleCategoryOpen
+  categoryPicker:
+    eventListeners:
+      close:
+        handler: handleCategoryDismiss
+        stopPropagation: true
+  categoryClose:
+    eventListeners:
+      click:
+        handler: handleCategoryDismiss
+  categoryOption*:
+    eventListeners:
+      click:
+        handler: handleCategoryChoice
+  categoryClear:
+    eventListeners:
+      click:
+        handler: handleCategoryClear
+  catalogScroll: {}
   packGrid:
     eventListeners:
       click:
@@ -265,6 +270,180 @@ styles:
   ".licenseHintTrigger:focus-visible":
     outline: "2px solid var(--ring)"
     outline-offset: 2px
+  '.storeFilters, .pickerContent, .catalogHeader':
+    box-sizing: border-box
+    display: flex
+    flex: none
+    color: var(--foreground)
+    font-size: 14px
+  '.storeFilters':
+    flex-direction: column
+    gap: 20px
+    width: 268px
+    padding: 18px 16px
+    overflow-y: auto
+  '.storeFilters button, .pickerContent button, #categoryClear':
+    display: flex
+    align-items: center
+    cursor: pointer
+    color: inherit
+    font: inherit
+    background: transparent
+    border: none
+    padding: 0
+    border-radius: 6px
+  '.storeSearch, #categoryButton':
+    display: flex
+    align-items: center
+    min-height: 38px
+    flex: none
+    gap: 9px
+    padding: 0 11px
+    border: 1px solid var(--input)
+    border-radius: 6px
+  '.storeSearch':
+    color: var(--muted-foreground)
+    min-width: 0
+  '#storeSearchInput':
+    min-width: 0
+    flex: 1
+    background: transparent
+    border: none
+    outline: none
+    color: var(--foreground)
+    font: inherit
+    padding: 0
+  '#storeSearchInput::placeholder':
+    color: var(--muted-foreground)
+  '.categoryField > span':
+    display: block
+    font-weight: 500
+    margin-bottom: 9px
+  '#categoryButton':
+    width: 100%
+    min-height: 42px
+    text-align: start
+  '#categoryButton span':
+    flex: 1
+  '#categoryButton[data-active="true"], #categoryClose:hover, #categoryClear:hover':
+    background: var(--secondary)
+  '.catalogHeader, .pickerHeader':
+    display: flex
+    align-items: center
+    gap: 14px
+    padding: 17px 16px
+  '.catalogHeader h2, .pickerHeader h2':
+    font-size: 20px
+    font-weight: 600
+    margin: 0
+    overflow-wrap: anywhere
+  '#categoryClear':
+    gap: 4px
+    font-size: 13px
+    color: var(--muted-foreground)
+    padding: 6px 8px
+  '.pickerContent':
+    flex-direction: column
+    width: min(680px, calc(100dvw - 34px))
+    max-height: calc(100dvh - 34px)
+  '.pickerHeader':
+    justify-content: space-between
+    padding: 15px 18px 14px 24px
+  '#categoryClose':
+    width: 36px
+    height: 36px
+    justify-content: center
+    flex: none
+  '.categoryOptions':
+    display: grid
+    grid-template-columns: repeat(4, minmax(0, 1fr))
+    gap: 12px
+    padding: 4px 24px 24px
+    overflow-y: auto
+    overscroll-behavior: contain
+  '.pickerContent .categoryTile':
+    position: relative
+    flex-direction: column
+    gap: 13px
+    justify-content: center
+    font-weight: 500
+    padding: 14px 6px
+    min-height: 108px
+    line-height: 1.3
+    overflow-wrap: anywhere
+    border: 1px solid var(--border)
+    border-radius: 9px
+    background: var(--surface, var(--secondary))
+  '.categoryIcon':
+    display: flex
+  '.categoryCheck':
+    display: grid
+    place-items: center
+    position: absolute
+    inset-inline-end: 8px
+    top: 8px
+    border-radius: 50%
+    width: 18px
+    height: 18px
+    background: "#b6caff"
+    --foreground: "#142349"
+  '.pickerContent .categoryTile:hover, #categoryButton:hover':
+    border-color: var(--ring)
+  '.pickerContent .categoryTile[aria-pressed="true"]':
+    box-shadow: "inset 0 0 0 1px #aabeea"
+    border-color: "#aabeea"
+    background: "#252d3c"
+    color: white
+  '.storeSearch:focus-within, #categoryButton:focus-visible, #categoryClear:focus-visible, .pickerContent button:focus-visible':
+    outline: 2px solid var(--ring)
+    outline-offset: 2px
+  '@media (max-width: 768px)':
+    '.storeFilters':
+      width: 100%
+      flex-direction: row
+      gap: 9px
+      padding: 12px 12px 4px
+    '.storeSearch':
+      flex: 1
+    '#storeSearchInput':
+      font-size: 16px
+    '.categoryField > span, #categoryButton span, #categoryButton rtgl-svg:last-child':
+      display: none
+    '#categoryButton':
+      width: 44px
+      height: 44px
+      justify-content: center
+    '#categoryButton[data-active="true"]':
+      --foreground: "#b6caff"
+      border-color: "#aabeea"
+      background: "#252d3c"
+    '.catalogHeader':
+      padding: 10px 12px
+      gap: 8px
+    '.catalogHeader h2, .pickerHeader h2':
+      font-size: 18px
+    '.pickerHeader':
+      padding: 10px 10px 10px 16px
+    '.categoryOptions':
+      grid-template-columns: repeat(3, minmax(0, 1fr))
+      padding: 4px 14px 14px
+      gap: 8px
+    '.pickerContent .categoryTile':
+      font-size: 13px
+      min-height: 102px
+      gap: 8px
+      padding: 18px 4px 10px
+      text-wrap: balance
+      justify-content: flex-start
+    '.categoryCheck':
+      inset-inline-end: 5px
+      top: 5px
+  '@media (max-width: 365px)':
+    '.categoryOptions':
+      padding: 4px 9px 10px
+      gap: 6px
+    '.pickerContent .categoryTile':
+      font-size: 12px
   # Back arrows point toward the inline start.
   "#packBackButton:dir(rtl), #characterBackButton:dir(rtl), #creatorBackButton:dir(rtl), #selectionBackButton:dir(rtl)":
     transform: scaleX(-1)
@@ -275,10 +454,6 @@ template:
           # the dialog's own close button at its right.
           - 'rtgl-view d=h w=f av=c g=md ph=lg pv=md bwb=xs bc=bo style="box-sizing: border-box; flex: 0 0 auto;"':
               - rtgl-text s=lg w=1fg: ${dialogTitle}
-              # Phones search from this button instead of the side panel.
-              - $if isStoreStep && !isBusy:
-                  - rtgl-view hide md-show:
-                      - 'rtgl-button#storeSearchButton sq v=${catalog.searchButtonVariant} pre=search aria-label="${catalog.searchTitle}" title="${catalog.searchTitle}"': null
               - 'rtgl-button#dialogCloseButton sq v=gh pre=x aria-label="${closeLabel}" title="${closeLabel}"': null
           - $if errorMessage:
               - 'rtgl-view w=f ph=lg pt=md style="box-sizing: border-box;"':
@@ -295,62 +470,72 @@ template:
                   - rtgl-text s=lg: ${loadingLabel}
                   - rtgl-button#cancelLoadingButton v=se: ${loadingCancelLabel}
           - $if isStoreStep && !isBusy:
-              # Laid out as the resource pages' filter popover.
-              - 'rtgl-popover#storeSearchPopover ?open=${searchPopover.isOpen} x=${searchPopover.position.x} y=${searchPopover.position.y} place=be content-w=320 content-g=sm content-sv=true content-ph=md content-pv=md':
-                  - rtgl-text s=md: ${catalog.searchTitle}
-                  - 'rtgl-input#storeSearchPopoverInput s=sm w=f placeholder="${catalog.searchLabel}" aria-label="${catalog.searchLabel}" value=${catalog.searchText}': null
-                  - rtgl-view d=h av=c g=sm w=f pt=sm:
-                      - rtgl-view w=1fg: null
-                      - rtgl-button#storeSearchClearButton v=se s=sm ?disabled=${catalog.clearSearchDisabled}: ${catalog.clearSearchLabel}
-                      - rtgl-button#storeSearchSubmitButton v=pr s=sm: ${catalog.searchTitle}
               - 'rtgl-view d=h md-d=v w=f h=1fg style="min-height: 0;"':
-                  - 'rtgl-view d=v w=280 md-hide g=lg p=lg sv style="flex: 0 0 auto; box-sizing: border-box;"':
-                      - rtgl-view d=v w=f g=sm:
-                          - rtgl-text: ${catalog.searchTitle}
-                          - 'rtgl-input#storeSearchInput s=sm w=f placeholder="${catalog.searchLabel}" aria-label="${catalog.searchLabel}" value=${catalog.searchText}': null
-                  - 'rtgl-view d=v w=1fg md-w=f h=f md-h=1fg sv sbv=touch g=lg p=lg bwl=xs md-bwl=none bc=bo style="min-width: 0; min-height: 0; box-sizing: border-box;"':
-                      - $if catalog.isCatalogLoading:
-                          - rtgl-view w=f h=180 av=c ah=c role=status aria-live=polite:
-                              - rtgl-text c=mu-fg: ${catalog.catalogLoadingLabel}
-                      - $if catalog.isCatalogEmpty:
-                          - rtgl-view w=f h=180 av=c ah=c:
-                              - rtgl-text c=mu-fg: ${catalog.catalogEmptyLabel}
-                      - $if catalog.isNoResults:
-                          - rtgl-view w=f h=180 av=c ah=c:
-                              - rtgl-text c=mu-fg: ${catalog.noResultsLabel}
-                      - $if catalog.packs.length > 0:
-                          - rtgl-grid#packGrid cols=4 xl-cols=3 lg-cols=2 sm-cols=2 g=lg sm-g=md w=f:
-                              - $for pack in catalog.packs:
-                                  - 'rtgl-view role=button tabindex=0 data-pack-id="${pack.id}" aria-label="${pack.openLabel}" d=v w=f bgc=bg bw=xs bc=bo h-bc=ac br=md cur=pointer overflow=hidden':
-                                      - 'rtgl-view w=f av=c ah=c bgc=mu style="aspect-ratio: 16 / 9;"':
-                                          - $if pack.coverUrl:
-                                              - rtgl-image src=${pack.coverUrl} w=f h=f of=cov: null
-                                            $else:
-                                              - rtgl-svg svg=image wh=24 c=mu-fg: null
-                                      # One line of title, two of summary and one of
-                                      # creator, so every card puts the creator at the
-                                      # same place.
-                                      - rtgl-view d=v w=f g=xs p=md:
-                                          - rtgl-text s=md w=f ellipsis: ${pack.title}
-                                          # The summary, in two lines' space.
-                                          - div.cardSummary:
-                                              - $if pack.summary:
-                                                  - rtgl-text.cardSummaryText s=sm c=mu-fg: ${pack.summary}
-                                          - rtgl-view d=h w=f av=c g=xs:
-                                              - $if pack.creatorAvatarUrl:
-                                                  - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
-                                              - rtgl-text s=sm c=mu-fg w=1fg ellipsis: ${pack.creatorName}
-                      # In the middle of the panel, with Try Again under it.
-                      - $if catalog.isCatalogFailed:
-                          - rtgl-view w=f h=1fg d=v av=c ah=c g=md role=alert:
-                              - rtgl-text c=mu-fg ta=c: ${catalog.catalogFailedLabel}
-                              - rtgl-button#catalogRetryButton v=se: ${catalog.retryLabel}
-                      - $if catalog.isLoadingMorePacks:
-                          - rtgl-view w=f ah=c p=md role=status aria-live=polite:
-                              - rtgl-text c=mu-fg: ${catalog.catalogLoadingLabel}
-                      - $if catalog.hasMorePacks:
-                          - rtgl-view w=f ah=c:
-                              - rtgl-button#loadMorePacksButton v=se: ${catalog.loadMoreLabel}
+                  - div.storeFilters:
+                      - label.storeSearch:
+                          - rtgl-svg svg=search wh=18 aria-hidden=true: null
+                          - 'input#storeSearchInput type=search maxlength=100 placeholder="${catalog.searchLabel}" aria-label="${catalog.searchLabel}" :value=${catalog.searchText}': null
+                      - div.categoryField:
+                          - span: ${picker.categoryLabel}
+                          - 'button#categoryButton type=button aria-haspopup=dialog aria-label="${picker.buttonLabel}" title="${picker.title}" data-active=${picker.hasCategory}':
+                              - rtgl-svg svg=filter wh=20 aria-hidden=true: null
+                              - span: ${picker.currentLabel}
+                              - rtgl-svg svg=chevronDown wh=15 aria-hidden=true: null
+                  - 'rtgl-view d=v w=1fg md-w=f h=f md-h=1fg bwl=xs md-bwl=none bc=bo style="min-width: 0; min-height: 0; box-sizing: border-box;"':
+                      - div.catalogHeader:
+                          - h2#categoryHeading: ${picker.currentLabel}
+                          - $if picker.hasCategory:
+                              - 'button#categoryClear type=button aria-label="${picker.clearCategoryLabel}"':
+                                  - rtgl-svg svg=x wh=14 aria-hidden=true: null
+                                  - span: ${picker.clearLabel}
+                      - 'rtgl-view#catalogScroll d=v w=f h=1fg sv sbv=touch g=lg ph=lg pb=lg style="min-height: 0; box-sizing: border-box;"':
+                          - $if catalog.isCatalogLoading:
+                              - rtgl-view w=f h=180 av=c ah=c role=status aria-live=polite:
+                                  - rtgl-text c=mu-fg: ${catalog.catalogLoadingLabel}
+                          - $if catalog.isCatalogEmpty:
+                              - rtgl-view w=f h=180 av=c ah=c:
+                                  - rtgl-text c=mu-fg: ${catalog.catalogEmptyLabel}
+                          - $if catalog.isCategoryEmpty:
+                              - rtgl-view w=f h=180 d=v g=md av=c ah=c:
+                                  - rtgl-text c=mu-fg ta=c: ${catalog.categoryEmptyLabel}
+                                  - rtgl-button#showAllAssets v=se: ${catalog.allAssetsLabel}
+                          - $if catalog.isNoResults:
+                              - rtgl-view w=f h=180 d=v g=md av=c ah=c:
+                                  - rtgl-text c=mu-fg ta=c: ${catalog.noResultsLabel}
+                                  - rtgl-button#storeSearchClearButton v=se: ${catalog.clearSearchLabel}
+                          - $if catalog.packs.length > 0:
+                              - rtgl-grid#packGrid cols=4 xl-cols=3 lg-cols=2 sm-cols=2 g=lg sm-g=md w=f:
+                                  - $for pack in catalog.packs:
+                                      - 'rtgl-view role=button tabindex=0 data-pack-id="${pack.id}" aria-label="${pack.openLabel}" d=v w=f bgc=bg bw=xs bc=bo h-bc=ac br=md cur=pointer overflow=hidden':
+                                          - 'rtgl-view w=f av=c ah=c bgc=mu style="aspect-ratio: 16 / 9;"':
+                                              - $if pack.coverUrl:
+                                                  - rtgl-image src=${pack.coverUrl} w=f h=f of=cov: null
+                                                $else:
+                                                  - rtgl-svg svg=image wh=24 c=mu-fg: null
+                                          # One line of title, two of summary and one of
+                                          # creator, so every card puts the creator at the
+                                          # same place.
+                                          - rtgl-view d=v w=f g=xs p=md:
+                                              - rtgl-text s=md w=f ellipsis: ${pack.title}
+                                              # The summary, in two lines' space.
+                                              - div.cardSummary:
+                                                  - $if pack.summary:
+                                                      - rtgl-text.cardSummaryText s=sm c=mu-fg: ${pack.summary}
+                                              - rtgl-view d=h w=f av=c g=xs:
+                                                  - $if pack.creatorAvatarUrl:
+                                                      - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
+                                                  - rtgl-text s=sm c=mu-fg w=1fg ellipsis: ${pack.creatorName}
+                          # In the middle of the panel, with Try Again under it.
+                          - $if catalog.isCatalogFailed:
+                              - rtgl-view w=f h=1fg d=v av=c ah=c g=md role=alert:
+                                  - rtgl-text c=mu-fg ta=c: ${catalog.catalogFailedLabel}
+                                  - rtgl-button#catalogRetryButton v=se: ${catalog.retryLabel}
+                          - $if catalog.isLoadingMorePacks:
+                              - rtgl-view w=f ah=c p=md role=status aria-live=polite:
+                                  - rtgl-text c=mu-fg: ${catalog.catalogLoadingLabel}
+                          - $if catalog.hasMorePacks:
+                              - rtgl-view w=f ah=c:
+                                  - rtgl-button#loadMorePacksButton v=se: ${catalog.loadMoreLabel}
           - $if isPackStep && !isBusy:
               # The hint of the License row's line whose question mark has the
               # pointer or focus. It is part of the pack page, so it goes when
@@ -699,3 +884,19 @@ template:
                   - rtgl-text s=lg: ${progressLabel}
                   - rtgl-text c=mu-fg: ${progressCountLabel} (${progressPercentLabel})
                   - rtgl-button#cancelProgressButton v=se: ${cancelButton}
+  - $if picker.open:
+      - 'rtgl-dialog#categoryPicker open p=none aria-label="${picker.title}"':
+          - div.pickerContent slot=content:
+              - div.pickerHeader:
+                  - h2: ${picker.title}
+                  - 'button#categoryClose type=button aria-label="${closeLabel}"':
+                      - rtgl-svg svg=x wh=18 aria-hidden=true: null
+              - div.categoryOptions:
+                  - $for option, i in picker.options:
+                      - 'button#categoryOption${i}.categoryTile type=button data-category="${option.id}" aria-pressed="${option.selected}"':
+                          - 'span.categoryIcon style="--foreground: ${option.color};"':
+                              - rtgl-svg svg=${option.icon} wh=28 aria-hidden=true: null
+                          - span: ${option.label}
+                          - $if option.selected:
+                              - span.categoryCheck aria-hidden=true:
+                                  - rtgl-svg svg=check wh=14: null

@@ -35,9 +35,12 @@ const FIRST_STEP_BY_SOURCE = Object.freeze({
   url: URL_STEP,
 });
 
-const createCatalogState = () => ({
+const createCatalogState = ({ category, searchText = "" } = {}) => ({
   status: "idle",
-  query: "",
+  category,
+  searchText,
+  query: searchText.trim(),
+  scrollTop: 0,
   packs: [],
   nextCursor: undefined,
   requestId: undefined,
@@ -402,14 +405,6 @@ const createProjectTargets = () => ({
   resourcesByType: {},
 });
 
-// On phones the store's search opens in a popover under the header's search
-// button; its input takes focus once the popover is placed.
-const createSearchPopoverState = () => ({
-  isOpen: false,
-  focusPending: false,
-  position: { x: 0, y: 0 },
-});
-
 // The hint of a license summary line, in a tooltip by the question mark
 // after the line's label while the pointer is on it or it has focus. It
 // belongs to the pack page it opened on: whatever takes that page off the
@@ -459,8 +454,7 @@ export const createInitialState = () => ({
   sourceName: undefined,
   // The URL typed on the URL step, kept when the step shows again.
   urlValue: "",
-  searchText: "",
-  searchPopover: createSearchPopoverState(),
+  categoryPickerOpen: false,
   catalog: createCatalogState(),
   planPackId: undefined,
   pack: undefined,
@@ -507,8 +501,7 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.step = FIRST_STEP_BY_SOURCE[state.source];
     state.sourceName = undefined;
     state.urlValue = "";
-    state.searchText = "";
-    state.searchPopover = createSearchPopoverState();
+    state.categoryPickerOpen = false;
     state.catalog = createCatalogState();
     state.planPackId = undefined;
     state.pack = undefined;
@@ -528,28 +521,35 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
   }
 };
 
+export const endCatalogSession = ({ state }) => {
+  state.catalog = createCatalogState();
+  state.categoryPickerOpen = false;
+};
+
+// Invalidate the old page as soon as the input changes. Only the request
+// waits for typing to settle.
 export const setSearchText = ({ state }, { value } = {}) => {
-  state.searchText = value;
+  const { catalog } = state;
+  if (value.trim() === catalog.query) {
+    catalog.searchText = value;
+    return;
+  }
+  state.catalog = createCatalogState({
+    category: catalog.category,
+    searchText: value,
+  });
+  state.catalog.status = "typing";
 };
 
-export const openSearchPopover = ({ state }, { position } = {}) => {
-  state.searchPopover.isOpen = true;
-  state.searchPopover.focusPending = true;
-  state.searchPopover.position = position;
+export const setCatalogCategory = ({ state }, { category } = {}) => {
+  state.catalog = createCatalogState({
+    category,
+    searchText: state.catalog.searchText,
+  });
 };
 
-export const closeSearchPopover = ({ state }) => {
-  state.searchPopover.isOpen = false;
-  state.searchPopover.focusPending = false;
-};
-
-export const clearSearchPopoverFocusPending = ({ state }) => {
-  state.searchPopover.focusPending = false;
-};
-
-// A new query reloads the store from its first page.
-export const setCatalogQuery = ({ state }, { query } = {}) => {
-  state.catalog.query = query;
+export const setCategoryPickerOpen = ({ state }, { open } = {}) => {
+  state.categoryPickerOpen = open;
 };
 
 // A first page replaces the list; a cursor appends the next page to it.
@@ -568,7 +568,12 @@ export const setCatalogPage = ({ state }, { packs, nextCursor } = {}) => {
   state.catalog.status = "ready";
   state.catalog.requestId = undefined;
   state.catalog.loadingMore = false;
-  state.catalog.packs.push(...packs);
+  const seen = new Set(state.catalog.packs.map((pack) => pack.id));
+  for (const pack of packs) {
+    if (seen.has(pack.id)) continue;
+    seen.add(pack.id);
+    state.catalog.packs.push(pack);
+  }
   state.catalog.nextCursor = nextCursor;
 };
 
@@ -971,7 +976,6 @@ export const selectChoiceFieldValues = ({ state }) => {
 };
 
 export const selectInstanceId = ({ state }) => state.instanceId;
-export const selectSearchText = ({ state }) => state.searchText;
 export const selectPackScrollTop = ({ state }) => state.packScrollTop;
 export const selectIsCharacterSheetOpen = ({ state }) =>
   state.isCharacterSheetOpen;
@@ -980,8 +984,9 @@ export const selectIsCharacterSheetOpen = ({ state }) =>
 export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
   state.plan?.resources.find((resource) => resource.sourceId === sourceId)
     ?.resourceType === "characters";
-export const selectSearchPopoverFocusPending = ({ state }) =>
-  state.searchPopover.isOpen && state.searchPopover.focusPending;
+export const selectSearchPending = ({ state }) =>
+  state.catalog.status === "typing";
+export const selectCatalogCategory = ({ state }) => state.catalog.category;
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
@@ -1128,25 +1133,71 @@ const getCreatorViewData = ({ state, copy }) => {
   };
 };
 
-const getCatalogViewData = ({ state, copy }) => {
+const categorySymbols = {
+  all: ["store", "#c3d4ff"],
+  backgrounds: ["image", "#84d7bb"],
+  characters: ["character", "#f5bd91"],
+  illustrations: ["edit", "#edaccd"],
+  uiIcons: ["layout", "#95cbee"],
+  fonts: ["font", "#f0ce88"],
+  visualEffects: ["particles", "#c9acff"],
+  videos: ["video", "#f29c94"],
+  backgroundMusic: ["music", "#b4bbff"],
+  soundEffects: ["audio", "#f5b47e"],
+  ambience: ["moon", "#8ddbd5"],
+  voice: ["microphone", "#edaaca"],
+};
+
+const getCategoryPicker = ({ state, copy, assetCategories }) => {
+  const current = state.catalog.category ?? "all";
+  const label = (id) =>
+    id === "all"
+      ? (copy.allAssetsLabel ?? "All Assets")
+      : (assetCategories?.[id] ?? ASSET_CATEGORIES[id]);
+  const title = copy.filterByCategory ?? "Filter by category";
+  return {
+    open: state.categoryPickerOpen,
+    title,
+    currentLabel: label(current),
+    hasCategory: current !== "all",
+    buttonLabel: formatI18nCopy(copy.labelValue ?? "{label}: {value}", {
+      label: title,
+      value: label(current),
+    }),
+    categoryLabel: copy.categoryLabel ?? "Category",
+    clearLabel: copy.clearButton ?? "Clear",
+    clearCategoryLabel: copy.clearCategoryLabel ?? "Clear category",
+    options: ["all", ...Object.keys(ASSET_CATEGORIES)].map((id) => {
+      const [icon, color] = categorySymbols[id];
+      return { id, label: label(id), icon, color, selected: id === current };
+    }),
+  };
+};
+
+const getCatalogViewData = ({ state, copy, assetCategories }) => {
   const { catalog } = state;
   const isFiltered = catalog.query !== "";
+  const isEmpty = catalog.status === "ready" && catalog.packs.length === 0;
   return {
     storeTitle: copy.storeTitle ?? "Asset Store",
-    isCatalogLoading: catalog.status === "loading" && !catalog.loadingMore,
-    searchTitle: copy.searchTitle ?? "Search",
+    isCatalogLoading:
+      catalog.status === "typing" ||
+      (catalog.status === "loading" && !catalog.loadingMore),
     searchLabel: copy.searchPlaceholder ?? "Search asset packs",
-    searchText: state.searchText,
-    // The phone search button and popover work like the resource pages'
-    // filter: the button is filled while a search narrows the list, and
-    // Clear is off when there is nothing to clear.
-    searchButtonVariant: isFiltered ? "pr" : "ol",
-    clearSearchLabel: copy.clearButton ?? "Clear",
-    clearSearchDisabled: state.searchText === "" && !isFiltered,
-    isCatalogEmpty:
-      catalog.status === "ready" && catalog.packs.length === 0 && !isFiltered,
-    isNoResults:
-      catalog.status === "ready" && catalog.packs.length === 0 && isFiltered,
+    searchText: catalog.searchText,
+    isCatalogEmpty: isEmpty && !isFiltered && !catalog.category,
+    isCategoryEmpty: isEmpty && !isFiltered && !!catalog.category,
+    isNoResults: isEmpty && isFiltered,
+    categoryEmptyLabel: formatI18nCopy(
+      copy.categoryEmpty ?? "No packs in {category} yet.",
+      {
+        category:
+          assetCategories?.[catalog.category] ??
+          ASSET_CATEGORIES[catalog.category],
+      },
+    ),
+    clearSearchLabel: copy.clearSearchLabel ?? "Clear Search",
+    allAssetsLabel: copy.allAssetsLabel ?? "All Assets",
     noResultsLabel: copy.storeNoResults ?? "No asset packs match your search.",
     isCatalogFailed: catalog.status === "error",
     catalogLoadingLabel: copy.storeLoading ?? "Loading asset packs",
@@ -1419,8 +1470,16 @@ export const selectViewData = ({ state, i18n = {} }) => {
     defaultValues: state.reviewValues,
     formContext: state.reviewValues,
     errorMessage: state.error?.message,
-    catalog: getCatalogViewData({ state, copy }),
-    searchPopover: state.searchPopover,
+    catalog: getCatalogViewData({
+      state,
+      copy,
+      assetCategories: i18n.assetCategories,
+    }),
+    picker: getCategoryPicker({
+      state,
+      copy,
+      assetCategories: i18n.assetCategories,
+    }),
     pack: getPackViewData({
       state,
       copy,

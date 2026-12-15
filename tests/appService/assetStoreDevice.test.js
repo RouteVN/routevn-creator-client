@@ -49,6 +49,7 @@ const templateResult = {
 };
 
 const RESULTS = {
+  "assetStore.listAssetPacks": { items: [], files: [], nextCursor: null },
   "assetStore.getAssetPackDownloadUrl": downloadResult,
   "assetStore.getProjectTemplateById": templateResult,
 };
@@ -98,6 +99,17 @@ const startApp = ({ platform, distribution, userAgent, uiLanguage = "en" }) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("asset store views and downloads", () => {
+  it.each(["web", "tauri"])(
+    "requests a category without a resource type on %s",
+    async (platform) => {
+      const { appService, sent } = startApp({ platform, userAgent: WINDOWS });
+      await appService.listAssetStorePacks({ category: "backgroundMusic" });
+      expect(sent()).toMatchObject([
+        { category: "backgroundMusic", assetTypes: null, pricingType: "FREE" },
+      ]);
+    },
+  );
+
   it("names the desktop app, its channel and its version on a pack's view", async () => {
     const { appService, sent } = startApp({
       platform: "tauri",

@@ -33,12 +33,11 @@ import {
   handleResourceSelectionKeyDown,
   handleResourceSelectionToggle,
   handleSelectionToggleAll,
-  handleStoreSearchButtonClick,
+  handleCategoryChoice,
+  handleCategoryClear,
   handleStoreSearchClear,
   handleStoreSearchInput,
-  handleStoreSearchPopoverKeyDown,
-  handleStoreSearchPopoverPositioned,
-  handleStoreSearchSubmit,
+  handleStoreSearchKeyDown,
   handleUrlFormAction,
 } from "../../src/components/resource-import-dialog/resource-import-dialog.handlers.js";
 import * as dialogStore from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
@@ -92,6 +91,7 @@ describe("resource-import-dialog.handlers", () => {
     deps.store.selectOperationId = vi.fn(() => "operation-1");
     deps.store.selectInstanceId = vi.fn(() => "instance-1");
     deps.store.clearPlan = vi.fn();
+    deps.store.endCatalogSession = vi.fn();
     deps.subject = { dispatch: vi.fn() };
     deps.projectService.cancelResourceImport = vi.fn();
     deps.projectService.discardResourceImportPlan = vi.fn();
@@ -447,7 +447,11 @@ const createStoreDeps = () => {
     store,
     subject: new Subject(),
     props: { open: false },
-    refs: { packScroll: { scrollTop: 0 } },
+    refs: {
+      packScroll: { scrollTop: 0 },
+      catalogScroll: { scrollTop: 0 },
+      categoryButton: { focus: vi.fn() },
+    },
     // A wide window; tests set a phone's width.
     browserEventsClient: { getViewportWidth: vi.fn(() => 1280) },
     appService: {
@@ -535,108 +539,109 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.render).toHaveBeenCalledTimes(2);
   });
 
-  it("opens the phone search popover under its button and focuses it once", () => {
-    const { state, deps } = createStoreDeps();
-    deps.refs = {
-      storeSearchButton: {
-        getBoundingClientRect: () => ({ right: 339.6, bottom: 56.2 }),
-      },
-      storeSearchPopoverInput: { focus: vi.fn() },
-    };
-    const stopPropagation = vi.fn();
-
-    handleStoreSearchButtonClick(deps, { _event: { stopPropagation } });
-    expect(stopPropagation).toHaveBeenCalled();
-    expect(state.searchPopover).toEqual({
-      isOpen: true,
-      focusPending: true,
-      position: { x: 340, y: 56 },
+  const typeSearch = (deps, value) =>
+    handleStoreSearchInput(deps, { _event: { currentTarget: { value } } });
+  const pick = (deps, category) =>
+    handleCategoryChoice(deps, {
+      _event: { currentTarget: { dataset: { category } } },
     });
-    expect(deps.render).toHaveBeenCalledTimes(1);
 
-    handleStoreSearchPopoverPositioned(deps);
-    handleStoreSearchPopoverPositioned(deps);
-    expect(deps.refs.storeSearchPopoverInput.focus).toHaveBeenCalledTimes(1);
-  });
-
-  it("searches at once from the popover's Search button or Enter, and closes it", async () => {
+  it("uses the latest typing when a category changes and ignores the delayed first page", async () => {
     vi.useFakeTimers();
     try {
       const { state, deps } = createStoreDeps();
-      deps.appService.listAssetStorePacks.mockResolvedValue({ packs: [] });
+      const stale = deferred();
+      const list = deps.appService.listAssetStorePacks;
+      list
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValue({ packs: [storePack("steps")] });
       const cleanup = handleBeforeMount(deps);
       openDialog(deps);
-      await vi.runAllTimersAsync();
-      deps.appService.listAssetStorePacks.mockClear();
-      const open = () =>
-        dialogStore.openSearchPopover(
-          { state },
-          { position: { x: 340, y: 56 } },
-        );
-      const type = (value) =>
-        handleStoreSearchInput(deps, { _event: { detail: { value } } });
-
-      open();
-      type("forest ");
-      handleStoreSearchSubmit(deps);
-      expect(state.searchPopover.isOpen).toBe(false);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledWith({
+      typeSearch(deps, "  steps ");
+      await vi.advanceTimersByTimeAsync(100);
+      await pick(deps, "soundEffects");
+      expect(list).toHaveBeenLastCalledWith({
+        category: "soundEffects",
+        query: "steps",
         cursor: undefined,
-        query: "forest",
       });
-      // The search waiting for typing to settle never runs.
-      await vi.advanceTimersByTimeAsync(300);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
-
-      open();
-      type("dragon");
-      const press = (event) => {
-        const preventDefault = vi.fn();
-        handleStoreSearchPopoverKeyDown(deps, {
-          _event: { preventDefault, ...event },
-        });
-        return preventDefault;
-      };
-      expect(press({ key: "a" })).not.toHaveBeenCalled();
-      expect(state.searchPopover.isOpen).toBe(true);
-      // An Enter that ends an input method composition only picks the text.
-      expect(press({ key: "Enter", isComposing: true })).not.toHaveBeenCalled();
-      expect(press({ key: "Enter", keyCode: 229 })).not.toHaveBeenCalled();
-      expect(state.searchPopover.isOpen).toBe(true);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
-      // Enter is kept from the search button that takes focus once the
-      // popover closes, so it can't open the popover again.
-      expect(press({ key: "Enter" })).toHaveBeenCalled();
-      expect(state.searchPopover.isOpen).toBe(false);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      stale.resolve({ packs: [storePack("stale")] });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["steps"]);
+      await handleCategoryClear(deps);
+      expect(list).toHaveBeenLastCalledWith({
+        category: undefined,
+        query: "steps",
         cursor: undefined,
-        query: "dragon",
       });
-
-      // Submitting the search already shown only closes the popover.
-      open();
-      handleStoreSearchSubmit(deps);
-      expect(state.searchPopover.isOpen).toBe(false);
-      await vi.advanceTimersByTimeAsync(300);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(2);
-
-      // Clear shows every pack at once and keeps the popover open.
-      open();
-      type("dragons");
-      handleStoreSearchClear(deps);
-      expect(state.searchText).toBe("");
-      expect(state.searchPopover.isOpen).toBe(true);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
-        cursor: undefined,
-        query: "",
-      });
-      await vi.advanceTimersByTimeAsync(300);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(3);
       cleanup();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps a continuation on reselect, ignores it after new input and drops late pages on close", async () => {
+    const { state, deps } = createStoreDeps();
+    const stale = deferred();
+    const late = deferred();
+    const list = deps.appService.listAssetStorePacks;
+    list
+      .mockResolvedValueOnce({ packs: [] })
+      .mockResolvedValueOnce({ packs: [storePack("one")], nextCursor: "next" })
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(late.promise);
+    await openDialog(deps);
+    await pick(deps, "soundEffects");
+    deps.refs.catalogScroll.scrollTop = 700;
+    await pick(deps, "soundEffects");
+    expect(deps.refs.catalogScroll.scrollTop).toBe(700);
+    const more = handleLoadMorePacks(deps);
+    expect(list).toHaveBeenLastCalledWith({
+      category: "soundEffects",
+      cursor: "next",
+      query: "",
+    });
+    typeSearch(deps, "search");
+    stale.resolve({ packs: [storePack("stale")] });
+    await more;
+    expect(state.catalog.packs).toEqual([]);
+    expect(deps.refs.catalogScroll.scrollTop).toBe(0);
+    const loading = pick(deps, "voice");
+    closeDialog(deps);
+    late.resolve({ packs: [storePack("late")] });
+    await loading;
+    expect(state.catalog.packs).toEqual([]);
+  });
+
+  it("submits on Enter except during composition and clears search independently", async () => {
+    const { deps } = createStoreDeps();
+    const list = deps.appService.listAssetStorePacks;
+    list.mockResolvedValue({ packs: [] });
+    await openDialog(deps);
+    await pick(deps, "characters");
+    typeSearch(deps, "character ");
+    for (const extra of [{ isComposing: true }, { keyCode: 229 }]) {
+      await handleStoreSearchKeyDown(deps, {
+        _event: { key: "Enter", preventDefault: vi.fn(), ...extra },
+      });
+      expect(list).toHaveBeenCalledTimes(2);
+    }
+    await handleStoreSearchKeyDown(deps, {
+      _event: { key: "Enter", preventDefault: vi.fn() },
+    });
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(list).toHaveBeenLastCalledWith({
+      category: "characters",
+      query: "character",
+      cursor: undefined,
+    });
+    await handleStoreSearchClear(deps);
+    expect(list).toHaveBeenLastCalledWith({
+      category: "characters",
+      query: "",
+      cursor: undefined,
+    });
   });
 
   it("appends the next page and retries a failed page with its cursor", async () => {
@@ -1242,10 +1247,7 @@ describe("resource-import-dialog asset store", () => {
       openDialog(deps);
       await vi.runAllTimersAsync();
       deps.appService.listAssetStorePacks.mockClear();
-      const type = (target, value) =>
-        handleStoreSearchInput(target, {
-          _event: { detail: { value } },
-        });
+      const type = (target, value) => typeSearch(target, value);
 
       type(deps, "tra");
       type(deps, "transition ");
@@ -1260,7 +1262,7 @@ describe("resource-import-dialog asset store", () => {
         cursor: undefined,
         query: "transition",
       });
-      expect(state.searchText).toBe("transition ");
+      expect(state.catalog.searchText).toBe("transition ");
 
       type(deps, "transition");
       await vi.advanceTimersByTimeAsync(300);
@@ -1286,8 +1288,7 @@ describe("resource-import-dialog asset store", () => {
       openDialog(deps);
       await vi.runAllTimersAsync();
       deps.appService.listAssetStorePacks.mockClear();
-      const type = (value) =>
-        handleStoreSearchInput(deps, { _event: { detail: { value } } });
+      const type = (value) => typeSearch(deps, value);
 
       // Closed before typing settled: the search never runs.
       type("dragon");
@@ -1320,8 +1321,7 @@ describe("resource-import-dialog asset store", () => {
       late.resolve({ packs: [storePack("dragon")] });
       await vi.advanceTimersByTimeAsync(1000);
       expect(state).toMatchObject({
-        searchText: "",
-        catalog: { query: "", status: "ready" },
+        catalog: { searchText: "", query: "", status: "ready" },
       });
       expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["fresh"]);
       cleanup();

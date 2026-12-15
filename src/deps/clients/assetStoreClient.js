@@ -497,9 +497,17 @@ export const createAssetStoreClient = ({
   return {
     // `query` matches pack titles and creator names; empty lists every pack.
     // `assetTypes` lists packs with assets of any of the types.
-    async listAssetPacks({ cursor, query, assetTypes = [] } = {}) {
+    async listAssetPacks({ cursor, query, category, assetTypes = [] } = {}) {
+      if (
+        category != null &&
+        (typeof category !== "string" ||
+          !Object.hasOwn(ASSET_CATEGORIES, category))
+      ) {
+        throw unavailable(new Error("Invalid asset category."));
+      }
       const trimmedQuery = query?.trim().slice(0, MAX_QUERY_LENGTH);
       const result = await call("assetStore.listAssetPacks", {
+        category,
         query: trimmedQuery ? trimmedQuery : null,
         pricingType: "FREE",
         assetTypes: assetTypes.length > 0 ? assetTypes : null,

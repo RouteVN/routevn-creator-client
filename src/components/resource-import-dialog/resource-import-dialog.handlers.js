@@ -1,7 +1,6 @@
 import { debounceTime, filter } from "rxjs";
 import { ASSET_PACKAGE_RESOURCE_CONFIGS } from "../../internal/assetPackageResources.js";
 import { generateId } from "../../internal/id.js";
-import { getInlineEndX } from "../../internal/textDirection.js";
 
 const SELECTION_STEP = "selection";
 const STORE_SEARCH_ACTION = "resourceImport.storeSearch";
@@ -88,6 +87,7 @@ const loadCatalog = async (deps, { cursor } = {}) => {
     const page = await appService.listAssetStorePacks({
       cursor,
       query: store.selectCatalogQuery(),
+      category: store.selectCatalogCategory(),
     });
     if (store.selectCatalogRequestId() !== requestId) return;
     store.setCatalogPage({ packs: page.packs, nextCursor: page.nextCursor });
@@ -98,16 +98,9 @@ const loadCatalog = async (deps, { cursor } = {}) => {
   render();
 };
 
-// The store opens on every pack, whichever page it opened from.
-const openStore = (deps) => loadCatalog(deps);
-
-// Typing settles for a moment before the store reloads with the new query.
-const searchCatalog = (deps, value) => {
+const submitSearch = (deps) => {
   const { store } = deps;
-  const query = value.trim();
-  if (query === store.selectCatalogQuery()) return;
-  store.setCatalogQuery({ query });
-  loadCatalog(deps);
+  if (store.selectSearchPending()) return loadCatalog(deps);
 };
 
 // A cancel, sent when the dialog closes, takes the place of a search still
@@ -125,7 +118,7 @@ const mountSearchSubscription = (deps) => {
       debounceTime(STORE_SEARCH_DEBOUNCE_MS),
       filter(({ action }) => action === STORE_SEARCH_ACTION),
     )
-    .subscribe(({ payload }) => searchCatalog(deps, payload.value));
+    .subscribe(() => submitSearch(deps));
 };
 
 // Leaving a pack without importing it, by Back, by opening another pack or by
@@ -200,6 +193,7 @@ const openSourcePackage = async (deps, { zip, link, sourceName }) => {
 const closeStore = (deps) => {
   const { store, subject } = deps;
   leavePack(deps);
+  store.endCatalogSession();
   subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
     instanceId: store.selectInstanceId(),
   });
@@ -240,7 +234,7 @@ const openSource = (deps, props) => {
     render();
     return undefined;
   }
-  return openStore(deps);
+  return loadCatalog(deps);
 };
 
 export const handleBeforeMount = (deps) => {
@@ -249,7 +243,7 @@ export const handleBeforeMount = (deps) => {
   const searchSubscription = mountSearchSubscription(deps);
   return () => {
     searchSubscription.unsubscribe();
-    leavePack(deps);
+    closeStore(deps);
   };
 };
 
@@ -265,80 +259,62 @@ export const handleOnUpdate = (deps, payload = {}) => {
 };
 
 export const handleStoreSearchInput = (deps, payload) => {
-  const { store, subject } = deps;
-  const value = payload._event.detail.value ?? "";
-  store.setSearchText({ value });
+  const { store, subject, render, refs } = deps;
+  store.setSearchText({ value: payload._event.currentTarget.value });
+  if (!store.selectSearchPending()) return;
+  refs.catalogScroll.scrollTop = 0;
+  render();
   subject.dispatch(STORE_SEARCH_ACTION, {
     instanceId: store.selectInstanceId(),
-    value,
   });
 };
 
-// On phones the search opens in a popover under the header's search button.
-export const handleStoreSearchButtonClick = (deps, payload) => {
-  const { appService, store, refs, render } = deps;
-  const { storeSearchButton } = refs;
-  payload._event.stopPropagation();
-  const rect = storeSearchButton.getBoundingClientRect();
-  store.openSearchPopover({
-    position: {
-      x: Math.round(getInlineEndX(rect, appService.getDocumentDirection())),
-      y: Math.round(rect.bottom),
-    },
-  });
-  render();
-};
-
-export const handleStoreSearchPopoverPositioned = (deps) => {
-  const { store, refs } = deps;
-  const { storeSearchPopoverInput } = refs;
-  if (!store.selectSearchPopoverFocusPending()) return;
-  store.clearSearchPopoverFocusPending();
-  storeSearchPopoverInput.focus();
-};
-
-export const handleStoreSearchPopoverClose = (deps) => {
-  const { store, render } = deps;
-  store.closeSearchPopover();
-  render();
-};
-
-// The Search button, Enter or the keyboard's search key runs the search at
-// once, in place of the one waiting for typing to settle, and closes the
-// popover to show the results.
-export const handleStoreSearchSubmit = (deps) => {
-  const { store, subject, render } = deps;
-  subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
-    instanceId: store.selectInstanceId(),
-  });
-  store.closeSearchPopover();
-  render();
-  searchCatalog(deps, store.selectSearchText());
-};
-
-export const handleStoreSearchPopoverKeyDown = (deps, payload) => {
+export const handleStoreSearchKeyDown = (deps, payload) => {
   const { _event } = payload;
   // An Enter that ends an input method composition only picks the text.
   if (_event.key !== "Enter" || _event.isComposing || _event.keyCode === 229) {
     return;
   }
-  // Closing the popover focuses the search button again, which this Enter
-  // would otherwise press, opening the popover again.
   _event.preventDefault();
-  handleStoreSearchSubmit(deps);
+  return submitSearch(deps);
 };
 
-// Clear empties the search and shows every pack at once, leaving the popover
-// open for another search.
 export const handleStoreSearchClear = (deps) => {
-  const { store, subject, render } = deps;
-  subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
-    instanceId: store.selectInstanceId(),
-  });
+  const { store, refs } = deps;
   store.setSearchText({ value: "" });
-  render();
-  searchCatalog(deps, "");
+  refs.catalogScroll.scrollTop = 0;
+  return submitSearch(deps);
 };
+
+const changeCategory = (deps, category) => {
+  const { store, refs } = deps;
+  if (store.selectCatalogCategory() === category) return;
+  store.setCatalogCategory({ category });
+  refs.catalogScroll.scrollTop = 0;
+  return loadCatalog(deps);
+};
+
+export const handleCategoryOpen = (deps) => {
+  const { store, refs, render } = deps;
+  store.setCategoryPickerOpen({ open: true });
+  render();
+  refs.categoryPicker.querySelector('[aria-pressed="true"]').focus();
+};
+
+export const handleCategoryDismiss = (deps) => {
+  const { store, refs, render } = deps;
+  store.setCategoryPickerOpen({ open: false });
+  render();
+  refs.categoryButton.focus();
+};
+
+export const handleCategoryChoice = (deps, payload) => {
+  const { category } = payload._event.currentTarget.dataset;
+  handleCategoryDismiss(deps);
+  return changeCategory(deps, category === "all" ? undefined : category);
+};
+
+export const handleCategoryClear = (deps) => changeCategory(deps, undefined);
 
 export const handleCatalogRetry = (deps) => {
   const { store } = deps;

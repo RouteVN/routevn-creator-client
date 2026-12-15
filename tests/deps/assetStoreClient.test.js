@@ -305,6 +305,39 @@ describe("assetStoreClient", () => {
     expect(sentQuery(2)).toBe("x".repeat(100));
   });
 
+  it("keeps the category and search on the next page of free packs", async () => {
+    const { client, fetchImpl } = createClient(() =>
+      rpcResponse({ result: { items: [], files: [], nextCursor: null } }),
+    );
+    await client.listAssetPacks({
+      query: "  Steps ",
+      category: "soundEffects",
+      cursor: "next",
+    });
+    expect(sentParams(fetchImpl)).toEqual([
+      {
+        query: "Steps",
+        category: "soundEffects",
+        pricingType: "FREE",
+        assetTypes: null,
+        page: { cursor: "next", limit: 20 },
+      },
+    ]);
+  });
+
+  it.each([["all"], ["unknown"], [["soundEffects"]]])(
+    "refuses an invalid category %j",
+    async (category) => {
+      const { client, fetchImpl } = createClient(() =>
+        rpcResponse({ result: { items: [], files: [] } }),
+      );
+      await expect(client.listAssetPacks({ category })).rejects.toMatchObject({
+        code: "asset_store_unavailable",
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
+
   it("sends the chosen asset types", async () => {
     const { client, fetchImpl } = createClient(() =>
       rpcResponse({

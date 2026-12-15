@@ -55,8 +55,20 @@
     const { method, params, id } = JSON.parse(request.body);
     const respond = (result) => Response.json({ jsonrpc: "2.0", id, result });
     switch (method) {
-      case "assetStore.listAssetPacks":
-        return respond({ items, files: [], nextCursor: null });
+      case "assetStore.listAssetPacks": {
+        const query = (params.query ?? "").toLowerCase();
+        const matches = items.filter((item) => {
+          if (
+            params.category &&
+            !item.data.categories?.includes(params.category)
+          )
+            return false;
+          return [item.data.title, item.creator.name].some((name) =>
+            name.toLowerCase().includes(query),
+          );
+        });
+        return respond({ items: matches, files: [], nextCursor: null });
+      }
       case "assetStore.getAssetPackById":
         return respond({
           assetPack: items.find((item) => item.id === params.assetPackId),
