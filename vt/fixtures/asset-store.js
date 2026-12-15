@@ -31,6 +31,7 @@
     }));
     const mixed = pack("mixed", "Forest Steps", [
       "backgrounds",
+      "illustrations",
       "itemsProps",
       "backgroundMusic",
       "soundEffects",

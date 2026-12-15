@@ -426,7 +426,7 @@ describe("resource-import-dialog rendering", () => {
     return dialog;
   };
 
-  it("shows all the pack's categories and hides the section after a correction clears them", async () => {
+  it("shows specific pack labels and hides the section when only the retired label remains", async () => {
     projectService.createResourceImportPlan = () => new Promise(() => {});
     for (const [categories, labels] of [
       [
@@ -434,6 +434,9 @@ describe("resource-import-dialog rendering", () => {
         ["Background Music", "Sound Effects"],
       ],
       [["soundEffects"], ["Sound Effects"]],
+      [["illustrations"], []],
+      [["illustrations", "itemsProps"], ["Items & Props"]],
+      [["illustrations", "characters"], ["Characters"]],
       [[], []],
       [undefined, []],
     ]) {

@@ -432,7 +432,11 @@ the unrestricted list. The store hides the picker if there are no available
 categories. Returning from a pack restores the loaded results and position.
 Closing the store ends the session and cancels any pending search.
 
-A pack page shows the categories assigned to the pack, its description, the current
+Items & Props covers individual objects such as keys, letters and furniture.
+The picker and pack details omit the retired Illustrations label. A pack
+with only that label remains available through browsing and search.
+
+A pack page shows the visible categories, its description, the current
 version's release notes under "What's new", with their line breaks, when it has
 any, and every asset in the pack, read from its manifest. Only the author's picks show; dependencies do not. Assets are grouped as on the resource pages: a group for each
 type's own assets and one for each folder, labelled with its path such as

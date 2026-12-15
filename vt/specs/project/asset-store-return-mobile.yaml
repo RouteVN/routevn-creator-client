@@ -153,6 +153,12 @@ steps:
     selector: "#packCategories :text('Background Music')"
     state: visible
   - action: waitFor
+    selector: "#packCategories :text('Items & Props')"
+    state: visible
+  - action: assert
+    type: hidden
+    selector: "#packCategories :text('Illustrations')"
+  - action: waitFor
     selector: "#packImportButton:not([disabled])"
     state: visible
   - action: wait

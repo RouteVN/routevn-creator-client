@@ -23,6 +23,10 @@ export const initialCategories = (context) => {
 export const stockedCategories = (ids) =>
   publicOrder.filter((id) => ids.includes(id));
 
+// An older art label does not tell us whether a pack contains props.
+export const packDetailCategories = (ids = []) =>
+  ids.filter((id) => id !== "illustrations");
+
 // The unrestricted request also returns packs with no assignments.
 export const appliedCategories = (available, selected = available) => {
   const ids = available.filter((id) => selected.includes(id));

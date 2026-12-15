@@ -1,5 +1,6 @@
 import {
   initialCategories,
+  packDetailCategories,
   stockedCategories,
   appliedCategories,
 } from "../../internal/assetCategoryFilter.js";
@@ -1458,7 +1459,7 @@ const getPackViewData = ({ state, copy, dateTime, assetCategories }) => {
     coverUrl: pack.coverUrl,
     description: pack.description,
     categoriesLabel: copy.categoriesLabel ?? "Categories",
-    categories: (pack.categories ?? []).map((id) =>
+    categories: packDetailCategories(pack.categories).map((id) =>
       categoryLabel(assetCategories, id),
     ),
     creatorName: pack.creator.name,

@@ -572,7 +572,6 @@ describe("Asset Store from the resource toolbar", () => {
     });
     expect(labels("#packCategories rtgl-tag")).toEqual([
       "Backgrounds",
-      "Illustrations",
       "Background Music",
       "Sound Effects",
     ]);
