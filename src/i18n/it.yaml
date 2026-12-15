@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "Impossibile caricare il negozio di risorse. Controlla la connessione a internet e riprova."
   retryButton: "Riprova"
   loadMoreButton: "Carica altri"
+  moreCategories: "+{count}"
   openPackLabel: "Apri il pacchetto “{name}”"
   packAssetsLoading: "Caricamento delle risorse…"
   creatorLabel: "Autore"

@@ -3511,6 +3511,7 @@ resourceImport:
   storeLoadFailed: "Не удалось загрузить магазин ресурсов. Проверьте подключение и повторите попытку."
   retryButton: "Повторить"
   loadMoreButton: "Показать ещё"
+  moreCategories: "+{count}"
   openPackLabel: "Открыть {name}"
   packAssetsLoading: "Загрузка ресурсов"
   creatorLabel: "Создатель"

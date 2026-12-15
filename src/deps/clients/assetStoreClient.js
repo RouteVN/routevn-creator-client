@@ -609,26 +609,27 @@ export const createAssetStoreClient = ({
       };
     },
 
-    // A creator's profile and packs. The API sends up to 100 of the creator's
-    // packs, newest first, without a creator on each, so each pack takes it
-    // from the profile.
+    // Older servers return a single page. Only send a page argument once
+    // the profile itself supplies a continuation, independent of the catalog.
     async getCreatorById({ creatorId } = {}) {
-      const result = await call(
-        "assetStore.getCreatorById",
-        { creatorId },
-        { notFound: creatorNotFound },
-      );
+      const readPage = async (params) => {
+        const result = await call("assetStore.getCreatorById", params, {
+          notFound: creatorNotFound,
+        });
+        const { creator } = result;
+        if (
+          creator?.id !== creatorId ||
+          !isText(creator?.id) ||
+          !isText(creator.data?.name) ||
+          !Array.isArray(result.assetPacks) ||
+          !Array.isArray(result.files)
+        ) {
+          throw unavailable(new Error("Invalid creator."));
+        }
+        return result;
+      };
+      let result = await readPage({ creatorId });
       const { creator } = result;
-      if (
-        !isObject(creator) ||
-        !isText(creator.id) ||
-        !isObject(creator.data) ||
-        !isText(creator.data.name) ||
-        !Array.isArray(result.assetPacks) ||
-        !Array.isArray(result.files)
-      ) {
-        throw unavailable(new Error("Invalid creator."));
-      }
       const { data } = creator;
       // The page draws the avatar and its pack cards small.
       const fileUrls = readFileUrls(result.files, { small: true });
@@ -637,6 +638,27 @@ export const createAssetStoreClient = ({
         name: data.name,
         avatarFileId: data.avatarFileId,
       };
+      const packs = new Map();
+      const cursors = new Set();
+      let urls = fileUrls;
+      while (true) {
+        for (const card of result.assetPacks) {
+          if (!isObject(card) || packs.has(card.id)) continue;
+          const pack = readPack(
+            { id: card.id, data: card.data, creator: packCreator },
+            urls,
+          );
+          if (pack) packs.set(pack.id, pack);
+        }
+        const cursor = result.nextCursor;
+        if (cursor == null) break;
+        if (!isText(cursor) || cursors.has(cursor)) {
+          throw unavailable(new Error("Invalid creator continuation."));
+        }
+        cursors.add(cursor);
+        result = await readPage({ creatorId, page: { cursor, limit: 100 } });
+        urls = readFileUrls(result.files, { small: true });
+      }
       const description = isText(data.description) ? data.description : "";
       return {
         creator: {
@@ -649,12 +671,7 @@ export const createAssetStoreClient = ({
             .filter(Boolean),
           links: readLinks(data.links),
         },
-        packs: result.assetPacks
-          .filter(isObject)
-          .map(({ id, data: packData }) =>
-            readPack({ id, data: packData, creator: packCreator }, fileUrls),
-          )
-          .filter(Boolean),
+        packs: [...packs.values()],
       };
     },
 

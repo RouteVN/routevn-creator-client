@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "素材ストアを読み込めませんでした。接続を確認して、もう一度お試しください。"
   retryButton: "再試行"
   loadMoreButton: "さらに表示"
+  moreCategories: "+{count}"
   openPackLabel: "「{name}」を開く"
   packAssetsLoading: "素材を読み込んでいます"
   creatorLabel: "クリエイター"

@@ -117,6 +117,27 @@ describe("resource-import-dialog.store", () => {
     });
   });
 
+  it("uses the Japanese separator and overflow template on catalog and creator cards", () => {
+    const state = createInitialState();
+    const pack = {
+      id: "pack-1",
+      title: "Pack One",
+      categories: ["backgrounds", "characters", "voice"],
+      creator: { id: "creator-1", name: "Creator One" },
+    };
+    setCatalogPage({ state }, { packs: [pack] });
+    setCreatorPage({ state }, { profile: pack.creator, packs: [pack] });
+    const view = selectViewData({ state, i18n: JA_I18N });
+    for (const card of [view.catalog.packs[0], view.creator.packs[0]]) {
+      expect(card.openLabel).toBe("「Pack One」を開く、背景、キャラクター、+1");
+    }
+    const custom = structuredClone(JA_I18N);
+    custom.resourceImport.moreCategories = "ほか{count}件";
+    expect(
+      selectViewData({ state, i18n: custom }).catalog.packs[0].categories,
+    ).toEqual(["背景", "キャラクター", "ほか1件"]);
+  });
+
   it("shows store packs with localized card labels", () => {
     const state = createInitialState();
     startCatalogLoad({ state }, { requestId: "request-1" });

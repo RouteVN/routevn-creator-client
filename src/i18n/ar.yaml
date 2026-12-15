@@ -3543,6 +3543,7 @@ resourceImport:
   storeLoadFailed: "تعذّر تحميل متجر الموارد. يُرجى التحقق من الاتصال والمحاولة مرة أخرى."
   retryButton: "إعادة المحاولة"
   loadMoreButton: "تحميل المزيد"
+  moreCategories: "+{count}"
   openPackLabel: "فتح الحزمة \"{name}\""
   packAssetsLoading: "جارٍ تحميل الموارد"
   creatorLabel: "المنشئ"

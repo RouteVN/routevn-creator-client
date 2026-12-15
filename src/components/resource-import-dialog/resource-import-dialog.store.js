@@ -8,6 +8,7 @@ import {
   formatCalendarDate,
   formatDimensions,
   formatList,
+  formatNumber,
   formatPercent,
 } from "../../internal/dates.js";
 import { formatFileSize } from "../../internal/files.js";
@@ -1021,11 +1022,15 @@ export const selectCreatorId = ({ state }) => state.creator.id;
 export const selectCreatorStatus = ({ state }) => state.creator.status;
 export const selectCreatorRequestId = ({ state }) => state.creator.requestId;
 
+const categoryLabel = (assetCategories, id) =>
+  assetCategories?.[id] ?? ASSET_CATEGORIES[id];
+
 // One pack card, the same in the store list and on a creator page.
 const getPackCardViewData = ({
   pack,
   copy,
   assetCategories,
+  dateTime,
   activeCategory,
 }) => {
   // The client supplies picker order. Promote the match only on this card.
@@ -1035,8 +1040,14 @@ const getPackCardViewData = ({
     : ids;
   const categories = ordered
     .slice(0, 2)
-    .map((id) => assetCategories?.[id] ?? ASSET_CATEGORIES[id]);
-  if (ids.length > 2) categories.push(`+${ids.length - 2}`);
+    .map((id) => categoryLabel(assetCategories, id));
+  if (ids.length > 2) {
+    categories.push(
+      formatI18nCopy(copy.moreCategories ?? "+{count}", {
+        count: formatNumber(ids.length - 2, dateTime),
+      }),
+    );
+  }
   const open = formatI18nCopy(copy.openPackLabel ?? "Open {name}", {
     name: pack.title,
   });
@@ -1048,7 +1059,7 @@ const getPackCardViewData = ({
     creatorName: pack.creator.name,
     creatorAvatarUrl: pack.creator.avatarUrl,
     categories,
-    openLabel: [open, ...categories].join(", "),
+    openLabel: formatList([open, ...categories], dateTime),
   };
 };
 
@@ -1151,7 +1162,7 @@ const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
   };
 };
 
-const getCreatorViewData = ({ state, copy, assetCategories }) => {
+const getCreatorViewData = ({ state, copy, assetCategories, dateTime }) => {
   const { creator } = state;
   return {
     isLoading: creator.status === "loading",
@@ -1169,7 +1180,7 @@ const getCreatorViewData = ({ state, copy, assetCategories }) => {
     noPacksLabel: copy.creatorNoPacks ?? "This creator has no asset packs yet.",
     hasNoPacks: creator.status === "ready" && creator.packs.length === 0,
     packs: creator.packs.map((pack) =>
-      getPackCardViewData({ pack, copy, assetCategories }),
+      getPackCardViewData({ pack, copy, assetCategories, dateTime }),
     ),
   };
 };
@@ -1194,7 +1205,7 @@ const getCategoryPicker = ({ state, copy, assetCategories }) => {
   const label = (id) =>
     id === "all"
       ? (copy.allAssetsLabel ?? "All Assets")
-      : (assetCategories?.[id] ?? ASSET_CATEGORIES[id]);
+      : categoryLabel(assetCategories, id);
   const title = copy.filterByCategory ?? "Filter by category";
   return {
     open: state.categoryPickerOpen,
@@ -1215,7 +1226,7 @@ const getCategoryPicker = ({ state, copy, assetCategories }) => {
   };
 };
 
-const getCatalogViewData = ({ state, copy, assetCategories }) => {
+const getCatalogViewData = ({ state, copy, assetCategories, dateTime }) => {
   const { catalog } = state;
   const isFiltered = catalog.query !== "";
   const isEmpty = catalog.status === "ready" && catalog.packs.length === 0;
@@ -1232,9 +1243,7 @@ const getCatalogViewData = ({ state, copy, assetCategories }) => {
     categoryEmptyLabel: formatI18nCopy(
       copy.categoryEmpty ?? "No packs in {category} yet.",
       {
-        category:
-          assetCategories?.[catalog.category] ??
-          ASSET_CATEGORIES[catalog.category],
+        category: categoryLabel(assetCategories, catalog.category),
       },
     ),
     clearSearchLabel: copy.clearSearchLabel ?? "Clear Search",
@@ -1258,6 +1267,7 @@ const getCatalogViewData = ({ state, copy, assetCategories }) => {
         pack,
         copy,
         assetCategories,
+        dateTime,
         activeCategory: catalog.category,
       }),
     ),
@@ -1322,8 +1332,8 @@ const getPackViewData = ({ state, copy, dateTime, assetCategories }) => {
     coverUrl: pack.coverUrl,
     description: pack.description,
     categoriesLabel: copy.categoriesLabel ?? "Categories",
-    categories: (pack.categories ?? []).map(
-      (id) => assetCategories?.[id] ?? ASSET_CATEGORIES[id],
+    categories: (pack.categories ?? []).map((id) =>
+      categoryLabel(assetCategories, id),
     ),
     creatorName: pack.creator.name,
     creatorAvatarUrl: pack.creator.avatarUrl,
@@ -1483,6 +1493,7 @@ export const selectViewData = ({ state, i18n = {} }) => {
     creator: getCreatorViewData({
       state,
       copy,
+      dateTime: i18n.dateTime,
       assetCategories: i18n.assetCategories,
     }),
     isSelectionStep,
@@ -1525,6 +1536,7 @@ export const selectViewData = ({ state, i18n = {} }) => {
     catalog: getCatalogViewData({
       state,
       copy,
+      dateTime: i18n.dateTime,
       assetCategories: i18n.assetCategories,
     }),
     picker: getCategoryPicker({

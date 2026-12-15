@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "Impossible de charger la boutique de ressources. Vérifiez la connexion, puis réessayez."
   retryButton: "Réessayer"
   loadMoreButton: "Afficher plus"
+  moreCategories: "+{count}"
   openPackLabel: "Ouvrir {name}"
   packAssetsLoading: "Chargement des ressources"
   creatorLabel: "Créateur"

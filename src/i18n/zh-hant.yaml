@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "無法載入素材商店。請檢查網路連線，然後再試一次。"
   retryButton: "再試一次"
   loadMoreButton: "載入更多"
+  moreCategories: "+{count}"
   openPackLabel: "開啟「{name}」"
   packAssetsLoading: "正在載入素材…"
   creatorLabel: "創作者"

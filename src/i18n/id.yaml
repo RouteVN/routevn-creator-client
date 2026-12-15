@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "Gagal memuat toko aset. Periksa koneksi internet, lalu coba lagi."
   retryButton: "Coba lagi"
   loadMoreButton: "Muat lebih banyak"
+  moreCategories: "+{count}"
   openPackLabel: "Buka “{name}”"
   packAssetsLoading: "Memuat aset…"
   creatorLabel: "Kreator"

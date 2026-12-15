@@ -109,6 +109,17 @@ const summaryBoxes = (grid) =>
   );
 
 describe("resource-import-dialog store cards", () => {
+  it("keeps the picker title inset at the inline start in RTL on desktop and phone", () => {
+    const styles = view.styles;
+    for (const [rules, inset] of [
+      [styles, "24px 18px"],
+      [styles["@media (max-width: 768px)"], "16px 10px"],
+    ]) {
+      expect(rules[".pickerHeader"]["padding-inline"]).toBe(inset);
+      expect(rules[".pickerHeader"].padding).toBeUndefined();
+    }
+  });
+
   it("gives every card's summary two lines' space, so the creator sits at the same place with one line, two or none", () => {
     const dialog = document.createElement(
       "rvn-resource-import-dialog-cards-test",

@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "โหลดร้านค้าทรัพยากรไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
   retryButton: "ลองอีกครั้ง"
   loadMoreButton: "โหลดเพิ่ม"
+  moreCategories: "+{count}"
   openPackLabel: "เปิด {name}"
   packAssetsLoading: "กำลังโหลดทรัพยากร"
   creatorLabel: "ผู้สร้าง"

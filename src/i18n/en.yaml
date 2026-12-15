@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "The asset store could not be loaded. Check your connection and try again."
   retryButton: "Try Again"
   loadMoreButton: "Load More"
+  moreCategories: "+{count}"
   openPackLabel: "Open {name}"
   packAssetsLoading: "Loading assets"
   creatorLabel: "Creator"

@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "Không tải được cửa hàng tài nguyên. Hãy kiểm tra kết nối rồi thử lại."
   retryButton: "Thử lại"
   loadMoreButton: "Tải thêm"
+  moreCategories: "+{count}"
   openPackLabel: "Mở {name}"
   packAssetsLoading: "Đang tải tài nguyên"
   creatorLabel: "Người tạo"

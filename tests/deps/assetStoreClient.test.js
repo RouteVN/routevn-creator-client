@@ -928,6 +928,60 @@ describe("assetStoreClient", () => {
     ]);
   });
 
+  it("continues the same profile across paid and unrelated categories", async () => {
+    const creatorId = creator.id;
+    const requests = [];
+    const { client } = createClient(({ id, params }) => {
+      requests.push(params);
+      const cards = Array.from({ length: 100 }, (_, index) =>
+        packItem(`Pack${index}`, { categories: ["backgrounds"] }),
+      );
+      cards[0].data.pricing = { type: "PAID" };
+      const profile = { id: creatorId, data: creator };
+      return rpcResponse({
+        jsonrpc: "2.0",
+        id,
+        result: params.page
+          ? {
+              creator: profile,
+              files,
+              assetPacks: [
+                cards[99],
+                packItem("Voice", { categories: ["voice"] }),
+                packItem("Font", { categories: ["fonts"] }),
+              ],
+            }
+          : { creator: profile, assetPacks: cards, files, nextCursor: "next" },
+      });
+    });
+    const page = await client.getCreatorById({ creatorId });
+    expect(page.packs).toHaveLength(101);
+    expect(page.packs.at(-2).categories).toEqual(["voice"]);
+    expect(page.packs.at(-1).categories).toEqual(["fonts"]);
+    expect(requests).toEqual([
+      { creatorId },
+      { creatorId, page: { cursor: "next", limit: 100 } },
+    ]);
+  });
+
+  it("rejects repeating profile cursors instead of looping", async () => {
+    const { client } = createClient(({ id }) =>
+      rpcResponse({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          creator: { id: creator.id, data: creator },
+          files,
+          assetPacks: [],
+          nextCursor: "repeated",
+        },
+      }),
+    );
+    await expect(
+      client.getCreatorById({ creatorId: creator.id }),
+    ).rejects.toThrow();
+  });
+
   it("reads a creator's profile and free packs in one request", async () => {
     const { client, fetchImpl } = createClient(() =>
       rpcResponse({

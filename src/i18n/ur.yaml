@@ -3471,6 +3471,7 @@ resourceImport:
   storeLoadFailed: "اثاثہ اسٹور لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔"
   retryButton: "دوبارہ کوشش کریں"
   loadMoreButton: "مزید لوڈ کریں"
+  moreCategories: "+{count}"
   openPackLabel: "{name} کھولیں"
   packAssetsLoading: "اثاثے لوڈ ہو رہے ہیں…"
   creatorLabel: "تخلیق کار"

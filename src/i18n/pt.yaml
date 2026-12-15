@@ -3475,6 +3475,7 @@ resourceImport:
   storeLoadFailed: "Não foi possível carregar a loja de recursos. Tente novamente."
   retryButton: "Tentar novamente"
   loadMoreButton: "Mostrar mais"
+  moreCategories: "+{count}"
   openPackLabel: "Abrir {name}"
   packAssetsLoading: "Aguarde o carregamento dos recursos"
   creatorLabel: "Criador"

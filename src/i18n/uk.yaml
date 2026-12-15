@@ -3511,6 +3511,7 @@ resourceImport:
   storeLoadFailed: "Не вдалося завантажити магазин ресурсів. Перевірте підключення до інтернету й спробуйте ще раз."
   retryButton: "Повторити спробу"
   loadMoreButton: "Завантажити ще"
+  moreCategories: "+{count}"
   openPackLabel: "Відкрити пакет «{name}»"
   packAssetsLoading: "Завантаження ресурсів…"
   creatorLabel: "Автор"

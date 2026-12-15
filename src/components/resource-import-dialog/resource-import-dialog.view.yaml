@@ -369,7 +369,8 @@ styles:
     max-height: calc(100dvh - 82px)
   '.pickerHeader':
     justify-content: space-between
-    padding: 15px 18px 14px 24px
+    padding-block: 15px 14px
+    padding-inline: 24px 18px
   '#categoryClose':
     width: 36px
     height: 36px
@@ -445,7 +446,8 @@ styles:
     '.catalogHeader h2, .pickerHeader h2':
       font-size: 18px
     '.pickerHeader':
-      padding: 10px 10px 10px 16px
+      padding-block: 10px
+      padding-inline: 16px 10px
     '.categoryOptions':
       grid-template-columns: repeat(3, minmax(0, 1fr))
       padding: 4px 14px 14px
