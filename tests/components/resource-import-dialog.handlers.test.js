@@ -34,6 +34,9 @@ import {
   handleResourceSelectionToggle,
   handleSelectionToggleAll,
   handleCategoryChoice,
+  handleCategoryApply,
+  handleCategoryOpen,
+  handleCategoryToggle,
   handleCategoryClear,
   handleStoreSearchClear,
   handleStoreSearchInput,
@@ -451,6 +454,11 @@ const createStoreDeps = () => {
       packScroll: { scrollTop: 0 },
       catalogScroll: { scrollTop: 0 },
       categoryButton: { focus: vi.fn() },
+      categoryPicker: { querySelector: () => ({ focus: vi.fn() }) },
+      storeSearchInput: { focus: vi.fn() },
+      packHeading: { focus: vi.fn() },
+      packGrid: { querySelectorAll: () => [] },
+      creatorPackGrid: { querySelectorAll: () => [] },
     },
     // A wide window; tests set a phone's width.
     browserEventsClient: { getViewportWidth: vi.fn(() => 1280) },
@@ -541,10 +549,16 @@ describe("resource-import-dialog asset store", () => {
 
   const typeSearch = (deps, value) =>
     handleStoreSearchInput(deps, { _event: { currentTarget: { value } } });
-  const pick = (deps, category) =>
+  const pick = (deps, category) => {
+    handleCategoryOpen(deps);
+    if (deps.store.selectCatalogCategories()) handleCategoryToggle(deps);
+    handleCategoryToggle(deps);
     handleCategoryChoice(deps, {
       _event: { currentTarget: { dataset: { category } } },
     });
+    return handleCategoryApply(deps);
+  };
+  const availableCategories = ["characters", "backgroundMusic", "soundEffects"];
 
   it("uses the latest typing when a category changes and ignores the delayed first page", async () => {
     vi.useFakeTimers();
@@ -557,11 +571,12 @@ describe("resource-import-dialog asset store", () => {
         .mockResolvedValue({ packs: [storePack("steps")] });
       const cleanup = handleBeforeMount(deps);
       openDialog(deps);
+      deps.store.setAvailableCategories({ ids: availableCategories });
       typeSearch(deps, "  steps ");
       await vi.advanceTimersByTimeAsync(100);
       await pick(deps, "soundEffects");
       expect(list).toHaveBeenLastCalledWith({
-        category: "soundEffects",
+        categories: ["soundEffects"],
         query: "steps",
         cursor: undefined,
       });
@@ -571,7 +586,7 @@ describe("resource-import-dialog asset store", () => {
       expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["steps"]);
       await handleCategoryClear(deps);
       expect(list).toHaveBeenLastCalledWith({
-        category: undefined,
+        categories: undefined,
         query: "steps",
         cursor: undefined,
       });
@@ -587,7 +602,7 @@ describe("resource-import-dialog asset store", () => {
     const late = deferred();
     const list = deps.appService.listAssetStorePacks;
     list
-      .mockResolvedValueOnce({ packs: [] })
+      .mockResolvedValueOnce({ availableCategories, packs: [] })
       .mockResolvedValueOnce({ packs: [storePack("one")], nextCursor: "next" })
       .mockReturnValueOnce(stale.promise)
       .mockReturnValueOnce(late.promise);
@@ -598,7 +613,7 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.refs.catalogScroll.scrollTop).toBe(700);
     const more = handleLoadMorePacks(deps);
     expect(list).toHaveBeenLastCalledWith({
-      category: "soundEffects",
+      categories: ["soundEffects"],
       cursor: "next",
       query: "",
     });
@@ -607,7 +622,7 @@ describe("resource-import-dialog asset store", () => {
     await more;
     expect(state.catalog.packs).toEqual([]);
     expect(deps.refs.catalogScroll.scrollTop).toBe(0);
-    const loading = pick(deps, "voice");
+    const loading = pick(deps, "backgroundMusic");
     closeDialog(deps);
     late.resolve({ packs: [storePack("late")] });
     await loading;
@@ -617,7 +632,7 @@ describe("resource-import-dialog asset store", () => {
   it("submits on Enter except during composition and clears search independently", async () => {
     const { deps } = createStoreDeps();
     const list = deps.appService.listAssetStorePacks;
-    list.mockResolvedValue({ packs: [] });
+    list.mockResolvedValue({ availableCategories, packs: [] });
     await openDialog(deps);
     await pick(deps, "characters");
     typeSearch(deps, "character ");
@@ -632,13 +647,13 @@ describe("resource-import-dialog asset store", () => {
     });
     expect(list).toHaveBeenCalledTimes(3);
     expect(list).toHaveBeenLastCalledWith({
-      category: "characters",
+      categories: ["characters"],
       query: "character",
       cursor: undefined,
     });
     await handleStoreSearchClear(deps);
     expect(list).toHaveBeenLastCalledWith({
-      category: "characters",
+      categories: ["characters"],
       query: "",
       cursor: undefined,
     });
@@ -1645,7 +1660,7 @@ describe("resource-import-dialog asset store", () => {
       deps.projectService;
     const list = deps.appService.listAssetStorePacks;
     list
-      .mockResolvedValueOnce({ packs: [] })
+      .mockResolvedValueOnce({ availableCategories, packs: [] })
       .mockResolvedValueOnce({ packs: [storePack("first")], nextCursor: "two" })
       .mockResolvedValueOnce({
         packs: [storePack("pack-1")],
@@ -1694,7 +1709,7 @@ describe("resource-import-dialog asset store", () => {
     expect(list).toHaveBeenCalledTimes(3);
     await handleLoadMorePacks(deps);
     expect(list).toHaveBeenLastCalledWith({
-      category: "soundEffects",
+      categories: ["soundEffects"],
       query: "Footsteps",
       cursor: "three",
     });

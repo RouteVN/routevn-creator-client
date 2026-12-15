@@ -12,11 +12,11 @@ const viewSource = readFileSync(
 describe("resource-import-dialog.view", () => {
   it("opens as an almost full-screen dialog, full screen on narrow windows", () => {
     expect(viewSource).toContain(
-      'rtgl-dialog#dialog ?open=${open} sm-layout=fixed md-layout=fixed p=none aria-label="${dialogAriaLabel}"',
+      'rtgl-dialog#dialog ?open=${open} sm-layout=fixed md-layout=fixed p=none aria-label="${dialogTitle}"',
     );
     // Its own close button sits at the header's right, not the dialog's.
     expect(viewSource).toContain(
-      'rtgl-button#dialogCloseButton sq v=gh pre=x aria-label="${closeLabel}" title="${closeLabel}"',
+      'button#dialogCloseButton type=button aria-label="${closeLabel}" title="${closeLabel}"',
     );
     expect(viewSource).toContain(
       "rtgl-view#dialogContent slot=content d=v bgc=bg br=md overflow=hidden",
@@ -79,28 +79,16 @@ describe("resource-import-dialog.view", () => {
     );
     // Cards show no asset count.
     expect(viewSource).not.toContain("assetCountLabel");
-    // The summary sits under the title, clamped to two lines by a wrapper, on
-    // the store list and on a creator page: rtgl-text drops its own inline
-    // overflow, so a clamp on it would let the hidden lines show over the
-    // creator. The wrapper is there without a summary too, so it keeps the
-    // creator in place.
+    // Both grids omit missing summaries and reserve labels for the detail view.
     expect(
       viewSource.match(
-        /- div\.cardSummary:\n +- \$if pack\.summary:\n +- rtgl-text\.cardSummaryText s=sm c=mu-fg: \$\{pack\.summary\}/g,
+        /- \$if pack\.summary:\n +- div\.cardSummary: \$\{pack\.summary\}/g,
       ),
     ).toHaveLength(2);
-    expect(viewSource).not.toContain(
-      "-webkit-line-clamp: 2; overflow: hidden;",
-    );
-    // The title and the creator's name keep to one line each.
     expect(
-      viewSource.match(/- rtgl-text s=md w=f ellipsis: \$\{pack\.title\}/g),
+      viewSource.match(/- div\.cardTitle: \$\{pack\.title\}/g),
     ).toHaveLength(2);
-    expect(
-      viewSource.match(
-        /- rtgl-text s=sm c=mu-fg w=1fg ellipsis: \$\{pack\.creatorName\}/g,
-      ),
-    ).toHaveLength(2);
+    expect(viewSource).not.toContain("cardCategories");
     // The pack page lists no counts by type, nor the download size.
     expect(viewSource).not.toContain("assetCountLabels");
     expect(viewSource).not.toContain("downloadSize");

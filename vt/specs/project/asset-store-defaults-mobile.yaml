@@ -84,7 +84,7 @@ steps:
   - action: wait
     ms: 300
   - action: waitFor
-    selector: "#categoryHeading:has-text('All Assets')"
+    selector: "#categoryButton[data-active='false']"
     state: visible
   - action: screenshot
   - action: select
@@ -92,7 +92,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryHeading"
+    selector: "#categoryButton"
     state: hidden
   - action: customEvent
     name: routevn:vt:navigate
@@ -109,7 +109,7 @@ steps:
     selector: "#categoryHeading:has-text('Characters')"
     state: visible
   - action: waitFor
-    selector: "#showAllAssets"
+    selector: "[data-pack-id='characters']"
     state: visible
   - action: wait
     ms: 300
@@ -119,7 +119,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryHeading:has-text('All Assets')"
+    selector: "#categoryButton[data-active='false']"
     state: visible
   - action: waitFor
     selector: "[data-pack-id='untagged']"
@@ -133,7 +133,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryHeading"
+    selector: "#categoryButton"
     state: hidden
   - action: select
     selector: "rvn-characters rvn-resource-import-action #storeButton"
@@ -143,6 +143,6 @@ steps:
     selector: "#categoryHeading:has-text('Characters')"
     state: visible
   - action: waitFor
-    selector: "#showAllAssets"
+    selector: "[data-pack-id='characters']"
     state: visible
 ---

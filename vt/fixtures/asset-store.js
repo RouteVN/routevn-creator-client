@@ -16,6 +16,11 @@
   const items = [
     pack("mixed", "Music and Footsteps", ["backgroundMusic", "soundEffects"]),
     pack("untagged", "Sound Collection"),
+    pack("characters", "Character Sprites", ["characters"]),
+    pack("props", "Everyday Objects", ["itemsProps"]),
+    pack("backgrounds", "Forest Backgrounds", ["backgrounds"]),
+    pack("animation", "Scene Transitions", ["visualEffects"]),
+    pack("music", "Piano Themes", ["backgroundMusic"]),
   ];
   const paged = new URL(location.href).searchParams.has("vt-store-pages");
   if (paged) {
@@ -26,7 +31,7 @@
     }));
     const mixed = pack("mixed", "Forest Steps", [
       "backgrounds",
-      "illustrations",
+      "itemsProps",
       "backgroundMusic",
       "soundEffects",
     ]);
@@ -81,6 +86,11 @@
         const query = (params.query ?? "").toLowerCase();
         const matches = items.filter((item) => {
           if (
+            params.categories &&
+            !params.categories.some((id) => item.data.categories?.includes(id))
+          )
+            return false;
+          if (
             params.category &&
             !item.data.categories?.includes(params.category)
           )
@@ -93,6 +103,14 @@
         const end = start + params.page.limit;
         return respond({
           items: matches.slice(start, end),
+          availableCategories:
+            start === 0
+              ? [
+                  ...new Set(
+                    items.flatMap((item) => item.data.categories ?? []),
+                  ),
+                ]
+              : undefined,
           files: [],
           nextCursor: end < matches.length ? String(end) : null,
         });

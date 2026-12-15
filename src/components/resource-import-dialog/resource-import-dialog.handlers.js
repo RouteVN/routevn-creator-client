@@ -1,3 +1,4 @@
+import { sameCategories } from "../../internal/assetCategoryFilter.js";
 import { debounceTime, filter } from "rxjs";
 import { ASSET_PACKAGE_RESOURCE_CONFIGS } from "../../internal/assetPackageResources.js";
 import { generateId } from "../../internal/id.js";
@@ -76,6 +77,13 @@ const syncFromProps = (deps, props, { reset = false } = {}) => {
   deps.store.syncFromProps({ props, reset });
 };
 
+// The dialog role belongs to the native element inside the component.
+const nameDialog = (host) => {
+  const dialog = host?.shadowRoot?.querySelector("dialog");
+  if (dialog)
+    dialog.setAttribute("aria-label", host.getAttribute("aria-label"));
+};
+
 // Loads the first page of the store, or the page after `cursor`. A response
 // that arrives after a newer request, or after the dialog reopened, is dropped.
 const loadCatalog = async (deps, { cursor } = {}) => {
@@ -83,15 +91,28 @@ const loadCatalog = async (deps, { cursor } = {}) => {
   const requestId = generateId();
   store.startCatalogLoad({ requestId, cursor });
   render();
+  nameDialog(refs.dialog);
   // Reopening the store can reuse the previous session's scroll panel.
   if (cursor === undefined) refs.catalogScroll.scrollTop = 0;
   try {
     const page = await appService.listAssetStorePacks({
       cursor,
       query: store.selectCatalogQuery(),
-      category: store.selectCatalogCategory(),
+      categories: store.selectCatalogCategories(),
     });
     if (store.selectCatalogRequestId() !== requestId) return;
+    if (
+      cursor === undefined &&
+      page.availableCategories &&
+      !store.selectPickerOpen()
+    ) {
+      store.setAvailableCategories({ ids: page.availableCategories });
+      const categories = store.selectStockedSelection();
+      if (!sameCategories(categories, store.selectCatalogCategories())) {
+        store.setCatalogCategories({ categories });
+        return loadCatalog(deps);
+      }
+    }
     store.setCatalogPage({ packs: page.packs, nextCursor: page.nextCursor });
   } catch {
     if (store.selectCatalogRequestId() !== requestId) return;
@@ -282,44 +303,62 @@ export const handleStoreSearchKeyDown = (deps, payload) => {
 };
 
 export const handleStoreSearchClear = (deps) => {
-  const { store } = deps;
+  const { store, refs } = deps;
+  refs.storeSearchInput.focus();
   store.setSearchText({ value: "" });
   return submitSearch(deps);
 };
 
-const changeCategory = (deps, category) => {
+const changeCategories = (deps, categories) => {
   const { store } = deps;
-  if (store.selectCatalogCategory() === category) return;
-  store.setCatalogCategory({ category });
+  if (sameCategories(store.selectCatalogCategories(), categories)) return;
+  store.setCatalogCategories({ categories });
   return loadCatalog(deps);
 };
 
 export const handleCategoryOpen = (deps) => {
   const { store, refs, render } = deps;
-  store.setCategoryPickerOpen({ open: true });
+  store.openCategoryPicker();
   render();
+  nameDialog(refs.categoryPicker);
   refs.categoryPicker.querySelector('[aria-pressed="true"]').focus();
 };
 
 export const handleCategoryDismiss = (deps) => {
   const { store, refs, render } = deps;
-  store.setCategoryPickerOpen({ open: false });
+  store.closeCategoryPicker();
   render();
   refs.categoryButton.focus();
 };
 
 export const handleCategoryFocus = (deps, payload) => {
-  // The dialog wraps keyboard focus without scrolling the options grid.
   payload._event.currentTarget.scrollIntoView({ block: "nearest" });
 };
 
 export const handleCategoryChoice = (deps, payload) => {
+  const { store, render } = deps;
   const { category } = payload._event.currentTarget.dataset;
-  handleCategoryDismiss(deps);
-  return changeCategory(deps, category === "all" ? undefined : category);
+  store.toggleCategory({ category });
+  render();
 };
 
-export const handleCategoryClear = (deps) => changeCategory(deps, undefined);
+export const handleCategoryToggle = ({ store, render }) => {
+  store.toggleAllCategories();
+  render();
+};
+
+export const handleCategoryApply = (deps) => {
+  const { store } = deps;
+  const categories = store.selectAppliedDraft();
+  handleCategoryDismiss(deps);
+  return changeCategories(deps, categories);
+};
+
+export const handleCategoryClear = (deps) => {
+  const { refs } = deps;
+  refs.categoryButton.focus();
+  return changeCategories(deps, undefined);
+};
 
 export const handleCatalogRetry = (deps) => {
   const { store } = deps;
@@ -348,6 +387,7 @@ const openPack = async (deps, packId, previous) => {
   if (store.selectPlan() && store.selectPlanPackId() === packId) {
     store.reopenPackPage();
     render();
+    refs.packHeading.focus();
     return;
   }
 
@@ -358,6 +398,7 @@ const openPack = async (deps, packId, previous) => {
     pack: previous?.pack ?? store.selectCatalogPackById({ packId }),
   });
   render();
+  refs.packHeading.focus();
   let pack;
   try {
     pack = previous?.pack.manifest
@@ -413,12 +454,20 @@ const openPack = async (deps, packId, previous) => {
 
 export const handlePackBack = (deps) => {
   const { store, render, refs } = deps;
+  const packId = store.selectPack()?.id;
   if (!store.selectKeepPackOnBack()) leavePack(deps);
   store.returnFromPackPage();
   render();
   if (store.selectStep() === "store") {
     refs.catalogScroll.scrollTop = store.selectCatalogScrollTop();
   }
+  const grid =
+    store.selectStep() === "store" ? refs.packGrid : refs.creatorPackGrid;
+  const cards = [...grid.querySelectorAll("[data-pack-id]")];
+  const origin = cards.find((card) => card.dataset.packId === packId);
+  const target =
+    origin ?? cards[0] ?? refs.categoryButton ?? refs.storeSearchInput;
+  target?.focus({ preventScroll: true });
 };
 
 // Loads a creator's profile and packs in one request. A response for an

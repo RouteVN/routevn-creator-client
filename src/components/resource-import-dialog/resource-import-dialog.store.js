@@ -1,4 +1,9 @@
 import {
+  initialCategories,
+  stockedCategories,
+  appliedCategories,
+} from "../../internal/assetCategoryFilter.js";
+import {
   formatI18nCopy,
   selectPluralCopy,
 } from "../../internal/ui/i18nCopy.js";
@@ -36,20 +41,9 @@ const FIRST_STEP_BY_SOURCE = Object.freeze({
   url: URL_STEP,
 });
 
-// Only unambiguous entry points narrow the first page of a new session.
-const INITIAL_CATEGORY = new Map([
-  ["characters", "characters"],
-  ["characterSprites", "characters"],
-  ["fonts", "fonts"],
-  ["videos", "videos"],
-  ["layouts", "uiIcons"],
-  ["animations", "visualEffects"],
-  ["particles", "visualEffects"],
-]);
-
-const createCatalogState = ({ category, searchText = "" } = {}) => ({
+const createCatalogState = ({ categories, searchText = "" } = {}) => ({
   status: "idle",
-  category,
+  categories,
   searchText,
   query: searchText.trim(),
   scrollTop: 0,
@@ -466,7 +460,8 @@ export const createInitialState = () => ({
   sourceName: undefined,
   // The URL typed on the URL step, kept when the step shows again.
   urlValue: "",
-  categoryPickerOpen: false,
+  availableCategories: [],
+  categoryDraft: undefined,
   catalog: createCatalogState(),
   planPackId: undefined,
   pack: undefined,
@@ -513,9 +508,10 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.step = FIRST_STEP_BY_SOURCE[state.source];
     state.sourceName = undefined;
     state.urlValue = "";
-    state.categoryPickerOpen = false;
+    state.availableCategories = [];
+    state.categoryDraft = undefined;
     state.catalog = createCatalogState({
-      category: INITIAL_CATEGORY.get(props.storeContext),
+      categories: initialCategories(props.storeContext),
     });
     state.planPackId = undefined;
     state.pack = undefined;
@@ -538,7 +534,8 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
 export const endCatalogSession = ({ state }) => {
   state.history = [];
   state.catalog = createCatalogState();
-  state.categoryPickerOpen = false;
+  state.availableCategories = [];
+  state.categoryDraft = undefined;
 };
 
 // Invalidate the old page as soon as the input changes. Only the request
@@ -550,21 +547,45 @@ export const setSearchText = ({ state }, { value } = {}) => {
     return;
   }
   state.catalog = createCatalogState({
-    category: catalog.category,
+    categories: catalog.categories,
     searchText: value,
   });
   state.catalog.status = "typing";
 };
 
-export const setCatalogCategory = ({ state }, { category } = {}) => {
+export const setCatalogCategories = ({ state }, { categories }) => {
   state.catalog = createCatalogState({
-    category,
+    categories,
     searchText: state.catalog.searchText,
   });
 };
 
-export const setCategoryPickerOpen = ({ state }, { open } = {}) => {
-  state.categoryPickerOpen = open;
+export const setAvailableCategories = ({ state }, { ids }) => {
+  state.availableCategories = stockedCategories(ids);
+};
+
+export const openCategoryPicker = ({ state }) => {
+  state.categoryDraft = [
+    ...(state.catalog.categories ?? state.availableCategories),
+  ];
+};
+
+export const closeCategoryPicker = ({ state }) => {
+  state.categoryDraft = undefined;
+};
+
+export const toggleAllCategories = ({ state }) => {
+  state.categoryDraft =
+    state.categoryDraft.length === state.availableCategories.length
+      ? []
+      : [...state.availableCategories];
+};
+
+export const toggleCategory = ({ state }, { category }) => {
+  const draft = state.categoryDraft;
+  const index = draft.indexOf(category);
+  if (index === -1) draft.push(category);
+  else draft.splice(index, 1);
 };
 
 // A first page replaces the list; a cursor appends the next page to it.
@@ -1002,7 +1023,13 @@ export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
 export const selectSearchPending = ({ state }) =>
   state.catalog.status === "typing";
 export const selectCatalogScrollTop = ({ state }) => state.catalog.scrollTop;
-export const selectCatalogCategory = ({ state }) => state.catalog.category;
+export const selectCatalogCategories = ({ state }) => state.catalog.categories;
+export const selectPickerOpen = ({ state }) =>
+  state.categoryDraft !== undefined;
+export const selectAppliedDraft = ({ state }) =>
+  appliedCategories(state.availableCategories, state.categoryDraft);
+export const selectStockedSelection = ({ state }) =>
+  appliedCategories(state.availableCategories, state.catalog.categories);
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
@@ -1026,28 +1053,7 @@ const categoryLabel = (assetCategories, id) =>
   assetCategories?.[id] ?? ASSET_CATEGORIES[id];
 
 // One pack card, the same in the store list and on a creator page.
-const getPackCardViewData = ({
-  pack,
-  copy,
-  assetCategories,
-  dateTime,
-  activeCategory,
-}) => {
-  // The client supplies picker order. Promote the match only on this card.
-  const ids = pack.categories ?? [];
-  const ordered = ids.includes(activeCategory)
-    ? [activeCategory, ...ids.filter((id) => id !== activeCategory)]
-    : ids;
-  const categories = ordered
-    .slice(0, 2)
-    .map((id) => categoryLabel(assetCategories, id));
-  if (ids.length > 2) {
-    categories.push(
-      formatI18nCopy(copy.moreCategories ?? "+{count}", {
-        count: formatNumber(ids.length - 2, dateTime),
-      }),
-    );
-  }
+const getPackCardViewData = ({ pack, copy, dateTime }) => {
   const open = formatI18nCopy(copy.openPackLabel ?? "Open {name}", {
     name: pack.title,
   });
@@ -1058,8 +1064,7 @@ const getPackCardViewData = ({
     coverUrl: pack.coverUrl,
     creatorName: pack.creator.name,
     creatorAvatarUrl: pack.creator.avatarUrl,
-    categories,
-    openLabel: formatList([open, ...categories], dateTime),
+    openLabel: formatList([open, pack.creator.name], dateTime),
   };
 };
 
@@ -1162,7 +1167,7 @@ const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
   };
 };
 
-const getCreatorViewData = ({ state, copy, assetCategories, dateTime }) => {
+const getCreatorViewData = ({ state, copy, dateTime }) => {
   const { creator } = state;
   return {
     isLoading: creator.status === "loading",
@@ -1180,48 +1185,66 @@ const getCreatorViewData = ({ state, copy, assetCategories, dateTime }) => {
     noPacksLabel: copy.creatorNoPacks ?? "This creator has no asset packs yet.",
     hasNoPacks: creator.status === "ready" && creator.packs.length === 0,
     packs: creator.packs.map((pack) =>
-      getPackCardViewData({ pack, copy, assetCategories, dateTime }),
+      getPackCardViewData({ pack, copy, dateTime }),
     ),
   };
 };
 
 const categorySymbols = {
-  all: ["store", "#c3d4ff"],
   backgrounds: ["image", "#84d7bb"],
   characters: ["character", "#f5bd91"],
-  illustrations: ["edit", "#edaccd"],
-  uiIcons: ["layout", "#95cbee"],
-  fonts: ["font", "#f0ce88"],
+  itemsProps: ["props", "#edaccd"],
   visualEffects: ["particles", "#c9acff"],
-  videos: ["video", "#f29c94"],
   backgroundMusic: ["music", "#b4bbff"],
   soundEffects: ["audio", "#f5b47e"],
-  ambience: ["moon", "#8ddbd5"],
-  voice: ["microphone", "#edaaca"],
 };
 
-const getCategoryPicker = ({ state, copy, assetCategories }) => {
-  const current = state.catalog.category ?? "all";
-  const label = (id) =>
-    id === "all"
-      ? (copy.allAssetsLabel ?? "All Assets")
-      : categoryLabel(assetCategories, id);
+const getCategoryPicker = ({ state, copy, assetCategories, dateTime }) => {
+  const { availableCategories, categoryDraft, catalog } = state;
+  const selected = catalog.categories;
   const title = copy.filterByCategory ?? "Filter by category";
+  let currentLabel = copy.categoriesLabel ?? "Categories";
+  if (selected?.length === 1)
+    currentLabel = categoryLabel(assetCategories, selected[0]);
+  else if (selected)
+    currentLabel = formatI18nCopy(copy.categoryCount ?? "{count} categories", {
+      count: formatNumber(selected.length, dateTime),
+    });
+  const all = categoryDraft?.length === availableCategories.length;
+  let hint = copy.chooseCategory ?? "Choose at least one category.";
+  if (all) hint = copy.allCategoryHint ?? "Includes uncategorized packs.";
+  else if (categoryDraft?.length)
+    hint = formatI18nCopy(copy.selectedCount ?? "{count} selected", {
+      count: formatNumber(categoryDraft.length, dateTime),
+    });
   return {
-    open: state.categoryPickerOpen,
+    open: categoryDraft !== undefined,
+    available: availableCategories.length > 0,
     title,
-    currentLabel: label(current),
-    hasCategory: current !== "all",
-    buttonLabel: formatI18nCopy(copy.labelValue ?? "{label}: {value}", {
-      label: title,
-      value: label(current),
-    }),
-    categoryLabel: copy.categoryLabel ?? "Category",
-    clearLabel: copy.clearButton ?? "Clear",
-    clearCategoryLabel: copy.clearCategoryLabel ?? "Clear category",
-    options: ["all", ...Object.keys(ASSET_CATEGORIES)].map((id) => {
+    currentLabel,
+    hint,
+    toggleLabel: all
+      ? (copy.deselectAllButton ?? "Deselect All")
+      : (copy.selectAllButton ?? "Select All"),
+    applyLabel: copy.applyCategories ?? "Apply",
+    empty: categoryDraft?.length === 0,
+    hasCategory: !!selected,
+    buttonLabel: selected
+      ? formatI18nCopy(copy.labelValue ?? "{label}: {value}", {
+          label: title,
+          value: currentLabel,
+        })
+      : title,
+    clearLabel: copy.clearCategoryLabel ?? "Clear filters",
+    options: availableCategories.map((id) => {
       const [icon, color] = categorySymbols[id];
-      return { id, label: label(id), icon, color, selected: id === current };
+      return {
+        id,
+        icon,
+        color,
+        label: categoryLabel(assetCategories, id),
+        selected: categoryDraft?.includes(id),
+      };
     }),
   };
 };
@@ -1230,28 +1253,51 @@ const getCatalogViewData = ({ state, copy, assetCategories, dateTime }) => {
   const { catalog } = state;
   const isFiltered = catalog.query !== "";
   const isEmpty = catalog.status === "ready" && catalog.packs.length === 0;
+  const categoryEmptyLabel = formatI18nCopy(
+    copy.categoryEmpty ?? "No packs in {category} yet.",
+    {
+      category: formatList(
+        (catalog.categories ?? []).map((id) =>
+          categoryLabel(assetCategories, id),
+        ),
+        dateTime,
+      ),
+    },
+  );
+  const noResultsLabel =
+    copy.storeNoResults ?? "No asset packs match your search.";
+  const catalogEmptyLabel =
+    copy.storeEmpty ?? "No asset packs are available yet.";
+  let statusLabel = "";
+  if (isEmpty) {
+    statusLabel = isFiltered
+      ? noResultsLabel
+      : catalog.categories
+        ? categoryEmptyLabel
+        : catalogEmptyLabel;
+  } else if (catalog.status === "ready") {
+    statusLabel = formatI18nCopy(copy.resultsShown ?? "Packs shown: {count}", {
+      count: formatNumber(catalog.packs.length, dateTime),
+    });
+  }
   return {
+    statusLabel,
     storeTitle: copy.storeTitle ?? "Asset Store",
     isCatalogLoading:
       catalog.status === "typing" ||
       (catalog.status === "loading" && !catalog.loadingMore),
-    searchLabel: copy.searchPlaceholder ?? "Search asset packs",
+    searchLabel: copy.searchLabel ?? "Search packs or creators",
+    searchPlaceholder: copy.searchPlaceholder ?? "Search packs or creators…",
     searchText: catalog.searchText,
-    isCatalogEmpty: isEmpty && !isFiltered && !catalog.category,
-    isCategoryEmpty: isEmpty && !isFiltered && !!catalog.category,
+    isCatalogEmpty: isEmpty && !isFiltered && !catalog.categories,
+    isCategoryEmpty: isEmpty && !isFiltered && !!catalog.categories,
     isNoResults: isEmpty && isFiltered,
-    categoryEmptyLabel: formatI18nCopy(
-      copy.categoryEmpty ?? "No packs in {category} yet.",
-      {
-        category: categoryLabel(assetCategories, catalog.category),
-      },
-    ),
+    categoryEmptyLabel,
     clearSearchLabel: copy.clearSearchLabel ?? "Clear Search",
-    allAssetsLabel: copy.allAssetsLabel ?? "All Assets",
-    noResultsLabel: copy.storeNoResults ?? "No asset packs match your search.",
+    noResultsLabel,
     isCatalogFailed: catalog.status === "error",
     catalogLoadingLabel: copy.storeLoading ?? "Loading asset packs",
-    catalogEmptyLabel: copy.storeEmpty ?? "No asset packs are available yet.",
+    catalogEmptyLabel,
     catalogFailedLabel:
       copy.storeLoadFailed ??
       "The asset store could not be loaded. Check your connection and try again.",
@@ -1266,9 +1312,7 @@ const getCatalogViewData = ({ state, copy, assetCategories, dateTime }) => {
       getPackCardViewData({
         pack,
         copy,
-        assetCategories,
         dateTime,
-        activeCategory: catalog.category,
       }),
     ),
   };
@@ -1494,7 +1538,6 @@ export const selectViewData = ({ state, i18n = {} }) => {
       state,
       copy,
       dateTime: i18n.dateTime,
-      assetCategories: i18n.assetCategories,
     }),
     isSelectionStep,
     allResourcesSelected,
@@ -1541,6 +1584,7 @@ export const selectViewData = ({ state, i18n = {} }) => {
     }),
     picker: getCategoryPicker({
       state,
+      dateTime: i18n.dateTime,
       copy,
       assetCategories: i18n.assetCategories,
     }),
@@ -1595,7 +1639,6 @@ export const selectViewData = ({ state, i18n = {} }) => {
     progressCountLabel: `${state.progress.completed} / ${state.progress.total}`,
     progressPercentLabel: formatPercent(progressPercent, i18n.dateTime),
     cancelButton: copy.cancelButton ?? "Cancel Import",
-    dialogAriaLabel: copy.title ?? "Import Package",
     closeLabel: copy.closeLabel ?? "Close",
   };
 };

@@ -117,7 +117,7 @@ describe("resource-import-dialog.store", () => {
     });
   });
 
-  it("uses the Japanese separator and overflow template on catalog and creator cards", () => {
+  it("names cards by pack and creator in Japanese", () => {
     const state = createInitialState();
     const pack = {
       id: "pack-1",
@@ -129,13 +129,8 @@ describe("resource-import-dialog.store", () => {
     setCreatorPage({ state }, { profile: pack.creator, packs: [pack] });
     const view = selectViewData({ state, i18n: JA_I18N });
     for (const card of [view.catalog.packs[0], view.creator.packs[0]]) {
-      expect(card.openLabel).toBe("「Pack One」を開く、背景、キャラクター、+1");
+      expect(card.openLabel).toBe("「Pack One」を開く、Creator One");
     }
-    const custom = structuredClone(JA_I18N);
-    custom.resourceImport.moreCategories = "ほか{count}件";
-    expect(
-      selectViewData({ state, i18n: custom }).catalog.packs[0].categories,
-    ).toEqual(["背景", "キャラクター", "ほか1件"]);
   });
 
   it("shows store packs with localized card labels", () => {
@@ -185,8 +180,7 @@ describe("resource-import-dialog.store", () => {
         coverUrl: "https://files.example/cover.png",
         creatorName: "Creator One",
         creatorAvatarUrl: "https://files.example/avatar.png",
-        categories: [],
-        openLabel: "View Pack One",
+        openLabel: "View Pack One, Creator One",
       },
     ]);
     expect(view.catalog).toMatchObject({
@@ -234,7 +228,7 @@ describe("resource-import-dialog.store", () => {
       isCatalogEmpty: false,
       isNoResults: true,
       noResultsLabel: "No asset packs match your search.",
-      searchLabel: "Search asset packs",
+      searchLabel: "Search packs or creators",
     });
 
     setSearchText({ state }, { value: "" });
@@ -789,7 +783,7 @@ describe("resource-import-dialog.store", () => {
           coverUrl: "https://files.example/cover.png",
           creatorName: "Creator One",
           creatorAvatarUrl: "https://files.example/avatar.png",
-          openLabel: "Open Pack One",
+          openLabel: "Open Pack One, Creator One",
         },
       ],
     });

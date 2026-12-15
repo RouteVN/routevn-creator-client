@@ -70,7 +70,15 @@ steps:
     steps:
       - action: click
   - action: select
+    selector: "#categoryToggle"
+    steps:
+      - action: click
+  - action: select
     selector: "[data-category='soundEffects']"
+    steps:
+      - action: click
+  - action: select
+    selector: "#categoryApply"
     steps:
       - action: click
   - action: waitFor
@@ -91,7 +99,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "[data-pack-id='mixed'] .cardCategories :text('+2')"
+    selector: "[data-pack-id='mixed'] .cardTitle"
     state: visible
   - action: select
     selector: "#catalogScroll"
@@ -122,7 +130,7 @@ steps:
     value: true
   - action: screenshot
   - action: select
-    selector: "[data-pack-id='mixed'] .cardCategories :text('Sound Effects')"
+    selector: "[data-pack-id='mixed'] .cardTitle"
     steps:
       - action: click
   - action: waitFor
@@ -200,7 +208,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#packGrid [data-pack-id='mixed'] .cardCategories :text('Sound Effects')"
+    selector: "#packGrid [data-pack-id='mixed'] .cardTitle"
     state: visible
   - action: wait
     ms: 500

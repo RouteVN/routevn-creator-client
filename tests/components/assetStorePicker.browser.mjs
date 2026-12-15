@@ -95,10 +95,16 @@ const expectSoundEffects = async (page, label) => {
 const keyboardPicker = async (page) => {
   await page.setViewportSize({ width: 1024, height: 320 });
   const opener = page.locator("#categoryButton");
+  await page
+    .getByRole("dialog", { name: "Asset Store", exact: true })
+    .waitFor();
   await opener.press("Enter");
+  await page
+    .getByRole("dialog", { name: "Filter by category", exact: true })
+    .waitFor();
   const picker = page.locator("#categoryPicker");
   const selected = picker.locator("[aria-pressed=true]:focus");
-  assert.equal((await selected.innerText()).trim(), "All Assets");
+  assert.equal((await selected.innerText()).trim(), "Backgrounds");
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
   await page.locator("#categoryButton:focus").waitFor();
@@ -109,20 +115,33 @@ const keyboardPicker = async (page) => {
   const tab = isWebKit ? "Alt+Tab" : "Tab";
   await page.keyboard.press("Shift+" + tab);
   await picker.locator("#categoryClose:focus").waitFor();
-  await page.keyboard.press("Shift+Tab");
-  await expectInGrid(picker.locator("[data-category=voice]:focus"));
-  await capture(page, "wrap");
-  await page.keyboard.press("Tab");
-  await picker.locator("#categoryClose:focus").waitFor();
-  for (let i = 0; i < 10; i++) await page.keyboard.press(tab);
+  await page.keyboard.press("Shift+" + tab);
+  await picker.locator("#categoryToggle:focus").waitFor();
+  await page.keyboard.press("Space");
+  assert.equal(await picker.locator("#categoryApply").isDisabled(), true);
+  for (let i = 0; i < 7; i++) await page.keyboard.press(tab);
   await expectInGrid(picker.locator("[data-category=soundEffects]:focus"));
   await page.keyboard.press("Space");
+  await page.keyboard.press(tab);
+  await picker.locator("#categoryApply:focus").waitFor();
+  await page.keyboard.press("Enter");
   await expectSoundEffects(page, "Sound Effects");
   await page.keyboard.press("Enter");
   await expectInGrid(
     picker.locator("[data-category=soundEffects][aria-pressed=true]:focus"),
   );
   await capture(page, "selected");
+  await page.keyboard.press("Escape");
+  await page.locator("#categoryClear").press("Enter");
+  await page.locator("#categoryButton:focus").waitFor();
+  await page.locator("[data-pack-id=untagged]").waitFor();
+  await page.locator("[data-pack-id=mixed]").press("Enter");
+  await page.locator("#packHeading:focus").waitFor();
+  await page.locator("#packBackButton").click();
+  await page.locator("[data-pack-id=mixed]:focus").waitFor();
+  await page.locator("#storeSearchInput").fill("zzzz");
+  await page.locator("#storeSearchClearButton").click();
+  await page.locator("#storeSearchInput:focus").waitFor();
 };
 
 const touchPicker = async (page) => {
@@ -133,10 +152,10 @@ const touchPicker = async (page) => {
   const picker = page.locator("#categoryPicker");
   const tiles = picker.locator("[data-category]");
   await tiles.first().waitFor();
-  assert.equal(await tiles.count(), 12);
+  assert.equal(await tiles.count(), 6);
   assert.equal(
-    (await picker.locator("[data-category=uiIcons]").innerText()).trim(),
-    "واجهة المستخدم والأيقونات",
+    (await picker.locator("[data-category=soundEffects]").innerText()).trim(),
+    "المؤثرات الصوتية",
   );
   const boxes = await tiles.evaluateAll((buttons) =>
     buttons.map((button) => {
@@ -160,13 +179,29 @@ const touchPicker = async (page) => {
       boxes[2].y < boxes[3].y,
   );
   await capture(page, "rtl");
+  await picker.locator("#categoryToggle").tap();
   await picker.locator("[data-category=soundEffects]").tap();
+  await picker.locator("#categoryApply").tap();
   await expectSoundEffects(page, "المؤثرات الصوتية");
   await opener.tap();
   await expectInGrid(
     picker.locator("[data-category=soundEffects][aria-pressed=true]:focus"),
   );
   await capture(page, "rtl-selected");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await tiles.evaluateAll((list) =>
+    list.forEach((tile) => (tile.style.fontSize = "26px")),
+  );
+  assert.ok(
+    await tiles.evaluateAll((list) =>
+      list.every(
+        (tile) =>
+          tile.scrollWidth <= tile.clientWidth + 1 &&
+          tile.scrollHeight <= tile.clientHeight + 1,
+      ),
+    ),
+    "Enlarged labels must fit their tiles",
+  );
   await picker.locator("#categoryClose").tap();
   await expectSoundEffects(page, "المؤثرات الصوتية");
   await page.locator("#categoryClear").tap();

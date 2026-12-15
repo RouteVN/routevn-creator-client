@@ -1,6 +1,6 @@
 ---
 title: Asset Store Category Filter on a Phone
-description: Choose Sound Effects, search, then clear the search and explore an empty category.
+description: Choose Sound Effects, search, then add Background Music and clear both filters.
 url: /projects?vt-store=1&vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:
@@ -88,13 +88,27 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryPicker [data-category='all'][aria-pressed='true']"
+    selector: "#categoryPicker [data-category='characters'][aria-pressed='true']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#categoryToggle"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryApply:disabled"
     state: visible
   - action: wait
     ms: 300
   - action: screenshot
   - action: select
     selector: "[data-category='soundEffects']"
+    steps:
+      - action: click
+  - action: select
+    selector: "#categoryApply"
     steps:
       - action: click
   - action: waitFor
@@ -135,23 +149,33 @@ steps:
     selector: "#categoryPicker [data-category='soundEffects'][aria-pressed='true']"
     state: visible
   - action: select
-    selector: "[data-category='ambience']"
+    selector: "[data-category='backgroundMusic']"
     steps:
       - action: click
   - action: waitFor
-    selector: "#catalogScroll :text('No packs in Ambience yet.')"
-    state: visible
-  - action: waitFor
-    selector: "#showAllAssets"
+    selector: "[data-category='backgroundMusic'][aria-pressed='true']"
     state: visible
   - action: wait
     ms: 300
   - action: screenshot
   - action: select
-    selector: "#showAllAssets"
+    selector: "#categoryApply"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='music']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#categoryClear"
     steps:
       - action: click
   - action: waitFor
     selector: "[data-pack-id='untagged']"
     state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
 ---
