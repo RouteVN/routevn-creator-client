@@ -335,8 +335,11 @@ export const handleLoadMorePacks = (deps) => {
 // the user has left is dropped, and a plan made for it is freed. The details
 // read counts one view of the pack; showing it again without that read
 // counts none. Each import started counts one download.
-const openPack = async (deps, packId) => {
-  const { appService, projectService, store, render } = deps;
+const openPack = async (deps, packId, previous) => {
+  const { appService, projectService, store, render, refs } = deps;
+  if (store.selectStep() === "store") {
+    store.setCatalogScrollTop({ scrollTop: refs.catalogScroll.scrollTop });
+  }
   if (store.selectPlan() && store.selectPlanPackId() === packId) {
     store.reopenPackPage();
     render();
@@ -347,12 +350,14 @@ const openPack = async (deps, packId) => {
   const operationId = generateId();
   store.startOpeningPack({
     operationId,
-    pack: store.selectCatalogPackById({ packId }),
+    pack: previous?.pack ?? store.selectCatalogPackById({ packId }),
   });
   render();
   let pack;
   try {
-    pack = await appService.getAssetStorePack({ assetPackId: packId });
+    pack = previous?.pack.manifest
+      ? previous.pack
+      : await appService.getAssetStorePack({ assetPackId: packId });
   } catch (error) {
     if (store.selectOperationId() !== operationId) return;
     store.setPackLoadError({
@@ -392,6 +397,7 @@ const openPack = async (deps, packId) => {
   }
   store.setPackPage({
     plan: result.plan,
+    reviewValues: previous?.reviewValues,
     projectTargets: createProjectTargets({
       repositoryState: projectService.getRepositoryState?.(),
       i18n: deps.i18n,
@@ -401,10 +407,13 @@ const openPack = async (deps, packId) => {
 };
 
 export const handlePackBack = (deps) => {
-  const { store, render } = deps;
-  leavePack(deps);
+  const { store, render, refs } = deps;
+  if (!store.selectKeepPackOnBack()) leavePack(deps);
   store.returnFromPackPage();
   render();
+  if (store.selectStep() === "store") {
+    refs.catalogScroll.scrollTop = store.selectCatalogScrollTop();
+  }
 };
 
 // Loads a creator's profile and packs in one request. A response for an
@@ -521,7 +530,9 @@ export const handleDialogContentPointerDown = (deps, payload) => {
 
 export const handleCreatorBack = (deps) => {
   const { store, render } = deps;
+  const previous = store.selectPackToRestore();
   store.returnFromCreatorPage();
+  if (previous?.pack) return openPack(deps, previous.pack.id, previous);
   render();
 };
 

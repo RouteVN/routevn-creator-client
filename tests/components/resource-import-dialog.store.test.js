@@ -164,6 +164,7 @@ describe("resource-import-dialog.store", () => {
         coverUrl: "https://files.example/cover.png",
         creatorName: "Creator One",
         creatorAvatarUrl: "https://files.example/avatar.png",
+        categories: [],
         openLabel: "View Pack One",
       },
     ]);

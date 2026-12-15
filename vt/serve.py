@@ -18,6 +18,13 @@ class VtHandler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif url.path == "/vt/sine.wav":
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            body = Path("vt/fixtures/sine.wav").read_bytes()
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         else:
             super().do_GET()
 

@@ -522,6 +522,7 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
 };
 
 export const endCatalogSession = ({ state }) => {
+  state.history = [];
   state.catalog = createCatalogState();
   state.categoryPickerOpen = false;
 };
@@ -584,28 +585,23 @@ export const setCatalogError = ({ state }, { cursor } = {}) => {
   state.catalog.failedCursor = cursor;
 };
 
-// Back returns to the page the user came from. Each page opened from another
-// records that one: the store list, or the pack or creator page with the pack
-// or creator it showed.
+export const setCatalogScrollTop = ({ state }, { scrollTop }) => {
+  state.catalog.scrollTop = scrollTop;
+};
+
+// A profile can lead to another pack. Keep the previous details and choices
+// so Back can recreate its previews without keeping a second plan alive.
 const pushHistory = (state) => {
   const page = { step: state.step };
-  if (state.step === PACK_STEP) page.id = state.pack.id;
-  if (state.step === CREATOR_STEP) page.id = state.creator.id;
+  if (state.step === PACK_STEP) {
+    page.pack = state.pack;
+    if (state.plan) page.reviewValues = state.reviewValues;
+  }
   state.history.push(page);
 };
 
-// A page Back would return to that no longer shows what it showed, such as a
-// pack page left with Back or now showing another pack, is skipped, so Back
-// always ends at the store list.
-const isStillShown = (state, page) => {
-  if (page.step === PACK_STEP) return state.pack?.id === page.id;
-  if (page.step === CREATOR_STEP) return state.creator.id === page.id;
-  return true;
-};
-
 const goBack = (state) => {
-  let page = state.history.pop();
-  while (page && !isStillShown(state, page)) page = state.history.pop();
+  const page = state.history.pop();
   state.step = page?.step ?? STORE_STEP;
   state.error = undefined;
 };
@@ -615,7 +611,7 @@ const goBack = (state) => {
 // with its description, version and last update, and the assets load last.
 export const startOpeningPack = ({ state }, { operationId, pack } = {}) => {
   state.operationId = operationId;
-  pushHistory(state);
+  if (state.step !== PACK_STEP) pushHistory(state);
   state.step = PACK_STEP;
   state.pack = {
     id: pack.id,
@@ -688,11 +684,15 @@ export const setPlan = ({ state }, { plan, projectTargets } = {}) => {
 // The pack's assets, read from its manifest, finish the pack page. Import then
 // opens the selection without another request. The step stays as it is, so
 // a page the user moved on to, such as the creator's, stays open.
-export const setPackPage = ({ state }, { plan, projectTargets } = {}) => {
+export const setPackPage = (
+  { state },
+  { plan, projectTargets, reviewValues } = {},
+) => {
   state.plan = plan;
   state.projectTargets = projectTargets ?? createProjectTargets();
   state.planPackId = state.pack.id;
-  state.reviewValues = createReviewValues(plan, state.projectTargets);
+  state.reviewValues =
+    reviewValues ?? createReviewValues(plan, state.projectTargets);
   state.operationId = undefined;
   state.packStatus = "ready";
   state.formKey += 1;
@@ -798,10 +798,11 @@ export const clearPlan = ({ state }) => {
   closeCharacterPage(state);
 };
 
-// A pack page left with Back is closed: Back from elsewhere skips it.
 export const returnFromPackPage = ({ state }) => {
-  state.pack = undefined;
-  state.packStatus = "idle";
+  if (!state.plan) {
+    state.pack = undefined;
+    state.packStatus = "idle";
+  }
   closeLicenseHint(state);
   goBack(state);
 };
@@ -986,6 +987,7 @@ export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
     ?.resourceType === "characters";
 export const selectSearchPending = ({ state }) =>
   state.catalog.status === "typing";
+export const selectCatalogScrollTop = ({ state }) => state.catalog.scrollTop;
 export const selectCatalogCategory = ({ state }) => state.catalog.category;
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
@@ -995,23 +997,47 @@ export const selectCatalogFailedCursor = ({ state }) =>
 export const selectCatalogPackById = ({ state }, { packId } = {}) =>
   state.catalog.packs.find((pack) => pack.id === packId) ??
   state.creator.packs.find((pack) => pack.id === packId);
+// Reopening the same pack from its profile shares one plan across both visits.
+export const selectKeepPackOnBack = ({ state }) =>
+  state.planPackId !== undefined &&
+  state.history.at(-2)?.pack?.id === state.planPackId;
+export const selectPackToRestore = ({ state }) =>
+  state.pack ? undefined : state.history.at(-1);
 export const selectPack = ({ state }) => state.pack;
 export const selectCreatorId = ({ state }) => state.creator.id;
 export const selectCreatorStatus = ({ state }) => state.creator.status;
 export const selectCreatorRequestId = ({ state }) => state.creator.requestId;
 
 // One pack card, the same in the store list and on a creator page.
-const getPackCardViewData = ({ pack, copy }) => ({
-  id: pack.id,
-  title: pack.title,
-  summary: pack.summary ?? "",
-  coverUrl: pack.coverUrl,
-  creatorName: pack.creator.name,
-  creatorAvatarUrl: pack.creator.avatarUrl,
-  openLabel: formatI18nCopy(copy.openPackLabel ?? "Open {name}", {
+const getPackCardViewData = ({
+  pack,
+  copy,
+  assetCategories,
+  activeCategory,
+}) => {
+  // The client supplies picker order. Promote the match only on this card.
+  const ids = pack.categories ?? [];
+  const ordered = ids.includes(activeCategory)
+    ? [activeCategory, ...ids.filter((id) => id !== activeCategory)]
+    : ids;
+  const categories = ordered
+    .slice(0, 2)
+    .map((id) => assetCategories?.[id] ?? ASSET_CATEGORIES[id]);
+  if (ids.length > 2) categories.push(`+${ids.length - 2}`);
+  const open = formatI18nCopy(copy.openPackLabel ?? "Open {name}", {
     name: pack.title,
-  }),
-});
+  });
+  return {
+    id: pack.id,
+    title: pack.title,
+    summary: pack.summary ?? "",
+    coverUrl: pack.coverUrl,
+    creatorName: pack.creator.name,
+    creatorAvatarUrl: pack.creator.avatarUrl,
+    categories,
+    openLabel: [open, ...categories].join(", "),
+  };
+};
 
 // "12 sprites", in the count's plural form.
 const formatSpriteCount = ({ copy, count, dateTime }) =>
@@ -1112,7 +1138,7 @@ const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
   };
 };
 
-const getCreatorViewData = ({ state, copy }) => {
+const getCreatorViewData = ({ state, copy, assetCategories }) => {
   const { creator } = state;
   return {
     isLoading: creator.status === "loading",
@@ -1129,7 +1155,9 @@ const getCreatorViewData = ({ state, copy }) => {
     packsTitle: copy.creatorPacksTitle ?? "Asset packs",
     noPacksLabel: copy.creatorNoPacks ?? "This creator has no asset packs yet.",
     hasNoPacks: creator.status === "ready" && creator.packs.length === 0,
-    packs: creator.packs.map((pack) => getPackCardViewData({ pack, copy })),
+    packs: creator.packs.map((pack) =>
+      getPackCardViewData({ pack, copy, assetCategories }),
+    ),
   };
 };
 
@@ -1212,7 +1240,14 @@ const getCatalogViewData = ({ state, copy, assetCategories }) => {
       !catalog.loadingMore,
     isLoadingMorePacks: catalog.loadingMore,
     loadMoreLabel: copy.loadMoreButton ?? "Load More",
-    packs: catalog.packs.map((pack) => getPackCardViewData({ pack, copy })),
+    packs: catalog.packs.map((pack) =>
+      getPackCardViewData({
+        pack,
+        copy,
+        assetCategories,
+        activeCategory: catalog.category,
+      }),
+    ),
   };
 };
 // The pack page groups its assets the way resource pages do: the type's own
@@ -1432,7 +1467,11 @@ export const selectViewData = ({ state, i18n = {} }) => {
       dateTime: i18n.dateTime,
     }),
     isCreatorStep: state.step === CREATOR_STEP,
-    creator: getCreatorViewData({ state, copy }),
+    creator: getCreatorViewData({
+      state,
+      copy,
+      assetCategories: i18n.assetCategories,
+    }),
     isSelectionStep,
     allResourcesSelected,
     selectionToggleAllLabel: allResourcesSelected

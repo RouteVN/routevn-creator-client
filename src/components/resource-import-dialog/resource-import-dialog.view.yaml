@@ -243,6 +243,24 @@ styles:
     font-weight: var(--sm-font-weight)
     line-height: var(--sm-line-height)
     letter-spacing: var(--sm-letter-spacing)
+  '.cardCategories':
+    display: flex
+    flex-wrap: wrap
+    gap: 5px
+    margin-top: 3px
+    font-size: 11px
+    color: var(--secondary-foreground)
+  '.cardCategories span':
+    background: var(--secondary)
+    border-radius: 4px
+    padding: 3px 6px
+    overflow-wrap: anywhere
+    unicode-bidi: isolate
+  '.cardCategories span:nth-child(3)':
+    color: var(--muted-foreground)
+    background: transparent
+    padding-inline: 0
+    direction: ltr
   '.cardSummaryText':
     display: inline
   # The question mark after a license summary line's label, as the layout
@@ -525,6 +543,10 @@ template:
                                                   - $if pack.creatorAvatarUrl:
                                                       - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
                                                   - rtgl-text s=sm c=mu-fg w=1fg ellipsis: ${pack.creatorName}
+                                              - $if pack.categories.length > 0:
+                                                  - div.cardCategories:
+                                                      - $for label in pack.categories:
+                                                          - span: ${label}
                           # In the middle of the panel, with Try Again under it.
                           - $if catalog.isCatalogFailed:
                               - rtgl-view w=f h=1fg d=v av=c ah=c g=md role=alert:
@@ -722,6 +744,10 @@ template:
                                                       - $if pack.creatorAvatarUrl:
                                                           - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
                                                       - rtgl-text s=sm c=mu-fg w=1fg ellipsis: ${pack.creatorName}
+                                                  - $if pack.categories.length > 0:
+                                                      - div.cardCategories:
+                                                          - $for label in pack.categories:
+                                                              - span: ${label}
           # A character's page: the sprites in groups by folder, and the
           # picked sprite's details beside them. It is no wider than the pack
           # page's content, and centred like it. Back returns to the pack page.

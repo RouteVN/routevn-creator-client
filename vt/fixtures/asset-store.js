@@ -17,6 +17,28 @@
     pack("mixed", "Music and Footsteps", ["backgroundMusic", "soundEffects"]),
     pack("untagged", "Sound Collection"),
   ];
+  const paged = new URL(location.href).searchParams.has("vt-store-pages");
+  if (paged) {
+    const other = { id: "creator-two", name: "Creator Two" };
+    const steps = Array.from({ length: 40 }, (_, index) => ({
+      ...pack(`steps-${index + 1}`, `Steps ${index + 1}`, ["soundEffects"]),
+      creator: other,
+    }));
+    const mixed = pack("mixed", "Forest Steps", [
+      "backgrounds",
+      "illustrations",
+      "backgroundMusic",
+      "soundEffects",
+    ]);
+    // The last match on the second page, with one more to load after it.
+    steps.splice(39, 0, mixed);
+    items.splice(
+      0,
+      items.length,
+      ...steps,
+      pack("score", "Piano Themes", ["backgroundMusic"]),
+    );
+  }
   const sound = (id, name) => ({
     id,
     name,
@@ -67,15 +89,36 @@
             name.toLowerCase().includes(query),
           );
         });
-        return respond({ items: matches, files: [], nextCursor: null });
+        const start = Number(params.page.cursor);
+        const end = start + params.page.limit;
+        return respond({
+          items: matches.slice(start, end),
+          files: [],
+          nextCursor: end < matches.length ? String(end) : null,
+        });
       }
+      case "assetStore.getCreatorById":
+        return respond({
+          creator: { id: creator.id, data: { name: creator.name } },
+          assetPacks: items.filter(
+            (item) => item.creator.id === params.creatorId,
+          ),
+          files: [],
+        });
       case "assetStore.getAssetPackById":
         return respond({
           assetPack: items.find((item) => item.id === params.assetPackId),
           creator,
           files: [],
           manifest,
-          mediaFiles: [],
+          mediaFiles: paged
+            ? [
+                {
+                  id: "audio",
+                  url: new URL("/vt/sine.wav", location.href).href,
+                },
+              ]
+            : [],
         });
       default:
         throw new Error(`Unexpected method ${method}`);
