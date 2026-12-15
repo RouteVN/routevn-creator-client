@@ -3492,6 +3492,7 @@ resourceImport:
   previewAssetLabel: "ดูตัวอย่าง {name}"
   creatorLoading: "กำลังโหลดผู้สร้าง"
   creatorPacksTitle: "แพ็กเกจทรัพยากร"
+  creatorMoreFailed: "โหลดแพ็กเกจเพิ่มเติมไม่ได้"
   creatorNoPacks: "ผู้สร้างรายนี้ยังไม่มีแพ็กเกจทรัพยากร"
   openCreatorLabel: "ดู {name}"
   selectResourcesTitle: "เลือกทรัพยากร"

@@ -3564,6 +3564,7 @@ resourceImport:
   previewAssetLabel: "معاينة \"{name}\""
   creatorLoading: "جارٍ تحميل بيانات المنشئ"
   creatorPacksTitle: "حزم الموارد"
+  creatorMoreFailed: "تعذّر تحميل المزيد من حزم الموارد."
   creatorNoPacks: "لا توجد حزم موارد لهذا المنشئ بعد."
   openCreatorLabel: "عرض المنشئ \"{name}\""
   selectResourcesTitle: "اختيار الموارد"

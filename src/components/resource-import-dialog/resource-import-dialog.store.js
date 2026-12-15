@@ -65,6 +65,7 @@ const createCreatorState = () => ({
   id: undefined,
   requestId: undefined,
   profile: undefined,
+  nextCursor: undefined,
   error: undefined,
   packs: [],
 });
@@ -579,16 +580,21 @@ export const startCatalogLoad = ({ state }, { requestId, cursor } = {}) => {
   }
 };
 
+// A pack can move across a page boundary while the list is being read.
+const appendPacks = (packs, page) => {
+  const seen = new Set(packs.map((pack) => pack.id));
+  for (const pack of page) {
+    if (seen.has(pack.id)) continue;
+    seen.add(pack.id);
+    packs.push(pack);
+  }
+};
+
 export const setCatalogPage = ({ state }, { packs, nextCursor } = {}) => {
   state.catalog.status = "ready";
   state.catalog.requestId = undefined;
   state.catalog.loadingMore = false;
-  const seen = new Set(state.catalog.packs.map((pack) => pack.id));
-  for (const pack of packs) {
-    if (seen.has(pack.id)) continue;
-    seen.add(pack.id);
-    state.catalog.packs.push(pack);
-  }
+  appendPacks(state.catalog.packs, packs);
   state.catalog.nextCursor = nextCursor;
 };
 
@@ -823,15 +829,25 @@ export const returnFromPackPage = ({ state }) => {
 
 // The creator page opens from a pack page or, for a creator already loaded,
 // again from wherever it was left.
-export const startCreatorLoad = ({ state }, { requestId, creatorId } = {}) => {
+export const startCreatorLoad = (
+  { state },
+  { requestId, creatorId, cursor } = {},
+) => {
   if (state.step !== CREATOR_STEP) pushHistory(state);
   state.step = CREATOR_STEP;
   closeLicenseHint(state);
   state.error = undefined;
-  state.creator = createCreatorState();
-  state.creator.status = "loading";
-  state.creator.id = creatorId;
+  if (!cursor) {
+    state.creator = createCreatorState();
+    state.creator.status = "loading";
+    state.creator.id = creatorId;
+  }
+  state.creator.error = undefined;
   state.creator.requestId = requestId;
+};
+
+export const cancelCreatorLoad = ({ state }) => {
+  state.creator.requestId = undefined;
 };
 
 export const reopenCreatorPage = ({ state }) => {
@@ -841,15 +857,23 @@ export const reopenCreatorPage = ({ state }) => {
   state.error = undefined;
 };
 
-export const setCreatorPage = ({ state }, { profile, packs } = {}) => {
-  state.creator.status = "ready";
-  state.creator.requestId = undefined;
-  state.creator.profile = profile;
-  state.creator.packs = packs;
+export const setCreatorPage = (
+  { state },
+  { profile, packs, nextCursor } = {},
+) => {
+  const { creator } = state;
+  if (!creator.nextCursor) {
+    creator.profile = profile;
+    creator.packs = [];
+  }
+  appendPacks(creator.packs, packs);
+  creator.status = "ready";
+  creator.nextCursor = nextCursor;
+  if (!nextCursor) creator.requestId = undefined;
 };
 
 export const setCreatorError = ({ state }, { error } = {}) => {
-  state.creator.status = "error";
+  if (!state.creator.nextCursor) state.creator.status = "error";
   state.creator.requestId = undefined;
   state.creator.error = error;
 };
@@ -1020,6 +1044,7 @@ export const selectPackToRestore = ({ state }) =>
 export const selectPack = ({ state }) => state.pack;
 export const selectCreatorId = ({ state }) => state.creator.id;
 export const selectCreatorStatus = ({ state }) => state.creator.status;
+export const selectCreatorNextCursor = ({ state }) => state.creator.nextCursor;
 export const selectCreatorRequestId = ({ state }) => state.creator.requestId;
 
 const categoryLabel = (assetCategories, id) =>
@@ -1166,9 +1191,15 @@ const getCreatorViewData = ({ state, copy, assetCategories, dateTime }) => {
   const { creator } = state;
   return {
     isLoading: creator.status === "loading",
-    isFailed: creator.status === "error",
+    isFailed: creator.error !== undefined,
+    isLoadingMore:
+      creator.status === "ready" && creator.requestId !== undefined,
+    loadingMoreLabel: copy.storeLoading ?? "Loading asset packs",
     isReady: creator.status === "ready",
-    errorMessage: creator.error?.message,
+    errorMessage:
+      creator.nextCursor && creator.error?.code === "asset_store_unavailable"
+        ? (copy.creatorMoreFailed ?? "Could not load more packs.")
+        : creator.error?.message,
     loadingLabel: copy.creatorLoading ?? "Loading creator",
     retryLabel: copy.retryButton ?? "Try Again",
     backLabel: copy.backButton ?? "Back",
@@ -1178,7 +1209,10 @@ const getCreatorViewData = ({ state, copy, assetCategories, dateTime }) => {
     links: creator.profile?.links ?? [],
     packsTitle: copy.creatorPacksTitle ?? "Asset packs",
     noPacksLabel: copy.creatorNoPacks ?? "This creator has no asset packs yet.",
-    hasNoPacks: creator.status === "ready" && creator.packs.length === 0,
+    hasNoPacks:
+      creator.status === "ready" &&
+      !creator.nextCursor &&
+      creator.packs.length === 0,
     packs: creator.packs.map((pack) =>
       getPackCardViewData({ pack, copy, assetCategories, dateTime }),
     ),

@@ -69,6 +69,8 @@
     },
   };
 
+  const profile = new URL(location.href).searchParams.has("vt-store-profile");
+  let failContinuation = true;
   const fetch = window.fetch.bind(window);
   window.fetch = async (url, request) => {
     if (typeof url !== "string" || !url.endsWith("/asset-store/rpc")) {
@@ -98,6 +100,27 @@
         });
       }
       case "assetStore.getCreatorById":
+        if (profile) {
+          const header = {
+            creator: { id: creator.id, data: { name: creator.name } },
+            files: [],
+          };
+          const mixed = items.find((item) => item.id === "mixed");
+          if (!params.page)
+            return respond({
+              ...header,
+              assetPacks: [mixed],
+              nextCursor: "older",
+            });
+          if (failContinuation) {
+            failContinuation = false;
+            return new Response(null, { status: 503 });
+          }
+          return respond({
+            ...header,
+            assetPacks: [mixed, items.find((item) => item.id === "untagged")],
+          });
+        }
         return respond({
           creator: { id: creator.id, data: { name: creator.name } },
           assetPacks: items.filter(

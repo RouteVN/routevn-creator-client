@@ -3530,6 +3530,7 @@ resourceImport:
   previewAssetLabel: "Podgląd: {name}"
   creatorLoading: "Wczytywanie profilu twórcy…"
   creatorPacksTitle: "Pakiety zasobów"
+  creatorMoreFailed: "Nie udało się wczytać kolejnych pakietów."
   creatorNoPacks: "Na tym profilu nie ma jeszcze pakietów zasobów."
   openCreatorLabel: "Profil twórcy: {name}"
   selectResourcesTitle: "Wybierz zasoby"

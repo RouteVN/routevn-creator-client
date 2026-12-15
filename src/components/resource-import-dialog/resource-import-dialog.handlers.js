@@ -192,8 +192,17 @@ const openSourcePackage = async (deps, { zip, link, sourceName }) => {
   return undefined;
 };
 
+const stopCreatorLoad = (deps) => {
+  const { store, appService } = deps;
+  const requestId = store.selectCreatorRequestId();
+  if (!requestId) return;
+  store.cancelCreatorLoad();
+  appService.cancelAssetStoreCreator({ requestId });
+};
+
 const closeStore = (deps) => {
   const { store, subject } = deps;
+  if (store.selectStep() === "creator") stopCreatorLoad(deps);
   leavePack(deps);
   store.endCatalogSession();
   subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
@@ -342,6 +351,7 @@ export const handleLoadMorePacks = (deps) => {
 // counts none. Each import started counts one download.
 const openPack = async (deps, packId, previous) => {
   const { appService, projectService, store, render, refs } = deps;
+  if (store.selectStep() === "creator") stopCreatorLoad(deps);
   if (store.selectStep() === "store") {
     store.setCatalogScrollTop({ scrollTop: refs.catalogScroll.scrollTop });
   }
@@ -415,41 +425,68 @@ export const handlePackBack = (deps) => {
   const { store, render, refs } = deps;
   if (!store.selectKeepPackOnBack()) leavePack(deps);
   store.returnFromPackPage();
-  render();
+  if (store.selectStep() === "creator") {
+    resumeCreator(deps);
+  } else {
+    render();
+  }
   if (store.selectStep() === "store") {
     refs.catalogScroll.scrollTop = store.selectCatalogScrollTop();
   }
 };
 
-// Loads a creator's profile and packs in one request. A response for an
-// earlier request, or from before the dialog reopened, is dropped.
-const loadCreator = async (deps, creatorId) => {
-  const { appService, store, render } = deps;
+// Show each page as it arrives. An older request must never extend a new
+// profile, even if the same creator was opened again after leaving it.
+const loadCreator = async (deps, creatorId, cursor) => {
+  const { appService, store, render, i18n } = deps;
+  stopCreatorLoad(deps);
   const requestId = generateId();
-  store.startCreatorLoad({ requestId, creatorId });
+  store.startCreatorLoad({ requestId, creatorId, cursor });
   render();
-  try {
-    const page = await appService.getAssetStoreCreator({ creatorId });
+  const seen = new Set();
+  do {
+    if (cursor) seen.add(cursor);
+    let page;
+    try {
+      page = await appService.getAssetStoreCreator({
+        creatorId,
+        cursor,
+        requestId,
+      });
+      if (seen.has(page.nextCursor)) throw new Error("Repeated creator cursor");
+    } catch (error) {
+      if (store.selectCreatorRequestId() !== requestId) return;
+      const code = error.code ?? "asset_store_unavailable";
+      store.setCreatorError({ error: mapErrorMessage({ code }, i18n) });
+      render();
+      return;
+    }
     if (store.selectCreatorRequestId() !== requestId) return;
-    store.setCreatorPage({ profile: page.creator, packs: page.packs });
-  } catch (error) {
-    if (store.selectCreatorRequestId() !== requestId) return;
-    store.setCreatorError({
-      error: mapErrorMessage({ code: error.code }, deps.i18n),
+    store.setCreatorPage({
+      profile: page.creator,
+      packs: page.packs,
+      nextCursor: page.nextCursor,
     });
-  }
+    render();
+    cursor = page.nextCursor;
+  } while (cursor);
+};
+
+const resumeCreator = (deps) => {
+  const { store, render } = deps;
+  const cursor = store.selectCreatorNextCursor();
+  if (cursor) return loadCreator(deps, store.selectCreatorId(), cursor);
   render();
 };
 
 const openCreator = (deps, creatorId) => {
-  const { store, render } = deps;
+  const { store } = deps;
   if (
     store.selectCreatorId() === creatorId &&
     store.selectCreatorStatus() === "ready"
   ) {
     store.reopenCreatorPage();
-    render();
-    return;
+    return resumeCreator(deps);
   }
   return loadCreator(deps, creatorId);
 };
@@ -536,6 +573,7 @@ export const handleDialogContentPointerDown = (deps, payload) => {
 export const handleCreatorBack = (deps) => {
   const { store, render } = deps;
   const previous = store.selectPackToRestore();
+  stopCreatorLoad(deps);
   store.returnFromCreatorPage();
   if (previous?.pack) return openPack(deps, previous.pack.id, previous);
   render();
@@ -543,7 +581,11 @@ export const handleCreatorBack = (deps) => {
 
 export const handleCreatorRetry = (deps) => {
   const { store } = deps;
-  return loadCreator(deps, store.selectCreatorId());
+  return loadCreator(
+    deps,
+    store.selectCreatorId(),
+    store.selectCreatorNextCursor(),
+  );
 };
 
 // Creator profile links open in the system browser.

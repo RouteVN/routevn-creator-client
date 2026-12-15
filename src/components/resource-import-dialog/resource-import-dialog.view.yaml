@@ -706,10 +706,6 @@ template:
                       - $if creator.isLoading:
                           - rtgl-view w=f h=180 av=c ah=c role=status aria-live=polite:
                               - rtgl-text c=mu-fg: ${creator.loadingLabel}
-                      - $if creator.isFailed:
-                          - rtgl-view w=f h=180 d=v av=c ah=c g=md role=alert:
-                              - rtgl-text c=mu-fg ta=c: ${creator.errorMessage}
-                              - rtgl-button#creatorRetryButton v=se: ${creator.retryLabel}
                       - $if creator.isReady:
                           - rtgl-view d=h sm-d=v w=f g=lg av=s:
                               - 'rtgl-view w=96 h=96 av=c ah=c br=f bgc=mu overflow=hidden style="flex: 0 0 auto;"':
@@ -754,6 +750,13 @@ template:
                                                       - div.cardCategories:
                                                           - $for label in pack.categories:
                                                               - span: ${label}
+                      - $if creator.isLoadingMore:
+                          - rtgl-view w=f av=c ah=c role=status aria-live=polite:
+                              - rtgl-text c=mu-fg: ${creator.loadingMoreLabel}
+                      - $if creator.isFailed:
+                          - rtgl-view w=f h=180 d=v av=c ah=c g=md role=alert:
+                              - rtgl-text c=mu-fg ta=c: ${creator.errorMessage}
+                              - rtgl-button#creatorRetryButton v=se: ${creator.retryLabel}
           # A character's page: the sprites in groups by folder, and the
           # picked sprite's details beside them. It is no wider than the pack
           # page's content, and centred like it. Back returns to the pack page.

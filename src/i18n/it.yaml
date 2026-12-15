@@ -3492,6 +3492,7 @@ resourceImport:
   previewAssetLabel: "Anteprima di “{name}”"
   creatorLoading: "Caricamento del profilo…"
   creatorPacksTitle: "Pacchetti di risorse"
+  creatorMoreFailed: "Impossibile caricare altri pacchetti."
   creatorNoPacks: "Ancora nessun pacchetto di risorse."
   openCreatorLabel: "Apri il profilo di {name}"
   selectResourcesTitle: "Scegli risorse"

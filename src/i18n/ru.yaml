@@ -3530,6 +3530,7 @@ resourceImport:
   previewAssetLabel: "Просмотр: {name}"
   creatorLoading: "Загрузка создателя"
   creatorPacksTitle: "Пакеты ресурсов"
+  creatorMoreFailed: "Не удалось загрузить остальные пакеты."
   creatorNoPacks: "У этого создателя пока нет пакетов ресурсов."
   openCreatorLabel: "Открыть создателя: {name}"
   selectResourcesTitle: "Выберите ресурсы"

@@ -3492,6 +3492,7 @@ resourceImport:
   previewAssetLabel: "Pratinjau “{name}”"
   creatorLoading: "Memuat profil kreator…"
   creatorPacksTitle: "Paket aset"
+  creatorMoreFailed: "Gagal memuat paket lainnya."
   creatorNoPacks: "Kreator ini belum memiliki paket aset."
   openCreatorLabel: "Lihat profil {name}"
   selectResourcesTitle: "Pilih aset"

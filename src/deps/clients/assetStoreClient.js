@@ -425,12 +425,14 @@ export const createAssetStoreClient = ({
   // project templates it can open.
   creatorModelSchema = SCHEMA_VERSION,
 } = {}) => {
+  const pendingRequests = new Map();
   const call = async (
     method,
     params,
-    { notFound = packNotFound, maxBytes = MAX_RESPONSE_BYTES } = {},
+    { notFound = packNotFound, maxBytes = MAX_RESPONSE_BYTES, requestId } = {},
   ) => {
     const controller = new AbortController();
+    if (requestId) pendingRequests.set(requestId, controller);
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let text;
     try {
@@ -457,6 +459,7 @@ export const createAssetStoreClient = ({
       throw unavailable(error);
     } finally {
       clearTimeout(timeout);
+      if (requestId) pendingRequests.delete(requestId);
     }
     if (text.length > maxBytes) {
       throw unavailable(new Error("Asset store response is too large."));
@@ -629,27 +632,35 @@ export const createAssetStoreClient = ({
       };
     },
 
+    cancelCreatorRequest({ requestId }) {
+      pendingRequests.get(requestId)?.abort();
+    },
+
     // Older servers return a single page. Only send a page argument once
     // the profile itself supplies a continuation, independent of the catalog.
-    async getCreatorById({ creatorId } = {}) {
-      const readPage = async (params) => {
-        const result = await call("assetStore.getCreatorById", params, {
-          notFound: creatorNotFound,
-        });
-        const { creator } = result;
-        if (
-          creator?.id !== creatorId ||
-          !isText(creator?.id) ||
-          !isText(creator.data?.name) ||
-          !Array.isArray(result.assetPacks) ||
-          !Array.isArray(result.files)
-        ) {
-          throw unavailable(new Error("Invalid creator."));
-        }
-        return result;
-      };
-      let result = await readPage({ creatorId });
-      const { creator } = result;
+    async getCreatorById({ creatorId, cursor, requestId } = {}) {
+      const params = { creatorId };
+      if (cursor !== undefined) params.page = { cursor, limit: 100 };
+      const result = await call("assetStore.getCreatorById", params, {
+        notFound: creatorNotFound,
+        requestId,
+      });
+      const { creator, nextCursor } = result;
+      if (
+        creator?.id !== creatorId ||
+        !isText(creator?.id) ||
+        !isText(creator.data?.name) ||
+        !Array.isArray(result.assetPacks) ||
+        !Array.isArray(result.files)
+      ) {
+        throw unavailable(new Error("Invalid creator."));
+      }
+      if (
+        nextCursor != null &&
+        (!isText(nextCursor) || nextCursor === cursor)
+      ) {
+        throw unavailable(new Error("Invalid creator continuation."));
+      }
       const { data } = creator;
       // The page draws the avatar and its pack cards small.
       const fileUrls = readFileUrls(result.files, { small: true });
@@ -658,27 +669,15 @@ export const createAssetStoreClient = ({
         name: data.name,
         avatarFileId: data.avatarFileId,
       };
-      const packs = new Map();
-      const cursors = new Set();
-      let urls = fileUrls;
-      while (true) {
-        for (const card of result.assetPacks) {
-          if (!isObject(card) || packs.has(card.id)) continue;
-          const pack = readPack(
+      const packs = result.assetPacks
+        .filter(isObject)
+        .map((card) =>
+          readPack(
             { id: card.id, data: card.data, creator: packCreator },
-            urls,
-          );
-          if (pack) packs.set(pack.id, pack);
-        }
-        const cursor = result.nextCursor;
-        if (cursor == null) break;
-        if (!isText(cursor) || cursors.has(cursor)) {
-          throw unavailable(new Error("Invalid creator continuation."));
-        }
-        cursors.add(cursor);
-        result = await readPage({ creatorId, page: { cursor, limit: 100 } });
-        urls = readFileUrls(result.files, { small: true });
-      }
+            fileUrls,
+          ),
+        )
+        .filter(Boolean);
       const description = isText(data.description) ? data.description : "";
       return {
         creator: {
@@ -691,7 +690,8 @@ export const createAssetStoreClient = ({
             .filter(Boolean),
           links: readLinks(data.links),
         },
-        packs: [...packs.values()],
+        packs,
+        nextCursor: nextCursor ?? undefined,
       };
     },
 

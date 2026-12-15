@@ -3492,6 +3492,7 @@ resourceImport:
   previewAssetLabel: "미리 보기: {name}"
   creatorLoading: "제작자 정보를 불러오는 중…"
   creatorPacksTitle: "리소스 팩"
+  creatorMoreFailed: "리소스 팩을 더 불러오지 못했어요."
   creatorNoPacks: "아직 이 제작자의 리소스 팩이 없어요."
   openCreatorLabel: "제작자 프로필: {name}"
   selectResourcesTitle: "리소스 선택"

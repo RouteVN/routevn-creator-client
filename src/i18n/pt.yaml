@@ -3492,6 +3492,7 @@ resourceImport:
   previewAssetLabel: "Pré-visualizar {name}"
   creatorLoading: "Aguarde o carregamento do criador"
   creatorPacksTitle: "Pacotes de recursos"
+  creatorMoreFailed: "Não foi possível carregar mais pacotes."
   creatorNoPacks: "Este criador ainda não tem pacotes de recursos."
   openCreatorLabel: "Ver {name}"
   selectResourcesTitle: "Escolher recursos"

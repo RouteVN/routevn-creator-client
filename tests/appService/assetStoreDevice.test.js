@@ -131,6 +131,45 @@ describe("asset store views and downloads", () => {
     },
   );
 
+  it("aborts only the profile request whose dialog closed", async () => {
+    const { appService, sent } = startApp({
+      platform: "web",
+      userAgent: WINDOWS,
+    });
+    const signals = [];
+    const creatorId = "Cr8rCreatorOne01";
+    const fetchPage = (_url, { signal }) => {
+      signals.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    };
+    vi.mocked(fetch).mockImplementation(fetchPage);
+    const first = appService.getAssetStoreCreator({
+      creatorId,
+      requestId: "first",
+    });
+    const second = appService.getAssetStoreCreator({
+      creatorId,
+      requestId: "second",
+      cursor: "next",
+    });
+    expect(sent()).toEqual([
+      { creatorId },
+      { creatorId, page: { cursor: "next", limit: 100 } },
+    ]);
+    appService.cancelAssetStoreCreator({ requestId: "second" });
+    expect(signals[1].aborted).toBe(true);
+    expect(signals[0].aborted).toBe(false);
+    appService.cancelAssetStoreCreator({ requestId: "first" });
+    await expect(second).rejects.toMatchObject({
+      code: "asset_store_unavailable",
+    });
+    await expect(first).rejects.toMatchObject({
+      code: "asset_store_unavailable",
+    });
+  });
+
   it("names the desktop app, its channel and its version on a pack's view", async () => {
     const { appService, sent } = startApp({
       platform: "tauri",

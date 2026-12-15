@@ -3492,6 +3492,7 @@ resourceImport:
   previewAssetLabel: "「{name}」をプレビュー"
   creatorLoading: "クリエイターを読み込んでいます"
   creatorPacksTitle: "素材パッケージ"
+  creatorMoreFailed: "追加の素材パッケージを読み込めませんでした。"
   creatorNoPacks: "このクリエイターの素材パッケージはまだありません。"
   openCreatorLabel: "「{name}」を表示"
   selectResourcesTitle: "素材を選択"
