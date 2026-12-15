@@ -308,6 +308,11 @@ export const handleCategoryDismiss = (deps) => {
   refs.categoryButton.focus();
 };
 
+export const handleCategoryFocus = (deps, payload) => {
+  // The dialog wraps keyboard focus without scrolling the options grid.
+  payload._event.currentTarget.scrollIntoView({ block: "nearest" });
+};
+
 export const handleCategoryChoice = (deps, payload) => {
   const { category } = payload._event.currentTarget.dataset;
   handleCategoryDismiss(deps);
