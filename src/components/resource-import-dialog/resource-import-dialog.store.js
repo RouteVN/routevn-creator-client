@@ -5,6 +5,7 @@ import {
 } from "../../internal/assetCategoryFilter.js";
 import {
   formatI18nCopy,
+  formatPluralCopy,
   selectPluralCopy,
 } from "../../internal/ui/i18nCopy.js";
 import { ASSET_CATEGORIES } from "../../internal/assetCategories.js";
@@ -1233,6 +1234,25 @@ const categorySymbols = {
   soundEffects: ["audio", "#f5b47e"],
 };
 
+const defaultCatalogCounts = {
+  categoryCount_one: "{count} category",
+  categoryCount_other: "{count} categories",
+  selectedCount_other: "{count} selected",
+  resultsShown_one: "{count} pack shown",
+  resultsShown_other: "Packs shown: {count}",
+};
+
+const formatCatalogCount = (copy, key, count, dateTime) =>
+  formatPluralCopy(
+    copy[`${key}_other`] ? copy : defaultCatalogCounts,
+    key,
+    count,
+    {
+      dateTime,
+      replacements: { count: formatNumber(count, dateTime) },
+    },
+  );
+
 const getCategoryPicker = ({ state, copy, assetCategories, dateTime }) => {
   const { availableCategories, categoryDraft, catalog } = state;
   const selected = catalog.categories;
@@ -1241,16 +1261,22 @@ const getCategoryPicker = ({ state, copy, assetCategories, dateTime }) => {
   if (selected?.length === 1)
     currentLabel = categoryLabel(assetCategories, selected[0]);
   else if (selected)
-    currentLabel = formatI18nCopy(copy.categoryCount ?? "{count} categories", {
-      count: formatNumber(selected.length, dateTime),
-    });
+    currentLabel = formatCatalogCount(
+      copy,
+      "categoryCount",
+      selected.length,
+      dateTime,
+    );
   const all = categoryDraft?.length === availableCategories.length;
   let hint = copy.chooseCategory ?? "Choose at least one category.";
   if (all) hint = copy.allCategoryHint ?? "Includes uncategorized packs.";
   else if (categoryDraft?.length)
-    hint = formatI18nCopy(copy.selectedCount ?? "{count} selected", {
-      count: formatNumber(categoryDraft.length, dateTime),
-    });
+    hint = formatCatalogCount(
+      copy,
+      "selectedCount",
+      categoryDraft.length,
+      dateTime,
+    );
   return {
     open: categoryDraft !== undefined,
     available: availableCategories.length > 0,
@@ -1310,9 +1336,12 @@ const getCatalogViewData = ({ state, copy, assetCategories, dateTime }) => {
         ? categoryEmptyLabel
         : catalogEmptyLabel;
   } else if (catalog.status === "ready") {
-    statusLabel = formatI18nCopy(copy.resultsShown ?? "Packs shown: {count}", {
-      count: formatNumber(catalog.packs.length, dateTime),
-    });
+    statusLabel = formatCatalogCount(
+      copy,
+      "resultsShown",
+      catalog.packs.length,
+      dateTime,
+    );
   }
   return {
     statusLabel,
