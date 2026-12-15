@@ -22,6 +22,9 @@ import {
   selectChoiceFieldValues,
   selectViewData,
   setAllResourcesSelected,
+  openCategoryPicker,
+  setAvailableCategories,
+  setCatalogCategories,
   setCatalogError,
   setCatalogPage,
   setPackDetails,
@@ -37,7 +40,7 @@ import {
   openUrlStep,
   syncFromProps,
 } from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
-import { EN_I18N, JA_I18N, RU_I18N } from "../support/i18n.js";
+import { EN_I18N, FR_I18N, JA_I18N, RU_I18N } from "../support/i18n.js";
 
 const createMultiResourcePlan = () => ({
   planId: "plan-1",
@@ -116,6 +119,54 @@ describe("resource-import-dialog.store", () => {
       },
     });
   });
+
+  it.each([
+    ["en", 1, EN_I18N, "Backgrounds", "1 selected", "1 pack shown"],
+    ["en", 2, EN_I18N, "2 categories", "2 selected", "Packs shown: 2"],
+    ["fr", 2, FR_I18N, "2 catégories", "Sélection : 2", "Paquets affichés : 2"],
+    [
+      "ru",
+      2,
+      RU_I18N,
+      "2 категории",
+      "Выбрано 2 категории",
+      "Показано 2 набора",
+    ],
+    [
+      "ru",
+      5,
+      RU_I18N,
+      "5 категорий",
+      "Выбрано 5 категорий",
+      "Показано 5 наборов",
+    ],
+  ])(
+    "localizes applied, draft and visible counts for %s %i",
+    (_lang, count, i18n, label, hint, status) => {
+      const state = createInitialState();
+      const ids = [
+        "backgrounds",
+        "characters",
+        "itemsProps",
+        "visualEffects",
+        "backgroundMusic",
+        "soundEffects",
+      ];
+      setAvailableCategories({ state }, { ids });
+      setCatalogCategories({ state }, { categories: ids.slice(0, count) });
+      openCategoryPicker({ state });
+      const packs = Array.from({ length: count }, (_, index) => ({
+        id: "pack-" + index,
+        title: "Pack",
+        creator: { id: "creator-1", name: "Creator One" },
+      }));
+      setCatalogPage({ state }, { packs });
+      const view = selectViewData({ state, i18n });
+      expect(view.picker.currentLabel).toBe(label);
+      expect(view.picker.hint).toBe(hint);
+      expect(view.catalog.statusLabel).toBe(status);
+    },
+  );
 
   it("names cards by pack and creator in Japanese", () => {
     const state = createInitialState();
