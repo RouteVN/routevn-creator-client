@@ -159,6 +159,11 @@ steps:
   - action: waitFor
     selector: "[data-pack-id='untagged']"
     state: visible
+  # The cleared header leaves the pointer over a newly inserted card.
+  - action: select
+    selector: "#storeSearchInput"
+    steps:
+      - action: hover
   - action: wait
     ms: 300
   - action: screenshot
