@@ -213,7 +213,9 @@ describe("assetStoreClient", () => {
                 categories: [
                   "soundEffects",
                   "backgroundMusic",
+                  "illustrations",
                   "soundEffects",
+                  "backgrounds",
                   "future",
                 ],
               }),
@@ -253,7 +255,12 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackOne00001",
           summary: "Hand-drawn forest backgrounds.",
           ...packCounts,
-          categories: ["backgroundMusic", "soundEffects"],
+          categories: [
+            "backgrounds",
+            "illustrations",
+            "backgroundMusic",
+            "soundEffects",
+          ],
           coverUrl: "https://files.example/FiPackCover00001",
           releasedAt: 1786492800000,
           creator: {

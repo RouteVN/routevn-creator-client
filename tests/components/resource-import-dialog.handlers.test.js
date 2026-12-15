@@ -1012,7 +1012,8 @@ describe("resource-import-dialog asset store", () => {
 
     // Back to the list, then the pack again: a second opening.
     handlePackBack(deps);
-    handleCreatorBack(deps);
+    await handleCreatorBack(deps);
+    handlePackBack(deps);
     await clickPack(deps, "pack-1");
     expect(deps.appService.getAssetStorePack.mock.calls).toEqual([
       [{ assetPackId: "pack-1" }],
@@ -1081,7 +1082,7 @@ describe("resource-import-dialog asset store", () => {
 
   it("starts a dependency the project has no match for at the pack's own, so Import needs no choice", async () => {
     const { state, deps } = createStoreDeps();
-    deps.refs = { workflowForm: { setValues: vi.fn() } };
+    deps.refs.workflowForm = { setValues: vi.fn() };
     deps.projectService.validateResourceImportPlan = vi.fn(() => ({
       valid: true,
     }));
@@ -1638,33 +1639,70 @@ describe("resource-import-dialog asset store", () => {
     expect(state.creator.packs.map((pack) => pack.id)).toEqual(["fresh"]);
   });
 
-  it("returns to the creator page from a pack opened there, then to the store list once the first pack is replaced", async () => {
+  it("steps back through a profile and the original pack to the same catalog page and position", async () => {
     const { state, deps } = createStoreDeps();
-    const { discardResourceImportPlan } = deps.projectService;
-    deps.appService.listAssetStorePacks.mockResolvedValue({
-      packs: [storePack("pack-1")],
-    });
-    openDialog(deps);
-    await settle();
+    const { discardResourceImportPlan, createResourceImportPlan } =
+      deps.projectService;
+    const list = deps.appService.listAssetStorePacks;
+    list
+      .mockResolvedValueOnce({ packs: [] })
+      .mockResolvedValueOnce({ packs: [storePack("first")], nextCursor: "two" })
+      .mockResolvedValueOnce({
+        packs: [storePack("pack-1")],
+        nextCursor: "three",
+      })
+      .mockResolvedValueOnce({ packs: [storePack("last")] });
+    await openDialog(deps);
+    typeSearch(deps, "  Footsteps ");
+    await pick(deps, "soundEffects");
+    await handleLoadMorePacks(deps);
+    deps.refs.catalogScroll.scrollTop = 1450;
     await openPackPage(deps);
     deps.appService.getAssetStoreCreator.mockResolvedValue(creatorPage());
     await handlePackCreatorClick(deps);
-
-    // Another pack replaces the first one's plan.
     await openPackPage(deps, "pack-2");
     expect(discardResourceImportPlan).toHaveBeenCalledWith({
       planId: "plan-pack-1",
     });
     expect(state).toMatchObject({ step: "pack", planPackId: "pack-2" });
-    expect(state.pack.creator).toEqual(storePack("pack-2").creator);
     handlePackBack(deps);
     expect(state.step).toBe("creator");
     expect(discardResourceImportPlan).toHaveBeenLastCalledWith({
       planId: "plan-pack-2",
     });
-    handleCreatorBack(deps);
+
+    createResourceImportPlan.mockResolvedValueOnce({
+      valid: true,
+      plan: { planId: "restored", package: {}, resources: [] },
+    });
+    await handleCreatorBack(deps);
+    expect(state).toMatchObject({
+      step: "pack",
+      planPackId: "pack-1",
+      pack: { id: "pack-1" },
+    });
+    expect(deps.appService.getAssetStorePack).toHaveBeenCalledTimes(2);
+    deps.refs.catalogScroll = { scrollTop: 0 };
+    handlePackBack(deps);
     expect(state.step).toBe("store");
-    expect(discardResourceImportPlan).toHaveBeenCalledTimes(2);
+    expect(discardResourceImportPlan).toHaveBeenCalledTimes(3);
+    expect(discardResourceImportPlan).toHaveBeenLastCalledWith({
+      planId: "restored",
+    });
+    expect(deps.refs.catalogScroll.scrollTop).toBe(1450);
+    expect(state.catalog.searchText).toBe("  Footsteps ");
+    expect(list).toHaveBeenCalledTimes(3);
+    await handleLoadMorePacks(deps);
+    expect(list).toHaveBeenLastCalledWith({
+      category: "soundEffects",
+      query: "Footsteps",
+      cursor: "three",
+    });
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual([
+      "first",
+      "pack-1",
+      "last",
+    ]);
   });
 
   it("returns from the creator page to the pack it was opened from, keeping its plan", async () => {
@@ -1715,7 +1753,13 @@ describe("resource-import-dialog asset store", () => {
 
     handlePackBack(deps);
     expect(state.step).toBe("creator");
-    handleCreatorBack(deps);
+    await handleCreatorBack(deps);
+    expect(state).toMatchObject({ step: "pack", planPackId: "pack-1" });
+    expect(deps.appService.getAssetStorePack).toHaveBeenCalledTimes(1);
+    expect(deps.projectService.createResourceImportPlan).toHaveBeenCalledTimes(
+      1,
+    );
+    handlePackBack(deps);
     expect(state.step).toBe("store");
     expect(deps.projectService.discardResourceImportPlan).toHaveBeenCalledTimes(
       1,
@@ -1754,7 +1798,7 @@ describe("resource-import-dialog asset store", () => {
       // Back returns through the pages opened, at most one press each.
       let presses = 0;
       while (state.step !== "store" && presses <= path.length) {
-        back();
+        await back();
         presses += 1;
       }
       expect({ path, step: state.step }).toEqual({ path, step: "store" });

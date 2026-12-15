@@ -41,6 +41,7 @@ const mountComponent = (name, handlers, store, methods) => {
 };
 
 beforeAll(async () => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
   globalThis.CSSStyleSheet = class CSSStyleSheet {
     replaceSync() {}
   };
@@ -315,5 +316,111 @@ describe("Asset Store from the resource toolbar", () => {
         (card) => card.dataset.packId,
       ),
     ).toEqual(["one", "two"]);
+  });
+
+  it("opens a mixed pack by its matching label and keeps the full offer on the pack and creator pages", async () => {
+    const mixed = {
+      ...pack("mixed"),
+      categories: [
+        "backgrounds",
+        "illustrations",
+        "backgroundMusic",
+        "soundEffects",
+      ],
+    };
+    const legacy = pack("legacy");
+    const list = (appService.listAssetStorePacks = vi
+      .fn()
+      .mockResolvedValueOnce({ packs: [legacy] })
+      .mockResolvedValueOnce({ packs: [mixed] }));
+    appService.getAssetStorePack = vi.fn(async ({ assetPackId }) => ({
+      ...(assetPackId === "legacy" ? legacy : mixed),
+      description: [],
+      manifest: { schema: "routevn.import-pack.v3" },
+      mediaFileUrls: {},
+    }));
+    appService.getAssetStoreCreator = vi
+      .fn()
+      .mockResolvedValue({ creator: mixed.creator, packs: [mixed, legacy] });
+    projectService.createResourceImportPlan = vi.fn().mockResolvedValue({
+      valid: true,
+      plan: {
+        planId: "offer",
+        package: {},
+        resources: [
+          {
+            sourceId: "images:sky",
+            type: "image",
+            resourceType: "images",
+            previewSourceId: "sky-file",
+            name: "Sky",
+          },
+          {
+            sourceId: "sounds:storm",
+            type: "sound",
+            resourceType: "sounds",
+            previewSourceId: "storm-file",
+            name: "Storm",
+          },
+        ],
+      },
+    });
+    projectService.discardResourceImportPlan = vi.fn();
+
+    const { find, root } = await openStore();
+    const labels = (selector) =>
+      [...root.querySelectorAll(selector)].map((tag) => tag.textContent);
+    expect(find('[data-pack-id="legacy"] .cardCategories')).toBeNull();
+    find("#categoryButton").click();
+    find('[data-category="soundEffects"]').click();
+    await settle();
+    expect(labels("#packGrid .cardCategories span")).toEqual([
+      "Sound Effects",
+      "Backgrounds",
+      "+2",
+    ]);
+    find("#packGrid .cardCategories span").click();
+    await settle();
+    expect(appService.getAssetStorePack).toHaveBeenCalledWith({
+      assetPackId: "mixed",
+    });
+    expect(labels("#packCategories rtgl-tag")).toEqual([
+      "Backgrounds",
+      "Illustrations",
+      "Background Music",
+      "Sound Effects",
+    ]);
+    find('[data-asset-source-id="images:sky"]').click();
+    expect(find("#assetPreviewOverlay").textContent).toContain("Sky");
+    find("#assetPreviewOverlay").click();
+    find("#packImportButton").click();
+    const sky = () => find('[data-resource-source-id="images:sky"]');
+    expect(sky().getAttribute("aria-pressed")).toBe("false");
+    sky().click();
+    expect(sky().getAttribute("aria-pressed")).toBe("true");
+    find("#selectionBackButton").click();
+    find("#packCreatorButton").click();
+    await settle();
+    expect(appService.getAssetStoreCreator).toHaveBeenCalledWith({
+      creatorId: "one",
+    });
+    expect(labels("#creatorPackGrid .cardCategories span")).toEqual([
+      "Backgrounds",
+      "Illustrations",
+      "+2",
+    ]);
+    find('#creatorPackGrid [data-pack-id="legacy"]').click();
+    await settle();
+    expect(find("#packCategories")).toBeNull();
+    find("#packBackButton").click();
+    find("#creatorBackButton").click();
+    await settle();
+    expect(find("#packCategories").textContent).toContain("Sound Effects");
+    find("#packImportButton").click();
+    expect(sky().getAttribute("aria-pressed")).toBe("true");
+    find("#selectionBackButton").click();
+    find("#packBackButton").click();
+    expect(find("#categoryHeading").textContent).toBe("Sound Effects");
+    expect(list).toHaveBeenCalledTimes(2);
   });
 });
