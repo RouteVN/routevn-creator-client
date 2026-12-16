@@ -21,6 +21,7 @@ import {
   getVisualLayoutMedia,
 } from "../../internal/project/layout.js";
 import { findSceneIdBySectionId } from "../../internal/project/projection.js";
+import { toFolderedItems } from "../../internal/folderSectionOptions.js";
 import {
   getSpritesheetAnimationPreview,
   toSpritesheetAnimationSelectionValue,
@@ -236,52 +237,49 @@ export const selectViewData = ({ state, props, props: attrs, i18n }) => {
   const dialogVariant = getDialogVariant(attrs);
 
   const repositoryState = state.repositoryState;
-  const choiceLayouts = Object.entries(repositoryState.layouts?.items || {})
-    .filter(([_, layout]) => layout.layoutType === "choice")
-    .map(([id, layout]) => ({
-      id,
-      name: layout.name,
-      layoutType: layout.layoutType,
-    }));
+  // Layouts and controls in the order their selects list them, each with its
+  // folder, so a command line can head each folder's items with a section.
+  const layoutItems = toFolderedItems(repositoryState.layouts);
+  const toLayoutProp = (layout) => ({
+    id: layout.id,
+    name: layout.name,
+    layoutType: layout.layoutType,
+    parentId: layout.parentId,
+    folderLabel: layout.folderLabel,
+  });
+  const choiceLayouts = layoutItems
+    .filter((layout) => layout.layoutType === "choice")
+    .map(toLayoutProp);
 
-  const inputLayouts = Object.entries(repositoryState.layouts?.items || {})
-    .filter(([_, layout]) => layout.layoutType === "input")
-    .map(([id, layout]) => ({
-      id,
-      name: layout.name,
-      layoutType: layout.layoutType,
-      elements: layout.elements,
-    }));
+  const inputLayouts = layoutItems
+    .filter((layout) => layout.layoutType === "input")
+    .map((layout) => {
+      const inputLayout = toLayoutProp(layout);
+      inputLayout.elements = layout.elements;
+      return inputLayout;
+    });
 
-  const controlLayouts = Object.entries(repositoryState.controls?.items || {})
-    .filter(([_, control]) => control.type === "control")
-    .map(([id, control]) => ({
-      id,
+  const controlLayouts = toFolderedItems(repositoryState.controls)
+    .filter((control) => control.type === "control")
+    .map((control) => ({
+      id: control.id,
       name: control.name,
       type: control.type,
+      parentId: control.parentId,
+      folderLabel: control.folderLabel,
     }));
 
-  const dialogueLayouts = Object.entries(repositoryState.layouts?.items || {})
+  const dialogueLayouts = layoutItems
     .filter(
-      ([_, layout]) =>
+      (layout) =>
         layout.layoutType === "dialogue-adv" ||
         layout.layoutType === "dialogue-nvl",
     )
-    .map(([id, layout]) => ({
-      id,
-      name: layout.name,
-      layoutType: layout.layoutType,
-    }));
+    .map(toLayoutProp);
 
-  const confirmDialogLayouts = Object.entries(
-    repositoryState.layouts?.items || {},
-  )
-    .filter(([_, layout]) => layout.layoutType === "confirmDialog")
-    .map(([id, layout]) => ({
-      id,
-      name: layout.name,
-      layoutType: layout.layoutType,
-    }));
+  const confirmDialogLayouts = layoutItems
+    .filter((layout) => layout.layoutType === "confirmDialog")
+    .map(toLayoutProp);
 
   const allCharacters = Object.entries(
     repositoryState.characters?.items || {},

@@ -2,6 +2,10 @@ import { generateId } from "../../internal/id.js";
 import { getLayoutInputFieldItems } from "../../internal/project/layout.js";
 import { getVariableOptions } from "../../internal/project/projection.js";
 import {
+  isSectionOption,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
+import {
   formatCommandLineCopy,
   localizeCommandLineBreadcrumb,
   localizeCommandLineForm,
@@ -43,12 +47,13 @@ const FORM_TEMPLATE = {
 const createFormId = () => generateId();
 
 const getInputLayoutOptions = (layouts = []) =>
-  layouts
-    .filter((layout) => layout?.layoutType === "input")
-    .map((layout) => ({
+  toFolderSectionOptions(
+    layouts.filter((layout) => layout?.layoutType === "input"),
+    (layout) => ({
       value: layout.id,
       label: layout.name ?? layout.id,
-    }));
+    }),
+  );
 
 const getLayoutById = ({ layouts = [], layoutsData, resourceId } = {}) => {
   return (
@@ -569,7 +574,11 @@ const createFieldVariableOptions = (variablesData = EMPTY_COLLECTION, copy) => {
   return getVariableOptions(variablesData, {
     type: "string",
     includeComputed: false,
+    groupByFolder: true,
   }).map((option) => {
+    if (isSectionOption(option)) {
+      return option;
+    }
     const variableType = (
       variablesData.items?.[option.value]?.variableType || "string"
     ).toLowerCase();

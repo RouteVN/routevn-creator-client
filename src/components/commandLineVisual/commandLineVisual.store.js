@@ -1,4 +1,9 @@
 import { toFlatItems } from "../../internal/project/tree.js";
+import {
+  isSectionOption,
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
 import { createCommandLineResourceSelectorLayout } from "../../internal/ui/sceneEditor/commandLineResourceSelectorLayout.js";
 import { DEFAULT_PROJECT_RESOLUTION } from "../../internal/projectResolution.js";
 import {
@@ -522,7 +527,8 @@ const createVisualListItems = (
   copy = {},
 ) => {
   const findLabel = (options, value) =>
-    options.find((option) => option.value === value)?.label;
+    options.find((option) => !isSectionOption(option) && option.value === value)
+      ?.label;
   const customTransformLabel = findLabel(transformModeOptions, true);
 
   return visuals.map((visual, listIndex) => {
@@ -1749,22 +1755,28 @@ export const selectVisualsWithRepositoryData = ({ state }) => {
 export const selectViewData = ({ state, props = {}, i18n }) => {
   const copy = selectCommandLineCopy(i18n);
   // Get transform options
-  const transformItems = getTransformItems(state);
-  const transformOptions = transformItems.map((transform) => ({
-    label: transform.name,
-    value: transform.id,
-  }));
-  const animationItems = toFlatItems(state.animations).filter(
-    (item) => item.type === "animation",
+  const transformOptions = toFolderSectionOptions(
+    toFolderedItems(state.transforms).filter(
+      (item) => item.type === "transform",
+    ),
+    (transform) => ({
+      label: transform.name,
+      value: transform.id,
+    }),
   );
-  const animationOptions = animationItems.map((item) => ({
-    value: item.id,
-    label: item.name,
-    suffixText:
-      getAnimationType(item) === "transition"
-        ? localizeCommandLineText("Transition", copy)
-        : localizeCommandLineText("Update", copy),
-  }));
+  const animationOptions = toFolderSectionOptions(
+    toFolderedItems(state.animations).filter(
+      (item) => item.type === "animation",
+    ),
+    (item) => ({
+      value: item.id,
+      label: item.name,
+      suffixText:
+        getAnimationType(item) === "transition"
+          ? localizeCommandLineText("Transition", copy)
+          : localizeCommandLineText("Update", copy),
+    }),
+  );
 
   // The project's general layouts, which a visual of the Existing Layout
   // kind shows one of. A visual with a custom layout is a kind of its own.

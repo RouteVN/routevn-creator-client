@@ -1,4 +1,5 @@
 import { getTransitionAnimationOptions } from "../../internal/animationOptions.js";
+import { isSectionOption } from "../../internal/folderSectionOptions.js";
 import {
   normalizeAnimationPlaybackContinuity,
   normalizeAnimationPlaybackSpeed,
@@ -542,10 +543,15 @@ export const selectViewData = ({ state, props, i18n }) => {
       transitionAnimationOptions: getTransitionAnimationOptions(
         state.animations,
         selectedAnimationId,
-      ).map((option) => ({
-        ...option,
-        suffixText: localizeCommandLineText("Transition", copy),
-      })),
+      ).map((option) => {
+        if (isSectionOption(option)) {
+          return option;
+        }
+        return {
+          ...option,
+          suffixText: localizeCommandLineText("Transition", copy),
+        };
+      }),
     },
   };
 };

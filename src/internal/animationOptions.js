@@ -1,4 +1,7 @@
-import { toFlatItems } from "./project/tree.js";
+import {
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "./folderSectionOptions.js";
 import { getAnimationType } from "./animationPlayback.js";
 
 export const getAnimationResourceType = getAnimationType;
@@ -7,16 +10,17 @@ export const getTransitionAnimationOptions = (
   animations = {},
   selectedAnimationId,
 ) => {
-  const options = toFlatItems(animations)
-    .filter(
+  const options = toFolderSectionOptions(
+    toFolderedItems(animations).filter(
       (item) =>
         item.type === "animation" &&
         getAnimationResourceType(item) === "transition",
-    )
-    .map((item) => ({
+    ),
+    (item) => ({
       value: item.id,
       label: item.name,
-    }));
+    }),
+  );
 
   if (
     selectedAnimationId &&

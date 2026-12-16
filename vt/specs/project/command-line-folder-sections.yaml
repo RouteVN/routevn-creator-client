@@ -1,0 +1,233 @@
+---
+title: Command Line Folder Sections
+description: Covers the resource selects of scene actions listing the resources in each folder under a heading with the folder's name. The Background action lists its transforms under "Default" and its animations under "Transitions" and "Updates"; the Dialogue Box action lists its layouts under "Default". A picked resource shows only its own name.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Command line folder sections coverage.
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] #option1"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] #option1"
+    steps:
+      - action: click
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#sidebar [data-item-id='scenes']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-scenes
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#whiteboard #itemRef0"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#mapAddHintClose"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mapAddHintClose"
+    steps:
+      - action: click
+  - action: select
+    selector: "#whiteboard #itemRef0"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: rvn-scene-editor-lexical
+    state: attached
+    timeoutMs: 20000
+  - action: waitFor
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph[data-selected="true"][data-mode="block"]'
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#systemActions #addActionButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-system-actions-dialog-surface rtgl-dialog[open][bare]"
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-actions#commandLineActions [data-action-id='4']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='transformId'] [data-testid='select-button']"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='animationId'] [data-testid='select-button']"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  # The template keeps its transforms in a "Default" folder: they sit under it.
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='transformId'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='transformId'] #listbox rtgl-text:text-is('Default')"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='transformId'] [id^='option']:has-text('Center Center')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='transformId'] [id^='option']:has-text('Bottom Left')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='transformId'] #listbox"
+    state: hidden
+    timeoutMs: 5000
+  # The animations sit under their two folders, "Transitions" and "Updates".
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='animationId'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='animationId'] #listbox rtgl-text:text-is('Transitions')"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='animationId'] #listbox rtgl-text:text-is('Updates')"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='animationId'] [id^='option']:has-text('Crossfade')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='animationId'] [id^='option']:has-text('Crossfade')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='animationId'] #listbox"
+    state: hidden
+    timeoutMs: 5000
+  # A picked resource shows its own name, without its folder's.
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - |
+        (() => {
+          const deepQuery = (root, selector) => {
+            const direct = root?.querySelector?.(selector);
+            if (direct) return direct;
+            for (const node of root?.querySelectorAll?.('*') ?? []) {
+              const found = node.shadowRoot ? deepQuery(node.shadowRoot, selector) : undefined;
+              if (found) return found;
+            }
+          };
+          const buttonText = (field) => deepQuery(
+            document,
+            `rtgl-select[data-field-name='${field}'] [data-testid='select-button']`,
+          )?.textContent.replace(/\s+/g, ' ').trim();
+          return `${buttonText('transformId')} | ${buttonText('animationId')}`;
+        })()
+    value: "Bottom Left | Crossfade"
+  - action: wait
+    ms: 250
+  - action: screenshot
+  # The Dialogue Box action lists its layouts under "Default" too.
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "rvn-system-actions-dialog-surface rtgl-dialog[open][bare]"
+    state: detached
+    timeoutMs: 10000
+  - action: select
+    selector: "#systemActions #addActionButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-system-actions-dialog-surface rtgl-dialog[open][bare]"
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-actions#commandLineActions [data-action-id='2']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-dialogue-box#commandLineDialogueBox rtgl-select[data-field-name='resourceId'] [data-testid='select-button']"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-dialogue-box#commandLineDialogueBox rtgl-select[data-field-name='resourceId'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-dialogue-box#commandLineDialogueBox rtgl-select[data-field-name='resourceId'] #listbox rtgl-text:text-is('Default')"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-command-line-dialogue-box#commandLineDialogueBox rtgl-select[data-field-name='resourceId'] [id^='option']:has-text('Default NVL')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: screenshot
+---
