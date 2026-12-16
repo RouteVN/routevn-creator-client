@@ -167,7 +167,8 @@ steps:
     selector: "rvn-command-line-background#commandLineBackground rtgl-select[data-field-name='animationId'] #listbox"
     state: hidden
     timeoutMs: 5000
-  # A picked resource shows its own name, without its folder's.
+  # A picked resource shows its own name, without its folder's. The animation
+  # also shows its kind, "Transition", as in the list.
   - action: assert
     type: js
     fn: eval
@@ -182,15 +183,17 @@ steps:
               if (found) return found;
             }
           };
-          const buttonText = (field) => deepQuery(
-            document,
-            `rtgl-select[data-field-name='${field}'] [data-testid='select-button']`,
-          )?.textContent.replace(/\s+/g, ' ').trim();
+          const buttonText = (field) => {
+            const select = deepQuery(document, `rtgl-select[data-field-name='${field}']`);
+            const button = deepQuery(select?.shadowRoot ?? select, "[data-testid='select-button']");
+            return button?.textContent.replace(/\s+/g, ' ').trim();
+          };
           return `${buttonText('transformId')} | ${buttonText('animationId')}`;
         })()
-    value: "Bottom Left | Crossfade"
+    value: "Bottom Left | CrossfadeTransition"
+  # The canvas previews the picked animation: let it finish first.
   - action: wait
-    ms: 250
+    ms: 2000
   - action: screenshot
   # The Dialogue Box action lists its layouts under "Default" too.
   - action: keypress
