@@ -422,7 +422,9 @@ pack titles and creator names after a 300 ms pause in typing.
 Open Categories below search, or use the filter icon beside search on a
 phone. The picker offers categories with published free packs, independent
 of the current query. Selecting several matches packs in any of them, once
-per pack. Selecting every category also includes packs without a label.
+per pack. With multiple categories, selecting every category also includes
+packs without a label. With one category, check its tile to filter by that
+category or uncheck it to show all packs.
 Apply commits the selection. Closing the picker discards changes. Clearing
 filters keeps the search, and clearing the search keeps the filters.
 
@@ -510,12 +512,12 @@ with the `X-RouteVN-RPC: 1` header and no credentials:
 | `assetStore.getAssetPackDownloadUrl` | `{assetPackId, device}`                                           | Import: `downloadUrl`, a signed URL of the package's ZIP that allows byte ranges and stops working at `expiresAt`; `size`, its byte size; `directoryOffset` and `directorySize`, where its central directory starts and how long it is; and `versionName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `assetStore.getCreatorById`          | `{creatorId}`                                                     | The creator page: the profile and `assetPacks`, up to 100 of the creator's packs per page, each with the card fields and no `creator` of its own; `files` maps the avatar and covers to URLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-`listAssetPacks` accepts a single `category` or a nonempty list of distinct
-`categories`. An unrestricted request omits both. The first page can include
-`availableCategories` for the full eligible catalog. A pack’s optional
-`data.categories` labels the listing as a whole. The client ignores unknown
-IDs. When `getCreatorById` returns a `nextCursor`, the next request includes
-`page: {cursor: nextCursor, limit: 100}`.
+`listAssetPacks` accepts an optional `categories` array of distinct IDs.
+Send one or more IDs to match any of them. Omit the field to include all
+packs. The first page can include `availableCategories` for the full eligible
+catalog. Only `getAssetPackById` supplies the pack’s optional `data.categories`.
+The client ignores unknown IDs. When `getCreatorById` returns a `nextCursor`,
+the next request includes `page: {cursor: nextCursor, limit: 100}`.
 
 The asset store accepts an optional `language` for what a page shows, such
 as a license's labels. A pack's or template's page sends the app's active

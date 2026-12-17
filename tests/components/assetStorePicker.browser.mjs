@@ -12,7 +12,7 @@ const capture = async (page, name) => {
   });
 };
 
-const openStore = async (browser, phone) => {
+const openStore = async (browser, phone, single = false) => {
   const page = await browser.newPage({
     viewport: phone
       ? { width: 360, height: 780 }
@@ -26,6 +26,7 @@ const openStore = async (browser, phone) => {
     window.RTGL_VT_RESET_APP_STATE = true;
   });
   const url = new URL("http://127.0.0.1:3001/projects?vt-store=1");
+  if (single) url.searchParams.set("vt-store-single", "1");
   if (phone) url.searchParams.set("vt-input-mode", "touch");
   await page.route("**/*", (route) => {
     if (new URL(route.request().url()).origin === url.origin)
@@ -65,7 +66,8 @@ const openStore = async (browser, phone) => {
   await activate(
     page.locator("rvn-images rvn-resource-import-action #storeButton"),
   );
-  await page.locator("[data-pack-id='mixed']").waitFor();
+  const firstPack = single ? "music" : "mixed";
+  await page.locator(`[data-pack-id='${firstPack}']`).waitFor();
   return page;
 };
 
@@ -208,6 +210,25 @@ const touchPicker = async (page) => {
   await page.locator("[data-pack-id='untagged']").waitFor();
 };
 
+const singleCategoryPicker = async (page, phone) => {
+  const activate = (button) => (phone ? button.tap() : button.press("Enter"));
+  const untagged = page.locator("[data-pack-id='untagged']");
+  await untagged.waitFor();
+  for (const checked of [false, true]) {
+    await activate(page.locator("#categoryButton"));
+    const tile = page.locator(
+      `#categoryPicker [data-category='backgroundMusic'][aria-pressed='${checked}']:focus`,
+    );
+    await expectInGrid(tile);
+    assert.equal(await page.locator("#categoryToggle").count(), 0);
+    await activate(tile);
+    await activate(page.locator("#categoryApply:enabled"));
+    await page.locator("#categoryPicker").waitFor({ state: "hidden" });
+    await page.locator("[data-pack-id='music']").waitFor();
+    await untagged.waitFor({ state: checked ? "visible" : "hidden" });
+  }
+};
+
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch();
   try {
@@ -215,6 +236,9 @@ for (const engine of [chromium, webkit]) {
       const page = await openStore(browser, phone);
       await (phone ? touchPicker(page) : keyboardPicker(page));
       await page.close();
+      const single = await openStore(browser, phone, true);
+      await singleCategoryPicker(single, phone);
+      await single.close();
       console.log(
         engine.name(),
         phone ? "RTL touch picker passed" : "keyboard picker passed",

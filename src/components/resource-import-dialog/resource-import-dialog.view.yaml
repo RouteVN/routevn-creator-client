@@ -975,7 +975,8 @@ template:
           - div.pickerContent slot=content:
               - div.pickerHeader:
                   - h2: ${picker.title}
-                  - button#categoryToggle type=button: ${picker.toggleLabel}
+                  - $if picker.multiple:
+                      - button#categoryToggle type=button: ${picker.toggleLabel}
                   - 'button#categoryClose type=button aria-label="${closeLabel}"':
                       - rtgl-svg svg=x wh=18 aria-hidden=true: null
               - div.categoryOptions:
@@ -989,4 +990,4 @@ template:
                                   - rtgl-svg svg=check wh=14: null
               - div.pickerFooter:
                   - span role=status aria-live=polite: ${picker.hint}
-                  - button#categoryApply type=button ?disabled=${picker.empty}: ${picker.applyLabel}
+                  - button#categoryApply type=button ?disabled=${picker.applyDisabled}: ${picker.applyLabel}

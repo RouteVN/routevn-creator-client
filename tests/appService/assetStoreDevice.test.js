@@ -103,9 +103,13 @@ describe("asset store views and downloads", () => {
     "requests a category without a resource type on %s",
     async (platform) => {
       const { appService, sent } = startApp({ platform, userAgent: WINDOWS });
-      await appService.listAssetStorePacks({ category: "backgroundMusic" });
+      await appService.listAssetStorePacks({ categories: ["backgroundMusic"] });
       expect(sent()).toMatchObject([
-        { category: "backgroundMusic", assetTypes: null, pricingType: "FREE" },
+        {
+          categories: ["backgroundMusic"],
+          assetTypes: null,
+          pricingType: "FREE",
+        },
       ]);
     },
   );

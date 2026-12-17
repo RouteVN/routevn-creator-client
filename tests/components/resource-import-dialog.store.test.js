@@ -173,7 +173,6 @@ describe("resource-import-dialog.store", () => {
     const pack = {
       id: "pack-1",
       title: "Pack One",
-      categories: ["backgrounds", "characters", "voice"],
       creator: { id: "creator-1", name: "Creator One" },
     };
     setCatalogPage({ state }, { packs: [pack] });
@@ -397,7 +396,8 @@ describe("resource-import-dialog.store", () => {
           title: "Pack One",
           coverUrl: "https://files.example/cover.png",
           releasedAt: 1786492800000,
-          categories: ["backgrounds", "characters"],
+          // Ignore stale labels on cards from earlier stores.
+          categories: ["soundEffects"],
           assetCounts: [{ assetType: "IMAGES", count: 12 }],
           assetCount: 12,
           creator,
@@ -423,10 +423,7 @@ describe("resource-import-dialog.store", () => {
       assetsLoadingLabel: "Loading assets",
       assetPlaceholders: [0, 1, 2, 3, 4, 5, 6, 7],
     });
-    expect(selectViewData({ state, i18n: JA_I18N }).pack).toMatchObject({
-      categoriesLabel: "カテゴリー",
-      categories: ["背景", "キャラクター"],
-    });
+    expect(view.pack.categories).toEqual([]);
     expect(view.packGroups).toEqual([]);
 
     setPackDetails(
@@ -436,6 +433,7 @@ describe("resource-import-dialog.store", () => {
           id: "pack-1",
           title: "Pack One",
           coverUrl: "https://files.example/cover.png",
+          categories: ["backgrounds", "characters"],
           assetCounts: [
             { assetType: "IMAGES", count: 1 },
             { assetType: "TRANSFORMS", count: 1 },
@@ -455,10 +453,14 @@ describe("resource-import-dialog.store", () => {
     );
     view = selectViewData({ state, i18n: {} });
     // The details replace the card.
+    expect(selectViewData({ state, i18n: JA_I18N }).pack).toMatchObject({
+      categoriesLabel: "カテゴリー",
+      categories: ["背景", "キャラクター"],
+    });
     expect(view.pack).not.toHaveProperty("screenshotUrls");
     expect(view.pack).toMatchObject({
       id: "pack-1",
-      categories: [],
+      categories: ["Backgrounds", "Characters"],
       description: [
         { text: "First paragraph." },
         { text: "Second paragraph." },

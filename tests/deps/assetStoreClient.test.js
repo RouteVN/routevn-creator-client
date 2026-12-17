@@ -210,14 +210,6 @@ describe("assetStoreClient", () => {
               // counts that are not positive are left out.
               ...packItem("AsPkPackOne00001", {
                 assetCounts: { SOUNDS: 2, LATER_TYPE: 9, IMAGES: 40, FONTS: 0 },
-                categories: [
-                  "soundEffects",
-                  "backgroundMusic",
-                  "illustrations",
-                  "soundEffects",
-                  "backgrounds",
-                  "future",
-                ],
               }),
             },
           ],
@@ -255,12 +247,6 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackOne00001",
           summary: "Hand-drawn forest backgrounds.",
           ...packCounts,
-          categories: [
-            "backgrounds",
-            "illustrations",
-            "backgroundMusic",
-            "soundEffects",
-          ],
           coverUrl: "https://files.example/FiPackCover00001",
           releasedAt: 1786492800000,
           creator: {
@@ -319,7 +305,7 @@ describe("assetStoreClient", () => {
     expect(sentParams(fetchImpl)).toEqual([
       {
         query: "Nothing",
-        category: "itemsProps",
+        categories: ["itemsProps"],
         pricingType: "FREE",
         assetTypes: null,
         page: { cursor: null, limit: 20 },
@@ -353,13 +339,13 @@ describe("assetStoreClient", () => {
     );
     await client.listAssetPacks({
       query: "  Steps ",
-      category: "soundEffects",
+      categories: ["soundEffects"],
       cursor: "next",
     });
     expect(sentParams(fetchImpl)).toEqual([
       {
         query: "Steps",
-        category: "soundEffects",
+        categories: ["soundEffects"],
         pricingType: "FREE",
         assetTypes: null,
         page: { cursor: "next", limit: 20 },
@@ -367,27 +353,16 @@ describe("assetStoreClient", () => {
     ]);
   });
 
-  it.each([["all"], ["unknown"], [["soundEffects"]]])(
-    "refuses an invalid category %j",
-    async (category) => {
-      const { client, fetchImpl } = createClient(() =>
-        rpcResponse({ result: { items: [], files: [] } }),
-      );
-      await expect(client.listAssetPacks({ category })).rejects.toMatchObject({
-        code: "asset_store_unavailable",
-      });
-      expect(fetchImpl).not.toHaveBeenCalled();
-    },
-  );
-
   it.each([
+    { categories: ["all"] },
+    { categories: ["unknown"] },
+    { categories: [["soundEffects"]] },
     { categories: [] },
     { categories: null },
     { categories: "soundEffects" },
     { categories: ["soundEffects", "soundEffects"] },
     { categories: ["unknown", "soundEffects"] },
-    { category: "fonts", categories: ["soundEffects"] },
-  ])("refuses an ambiguous category selection %j", async (options) => {
+  ])("refuses an invalid category selection %j", async (options) => {
     const { client, fetchImpl } = createClient(() =>
       rpcResponse({ result: { items: [], files: [] } }),
     );
@@ -454,7 +429,6 @@ describe("assetStoreClient", () => {
         title: "Pack AsPkNoCover00001",
         summary: "",
         ...packCounts,
-        categories: [],
         coverUrl: undefined,
         releasedAt: 1786492800000,
         creator: { id: creator.id, name: creator.name, avatarUrl: undefined },
@@ -499,6 +473,7 @@ describe("assetStoreClient", () => {
     expect(pack).toMatchObject({
       id: "AsPkPackOne00001",
       summary: "Hand-drawn forest backgrounds.",
+      categories: [],
       manifest,
       mediaFileUrls: {
         forest: "https://files.example/FiPackPackage001/forest",
@@ -538,6 +513,14 @@ describe("assetStoreClient", () => {
             id: "AsPkPackOne00001",
             data: {
               ...packItem("AsPkPackOne00001").data,
+              categories: [
+                "soundEffects",
+                "backgroundMusic",
+                "illustrations",
+                "soundEffects",
+                "backgrounds",
+                "future",
+              ],
               package: packagePlace,
               versionName: "1.0.0",
               releaseNotes: "  Adds masks.\nFixes fades.\n",
@@ -594,6 +577,12 @@ describe("assetStoreClient", () => {
     // map.
     expect(pack).not.toHaveProperty("screenshotUrls");
     expect(pack).toMatchObject({
+      categories: [
+        "backgrounds",
+        "illustrations",
+        "backgroundMusic",
+        "soundEffects",
+      ],
       description: [
         { text: "About" },
         { text: "Smooth transitions." },
@@ -980,13 +969,13 @@ describe("assetStoreClient", () => {
     ]);
   });
 
-  it("continues the same profile across paid and unrelated categories", async () => {
+  it("requests the next page for the same creator and skips paid packs", async () => {
     const creatorId = creator.id;
     const requests = [];
     const { client } = createClient(({ id, params }) => {
       requests.push(params);
       const cards = Array.from({ length: 100 }, (_, index) =>
-        packItem(`Pack${index}`, { categories: ["backgrounds"] }),
+        packItem(`Pack${index}`),
       );
       cards[0].data.pricing = { type: "PAID" };
       const profile = { id: creatorId, data: creator };
@@ -997,11 +986,7 @@ describe("assetStoreClient", () => {
           ? {
               creator: profile,
               files,
-              assetPacks: [
-                cards[99],
-                packItem("Voice", { categories: ["voice"] }),
-                packItem("Font", { categories: ["fonts"] }),
-              ],
+              assetPacks: [cards[99], packItem("Voice"), packItem("Font")],
             }
           : { creator: profile, assetPacks: cards, files, nextCursor: "next" },
       });
@@ -1014,8 +999,11 @@ describe("assetStoreClient", () => {
       creatorId,
       cursor: page.nextCursor,
     });
-    expect(next.packs.at(-2).categories).toEqual(["voice"]);
-    expect(next.packs.at(-1).categories).toEqual(["fonts"]);
+    expect(next.packs.map((pack) => pack.id)).toEqual([
+      "Pack99",
+      "Voice",
+      "Font",
+    ]);
     expect(next.nextCursor).toBeUndefined();
     expect(requests).toEqual([
       { creatorId },
@@ -1077,7 +1065,6 @@ describe("assetStoreClient", () => {
               data: packItem("AsPkPackOne00001", {
                 coverFileId: null,
                 summary: "  Padded summary.  ",
-                categories: ["ambience"],
               }).data,
             },
             "not a pack",
@@ -1113,7 +1100,6 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackTwo00001",
           summary: "Hand-drawn forest backgrounds.",
           ...packCounts,
-          categories: [],
           coverUrl: "https://files.example/FiPackCover00001",
           releasedAt: 1786492800000,
           creator: packCreator,
@@ -1123,7 +1109,6 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackOne00001",
           summary: "Padded summary.",
           ...packCounts,
-          categories: ["ambience"],
           coverUrl: undefined,
           releasedAt: 1786492800000,
           creator: packCreator,

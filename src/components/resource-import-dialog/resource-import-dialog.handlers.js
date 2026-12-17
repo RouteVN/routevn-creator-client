@@ -337,7 +337,10 @@ export const handleCategoryOpen = (deps) => {
   store.openCategoryPicker();
   render();
   nameDialog(refs.categoryPicker);
-  refs.categoryPicker.querySelector('[aria-pressed="true"]').focus();
+  const tile =
+    refs.categoryPicker.querySelector('[aria-pressed="true"]') ??
+    refs.categoryPicker.querySelector("[data-category]");
+  tile.focus();
 };
 
 const finishCategoryPicker = (deps, categories) => {

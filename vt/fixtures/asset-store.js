@@ -13,6 +13,15 @@
       assetCounts: { SOUNDS: 2 },
     },
   });
+  const card = ({ id, data }) => ({
+    id,
+    data: {
+      title: data.title,
+      listedAt: data.listedAt,
+      pricing: data.pricing,
+      assetCounts: data.assetCounts,
+    },
+  });
   const items = [
     pack("mixed", "Music and Footsteps", ["backgroundMusic", "soundEffects"]),
     pack("untagged", "Sound Collection"),
@@ -22,6 +31,14 @@
     pack("animation", "Scene Transitions", ["visualEffects"]),
     pack("music", "Piano Themes", ["backgroundMusic"]),
   ];
+  if (new URL(location.href).searchParams.has("vt-store-single")) {
+    items.splice(
+      0,
+      items.length,
+      pack("untagged", "Sound Collection"),
+      pack("music", "Piano Themes", ["backgroundMusic"]),
+    );
+  }
   const paged = new URL(location.href).searchParams.has("vt-store-pages");
   if (paged) {
     const other = { id: "creator-two", name: "Creator Two" };
@@ -93,11 +110,6 @@
             !params.categories.some((id) => item.data.categories?.includes(id))
           )
             return false;
-          if (
-            params.category &&
-            !item.data.categories?.includes(params.category)
-          )
-            return false;
           return [item.data.title, item.creator.name].some((name) =>
             name.toLowerCase().includes(query),
           );
@@ -105,7 +117,9 @@
         const start = Number(params.page.cursor);
         const end = start + params.page.limit;
         return respond({
-          items: matches.slice(start, end),
+          items: matches
+            .slice(start, end)
+            .map((item) => ({ ...card(item), creator: item.creator })),
           availableCategories:
             start === 0
               ? [
@@ -128,7 +142,7 @@
           if (!params.page)
             return respond({
               ...header,
-              assetPacks: [mixed],
+              assetPacks: [card(mixed)],
               nextCursor: "older",
             });
           if (failContinuation) {
@@ -137,14 +151,17 @@
           }
           return respond({
             ...header,
-            assetPacks: [mixed, items.find((item) => item.id === "untagged")],
+            assetPacks: [
+              mixed,
+              items.find((item) => item.id === "untagged"),
+            ].map(card),
           });
         }
         return respond({
           creator: { id: creator.id, data: { name: creator.name } },
-          assetPacks: items.filter(
-            (item) => item.creator.id === params.creatorId,
-          ),
+          assetPacks: items
+            .filter((item) => item.creator.id === params.creatorId)
+            .map(card),
           files: [],
         });
       case "assetStore.getAssetPackById":

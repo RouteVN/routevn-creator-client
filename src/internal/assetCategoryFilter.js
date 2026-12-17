@@ -27,10 +27,12 @@ export const stockedCategories = (ids) =>
 export const packDetailCategories = (ids = []) =>
   ids.filter((id) => id !== "illustrations");
 
-// The unrestricted request also returns packs with no assignments.
-export const appliedCategories = (available, selected = available) => {
+// With one tile, checked filters and unchecked includes unassigned packs.
+// With multiple tiles, selecting every tile includes unassigned packs.
+export const appliedCategories = (available, selected = []) => {
   const ids = available.filter((id) => selected.includes(id));
-  if (ids.length && ids.length < available.length) return ids;
+  if (ids.length && (available.length === 1 || ids.length < available.length))
+    return ids;
 };
 
 export const sameCategories = (left, right) =>

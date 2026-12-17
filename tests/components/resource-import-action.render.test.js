@@ -167,6 +167,45 @@ describe("Asset Store from the resource toolbar", () => {
     });
   });
 
+  it("keeps the sole stocked category as a default and lets users clear and reapply it", async () => {
+    const list = (appService.listAssetStorePacks = vi.fn(({ categories }) => ({
+      availableCategories: ["characters"],
+      packs: categories ? [pack("sprites")] : [pack("sprites"), pack("legacy")],
+    })));
+    const { find, root } = await openStore(resourceAction("characters", false));
+    await settle();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(find("[data-pack-id=legacy]")).toBeNull();
+    const tile = () => find('[data-category="characters"]');
+    find("#categoryButton").click();
+    expect(find("#categoryToggle")).toBeNull();
+    expect(tile().getAttribute("aria-pressed")).toBe("true");
+    expect(find(".pickerFooter").textContent).toContain("1 selected");
+    tile().click();
+    expect(find("#categoryApply").disabled).toBe(false);
+    expect(find(".pickerFooter").textContent).toContain(
+      "Includes uncategorized packs.",
+    );
+    find("#categoryApply").click();
+    await settle();
+    expect(find("[data-pack-id=legacy]")).not.toBeNull();
+    expect(find("#categoryHeading")).toBeNull();
+
+    find("#categoryButton").click();
+    expect(root.activeElement).toBe(tile());
+    expect(tile().getAttribute("aria-pressed")).toBe("false");
+    tile().click();
+    find("#categoryApply").click();
+    await settle();
+    expect(list).toHaveBeenLastCalledWith({
+      categories: ["characters"],
+      cursor: undefined,
+      query: "",
+    });
+    expect(find("[data-pack-id=legacy]")).toBeNull();
+    expect(find("[data-pack-id=sprites]")).not.toBeNull();
+  });
+
   it("falls back when the default has no live offers and hides an empty picker", async () => {
     const list = (appService.listAssetStorePacks = vi
       .fn()
@@ -504,8 +543,9 @@ describe("Asset Store from the resource toolbar", () => {
   });
 
   it("keeps labels in pack details only and restores the originating card", async () => {
-    const mixed = {
-      ...pack("mixed"),
+    const mixed = pack("mixed");
+    const details = {
+      ...mixed,
       categories: [
         "backgrounds",
         "illustrations",
@@ -519,7 +559,7 @@ describe("Asset Store from the resource toolbar", () => {
       .mockResolvedValueOnce({ availableCategories, packs: [legacy] })
       .mockResolvedValueOnce({ availableCategories, packs: [mixed] }));
     appService.getAssetStorePack = vi.fn(async ({ assetPackId }) => ({
-      ...(assetPackId === "legacy" ? legacy : mixed),
+      ...(assetPackId === "legacy" ? legacy : details),
       description: [],
       manifest: { schema: "routevn.import-pack.v3" },
       mediaFileUrls: {},

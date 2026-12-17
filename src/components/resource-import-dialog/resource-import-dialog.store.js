@@ -576,9 +576,9 @@ export const setAvailableCategories = ({ state }, { ids }) => {
 };
 
 export const openCategoryPicker = ({ state }) => {
-  state.categoryDraft = [
-    ...(state.catalog.categories ?? state.availableCategories),
-  ];
+  const unrestricted =
+    state.availableCategories.length === 1 ? [] : state.availableCategories;
+  state.categoryDraft = [...(state.catalog.categories ?? unrestricted)];
 };
 
 export const closeCategoryPicker = ({ state }) => {
@@ -672,7 +672,6 @@ export const startOpeningPack = ({ state }, { operationId, pack } = {}) => {
     id: pack.id,
     title: pack.title,
     coverUrl: pack.coverUrl,
-    categories: pack.categories,
     assetCounts: pack.assetCounts,
     assetCount: pack.assetCount,
     creator: pack.creator,
@@ -1287,9 +1286,11 @@ const getCategoryPicker = ({ state, copy, assetCategories, dateTime }) => {
       selected.length,
       dateTime,
     );
-  const all = categoryDraft?.length === availableCategories.length;
+  const multiple = availableCategories.length > 1;
+  const all = multiple && categoryDraft?.length === availableCategories.length;
   let hint = copy.chooseCategory ?? "Choose at least one category.";
-  if (all) hint = copy.allCategoryHint ?? "Includes uncategorized packs.";
+  if (all || (!multiple && !categoryDraft?.length))
+    hint = copy.allCategoryHint ?? "Includes uncategorized packs.";
   else if (categoryDraft?.length)
     hint = formatCatalogCount(
       copy,
@@ -1307,7 +1308,8 @@ const getCategoryPicker = ({ state, copy, assetCategories, dateTime }) => {
       ? (copy.deselectAllButton ?? "Deselect All")
       : (copy.selectAllButton ?? "Select All"),
     applyLabel: copy.applyCategories ?? "Apply",
-    empty: categoryDraft?.length === 0,
+    multiple,
+    applyDisabled: multiple && categoryDraft?.length === 0,
     hasCategory: !!selected,
     buttonLabel: selected
       ? formatI18nCopy(copy.labelValue ?? "{label}: {value}", {

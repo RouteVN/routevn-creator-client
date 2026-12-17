@@ -248,7 +248,6 @@ const readPack = (
     title: data.title,
     // A pack published without a summary has none.
     summary: typeof data.summary === "string" ? data.summary.trim() : "",
-    categories: readCategories(data.categories),
     assetCounts,
     assetCount: assetCounts.reduce((total, { count }) => total + count, 0),
     coverUrl: fileUrls.get(data.coverFileId),
@@ -501,33 +500,17 @@ export const createAssetStoreClient = ({
   return {
     // `query` matches pack titles and creator names; empty lists every pack.
     // `assetTypes` lists packs with assets of any of the types.
-    async listAssetPacks({
-      cursor,
-      query,
-      category,
-      categories,
-      assetTypes = [],
-    } = {}) {
-      if (
-        category != null &&
-        (typeof category !== "string" ||
-          !Object.hasOwn(ASSET_CATEGORIES, category))
-      ) {
-        throw unavailable(new Error("Invalid asset category."));
-      }
+    async listAssetPacks({ cursor, query, categories, assetTypes = [] } = {}) {
       const selected = readCategories(categories);
       if (
         categories !== undefined &&
-        (category != null ||
-          selected.length === 0 ||
-          selected.length !== categories.length)
+        (selected.length === 0 || selected.length !== categories.length)
       ) {
         throw unavailable(new Error("Invalid asset categories."));
       }
       const trimmedQuery = query?.trim().slice(0, MAX_QUERY_LENGTH);
       const result = await call("assetStore.listAssetPacks", {
-        category: selected.length === 1 ? selected[0] : category,
-        categories: selected.length > 1 ? selected : undefined,
+        categories: selected.length ? selected : undefined,
         query: trimmedQuery ? trimmedQuery : null,
         pricingType: "FREE",
         assetTypes: assetTypes.length > 0 ? assetTypes : null,
@@ -583,6 +566,7 @@ export const createAssetStoreClient = ({
         readFileUrls(result.files, { small: true }),
       );
       if (!pack) throw packNotFound();
+      pack.categories = readCategories(data.categories);
       pack.description = readDescription(data.description, fileUrls);
       pack.versionName = isText(data.versionName)
         ? data.versionName
