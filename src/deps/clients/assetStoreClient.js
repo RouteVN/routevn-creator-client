@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION } from "@routevn/creator-model";
+import { ASSET_CATEGORIES } from "../../internal/assetCategories.js";
 import {
   describeOlderContentLicense,
   isContentLicenseUrl,
@@ -215,6 +216,11 @@ const readAssetCounts = (assetCounts) =>
     isPositiveInteger(assetCounts[assetType]),
   ).map((assetType) => ({ assetType, count: assetCounts[assetType] }));
 
+const readCategories = (categories) =>
+  Array.isArray(categories)
+    ? Object.keys(ASSET_CATEGORIES).filter((id) => categories.includes(id))
+    : [];
+
 // The app has no purchases, so it shows and opens free packs only. A card
 // carries the title, summary, cover, asset counts, release date and creator.
 // The description comes with the pack's details. The creator's avatar comes
@@ -418,12 +424,14 @@ export const createAssetStoreClient = ({
   // project templates it can open.
   creatorModelSchema = SCHEMA_VERSION,
 } = {}) => {
+  const pendingRequests = new Map();
   const call = async (
     method,
     params,
-    { notFound = packNotFound, maxBytes = MAX_RESPONSE_BYTES } = {},
+    { notFound = packNotFound, maxBytes = MAX_RESPONSE_BYTES, requestId } = {},
   ) => {
     const controller = new AbortController();
+    if (requestId) pendingRequests.set(requestId, controller);
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let text;
     try {
@@ -450,6 +458,7 @@ export const createAssetStoreClient = ({
       throw unavailable(error);
     } finally {
       clearTimeout(timeout);
+      if (requestId) pendingRequests.delete(requestId);
     }
     if (text.length > maxBytes) {
       throw unavailable(new Error("Asset store response is too large."));
@@ -491,9 +500,17 @@ export const createAssetStoreClient = ({
   return {
     // `query` matches pack titles and creator names; empty lists every pack.
     // `assetTypes` lists packs with assets of any of the types.
-    async listAssetPacks({ cursor, query, assetTypes = [] } = {}) {
+    async listAssetPacks({ cursor, query, categories, assetTypes = [] } = {}) {
+      const selected = readCategories(categories);
+      if (
+        categories !== undefined &&
+        (selected.length === 0 || selected.length !== categories.length)
+      ) {
+        throw unavailable(new Error("Invalid asset categories."));
+      }
       const trimmedQuery = query?.trim().slice(0, MAX_QUERY_LENGTH);
       const result = await call("assetStore.listAssetPacks", {
+        categories: selected.length ? selected : undefined,
         query: trimmedQuery ? trimmedQuery : null,
         pricingType: "FREE",
         assetTypes: assetTypes.length > 0 ? assetTypes : null,
@@ -504,13 +521,16 @@ export const createAssetStoreClient = ({
       }
       // Cards draw their cover and avatar small.
       const fileUrls = readFileUrls(result.files, { small: true });
-      return {
+      const page = {
         packs: result.items
           .filter(isObject)
           .map((item) => readPack(item, fileUrls))
           .filter(Boolean),
         nextCursor: isText(result.nextCursor) ? result.nextCursor : undefined,
       };
+      if (cursor == null)
+        page.availableCategories = readCategories(result.availableCategories);
+      return page;
     },
 
     // A person opening the pack's page: the pack, its package's manifest
@@ -546,6 +566,7 @@ export const createAssetStoreClient = ({
         readFileUrls(result.files, { small: true }),
       );
       if (!pack) throw packNotFound();
+      pack.categories = readCategories(data.categories);
       pack.description = readDescription(data.description, fileUrls);
       pack.versionName = isText(data.versionName)
         ? data.versionName
@@ -595,25 +616,34 @@ export const createAssetStoreClient = ({
       };
     },
 
-    // A creator's profile and packs. The API sends up to 100 of the creator's
-    // packs, newest first, without a creator on each, so each pack takes it
-    // from the profile.
-    async getCreatorById({ creatorId } = {}) {
-      const result = await call(
-        "assetStore.getCreatorById",
-        { creatorId },
-        { notFound: creatorNotFound },
-      );
-      const { creator } = result;
+    cancelCreatorRequest({ requestId }) {
+      pendingRequests.get(requestId)?.abort();
+    },
+
+    // Older servers return a single page. Only send a page argument once
+    // the profile itself supplies a continuation, independent of the catalog.
+    async getCreatorById({ creatorId, cursor, requestId } = {}) {
+      const params = { creatorId };
+      if (cursor !== undefined) params.page = { cursor, limit: 100 };
+      const result = await call("assetStore.getCreatorById", params, {
+        notFound: creatorNotFound,
+        requestId,
+      });
+      const { creator, nextCursor } = result;
       if (
-        !isObject(creator) ||
-        !isText(creator.id) ||
-        !isObject(creator.data) ||
-        !isText(creator.data.name) ||
+        creator?.id !== creatorId ||
+        !isText(creator?.id) ||
+        !isText(creator.data?.name) ||
         !Array.isArray(result.assetPacks) ||
         !Array.isArray(result.files)
       ) {
         throw unavailable(new Error("Invalid creator."));
+      }
+      if (
+        nextCursor != null &&
+        (!isText(nextCursor) || nextCursor === cursor)
+      ) {
+        throw unavailable(new Error("Invalid creator continuation."));
       }
       const { data } = creator;
       // The page draws the avatar and its pack cards small.
@@ -623,6 +653,15 @@ export const createAssetStoreClient = ({
         name: data.name,
         avatarFileId: data.avatarFileId,
       };
+      const packs = result.assetPacks
+        .filter(isObject)
+        .map((card) =>
+          readPack(
+            { id: card.id, data: card.data, creator: packCreator },
+            fileUrls,
+          ),
+        )
+        .filter(Boolean);
       const description = isText(data.description) ? data.description : "";
       return {
         creator: {
@@ -635,12 +674,8 @@ export const createAssetStoreClient = ({
             .filter(Boolean),
           links: readLinks(data.links),
         },
-        packs: result.assetPacks
-          .filter(isObject)
-          .map(({ id, data: packData }) =>
-            readPack({ id, data: packData, creator: packCreator }, fileUrls),
-          )
-          .filter(Boolean),
+        packs,
+        nextCursor: nextCursor ?? undefined,
       };
     },
 

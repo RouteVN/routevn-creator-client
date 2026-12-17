@@ -1,0 +1,132 @@
+---
+title: Asset Store Resource Defaults
+description: Open from Images, switch to Characters and clear the default category.
+url: /projects?vt-store=1
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: keypress
+    key: g
+  - action: wait
+    ms: 120
+  - action: keypress
+    key: i
+  - action: waitFor
+    selector: rvn-images
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='mixed']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: waitFor
+    selector: "#categoryButton[data-active='false']"
+    state: visible
+  - action: screenshot
+  - action: select
+    selector: "#dialogCloseButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryButton"
+    state: hidden
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/characters
+  - action: waitFor
+    selector: "rvn-characters rvn-resource-import-action #storeButton"
+    state: visible
+  - action: select
+    selector: "rvn-characters rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryHeading:has-text('Characters')"
+    state: visible
+  - action: waitFor
+    selector: "[data-pack-id='characters']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#categoryClear"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryButton[data-active='false']"
+    state: visible
+  - action: waitFor
+    selector: "[data-pack-id='untagged']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  # The cleared category applies only to this session.
+  - action: select
+    selector: "#dialogCloseButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryButton"
+    state: hidden
+  - action: select
+    selector: "rvn-characters rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryHeading:has-text('Characters')"
+    state: visible
+  - action: waitFor
+    selector: "[data-pack-id='characters']"
+    state: visible
+---

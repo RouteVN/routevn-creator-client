@@ -195,14 +195,22 @@ export const createAppServiceCore = ({
     },
 
     // Free packs from the RouteVN asset store, newest first.
-    listAssetStorePacks({ cursor, query, assetTypes } = {}) {
-      return assetStore.listAssetPacks({ cursor, query, assetTypes });
+    listAssetStorePacks({ cursor, query, categories, assetTypes } = {}) {
+      return assetStore.listAssetPacks({
+        cursor,
+        query,
+        categories,
+        assetTypes,
+      });
     },
 
-    // An asset store creator's profile (name, avatar, bio and links) and
-    // their free packs.
-    getAssetStoreCreator({ creatorId } = {}) {
-      return assetStore.getCreatorById({ creatorId });
+    // A creator's profile and one page of their free packs.
+    getAssetStoreCreator({ creatorId, cursor, requestId } = {}) {
+      return assetStore.getCreatorById({ creatorId, cursor, requestId });
+    },
+
+    cancelAssetStoreCreator({ requestId }) {
+      assetStore.cancelCreatorRequest({ requestId });
     },
 
     // One free pack, with its package's manifest and the URLs of its media

@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import yaml from "js-yaml";
 // Import `h` directly: snabbdom's index pulls in the style module, which touches
@@ -30,10 +31,10 @@ import jemplParse from "../../node_modules/@rettangoli/fe/node_modules/jempl/src
  *   );
  *   expect(html).toContain("data-testid=\"create-project-button\"");
  */
-const REPO_ROOT = new URL("../../", import.meta.url);
+const REPO_ROOT = resolve(import.meta.dirname, "../..");
 
 export const loadViewTemplate = (relativePath) => {
-  const source = readFileSync(new URL(relativePath, REPO_ROOT), "utf8");
+  const source = readFileSync(resolve(REPO_ROOT, relativePath), "utf8");
   const parsed = yaml.load(source);
   // A view file is `refs:` + `template:`; only the template is renderable.
   return parsed?.template ?? parsed;

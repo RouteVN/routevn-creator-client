@@ -33,6 +33,7 @@ export const selectViewData = ({ state, props = {}, i18n = {} }) => {
   const menuItems = props.additionalMenuItems ?? [];
 
   return {
+    storeContext: props.storeContext,
     showStoreButton: props.showImport ?? true,
     storeLabel: i18n.resourceImport?.storeTitle ?? "Asset Store",
     showMenuButton: menuItems.length > 0,

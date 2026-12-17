@@ -1,7 +1,7 @@
+import { sameCategories } from "../../internal/assetCategoryFilter.js";
 import { debounceTime, filter } from "rxjs";
 import { ASSET_PACKAGE_RESOURCE_CONFIGS } from "../../internal/assetPackageResources.js";
 import { generateId } from "../../internal/id.js";
-import { getInlineEndX } from "../../internal/textDirection.js";
 
 const SELECTION_STEP = "selection";
 const STORE_SEARCH_ACTION = "resourceImport.storeSearch";
@@ -77,19 +77,49 @@ const syncFromProps = (deps, props, { reset = false } = {}) => {
   deps.store.syncFromProps({ props, reset });
 };
 
+// The dialog role belongs to the native element inside the component.
+const nameDialog = (host) => {
+  const dialog = host?.shadowRoot?.querySelector("dialog");
+  if (dialog)
+    dialog.setAttribute("aria-label", host.getAttribute("aria-label"));
+};
+
 // Loads the first page of the store, or the page after `cursor`. A response
 // that arrives after a newer request, or after the dialog reopened, is dropped.
 const loadCatalog = async (deps, { cursor } = {}) => {
-  const { appService, store, render } = deps;
+  const { appService, store, render, refs } = deps;
   const requestId = generateId();
   store.startCatalogLoad({ requestId, cursor });
   render();
+  nameDialog(refs.dialog);
+  // Reopening the store can reuse the previous session's scroll panel.
+  if (cursor === undefined) refs.catalogScroll.scrollTop = 0;
   try {
     const page = await appService.listAssetStorePacks({
       cursor,
       query: store.selectCatalogQuery(),
+      categories: store.selectCatalogCategories(),
     });
     if (store.selectCatalogRequestId() !== requestId) return;
+    if (cursor === undefined && page.availableCategories) {
+      store.setAvailableCategories({ ids: page.availableCategories });
+      if (!store.selectPickerOpen()) {
+        const current = store.selectCatalogCategories();
+        const categories = store.selectStockedSelection({
+          categories: current,
+        });
+        if (
+          !store.selectHasChoices() &&
+          refs.categoryButton?.matches(":focus")
+        ) {
+          refs.storeSearchInput.focus();
+        }
+        if (!sameCategories(categories, current)) {
+          store.setCatalogCategories({ categories });
+          return loadCatalog(deps);
+        }
+      }
+    }
     store.setCatalogPage({ packs: page.packs, nextCursor: page.nextCursor });
   } catch {
     if (store.selectCatalogRequestId() !== requestId) return;
@@ -98,16 +128,9 @@ const loadCatalog = async (deps, { cursor } = {}) => {
   render();
 };
 
-// The store opens on every pack, whichever page it opened from.
-const openStore = (deps) => loadCatalog(deps);
-
-// Typing settles for a moment before the store reloads with the new query.
-const searchCatalog = (deps, value) => {
+const submitSearch = (deps) => {
   const { store } = deps;
-  const query = value.trim();
-  if (query === store.selectCatalogQuery()) return;
-  store.setCatalogQuery({ query });
-  loadCatalog(deps);
+  if (store.selectSearchPending()) return loadCatalog(deps);
 };
 
 // A cancel, sent when the dialog closes, takes the place of a search still
@@ -125,7 +148,7 @@ const mountSearchSubscription = (deps) => {
       debounceTime(STORE_SEARCH_DEBOUNCE_MS),
       filter(({ action }) => action === STORE_SEARCH_ACTION),
     )
-    .subscribe(({ payload }) => searchCatalog(deps, payload.value));
+    .subscribe(() => submitSearch(deps));
 };
 
 // Leaving a pack without importing it, by Back, by opening another pack or by
@@ -197,9 +220,19 @@ const openSourcePackage = async (deps, { zip, link, sourceName }) => {
   return undefined;
 };
 
+const stopCreatorLoad = (deps) => {
+  const { store, appService } = deps;
+  const requestId = store.selectCreatorRequestId();
+  if (!requestId) return;
+  store.cancelCreatorLoad();
+  appService.cancelAssetStoreCreator({ requestId });
+};
+
 const closeStore = (deps) => {
   const { store, subject } = deps;
+  if (store.selectStep() === "creator") stopCreatorLoad(deps);
   leavePack(deps);
+  store.endCatalogSession();
   subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
     instanceId: store.selectInstanceId(),
   });
@@ -240,7 +273,7 @@ const openSource = (deps, props) => {
     render();
     return undefined;
   }
-  return openStore(deps);
+  return loadCatalog(deps);
 };
 
 export const handleBeforeMount = (deps) => {
@@ -249,7 +282,7 @@ export const handleBeforeMount = (deps) => {
   const searchSubscription = mountSearchSubscription(deps);
   return () => {
     searchSubscription.unsubscribe();
-    leavePack(deps);
+    closeStore(deps);
   };
 };
 
@@ -265,79 +298,89 @@ export const handleOnUpdate = (deps, payload = {}) => {
 };
 
 export const handleStoreSearchInput = (deps, payload) => {
-  const { store, subject } = deps;
-  const value = payload._event.detail.value ?? "";
-  store.setSearchText({ value });
+  const { store, subject, render, refs } = deps;
+  store.setSearchText({ value: payload._event.currentTarget.value });
+  if (!store.selectSearchPending()) return;
+  refs.catalogScroll.scrollTop = 0;
+  render();
   subject.dispatch(STORE_SEARCH_ACTION, {
     instanceId: store.selectInstanceId(),
-    value,
   });
 };
 
-// On phones the search opens in a popover under the header's search button.
-export const handleStoreSearchButtonClick = (deps, payload) => {
-  const { appService, store, refs, render } = deps;
-  const { storeSearchButton } = refs;
-  payload._event.stopPropagation();
-  const rect = storeSearchButton.getBoundingClientRect();
-  store.openSearchPopover({
-    position: {
-      x: Math.round(getInlineEndX(rect, appService.getDocumentDirection())),
-      y: Math.round(rect.bottom),
-    },
-  });
-  render();
-};
-
-export const handleStoreSearchPopoverPositioned = (deps) => {
-  const { store, refs } = deps;
-  const { storeSearchPopoverInput } = refs;
-  if (!store.selectSearchPopoverFocusPending()) return;
-  store.clearSearchPopoverFocusPending();
-  storeSearchPopoverInput.focus();
-};
-
-export const handleStoreSearchPopoverClose = (deps) => {
-  const { store, render } = deps;
-  store.closeSearchPopover();
-  render();
-};
-
-// The Search button, Enter or the keyboard's search key runs the search at
-// once, in place of the one waiting for typing to settle, and closes the
-// popover to show the results.
-export const handleStoreSearchSubmit = (deps) => {
-  const { store, subject, render } = deps;
-  subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
-    instanceId: store.selectInstanceId(),
-  });
-  store.closeSearchPopover();
-  render();
-  searchCatalog(deps, store.selectSearchText());
-};
-
-export const handleStoreSearchPopoverKeyDown = (deps, payload) => {
+export const handleStoreSearchKeyDown = (deps, payload) => {
   const { _event } = payload;
   // An Enter that ends an input method composition only picks the text.
   if (_event.key !== "Enter" || _event.isComposing || _event.keyCode === 229) {
     return;
   }
-  // Closing the popover focuses the search button again, which this Enter
-  // would otherwise press, opening the popover again.
   _event.preventDefault();
-  handleStoreSearchSubmit(deps);
+  return submitSearch(deps);
 };
 
-// Clear empties the search and shows every pack at once, leaving the popover
-// open for another search.
 export const handleStoreSearchClear = (deps) => {
-  const { store, subject, render } = deps;
-  subject.dispatch(STORE_SEARCH_CANCEL_ACTION, {
-    instanceId: store.selectInstanceId(),
-  });
+  const { store, refs } = deps;
+  refs.storeSearchInput.focus();
   store.setSearchText({ value: "" });
+  return submitSearch(deps);
+};
+
+const changeCategories = (deps, categories) => {
+  const { store } = deps;
+  if (sameCategories(store.selectCatalogCategories(), categories)) return;
+  store.setCatalogCategories({ categories });
+  return loadCatalog(deps);
+};
+
+export const handleCategoryOpen = (deps) => {
+  const { store, refs, render } = deps;
+  store.openCategoryPicker();
   render();
-  searchCatalog(deps, "");
+  nameDialog(refs.categoryPicker);
+  const tile =
+    refs.categoryPicker.querySelector('[aria-pressed="true"]') ??
+    refs.categoryPicker.querySelector("[data-category]");
+  tile.focus();
+};
+
+const finishCategoryPicker = (deps, categories) => {
+  const { store, refs, render } = deps;
+  store.closeCategoryPicker();
+  render();
+  (refs.categoryButton ?? refs.storeSearchInput).focus();
+  return changeCategories(deps, store.selectStockedSelection({ categories }));
+};
+
+export const handleCategoryDismiss = (deps) => {
+  const { store } = deps;
+  return finishCategoryPicker(deps, store.selectCatalogCategories());
+};
+
+export const handleCategoryFocus = (deps, payload) => {
+  payload._event.currentTarget.scrollIntoView({ block: "nearest" });
+};
+
+export const handleCategoryChoice = (deps, payload) => {
+  const { store, render } = deps;
+  const { category } = payload._event.currentTarget.dataset;
+  store.toggleCategory({ category });
+  render();
+};
+
+export const handleCategoryToggle = ({ store, render }) => {
+  store.toggleAllCategories();
+  render();
+};
+
+export const handleCategoryApply = (deps) => {
+  const { store } = deps;
+  return finishCategoryPicker(deps, store.selectAppliedDraft());
+};
+
+export const handleCategoryClear = (deps) => {
+  const { refs } = deps;
+  (refs.categoryButton ?? refs.storeSearchInput).focus();
+  return changeCategories(deps, undefined);
 };
 
 export const handleCatalogRetry = (deps) => {
@@ -359,11 +402,19 @@ export const handleLoadMorePacks = (deps) => {
 // the user has left is dropped, and a plan made for it is freed. The details
 // read counts one view of the pack; showing it again without that read
 // counts none. Each import started counts one download.
-const openPack = async (deps, packId) => {
-  const { appService, projectService, store, render } = deps;
+const openPack = async (deps, packId, previous) => {
+  const { appService, projectService, store, render, refs } = deps;
+  if (store.selectStep() === "creator") {
+    store.setCreatorScrollTop({ scrollTop: refs.creatorScroll.scrollTop });
+    stopCreatorLoad(deps);
+  }
+  if (store.selectStep() === "store") {
+    store.setCatalogScrollTop({ scrollTop: refs.catalogScroll.scrollTop });
+  }
   if (store.selectPlan() && store.selectPlanPackId() === packId) {
     store.reopenPackPage();
     render();
+    refs.packHeading.focus();
     return;
   }
 
@@ -371,12 +422,15 @@ const openPack = async (deps, packId) => {
   const operationId = generateId();
   store.startOpeningPack({
     operationId,
-    pack: store.selectCatalogPackById({ packId }),
+    pack: previous?.pack ?? store.selectCatalogPackById({ packId }),
   });
   render();
+  refs.packHeading.focus();
   let pack;
   try {
-    pack = await appService.getAssetStorePack({ assetPackId: packId });
+    pack = previous?.pack.manifest
+      ? previous.pack
+      : await appService.getAssetStorePack({ assetPackId: packId });
   } catch (error) {
     if (store.selectOperationId() !== operationId) return;
     store.setPackLoadError({
@@ -416,6 +470,7 @@ const openPack = async (deps, packId) => {
   }
   store.setPackPage({
     plan: result.plan,
+    reviewValues: previous?.reviewValues,
     projectTargets: createProjectTargets({
       repositoryState: projectService.getRepositoryState?.(),
       i18n: deps.i18n,
@@ -425,43 +480,86 @@ const openPack = async (deps, packId) => {
 };
 
 export const handlePackBack = (deps) => {
-  const { store, render } = deps;
-  leavePack(deps);
+  const { store, render, refs } = deps;
+  const packId = store.selectPack()?.id;
+  if (!store.selectKeepPackOnBack()) leavePack(deps);
   store.returnFromPackPage();
-  render();
+  if (store.selectStep() === "creator") {
+    resumeCreator(deps);
+    refs.creatorScroll.scrollTop = store.selectCreatorScrollTop();
+  } else {
+    render();
+  }
+  if (store.selectStep() === "store") {
+    refs.catalogScroll.scrollTop = store.selectCatalogScrollTop();
+  }
+  const grid =
+    store.selectStep() === "store" ? refs.packGrid : refs.creatorPackGrid;
+  const cards = Array.from(grid?.querySelectorAll("[data-pack-id]") ?? []);
+  const origin = cards.find((card) => card.dataset.packId === packId);
+  const target =
+    origin ?? cards[0] ?? refs.categoryButton ?? refs.storeSearchInput;
+  target?.focus({ preventScroll: true });
 };
 
-// Loads a creator's profile and packs in one request. A response for an
-// earlier request, or from before the dialog reopened, is dropped.
-const loadCreator = async (deps, creatorId) => {
-  const { appService, store, render } = deps;
+// Show each page as it arrives. An older request must never extend a new
+// profile, even if the same creator was opened again after leaving it.
+const loadCreator = async (deps, creatorId, cursor) => {
+  const { appService, store, render, i18n } = deps;
+  stopCreatorLoad(deps);
   const requestId = generateId();
-  store.startCreatorLoad({ requestId, creatorId });
+  store.startCreatorLoad({ requestId, creatorId, cursor });
   render();
-  try {
-    const page = await appService.getAssetStoreCreator({ creatorId });
+  const seen = new Set();
+  do {
+    if (cursor) seen.add(cursor);
+    let page;
+    try {
+      page = await appService.getAssetStoreCreator({
+        creatorId,
+        cursor,
+        requestId,
+      });
+      if (seen.has(page.nextCursor)) throw new Error("Repeated creator cursor");
+    } catch (error) {
+      if (store.selectCreatorRequestId() !== requestId) return;
+      const code = error.code ?? "asset_store_unavailable";
+      store.setCreatorError({ error: mapErrorMessage({ code }, i18n) });
+      render();
+      return;
+    }
     if (store.selectCreatorRequestId() !== requestId) return;
-    store.setCreatorPage({ profile: page.creator, packs: page.packs });
-  } catch (error) {
-    if (store.selectCreatorRequestId() !== requestId) return;
-    store.setCreatorError({
-      error: mapErrorMessage({ code: error.code }, deps.i18n),
+    store.setCreatorPage({
+      profile: page.creator,
+      packs: page.packs,
+      nextCursor: page.nextCursor,
     });
-  }
+    render();
+    cursor = page.nextCursor;
+  } while (cursor);
+};
+
+const resumeCreator = (deps) => {
+  const { store, render } = deps;
+  const cursor = store.selectCreatorNextCursor();
+  if (cursor) return loadCreator(deps, store.selectCreatorId(), cursor);
   render();
 };
 
 const openCreator = (deps, creatorId) => {
-  const { store, render } = deps;
+  const { store, refs } = deps;
+  let loading;
   if (
     store.selectCreatorId() === creatorId &&
     store.selectCreatorStatus() === "ready"
   ) {
     store.reopenCreatorPage();
-    render();
-    return;
+    loading = resumeCreator(deps);
+  } else {
+    loading = loadCreator(deps, creatorId);
   }
-  return loadCreator(deps, creatorId);
+  refs.creatorScroll.focus();
+  return loading;
 };
 
 export const handlePackCreatorClick = (deps) => {
@@ -544,14 +642,22 @@ export const handleDialogContentPointerDown = (deps, payload) => {
 };
 
 export const handleCreatorBack = (deps) => {
-  const { store, render } = deps;
+  const { store, render, refs } = deps;
+  const previous = store.selectPackToRestore();
+  stopCreatorLoad(deps);
   store.returnFromCreatorPage();
+  if (previous?.pack) return openPack(deps, previous.pack.id, previous);
   render();
+  refs.packHeading.focus();
 };
 
 export const handleCreatorRetry = (deps) => {
   const { store } = deps;
-  return loadCreator(deps, store.selectCreatorId());
+  return loadCreator(
+    deps,
+    store.selectCreatorId(),
+    store.selectCreatorNextCursor(),
+  );
 };
 
 // Creator profile links open in the system browser.

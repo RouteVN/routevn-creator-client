@@ -275,7 +275,42 @@ describe("assetStoreClient", () => {
       cursor: null,
       limit: 20,
     });
-    expect(page).toEqual({ packs: [], nextCursor: undefined });
+    expect(page).toEqual({
+      packs: [],
+      availableCategories: [],
+      nextCursor: undefined,
+    });
+  });
+
+  it("reads available categories independently of matches for a single selection", async () => {
+    const { client, fetchImpl } = createClient(() =>
+      rpcResponse({
+        result: {
+          items: [],
+          files: [],
+          availableCategories: [
+            "itemsProps",
+            "future",
+            "itemsProps",
+            "backgrounds",
+          ],
+        },
+      }),
+    );
+    const page = await client.listAssetPacks({
+      categories: ["itemsProps"],
+      query: "Nothing",
+    });
+    expect(page.availableCategories).toEqual(["backgrounds", "itemsProps"]);
+    expect(sentParams(fetchImpl)).toEqual([
+      {
+        query: "Nothing",
+        categories: ["itemsProps"],
+        pricingType: "FREE",
+        assetTypes: null,
+        page: { cursor: null, limit: 20 },
+      },
+    ]);
   });
 
   it("sends a trimmed search query of at most 100 characters", async () => {
@@ -296,6 +331,45 @@ describe("assetStoreClient", () => {
     expect(sentQuery(0)).toBe("transition");
     expect(sentQuery(1)).toBeNull();
     expect(sentQuery(2)).toBe("x".repeat(100));
+  });
+
+  it("keeps the category and search on the next page of free packs", async () => {
+    const { client, fetchImpl } = createClient(() =>
+      rpcResponse({ result: { items: [], files: [], nextCursor: null } }),
+    );
+    await client.listAssetPacks({
+      query: "  Steps ",
+      categories: ["soundEffects"],
+      cursor: "next",
+    });
+    expect(sentParams(fetchImpl)).toEqual([
+      {
+        query: "Steps",
+        categories: ["soundEffects"],
+        pricingType: "FREE",
+        assetTypes: null,
+        page: { cursor: "next", limit: 20 },
+      },
+    ]);
+  });
+
+  it.each([
+    { categories: ["all"] },
+    { categories: ["unknown"] },
+    { categories: [["soundEffects"]] },
+    { categories: [] },
+    { categories: null },
+    { categories: "soundEffects" },
+    { categories: ["soundEffects", "soundEffects"] },
+    { categories: ["unknown", "soundEffects"] },
+  ])("refuses an invalid category selection %j", async (options) => {
+    const { client, fetchImpl } = createClient(() =>
+      rpcResponse({ result: { items: [], files: [] } }),
+    );
+    await expect(client.listAssetPacks(options)).rejects.toMatchObject({
+      code: "asset_store_unavailable",
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("sends the chosen asset types", async () => {
@@ -399,6 +473,7 @@ describe("assetStoreClient", () => {
     expect(pack).toMatchObject({
       id: "AsPkPackOne00001",
       summary: "Hand-drawn forest backgrounds.",
+      categories: [],
       manifest,
       mediaFileUrls: {
         forest: "https://files.example/FiPackPackage001/forest",
@@ -438,6 +513,14 @@ describe("assetStoreClient", () => {
             id: "AsPkPackOne00001",
             data: {
               ...packItem("AsPkPackOne00001").data,
+              categories: [
+                "soundEffects",
+                "backgroundMusic",
+                "illustrations",
+                "soundEffects",
+                "backgrounds",
+                "future",
+              ],
               package: packagePlace,
               versionName: "1.0.0",
               releaseNotes: "  Adds masks.\nFixes fades.\n",
@@ -494,6 +577,12 @@ describe("assetStoreClient", () => {
     // map.
     expect(pack).not.toHaveProperty("screenshotUrls");
     expect(pack).toMatchObject({
+      categories: [
+        "backgrounds",
+        "illustrations",
+        "backgroundMusic",
+        "soundEffects",
+      ],
       description: [
         { text: "About" },
         { text: "Smooth transitions." },
@@ -878,6 +967,66 @@ describe("assetStoreClient", () => {
       { text: "Smooth !" },
       { text: "• Masks" },
     ]);
+  });
+
+  it("requests the next page for the same creator and skips paid packs", async () => {
+    const creatorId = creator.id;
+    const requests = [];
+    const { client } = createClient(({ id, params }) => {
+      requests.push(params);
+      const cards = Array.from({ length: 100 }, (_, index) =>
+        packItem(`Pack${index}`),
+      );
+      cards[0].data.pricing = { type: "PAID" };
+      const profile = { id: creatorId, data: creator };
+      return rpcResponse({
+        jsonrpc: "2.0",
+        id,
+        result: params.page
+          ? {
+              creator: profile,
+              files,
+              assetPacks: [cards[99], packItem("Voice"), packItem("Font")],
+            }
+          : { creator: profile, assetPacks: cards, files, nextCursor: "next" },
+      });
+    });
+    const page = await client.getCreatorById({ creatorId });
+    expect(requests).toEqual([{ creatorId }]);
+    expect(page.packs).toHaveLength(99);
+    expect(page.nextCursor).toBe("next");
+    const next = await client.getCreatorById({
+      creatorId,
+      cursor: page.nextCursor,
+    });
+    expect(next.packs.map((pack) => pack.id)).toEqual([
+      "Pack99",
+      "Voice",
+      "Font",
+    ]);
+    expect(next.nextCursor).toBeUndefined();
+    expect(requests).toEqual([
+      { creatorId },
+      { creatorId, page: { cursor: "next", limit: 100 } },
+    ]);
+  });
+
+  it("rejects repeating profile cursors instead of looping", async () => {
+    const { client } = createClient(({ id }) =>
+      rpcResponse({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          creator: { id: creator.id, data: creator },
+          files,
+          assetPacks: [],
+          nextCursor: "repeated",
+        },
+      }),
+    );
+    await expect(
+      client.getCreatorById({ creatorId: creator.id, cursor: "repeated" }),
+    ).rejects.toThrow();
   });
 
   it("reads a creator's profile and free packs in one request", async () => {

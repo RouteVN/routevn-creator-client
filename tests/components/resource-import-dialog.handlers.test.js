@@ -33,12 +33,14 @@ import {
   handleResourceSelectionKeyDown,
   handleResourceSelectionToggle,
   handleSelectionToggleAll,
-  handleStoreSearchButtonClick,
+  handleCategoryChoice,
+  handleCategoryApply,
+  handleCategoryOpen,
+  handleCategoryToggle,
+  handleCategoryClear,
   handleStoreSearchClear,
   handleStoreSearchInput,
-  handleStoreSearchPopoverKeyDown,
-  handleStoreSearchPopoverPositioned,
-  handleStoreSearchSubmit,
+  handleStoreSearchKeyDown,
   handleUrlFormAction,
 } from "../../src/components/resource-import-dialog/resource-import-dialog.handlers.js";
 import * as dialogStore from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
@@ -92,6 +94,7 @@ describe("resource-import-dialog.handlers", () => {
     deps.store.selectOperationId = vi.fn(() => "operation-1");
     deps.store.selectInstanceId = vi.fn(() => "instance-1");
     deps.store.clearPlan = vi.fn();
+    deps.store.endCatalogSession = vi.fn();
     deps.subject = { dispatch: vi.fn() };
     deps.projectService.cancelResourceImport = vi.fn();
     deps.projectService.discardResourceImportPlan = vi.fn();
@@ -447,7 +450,17 @@ const createStoreDeps = () => {
     store,
     subject: new Subject(),
     props: { open: false },
-    refs: { packScroll: { scrollTop: 0 } },
+    refs: {
+      packScroll: { scrollTop: 0 },
+      catalogScroll: { scrollTop: 0 },
+      categoryButton: { focus: vi.fn(), matches: vi.fn() },
+      creatorScroll: { focus: vi.fn(), scrollTop: 0 },
+      categoryPicker: { querySelector: () => ({ focus: vi.fn() }) },
+      storeSearchInput: { focus: vi.fn() },
+      packHeading: { focus: vi.fn() },
+      packGrid: { querySelectorAll: () => [] },
+      creatorPackGrid: { querySelectorAll: () => [] },
+    },
     // A wide window; tests set a phone's width.
     browserEventsClient: { getViewportWidth: vi.fn(() => 1280) },
     appService: {
@@ -456,6 +469,7 @@ const createStoreDeps = () => {
       getAssetStorePack: vi.fn(),
       getAssetStorePackDownload: vi.fn(),
       getAssetStoreCreator: vi.fn(),
+      cancelAssetStoreCreator: vi.fn(),
       openUrl: vi.fn(),
       getPath: vi.fn(() => "/project/scenes"),
       showToast: vi.fn(),
@@ -535,108 +549,116 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.render).toHaveBeenCalledTimes(2);
   });
 
-  it("opens the phone search popover under its button and focuses it once", () => {
-    const { state, deps } = createStoreDeps();
-    deps.refs = {
-      storeSearchButton: {
-        getBoundingClientRect: () => ({ right: 339.6, bottom: 56.2 }),
-      },
-      storeSearchPopoverInput: { focus: vi.fn() },
-    };
-    const stopPropagation = vi.fn();
-
-    handleStoreSearchButtonClick(deps, { _event: { stopPropagation } });
-    expect(stopPropagation).toHaveBeenCalled();
-    expect(state.searchPopover).toEqual({
-      isOpen: true,
-      focusPending: true,
-      position: { x: 340, y: 56 },
+  const typeSearch = (deps, value) =>
+    handleStoreSearchInput(deps, { _event: { currentTarget: { value } } });
+  const pick = (deps, category) => {
+    handleCategoryOpen(deps);
+    if (deps.store.selectCatalogCategories()) handleCategoryToggle(deps);
+    handleCategoryToggle(deps);
+    handleCategoryChoice(deps, {
+      _event: { currentTarget: { dataset: { category } } },
     });
-    expect(deps.render).toHaveBeenCalledTimes(1);
+    return handleCategoryApply(deps);
+  };
+  const availableCategories = ["characters", "backgroundMusic", "soundEffects"];
 
-    handleStoreSearchPopoverPositioned(deps);
-    handleStoreSearchPopoverPositioned(deps);
-    expect(deps.refs.storeSearchPopoverInput.focus).toHaveBeenCalledTimes(1);
-  });
-
-  it("searches at once from the popover's Search button or Enter, and closes it", async () => {
+  it("uses the latest typing when a category changes and ignores the delayed first page", async () => {
     vi.useFakeTimers();
     try {
       const { state, deps } = createStoreDeps();
-      deps.appService.listAssetStorePacks.mockResolvedValue({ packs: [] });
+      const stale = deferred();
+      const list = deps.appService.listAssetStorePacks;
+      list
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValue({ packs: [storePack("steps")] });
       const cleanup = handleBeforeMount(deps);
       openDialog(deps);
-      await vi.runAllTimersAsync();
-      deps.appService.listAssetStorePacks.mockClear();
-      const open = () =>
-        dialogStore.openSearchPopover(
-          { state },
-          { position: { x: 340, y: 56 } },
-        );
-      const type = (value) =>
-        handleStoreSearchInput(deps, { _event: { detail: { value } } });
-
-      open();
-      type("forest ");
-      handleStoreSearchSubmit(deps);
-      expect(state.searchPopover.isOpen).toBe(false);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledWith({
+      deps.store.setAvailableCategories({ ids: availableCategories });
+      typeSearch(deps, "  steps ");
+      await vi.advanceTimersByTimeAsync(100);
+      await pick(deps, "soundEffects");
+      expect(list).toHaveBeenLastCalledWith({
+        categories: ["soundEffects"],
+        query: "steps",
         cursor: undefined,
-        query: "forest",
       });
-      // The search waiting for typing to settle never runs.
-      await vi.advanceTimersByTimeAsync(300);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
-
-      open();
-      type("dragon");
-      const press = (event) => {
-        const preventDefault = vi.fn();
-        handleStoreSearchPopoverKeyDown(deps, {
-          _event: { preventDefault, ...event },
-        });
-        return preventDefault;
-      };
-      expect(press({ key: "a" })).not.toHaveBeenCalled();
-      expect(state.searchPopover.isOpen).toBe(true);
-      // An Enter that ends an input method composition only picks the text.
-      expect(press({ key: "Enter", isComposing: true })).not.toHaveBeenCalled();
-      expect(press({ key: "Enter", keyCode: 229 })).not.toHaveBeenCalled();
-      expect(state.searchPopover.isOpen).toBe(true);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
-      // Enter is kept from the search button that takes focus once the
-      // popover closes, so it can't open the popover again.
-      expect(press({ key: "Enter" })).toHaveBeenCalled();
-      expect(state.searchPopover.isOpen).toBe(false);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      stale.resolve({ packs: [storePack("stale")] });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["steps"]);
+      await handleCategoryClear(deps);
+      expect(list).toHaveBeenLastCalledWith({
+        categories: undefined,
+        query: "steps",
         cursor: undefined,
-        query: "dragon",
       });
-
-      // Submitting the search already shown only closes the popover.
-      open();
-      handleStoreSearchSubmit(deps);
-      expect(state.searchPopover.isOpen).toBe(false);
-      await vi.advanceTimersByTimeAsync(300);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(2);
-
-      // Clear shows every pack at once and keeps the popover open.
-      open();
-      type("dragons");
-      handleStoreSearchClear(deps);
-      expect(state.searchText).toBe("");
-      expect(state.searchPopover.isOpen).toBe(true);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
-        cursor: undefined,
-        query: "",
-      });
-      await vi.advanceTimersByTimeAsync(300);
-      expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(3);
       cleanup();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps a continuation on reselect, ignores it after new input and drops late pages on close", async () => {
+    const { state, deps } = createStoreDeps();
+    const stale = deferred();
+    const late = deferred();
+    const list = deps.appService.listAssetStorePacks;
+    list
+      .mockResolvedValueOnce({ availableCategories, packs: [] })
+      .mockResolvedValueOnce({ packs: [storePack("one")], nextCursor: "next" })
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(late.promise);
+    await openDialog(deps);
+    await pick(deps, "soundEffects");
+    deps.refs.catalogScroll.scrollTop = 700;
+    await pick(deps, "soundEffects");
+    expect(deps.refs.catalogScroll.scrollTop).toBe(700);
+    const more = handleLoadMorePacks(deps);
+    expect(list).toHaveBeenLastCalledWith({
+      categories: ["soundEffects"],
+      cursor: "next",
+      query: "",
+    });
+    typeSearch(deps, "search");
+    stale.resolve({ packs: [storePack("stale")] });
+    await more;
+    expect(state.catalog.packs).toEqual([]);
+    expect(deps.refs.catalogScroll.scrollTop).toBe(0);
+    const loading = pick(deps, "backgroundMusic");
+    closeDialog(deps);
+    late.resolve({ packs: [storePack("late")] });
+    await loading;
+    expect(state.catalog.packs).toEqual([]);
+  });
+
+  it("submits on Enter except during composition and clears search independently", async () => {
+    const { deps } = createStoreDeps();
+    const list = deps.appService.listAssetStorePacks;
+    list.mockResolvedValue({ availableCategories, packs: [] });
+    await openDialog(deps);
+    await pick(deps, "characters");
+    typeSearch(deps, "character ");
+    for (const extra of [{ isComposing: true }, { keyCode: 229 }]) {
+      await handleStoreSearchKeyDown(deps, {
+        _event: { key: "Enter", preventDefault: vi.fn(), ...extra },
+      });
+      expect(list).toHaveBeenCalledTimes(2);
+    }
+    await handleStoreSearchKeyDown(deps, {
+      _event: { key: "Enter", preventDefault: vi.fn() },
+    });
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(list).toHaveBeenLastCalledWith({
+      categories: ["characters"],
+      query: "character",
+      cursor: undefined,
+    });
+    await handleStoreSearchClear(deps);
+    expect(list).toHaveBeenLastCalledWith({
+      categories: ["characters"],
+      query: "",
+      cursor: undefined,
+    });
   });
 
   it("appends the next page and retries a failed page with its cursor", async () => {
@@ -1007,7 +1029,8 @@ describe("resource-import-dialog asset store", () => {
 
     // Back to the list, then the pack again: a second opening.
     handlePackBack(deps);
-    handleCreatorBack(deps);
+    await handleCreatorBack(deps);
+    handlePackBack(deps);
     await clickPack(deps, "pack-1");
     expect(deps.appService.getAssetStorePack.mock.calls).toEqual([
       [{ assetPackId: "pack-1" }],
@@ -1076,7 +1099,7 @@ describe("resource-import-dialog asset store", () => {
 
   it("starts a dependency the project has no match for at the pack's own, so Import needs no choice", async () => {
     const { state, deps } = createStoreDeps();
-    deps.refs = { workflowForm: { setValues: vi.fn() } };
+    deps.refs.workflowForm = { setValues: vi.fn() };
     deps.projectService.validateResourceImportPlan = vi.fn(() => ({
       valid: true,
     }));
@@ -1242,10 +1265,7 @@ describe("resource-import-dialog asset store", () => {
       openDialog(deps);
       await vi.runAllTimersAsync();
       deps.appService.listAssetStorePacks.mockClear();
-      const type = (target, value) =>
-        handleStoreSearchInput(target, {
-          _event: { detail: { value } },
-        });
+      const type = (target, value) => typeSearch(target, value);
 
       type(deps, "tra");
       type(deps, "transition ");
@@ -1260,7 +1280,7 @@ describe("resource-import-dialog asset store", () => {
         cursor: undefined,
         query: "transition",
       });
-      expect(state.searchText).toBe("transition ");
+      expect(state.catalog.searchText).toBe("transition ");
 
       type(deps, "transition");
       await vi.advanceTimersByTimeAsync(300);
@@ -1286,8 +1306,7 @@ describe("resource-import-dialog asset store", () => {
       openDialog(deps);
       await vi.runAllTimersAsync();
       deps.appService.listAssetStorePacks.mockClear();
-      const type = (value) =>
-        handleStoreSearchInput(deps, { _event: { detail: { value } } });
+      const type = (value) => typeSearch(deps, value);
 
       // Closed before typing settled: the search never runs.
       type("dragon");
@@ -1320,8 +1339,7 @@ describe("resource-import-dialog asset store", () => {
       late.resolve({ packs: [storePack("dragon")] });
       await vi.advanceTimersByTimeAsync(1000);
       expect(state).toMatchObject({
-        searchText: "",
-        catalog: { query: "", status: "ready" },
+        catalog: { searchText: "", query: "", status: "ready" },
       });
       expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["fresh"]);
       cleanup();
@@ -1593,6 +1611,7 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.appService.getAssetStoreCreator).toHaveBeenCalledTimes(1);
     expect(deps.appService.getAssetStoreCreator).toHaveBeenCalledWith({
       creatorId: "creator-1",
+      requestId: expect.any(String),
     });
     expect(deps.appService.listAssetStorePacks).not.toHaveBeenCalled();
     expect(state.creator).toMatchObject({
@@ -1614,6 +1633,79 @@ describe("resource-import-dialog asset store", () => {
     handlePackCreatorClick(deps);
     expect(state.step).toBe("creator");
     expect(deps.appService.getAssetStoreCreator).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["pack", "back", "close"])(
+    "stops profile continuations on %s and ignores late pages",
+    async (exit) => {
+      const { state, deps } = createStoreDeps();
+      const { appService } = deps;
+      appService.listAssetStorePacks.mockResolvedValue({
+        packs: [storePack("pack-1")],
+      });
+      await openDialog(deps);
+      await openPackPage(deps);
+      const pending = deferred();
+      appService.getAssetStoreCreator
+        .mockResolvedValueOnce({ ...creatorPage(), nextCursor: "more" })
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValueOnce(creatorPage([creatorPack("pack-3")]));
+      const loading = handlePackCreatorClick(deps);
+      await settle();
+      const continuation = appService.getAssetStoreCreator.mock.calls[1][0];
+      expect(continuation.cursor).toBe("more");
+      if (exit === "pack") await clickPack(deps, "pack-1");
+      if (exit === "back") await handleCreatorBack(deps);
+      if (exit === "close") closeDialog(deps);
+      expect(appService.cancelAssetStoreCreator).toHaveBeenCalledWith({
+        requestId: continuation.requestId,
+      });
+      pending.resolve({
+        ...creatorPage([creatorPack("stale")]),
+        nextCursor: "later",
+      });
+      await loading;
+      expect(appService.getAssetStoreCreator).toHaveBeenCalledTimes(2);
+      if (exit === "close") return;
+      if (exit === "pack") await handlePackBack(deps);
+      if (exit === "back") await handlePackCreatorClick(deps);
+      await settle();
+      expect(appService.getAssetStoreCreator.mock.calls[2][0].cursor).toBe(
+        "more",
+      );
+      expect(state.step).toBe("creator");
+      expect(state.creator.packs.map((pack) => pack.id)).toEqual([
+        "pack-1",
+        "pack-2",
+        "pack-3",
+      ]);
+    },
+  );
+
+  it("keeps an empty first page open until the first free pack arrives", async () => {
+    const { state, deps } = createStoreDeps();
+    deps.appService.listAssetStorePacks.mockResolvedValue({
+      packs: [storePack("pack-1")],
+    });
+    await openDialog(deps);
+    await openPackPage(deps);
+    const pending = deferred();
+    deps.appService.getAssetStoreCreator
+      .mockResolvedValueOnce({ ...creatorPage([]), nextCursor: "a" })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ ...creatorPage([]), nextCursor: "a" });
+    const loading = handlePackCreatorClick(deps);
+    await settle();
+    expect(dialogStore.selectViewData({ state }).creator).toMatchObject({
+      hasNoPacks: false,
+      isLoadingMore: true,
+    });
+    pending.resolve({ ...creatorPage([creatorPack("free")]), nextCursor: "b" });
+    await loading;
+    expect(deps.appService.getAssetStoreCreator).toHaveBeenCalledTimes(3);
+    const view = dialogStore.selectViewData({ state }).creator;
+    expect(view.isFailed).toBe(true);
+    expect(view.packs.map((pack) => pack.id)).toEqual(["free"]);
   });
 
   it("drops a creator page that arrives after a newer request", async () => {
@@ -1638,33 +1730,70 @@ describe("resource-import-dialog asset store", () => {
     expect(state.creator.packs.map((pack) => pack.id)).toEqual(["fresh"]);
   });
 
-  it("returns to the creator page from a pack opened there, then to the store list once the first pack is replaced", async () => {
+  it("steps back through a profile and the original pack to the same catalog page and position", async () => {
     const { state, deps } = createStoreDeps();
-    const { discardResourceImportPlan } = deps.projectService;
-    deps.appService.listAssetStorePacks.mockResolvedValue({
-      packs: [storePack("pack-1")],
-    });
-    openDialog(deps);
-    await settle();
+    const { discardResourceImportPlan, createResourceImportPlan } =
+      deps.projectService;
+    const list = deps.appService.listAssetStorePacks;
+    list
+      .mockResolvedValueOnce({ availableCategories, packs: [] })
+      .mockResolvedValueOnce({ packs: [storePack("first")], nextCursor: "two" })
+      .mockResolvedValueOnce({
+        packs: [storePack("pack-1")],
+        nextCursor: "three",
+      })
+      .mockResolvedValueOnce({ packs: [storePack("last")] });
+    await openDialog(deps);
+    typeSearch(deps, "  Footsteps ");
+    await pick(deps, "soundEffects");
+    await handleLoadMorePacks(deps);
+    deps.refs.catalogScroll.scrollTop = 1450;
     await openPackPage(deps);
     deps.appService.getAssetStoreCreator.mockResolvedValue(creatorPage());
     await handlePackCreatorClick(deps);
-
-    // Another pack replaces the first one's plan.
     await openPackPage(deps, "pack-2");
     expect(discardResourceImportPlan).toHaveBeenCalledWith({
       planId: "plan-pack-1",
     });
     expect(state).toMatchObject({ step: "pack", planPackId: "pack-2" });
-    expect(state.pack.creator).toEqual(storePack("pack-2").creator);
     handlePackBack(deps);
     expect(state.step).toBe("creator");
     expect(discardResourceImportPlan).toHaveBeenLastCalledWith({
       planId: "plan-pack-2",
     });
-    handleCreatorBack(deps);
+
+    createResourceImportPlan.mockResolvedValueOnce({
+      valid: true,
+      plan: { planId: "restored", package: {}, resources: [] },
+    });
+    await handleCreatorBack(deps);
+    expect(state).toMatchObject({
+      step: "pack",
+      planPackId: "pack-1",
+      pack: { id: "pack-1" },
+    });
+    expect(deps.appService.getAssetStorePack).toHaveBeenCalledTimes(2);
+    deps.refs.catalogScroll = { scrollTop: 0 };
+    handlePackBack(deps);
     expect(state.step).toBe("store");
-    expect(discardResourceImportPlan).toHaveBeenCalledTimes(2);
+    expect(discardResourceImportPlan).toHaveBeenCalledTimes(3);
+    expect(discardResourceImportPlan).toHaveBeenLastCalledWith({
+      planId: "restored",
+    });
+    expect(deps.refs.catalogScroll.scrollTop).toBe(1450);
+    expect(state.catalog.searchText).toBe("  Footsteps ");
+    expect(list).toHaveBeenCalledTimes(3);
+    await handleLoadMorePacks(deps);
+    expect(list).toHaveBeenLastCalledWith({
+      categories: ["soundEffects"],
+      query: "Footsteps",
+      cursor: "three",
+    });
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual([
+      "first",
+      "pack-1",
+      "last",
+    ]);
   });
 
   it("returns from the creator page to the pack it was opened from, keeping its plan", async () => {
@@ -1715,7 +1844,13 @@ describe("resource-import-dialog asset store", () => {
 
     handlePackBack(deps);
     expect(state.step).toBe("creator");
-    handleCreatorBack(deps);
+    await handleCreatorBack(deps);
+    expect(state).toMatchObject({ step: "pack", planPackId: "pack-1" });
+    expect(deps.appService.getAssetStorePack).toHaveBeenCalledTimes(1);
+    expect(deps.projectService.createResourceImportPlan).toHaveBeenCalledTimes(
+      1,
+    );
+    handlePackBack(deps);
     expect(state.step).toBe("store");
     expect(deps.projectService.discardResourceImportPlan).toHaveBeenCalledTimes(
       1,
@@ -1754,7 +1889,7 @@ describe("resource-import-dialog asset store", () => {
       // Back returns through the pages opened, at most one press each.
       let presses = 0;
       while (state.step !== "store" && presses <= path.length) {
-        back();
+        await back();
         presses += 1;
       }
       expect({ path, step: state.step }).toEqual({ path, step: "store" });

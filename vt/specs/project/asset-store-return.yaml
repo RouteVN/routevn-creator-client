@@ -1,0 +1,248 @@
+---
+title: Asset Store Return to Results
+description: Inspect a mixed pack on the second page, visit its creator and return to the same position.
+url: /projects?vt-store=1&vt-store-pages=1
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: keypress
+    key: g
+  - action: wait
+    ms: 120
+  - action: keypress
+    key: i
+  - action: waitFor
+    selector: rvn-images
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='steps-1']"
+    state: visible
+  - action: select
+    selector: "#categoryButton"
+    steps:
+      - action: click
+  - action: select
+    selector: "#categoryToggle"
+    steps:
+      - action: click
+  - action: select
+    selector: "[data-category='soundEffects']"
+    steps:
+      - action: click
+  - action: select
+    selector: "#categoryApply"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryHeading:has-text('Sound Effects')"
+    state: visible
+  - action: select
+    selector: "#storeSearchInput"
+    steps:
+      - action: write
+        value: Steps
+  - action: keypress
+    key: Enter
+  - action: waitFor
+    selector: "[data-pack-id='steps-20']"
+    state: visible
+  - action: select
+    selector: "#loadMorePacksButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='mixed'] .cardTitle"
+    state: visible
+  - action: select
+    selector: "#catalogScroll"
+    steps:
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 10000
+  - action: wait
+    ms: 500
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - >
+        (() => {
+          const find = (root) => {
+            for (const el of root.querySelectorAll('*')) {
+              if (el.id === 'catalogScroll') return el;
+              const child = el.shadowRoot && find(el.shadowRoot);
+              if (child) return child;
+            }
+          };
+          const scroll = find(document);
+          window.catalogPosition = scroll.scrollTop;
+          return scroll.scrollTop > 0 && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 1;
+        })()
+    value: true
+  - action: screenshot
+  - action: select
+    selector: "[data-pack-id='mixed'] .cardTitle"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#packCategories :text('Background Music')"
+    state: visible
+  - action: waitFor
+    selector: "#packCategories :text('Items & Props')"
+    state: visible
+  - action: assert
+    type: hidden
+    selector: "#packCategories :text('Illustrations')"
+  - action: waitFor
+    selector: "#packImportButton:not([disabled])"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#packAssets [data-asset-source-id]:has-text('Theme')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#assetPreviewOverlay :text('Theme')"
+    state: visible
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "#assetPreviewDialog"
+    state: hidden
+  - action: select
+    selector: "#packImportButton"
+    steps:
+      - action: click
+  - action: select
+    selector: "#resourceSelectionGrid [data-resource-source-id]:has-text('Theme')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#resourceSelectionGrid [aria-pressed='true']:has-text('Theme')"
+    state: visible
+  - action: select
+    selector: "#selectionBackButton"
+    steps:
+      - action: click
+  - action: select
+    selector: "#packCreatorButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#creatorPackGrid [data-pack-id='score']"
+    state: visible
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#creatorPackGrid [data-pack-id='score']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#packScroll :text('Piano Themes')"
+    state: visible
+  - action: select
+    selector: "#packBackButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#creatorPackGrid [data-pack-id='mixed']"
+    state: visible
+  - action: select
+    selector: "#creatorBackButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#packScroll :text('Forest Steps')"
+    state: visible
+  - action: waitFor
+    selector: "#packImportButton:not([disabled])"
+    state: visible
+  - action: select
+    selector: "#packBackButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#packGrid [data-pack-id='mixed'] .cardTitle"
+    state: visible
+  - action: wait
+    ms: 500
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - >
+        (() => {
+          const find = (root) => {
+            for (const el of root.querySelectorAll('*')) {
+              if (el.id === 'catalogScroll') return el;
+              const child = el.shadowRoot && find(el.shadowRoot);
+              if (child) return child;
+            }
+          };
+          return find(document).scrollTop === window.catalogPosition;
+        })()
+    value: true
+  - action: screenshot
+  - action: select
+    selector: "#loadMorePacksButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "[data-pack-id='steps-40']"
+    state: visible
+  - action: assert
+    type: hidden
+    selector: "#loadMorePacksButton"
+---

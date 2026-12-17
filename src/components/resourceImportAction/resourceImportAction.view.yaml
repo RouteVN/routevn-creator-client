@@ -28,4 +28,4 @@ template:
               - 'rtgl-button#menuButton sq pre=ellipsis v=ol aria-label="${menuLabel}" title="${menuLabel}" aria-haspopup=menu': null
       - $if showMenuButton:
           - rtgl-dropdown-menu#menu :items=${menu.items} ?open=${menu.isOpen} x=${menu.x} y=${menu.y} place=be: null
-      - rvn-resource-import-dialog#importDialog :open=${isImportDialogOpen}: null
+      - rvn-resource-import-dialog#importDialog :storeContext=${storeContext} :open=${isImportDialogOpen}: null

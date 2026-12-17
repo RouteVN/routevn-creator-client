@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   clearPlan,
-  clearSearchPopoverFocusPending,
   closeAssetPreview,
   openCharacterPage,
   returnFromCharacterPage,
@@ -11,10 +10,7 @@ import {
   closeCharacterSheet,
   selectIsCharacterSheetOpen,
   toggleCharacterGroup,
-  closeSearchPopover,
-  openSearchPopover,
   returnFromCreatorPage,
-  selectSearchPopoverFocusPending,
   setCreatorError,
   setCreatorPage,
   startCreatorLoad,
@@ -26,9 +22,11 @@ import {
   selectChoiceFieldValues,
   selectViewData,
   setAllResourcesSelected,
+  openCategoryPicker,
+  setAvailableCategories,
+  setCatalogCategories,
   setCatalogError,
   setCatalogPage,
-  setCatalogQuery,
   setPackDetails,
   setPackLoadError,
   setPackPage,
@@ -42,7 +40,7 @@ import {
   openUrlStep,
   syncFromProps,
 } from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
-import { EN_I18N, JA_I18N, RU_I18N } from "../support/i18n.js";
+import { EN_I18N, FR_I18N, JA_I18N, RU_I18N } from "../support/i18n.js";
 
 const createMultiResourcePlan = () => ({
   planId: "plan-1",
@@ -122,6 +120,69 @@ describe("resource-import-dialog.store", () => {
     });
   });
 
+  it.each([
+    ["en", 1, EN_I18N, "Backgrounds", "1 selected", "1 pack shown"],
+    ["en", 2, EN_I18N, "2 categories", "2 selected", "Packs shown: 2"],
+    ["fr", 2, FR_I18N, "2 catégories", "Sélection : 2", "Paquets affichés : 2"],
+    [
+      "ru",
+      2,
+      RU_I18N,
+      "2 категории",
+      "Выбрано 2 категории",
+      "Показано 2 набора",
+    ],
+    [
+      "ru",
+      5,
+      RU_I18N,
+      "5 категорий",
+      "Выбрано 5 категорий",
+      "Показано 5 наборов",
+    ],
+  ])(
+    "localizes applied, draft and visible counts for %s %i",
+    (_lang, count, i18n, label, hint, status) => {
+      const state = createInitialState();
+      const ids = [
+        "backgrounds",
+        "characters",
+        "itemsProps",
+        "visualEffects",
+        "backgroundMusic",
+        "soundEffects",
+      ];
+      setAvailableCategories({ state }, { ids });
+      setCatalogCategories({ state }, { categories: ids.slice(0, count) });
+      openCategoryPicker({ state });
+      const packs = Array.from({ length: count }, (_, index) => ({
+        id: "pack-" + index,
+        title: "Pack",
+        creator: { id: "creator-1", name: "Creator One" },
+      }));
+      setCatalogPage({ state }, { packs });
+      const view = selectViewData({ state, i18n });
+      expect(view.picker.currentLabel).toBe(label);
+      expect(view.picker.hint).toBe(hint);
+      expect(view.catalog.statusLabel).toBe(status);
+    },
+  );
+
+  it("names cards by pack and creator in Japanese", () => {
+    const state = createInitialState();
+    const pack = {
+      id: "pack-1",
+      title: "Pack One",
+      creator: { id: "creator-1", name: "Creator One" },
+    };
+    setCatalogPage({ state }, { packs: [pack] });
+    setCreatorPage({ state }, { profile: pack.creator, packs: [pack] });
+    const view = selectViewData({ state, i18n: JA_I18N });
+    for (const card of [view.catalog.packs[0], view.creator.packs[0]]) {
+      expect(card.openLabel).toBe("「Pack One」を開く、Creator One");
+    }
+  });
+
   it("shows store packs with localized card labels", () => {
     const state = createInitialState();
     startCatalogLoad({ state }, { requestId: "request-1" });
@@ -169,7 +230,7 @@ describe("resource-import-dialog.store", () => {
         coverUrl: "https://files.example/cover.png",
         creatorName: "Creator One",
         creatorAvatarUrl: "https://files.example/avatar.png",
-        openLabel: "View Pack One",
+        openLabel: "View Pack One, Creator One",
       },
     ]);
     expect(view.catalog).toMatchObject({
@@ -209,7 +270,7 @@ describe("resource-import-dialog.store", () => {
 
   it("tells an empty search apart from an empty store", () => {
     const state = createInitialState();
-    setCatalogQuery({ state }, { query: "dragon" });
+    setSearchText({ state }, { value: "dragon" });
     startCatalogLoad({ state }, { requestId: "request-1" });
     setCatalogPage({ state }, { packs: [] });
 
@@ -217,58 +278,15 @@ describe("resource-import-dialog.store", () => {
       isCatalogEmpty: false,
       isNoResults: true,
       noResultsLabel: "No asset packs match your search.",
-      searchLabel: "Search asset packs",
+      searchLabel: "Search packs or creators",
     });
 
-    setCatalogQuery({ state }, { query: "" });
+    setSearchText({ state }, { value: "" });
+    setCatalogPage({ state }, { packs: [] });
     expect(selectViewData({ state, i18n: {} }).catalog).toMatchObject({
       isCatalogEmpty: true,
       isNoResults: false,
     });
-  });
-
-  it("opens the phone search popover under its button and focuses it once", () => {
-    const state = createInitialState();
-    syncFromProps({ state }, { props: { open: true } });
-    expect(selectViewData({ state, i18n: {} }).catalog).toMatchObject({
-      searchButtonVariant: "ol",
-      clearSearchLabel: "Clear",
-      clearSearchDisabled: true,
-    });
-    setSearchText({ state }, { value: "fo" });
-    expect(
-      selectViewData({
-        state,
-        i18n: { resourceImport: { clearButton: "Effacer" } },
-      }).catalog,
-    ).toMatchObject({
-      clearSearchLabel: "Effacer",
-      clearSearchDisabled: false,
-    });
-
-    openSearchPopover({ state }, { position: { x: 340, y: 56 } });
-    expect(selectViewData({ state, i18n: {} }).searchPopover).toEqual({
-      isOpen: true,
-      focusPending: true,
-      position: { x: 340, y: 56 },
-    });
-    expect(selectSearchPopoverFocusPending({ state })).toBe(true);
-    clearSearchPopoverFocusPending({ state });
-    expect(selectSearchPopoverFocusPending({ state })).toBe(false);
-
-    // The button stays filled while a search narrows the list.
-    setCatalogQuery({ state }, { query: "forest" });
-    closeSearchPopover({ state });
-    expect(selectViewData({ state, i18n: {} })).toMatchObject({
-      searchPopover: { isOpen: false, focusPending: false },
-      catalog: { searchButtonVariant: "pr" },
-    });
-
-    // Reopening the dialog starts with the popover closed.
-    openSearchPopover({ state }, { position: { x: 340, y: 56 } });
-    syncFromProps({ state }, { props: { open: false } });
-    syncFromProps({ state }, { props: { open: true } });
-    expect(state.searchPopover.isOpen).toBe(false);
   });
 
   it("groups the pack's assets by folder, labelled with their path, and collapses a group", () => {
@@ -378,6 +396,8 @@ describe("resource-import-dialog.store", () => {
           title: "Pack One",
           coverUrl: "https://files.example/cover.png",
           releasedAt: 1786492800000,
+          // Ignore stale labels on cards from earlier stores.
+          categories: ["soundEffects"],
           assetCounts: [{ assetType: "IMAGES", count: 12 }],
           assetCount: 12,
           creator,
@@ -403,6 +423,7 @@ describe("resource-import-dialog.store", () => {
       assetsLoadingLabel: "Loading assets",
       assetPlaceholders: [0, 1, 2, 3, 4, 5, 6, 7],
     });
+    expect(view.pack.categories).toEqual([]);
     expect(view.packGroups).toEqual([]);
 
     setPackDetails(
@@ -412,6 +433,7 @@ describe("resource-import-dialog.store", () => {
           id: "pack-1",
           title: "Pack One",
           coverUrl: "https://files.example/cover.png",
+          categories: ["backgrounds", "characters"],
           assetCounts: [
             { assetType: "IMAGES", count: 1 },
             { assetType: "TRANSFORMS", count: 1 },
@@ -431,9 +453,14 @@ describe("resource-import-dialog.store", () => {
     );
     view = selectViewData({ state, i18n: {} });
     // The details replace the card.
+    expect(selectViewData({ state, i18n: JA_I18N }).pack).toMatchObject({
+      categoriesLabel: "カテゴリー",
+      categories: ["背景", "キャラクター"],
+    });
     expect(view.pack).not.toHaveProperty("screenshotUrls");
     expect(view.pack).toMatchObject({
       id: "pack-1",
+      categories: ["Backgrounds", "Characters"],
       description: [
         { text: "First paragraph." },
         { text: "Second paragraph." },
@@ -809,7 +836,7 @@ describe("resource-import-dialog.store", () => {
           coverUrl: "https://files.example/cover.png",
           creatorName: "Creator One",
           creatorAvatarUrl: "https://files.example/avatar.png",
-          openLabel: "Open Pack One",
+          openLabel: "Open Pack One, Creator One",
         },
       ],
     });

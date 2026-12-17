@@ -12,11 +12,11 @@ const viewSource = readFileSync(
 describe("resource-import-dialog.view", () => {
   it("opens as an almost full-screen dialog, full screen on narrow windows", () => {
     expect(viewSource).toContain(
-      'rtgl-dialog#dialog ?open=${open} sm-layout=fixed md-layout=fixed p=none aria-label="${dialogAriaLabel}"',
+      'rtgl-dialog#dialog ?open=${open} sm-layout=fixed md-layout=fixed p=none aria-label="${dialogTitle}"',
     );
     // Its own close button sits at the header's right, not the dialog's.
     expect(viewSource).toContain(
-      'rtgl-button#dialogCloseButton sq v=gh pre=x aria-label="${closeLabel}" title="${closeLabel}"',
+      'button#dialogCloseButton type=button aria-label="${closeLabel}" title="${closeLabel}"',
     );
     expect(viewSource).toContain(
       "rtgl-view#dialogContent slot=content d=v bgc=bg br=md overflow=hidden",
@@ -65,32 +65,8 @@ describe("resource-import-dialog.view", () => {
       "rtgl-grid#packGrid cols=4 xl-cols=3 lg-cols=2 sm-cols=2 g=lg sm-g=md w=f",
     );
     expect(viewSource).toContain("d=h md-d=v w=f h=1fg");
-    expect(viewSource).toContain(
-      "rtgl-view d=v w=280 md-hide g=lg p=lg sv style=",
-    );
-    expect(viewSource).toContain(
-      "sv sbv=touch g=lg p=lg bwl=xs md-bwl=none bc=bo",
-    );
-    expect(viewSource).toContain("rtgl-text: ${catalog.searchTitle}");
-    expect(viewSource).toContain("rtgl-input#storeSearchInput s=sm w=f");
     expect(viewSource).toContain("handler: handleStoreSearchInput");
-    // Phones search from a header button that opens a popover.
-    expect(viewSource).toContain("rtgl-view hide md-show:");
-    expect(viewSource).toContain(
-      "rtgl-button#storeSearchButton sq v=${catalog.searchButtonVariant} pre=search",
-    );
-    expect(viewSource).toContain(
-      "rtgl-popover#storeSearchPopover ?open=${searchPopover.isOpen}",
-    );
-    expect(viewSource).toContain("rtgl-input#storeSearchPopoverInput s=sm w=f");
-    expect(viewSource).toContain(
-      "rtgl-button#storeSearchClearButton v=se s=sm ?disabled=${catalog.clearSearchDisabled}: ${catalog.clearSearchLabel}",
-    );
-    expect(viewSource).toContain(
-      "rtgl-button#storeSearchSubmitButton v=pr s=sm: ${catalog.searchTitle}",
-    );
     expect(viewSource).toContain("handler: handleStoreSearchClear");
-    expect(viewSource).toContain("handler: handleStoreSearchSubmit");
     expect(viewSource).not.toContain("storeAssetTypeSelect");
     expect(viewSource).toContain("${catalog.noResultsLabel}");
     expect(viewSource).toContain("$for pack in catalog.packs");
@@ -103,28 +79,16 @@ describe("resource-import-dialog.view", () => {
     );
     // Cards show no asset count.
     expect(viewSource).not.toContain("assetCountLabel");
-    // The summary sits under the title, clamped to two lines by a wrapper, on
-    // the store list and on a creator page: rtgl-text drops its own inline
-    // overflow, so a clamp on it would let the hidden lines show over the
-    // creator. The wrapper is there without a summary too, so it keeps the
-    // creator in place.
+    // Both grids omit missing summaries and reserve labels for the detail view.
     expect(
       viewSource.match(
-        /- div\.cardSummary:\n +- \$if pack\.summary:\n +- rtgl-text\.cardSummaryText s=sm c=mu-fg: \$\{pack\.summary\}/g,
+        /- \$if pack\.summary:\n +- div\.cardSummary: \$\{pack\.summary\}/g,
       ),
     ).toHaveLength(2);
-    expect(viewSource).not.toContain(
-      "-webkit-line-clamp: 2; overflow: hidden;",
-    );
-    // The title and the creator's name keep to one line each.
     expect(
-      viewSource.match(/- rtgl-text s=md w=f ellipsis: \$\{pack\.title\}/g),
+      viewSource.match(/- div\.cardTitle: \$\{pack\.title\}/g),
     ).toHaveLength(2);
-    expect(
-      viewSource.match(
-        /- rtgl-text s=sm c=mu-fg w=1fg ellipsis: \$\{pack\.creatorName\}/g,
-      ),
-    ).toHaveLength(2);
+    expect(viewSource).not.toContain("cardCategories");
     // The pack page lists no counts by type, nor the download size.
     expect(viewSource).not.toContain("assetCountLabels");
     expect(viewSource).not.toContain("downloadSize");
@@ -132,8 +96,8 @@ describe("resource-import-dialog.view", () => {
     expect(viewSource).toContain("rtgl-button#catalogRetryButton");
     // A failed catalog or creator page says so in the middle, in muted text,
     // without a red box.
-    expect(viewSource).toContain(
-      "rtgl-view w=f h=1fg d=v av=c ah=c g=md role=alert:\n                              - rtgl-text c=mu-fg ta=c: ${catalog.catalogFailedLabel}",
+    expect(viewSource).toMatch(
+      /rtgl-view w=f h=1fg d=v av=c ah=c g=md role=alert:\s+- rtgl-text c=mu-fg ta=c: \$\{catalog\.catalogFailedLabel\}/,
     );
     expect(viewSource).toContain(
       "rtgl-text c=mu-fg ta=c: ${creator.errorMessage}",
