@@ -226,6 +226,38 @@ describe("projectCreateDialog handlers", () => {
     });
   });
 
+  it("submits 1024 x 768 when it is chosen for the bundled template", async () => {
+    const deps = createIOSDialog(vi.fn());
+    deps.props = { platform: "web", defaultValues: {} };
+    deps.dispatchEvent = vi.fn();
+    handleBeforeMount(deps);
+    const formValues = { name: "Project One", resolution: "1024x768" };
+    deps.refs = {
+      createProjectForm: {
+        getValues: () => formValues,
+        validate: () => ({ valid: true, errors: {} }),
+      },
+    };
+
+    await handleFormChange(deps, {
+      _event: { detail: { values: formValues } },
+    });
+    handleFormAction(deps, { _event: { detail: { actionId: "submit" } } });
+
+    expect(deps.store.selectViewData().defaultValues).toMatchObject({
+      resolution: "1024x768",
+      resolutionWidth: 1024,
+      resolutionHeight: 768,
+    });
+    expect(deps.dispatchEvent.mock.calls[0][0].detail.values).toMatchObject({
+      name: "Project One",
+      template: { id: "default", source: "bundled" },
+      resolution: "1024x768",
+      resolutionWidth: 1024,
+      resolutionHeight: 768,
+    });
+  });
+
   const createDesktopDialog = (name) => ({
     dispatchEvent: vi.fn(),
     i18n: EN_I18N,

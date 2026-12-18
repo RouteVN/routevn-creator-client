@@ -34,20 +34,21 @@ describe("projectCreateDialog.store", () => {
     ).toMatchObject({ $when: "platform == 'tauri'" });
   });
 
-  it("does not expose portrait resolution in the create project form", () => {
+  it("offers the bundled template in 1920x1080 and 1024x768, not portrait", () => {
     const state = createInitialState();
     const viewData = selectViewData({ state, i18n: EN_I18N });
     const resolutionField = viewData.form.fields.find(
       (field) => field.name === "resolution",
     );
 
-    expect(resolutionField.options).toContainEqual({
-      value: "1920x1080",
-      label: "1920x1080",
-    });
-    expect(resolutionField.options).not.toContainEqual({
-      value: "1080x1920",
-      label: "1080x1920",
+    expect(resolutionField.options).toEqual([
+      { value: "1920x1080", label: "1920x1080" },
+      { value: "1024x768", label: "1024x768" },
+    ]);
+    expect(viewData.defaultValues).toMatchObject({
+      resolution: "1920x1080",
+      resolutionWidth: 1920,
+      resolutionHeight: 1080,
     });
   });
 
