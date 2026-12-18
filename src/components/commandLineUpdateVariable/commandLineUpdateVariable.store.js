@@ -1,4 +1,5 @@
 import { getVariableOptions } from "../../internal/project/projection.js";
+import { isSectionOption } from "../../internal/folderSectionOptions.js";
 import { getOutcomeChancePercents } from "../../internal/randomActions.js";
 import {
   buildVariableEnumOptions,
@@ -287,7 +288,11 @@ export const selectViewData = ({ state, i18n }) => {
 
   const variableOptions = getVariableOptions(state.variablesData, {
     includeComputed: false,
+    groupByFolder: true,
   }).map((option) => {
+    if (isSectionOption(option)) {
+      return option;
+    }
     const variable = variableItems[option.value];
     const variableType = (variable?.variableType || "string").toLowerCase();
     return {

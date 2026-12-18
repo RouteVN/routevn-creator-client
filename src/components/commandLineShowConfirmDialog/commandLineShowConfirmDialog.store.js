@@ -5,6 +5,10 @@ import {
   localizeCommandLineText,
   selectCommandLineCopy,
 } from "../../internal/ui/sceneEditor/commandLineCopy.js";
+import {
+  getFirstOptionValue,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
 
 const form = {
   fields: [
@@ -26,12 +30,13 @@ const form = {
 };
 
 const toLayoutOptions = (layouts = []) => {
-  return (layouts || [])
-    .filter((layout) => layout.layoutType === "confirmDialog")
-    .map((layout) => ({
+  return toFolderSectionOptions(
+    (layouts || []).filter((layout) => layout.layoutType === "confirmDialog"),
+    (layout) => ({
       value: layout.id,
       label: layout.name,
-    }));
+    }),
+  );
 };
 
 const resolveSelectedResourceId = ({
@@ -45,7 +50,7 @@ const resolveSelectedResourceId = ({
     return selectedResourceId;
   }
 
-  return layoutOptions[0]?.value ?? "";
+  return getFirstOptionValue(layoutOptions) ?? "";
 };
 
 const countActions = (actions = {}) => {

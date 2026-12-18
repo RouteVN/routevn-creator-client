@@ -1,6 +1,10 @@
 import { selectResourceSelectorEmptyMessage } from "../../internal/ui/resourcePages/selectorEmptyState.js";
 import { toFlatItems } from "../../internal/project/tree.js";
 import {
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
+import {
   canLoopAnimationById,
   createAnimationReference,
   getAnimationModeById,
@@ -103,14 +107,15 @@ const createCharacterContextDropdownItems = (
 };
 
 const createAddCharacterTransformDropdownItems = (transforms = {}) =>
-  toFlatItems(transforms)
-    .filter((item) => item.type === "transform")
-    .map((transform) => ({
+  toFolderSectionOptions(
+    toFolderedItems(transforms).filter((item) => item.type === "transform"),
+    (transform) => ({
       label: transform.name ?? "Unnamed Transform",
       transformId: transform.id,
       type: "item",
       value: transform.id,
-    }));
+    }),
+  );
 
 const buildSpriteGroupBoxViewData = ({
   spriteSelectionGroups,
@@ -1461,22 +1466,28 @@ export const selectViewData = ({ state, i18n }) => {
   let selectedSpriteGroupName = "";
 
   // Get transform options from repository instead of hardcoded values
-  const transformItems = getTransformItems(state);
-  const transformOptions = transformItems.map((transform) => ({
-    label: transform.name,
-    value: transform.id,
-  }));
-  const animationItems = toFlatItems(state.animations).filter(
-    (item) => item.type === "animation",
+  const transformOptions = toFolderSectionOptions(
+    toFolderedItems(state.transforms).filter(
+      (item) => item.type === "transform",
+    ),
+    (transform) => ({
+      label: transform.name,
+      value: transform.id,
+    }),
   );
-  const animationOptions = animationItems.map((item) => ({
-    value: item.id,
-    label: item.name,
-    suffixText:
-      getAnimationType(item) === "transition"
-        ? localizeCommandLineText("Transition", copy)
-        : localizeCommandLineText("Update", copy),
-  }));
+  const animationOptions = toFolderSectionOptions(
+    toFolderedItems(state.animations).filter(
+      (item) => item.type === "animation",
+    ),
+    (item) => ({
+      value: item.id,
+      label: item.name,
+      suffixText:
+        getAnimationType(item) === "transition"
+          ? localizeCommandLineText("Transition", copy)
+          : localizeCommandLineText("Update", copy),
+    }),
+  );
 
   // Get enriched character data
   const enrichedCharacters = selectCharactersWithRepositoryData({
@@ -1613,9 +1624,7 @@ export const selectViewData = ({ state, i18n }) => {
         ...char,
         characterIndex,
         // Ensure transformId is set, use first transform as fallback if needed
-        transformId:
-          char.transformId ||
-          (transformOptions.length > 0 ? transformOptions[0].value : undefined),
+        transformId: char.transformId || getDefaultTransformId(state),
         customTransform: hasInlineTransform(char),
         customTransformDetails: createCustomTransformDetails(char, {
           copy,

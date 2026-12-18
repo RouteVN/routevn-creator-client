@@ -1,6 +1,10 @@
 import { selectResourceSelectorEmptyMessage } from "../../internal/ui/resourcePages/selectorEmptyState.js";
 import { toFlatGroups, toFlatItems } from "../../internal/project/tree.js";
 import {
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
+import {
   connectAudioSoundToPrevious,
   createAudioTimelineLayout,
   createAudioTimelineSnapStartDelays,
@@ -140,20 +144,21 @@ const createAudioEffectOptions = ({
   allowedTypes,
   copy,
 }) => {
-  const options = toFlatItems(items)
-    .filter(
+  const options = toFolderSectionOptions(
+    toFolderedItems(items).filter(
       (item) =>
         item.type === "audioEffect" &&
         allowedTypes.includes(item.audioEffect?.type),
-    )
-    .map((item) => ({
+    ),
+    (item) => ({
       value: item.id,
       label: item.name,
       suffixText: localizeCommandLineText(
         item.audioEffect?.type === "transition" ? "Transition" : "Update",
         copy,
       ),
-    }));
+    }),
+  );
 
   if (
     selectedResourceId &&

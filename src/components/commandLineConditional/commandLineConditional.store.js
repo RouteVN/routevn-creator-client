@@ -1,5 +1,6 @@
 import { formatList } from "../../internal/dates.js";
 import { getVariableOptions } from "../../internal/project/projection.js";
+import { isSectionOption } from "../../internal/folderSectionOptions.js";
 import {
   buildVariableEnumOptions,
   isVariableEnumEnabled,
@@ -430,16 +431,19 @@ export const selectSaveBranchDraft = ({ state }) => ({
 export const selectViewData = ({ state, props, i18n }) => {
   const copy = selectCommandLineCopy(i18n);
   const variableItems = state.variablesData?.items ?? {};
-  const variableOptions = getVariableOptions(state.variablesData).map(
-    (option) => {
-      const variable = variableItems[option.value];
-      const variableType = getVariableType(variable);
-      return {
-        ...option,
-        suffixText: localizeCommandLineText(variableType, copy),
-      };
-    },
-  );
+  const variableOptions = getVariableOptions(state.variablesData, {
+    groupByFolder: true,
+  }).map((option) => {
+    if (isSectionOption(option)) {
+      return option;
+    }
+    const variable = variableItems[option.value];
+    const variableType = getVariableType(variable);
+    return {
+      ...option,
+      suffixText: localizeCommandLineText(variableType, copy),
+    };
+  });
   const selectedVariable = variableItems[state.tempBranch.variableId];
   const selectedType = getVariableType(selectedVariable);
   const selectedEnumValues = isVariableEnumEnabled(selectedVariable)

@@ -1,6 +1,10 @@
 import { selectResourceSelectorEmptyMessage } from "../../internal/ui/resourcePages/selectorEmptyState.js";
 import { toFlatGroups, toFlatItems } from "../../internal/project/tree.js";
 import {
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
+import {
   DEFAULT_ANIMATION_PLAYBACK_SPEED,
   canLoopAnimationById,
   getAnimationModeById,
@@ -1046,30 +1050,35 @@ export const selectViewData = ({ state, i18n }) => {
   const breadcrumb = selectBreadcrumb({ state });
   const selectedAnimationMode = state.selectedAnimationMode ?? "none";
   const selectedAnimationCanLoop = selectSelectedAnimationCanLoop({ state });
-  const allAnimationItems = toFlatItems(state.animationItems).filter(
-    (item) => item.type === "animation",
-  );
-  const animationOptions = allAnimationItems.map((item) => ({
-    value: item.id,
-    label: item.name,
-    suffixText:
-      getAnimationType(item) === "transition"
-        ? localizeCommandLineText("Transition", copy)
-        : localizeCommandLineText("Update", copy),
-  }));
-  const transformOptions = toFlatItems(state.transformItems)
-    .filter((item) => item.type === "transform")
-    .map((item) => ({
+  const animationOptions = toFolderSectionOptions(
+    toFolderedItems(state.animationItems).filter(
+      (item) => item.type === "animation",
+    ),
+    (item) => ({
       value: item.id,
       label: item.name,
-    }));
-  const allColorItems = toFlatItems(state.colorItems).filter(
-    (item) => item.type === "color",
+      suffixText:
+        getAnimationType(item) === "transition"
+          ? localizeCommandLineText("Transition", copy)
+          : localizeCommandLineText("Update", copy),
+    }),
   );
-  const colorOptions = allColorItems.map((item) => ({
-    value: item.id,
-    label: item.name ?? item.id,
-  }));
+  const transformOptions = toFolderSectionOptions(
+    toFolderedItems(state.transformItems).filter(
+      (item) => item.type === "transform",
+    ),
+    (item) => ({
+      value: item.id,
+      label: item.name,
+    }),
+  );
+  const colorOptions = toFolderSectionOptions(
+    toFolderedItems(state.colorItems).filter((item) => item.type === "color"),
+    (item) => ({
+      value: item.id,
+      label: item.name ?? item.id,
+    }),
+  );
 
   const formFields = [
     {

@@ -1,5 +1,10 @@
 import { selectResourceSelectorEmptyMessage } from "../../internal/ui/resourcePages/selectorEmptyState.js";
 import { toFlatGroups, toFlatItems } from "../../internal/project/tree.js";
+import {
+  getFirstOptionValue,
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
 import { toCharacterSelectOptions } from "../../internal/characterOptions.js";
 import {
   DEFAULT_ANIMATION_PLAYBACK_CONTINUITY,
@@ -85,13 +90,16 @@ const getDialogueModeByLayoutType = (layoutType) => {
 };
 
 const getLayoutOptions = ({ layouts } = {}) => {
-  return (layouts ?? [])
-    .filter((layout) => getDialogueModeByLayoutType(layout.layoutType))
-    .map((layout) => ({
+  return toFolderSectionOptions(
+    (layouts ?? []).filter((layout) =>
+      getDialogueModeByLayoutType(layout.layoutType),
+    ),
+    (layout) => ({
       value: layout.id,
       label: layout.name,
       suffixText: getDialogueModeByLayoutType(layout.layoutType).toUpperCase(),
-    }));
+    }),
+  );
 };
 
 const resolveSelectedMode = ({ layouts, resourceId, fallbackMode } = {}) => {
@@ -113,7 +121,7 @@ const resolveSelectedResourceId = ({ layoutOptions, resourceId } = {}) => {
     return resourceId;
   }
 
-  return layoutOptions[0]?.value ?? "";
+  return getFirstOptionValue(layoutOptions) ?? "";
 };
 
 const toBoolean = (value) => {
@@ -1127,32 +1135,34 @@ export const selectViewData = ({ state, props, i18n }) => {
         spriteGroupBoxes: [],
         showSpriteGroupBoxes: false,
       };
-  const transformOptions = toFlatItems(transforms)
-    .filter((item) => item.type === "transform")
-    .map((transform) => ({
+  const transformOptions = toFolderSectionOptions(
+    toFolderedItems(transforms).filter((item) => item.type === "transform"),
+    (transform) => ({
       value: transform.id,
       label: transform.name,
-    }));
+    }),
+  );
   const selectedSpriteTransformId = resolveSelectedOptionValue({
     options: transformOptions,
     value: state.spriteTransformId,
   });
-  const animationItems = toFlatItems(animations).filter(
-    (item) => item.type === "animation",
-  );
-  const animationOptions = animationItems
-    .filter((item) => {
+  const animationOptions = toFolderSectionOptions(
+    toFolderedItems(animations).filter((item) => {
+      if (item.type !== "animation") {
+        return false;
+      }
       const animationType = getAnimationType(item);
       return animationType === "update" || animationType === "transition";
-    })
-    .map((item) => ({
+    }),
+    (item) => ({
       value: item.id,
       label: item.name,
       suffixText:
         getAnimationType(item) === "transition"
           ? localizeCommandLineText("Transition", copy)
           : localizeCommandLineText("Update", copy),
-    }));
+    }),
+  );
   const characterTreeData = buildSelectableTreeData({
     collection: characterCollection,
     selectedItemId: state.spriteCharacterId,
