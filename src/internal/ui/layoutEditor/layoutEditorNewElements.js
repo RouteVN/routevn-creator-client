@@ -6,6 +6,7 @@ import {
   toParticleSelectionItems,
 } from "../../particles.js";
 import { isFragmentLayout } from "../../project/layout.js";
+import { getScaledResourceSize } from "../../resourceScale.js";
 import { toFlatItems } from "../../project/tree.js";
 import {
   getFirstSpritesheetAnimationSelectionValue,
@@ -583,7 +584,11 @@ const promptSprite = async ({
     name,
     imageId,
   };
-  setResourceSize(data, resources.images?.items?.[imageId]);
+  // A new image element starts at the size its image draws at.
+  setResourceSize(
+    data,
+    getScaledResourceSize(resources.images?.items?.[imageId]),
+  );
   return [
     newElement({
       data,

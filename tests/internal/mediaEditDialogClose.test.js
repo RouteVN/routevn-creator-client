@@ -177,6 +177,10 @@ describe("media edit dialog close", () => {
         store: {
           selectEditItemId: vi.fn(() => itemId),
           selectEditUploadResult: vi.fn(() => undefined),
+          selectEditScale: vi.fn(() => 1),
+          selectImageItemById: vi.fn(
+            () => repositoryState[resourceType].items[itemId],
+          ),
           closeEditDialog: vi.fn(),
           setItems: vi.fn(),
           setProjectResolution: vi.fn(),

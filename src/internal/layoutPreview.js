@@ -10,6 +10,7 @@ import {
 } from "./project/layout.js";
 import { toHierarchyStructure } from "./project/tree.js";
 import { requireProjectResolution } from "./projectResolution.js";
+import { getScaledResourceSize } from "./resourceScale.js";
 import { resolveSpritesheetSize } from "./spritesheets.js";
 
 // What a layout draws with its preview data, as the layout editor shows it.
@@ -239,6 +240,7 @@ const createLayoutEditorPreviewBackgroundElement = ({
     return undefined;
   }
 
+  const imageSize = getScaledResourceSize(imageItem);
   return {
     id: "layout-editor-preview-background",
     type: "sprite",
@@ -246,8 +248,8 @@ const createLayoutEditorPreviewBackgroundElement = ({
     fileType: imageItem?.fileType ?? "image/png",
     x: Math.round(resolutionWidth / 2),
     y: Math.round(resolutionHeight / 2),
-    width: toPositiveNumber(imageItem?.width, resolutionWidth),
-    height: toPositiveNumber(imageItem?.height, resolutionHeight),
+    width: toPositiveNumber(imageSize.width, resolutionWidth),
+    height: toPositiveNumber(imageSize.height, resolutionHeight),
     anchorX: 0.5,
     anchorY: 0.5,
   };
@@ -284,8 +286,9 @@ const createLayoutEditorPreviewCharacterSprite = ({
       images[item.resourceId] = resource;
       child.type = "sprite";
       child.imageId = item.resourceId;
-      child.width = resource.width;
-      child.height = resource.height;
+      const { width, height } = getScaledResourceSize(resource);
+      child.width = width;
+      child.height = height;
     } else if (resource.type === "spritesheet") {
       spritesheets[item.resourceId] = resource;
       child.type = "spritesheet-animation";

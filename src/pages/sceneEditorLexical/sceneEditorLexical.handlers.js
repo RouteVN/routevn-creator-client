@@ -66,6 +66,7 @@ import {
   normalizeBackgroundTransformEditorTransform,
 } from "../../internal/ui/sceneEditor/backgroundTransformEditor.js";
 import { getDefaultVisualLayoutTransform } from "../../internal/project/layout.js";
+import { getScaledResourceSize } from "../../internal/resourceScale.js";
 import {
   createSceneEditorSectionWithName,
   isSectionsOverviewOpen,
@@ -1449,8 +1450,8 @@ const getBackgroundResourceDimensions = (repositoryState = {}, resourceId) => {
   const resource =
     getRepositoryItemById(repositoryState.images, resourceId) ??
     getRepositoryItemById(repositoryState.videos, resourceId);
-  const width = Number(resource?.width);
-  const height = Number(resource?.height);
+  // A background draws at its resource's size times the resource's scale.
+  const { width, height } = getScaledResourceSize(resource);
 
   return {
     width: Number.isFinite(width) && width > 0 ? width : undefined,

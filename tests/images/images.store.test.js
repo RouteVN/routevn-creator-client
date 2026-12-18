@@ -534,8 +534,8 @@ describe("images store preview navigation", () => {
     });
     setSelectedItemId(context, { itemId: "image-1" });
     const dimensions = (i18n) =>
-      selectViewData({ state: context.state, i18n }).detailFields.findLast(
-        (field) => field.type === "text",
+      selectViewData({ state: context.state, i18n }).detailFields.find(
+        (field) => field.label === i18n.resourcePages.dimensionsLabel,
       ).value;
 
     expect(dimensions(EN_I18N)).toBe("1920 × 1080");

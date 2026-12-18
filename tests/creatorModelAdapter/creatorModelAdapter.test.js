@@ -308,6 +308,86 @@ describe("creatorModelAdapter", () => {
     );
   });
 
+  describe("image sprite scale next to a spritesheet sprite", () => {
+    const createState = () => {
+      const state = createSpritesheetRepositoryState();
+      state.files.items["body-file"] = {
+        id: "body-file",
+        type: "image",
+        mimeType: "image/png",
+        size: 1024,
+      };
+      state.files.tree.push({ id: "body-file" });
+      const sprites = state.characters.items["character-1"].sprites;
+      sprites.items.body = {
+        id: "body",
+        type: "image",
+        name: "Body",
+        fileId: "body-file",
+        width: 1240,
+        height: 1920,
+      };
+      sprites.tree.push({ id: "body" });
+      return state;
+    };
+    const updateBody = (repositoryState, data) =>
+      applyCommandToRepositoryStateWithCreatorModel({
+        repositoryState,
+        command: {
+          type: "character.sprite.update",
+          payload: { characterId: "character-1", spriteId: "body", data },
+        },
+      });
+
+    it.each([
+      ["0", 0],
+      ["a string", "0.5"],
+    ])("rejects a scale of %s on update", (_label, scaleX) => {
+      const result = updateBody(createState(), { scaleX });
+
+      expect(result.valid).toBe(false);
+      expect(result.error.message).toBe(
+        "payload.data.scaleX must be a finite number greater than 0 or null",
+      );
+    });
+
+    it("creates an image sprite with a scale, and rejects a null one on create", () => {
+      const create = (data) =>
+        applyCommandToRepositoryStateWithCreatorModel({
+          repositoryState: createState(),
+          command: {
+            type: "character.sprite.create",
+            payload: {
+              characterId: "character-1",
+              spriteId: "face",
+              data: {
+                type: "image",
+                name: "Face",
+                fileId: "body-file",
+                width: 620,
+                height: 960,
+                ...data,
+              },
+              position: "last",
+            },
+          },
+        });
+
+      const created = create({ scaleX: 0.5, scaleY: 0.5 });
+      expect(created.valid).toBe(true);
+      expect(
+        created.repositoryState.characters.items["character-1"].sprites.items
+          .face,
+      ).toMatchObject({ scaleX: 0.5, scaleY: 0.5 });
+
+      const rejected = create({ scaleX: null });
+      expect(rejected.valid).toBe(false);
+      expect(rejected.error.message).toBe(
+        "payload.data.scaleX must be a finite number greater than 0 when provided",
+      );
+    });
+  });
+
   describe("character spritesheet frame sources", () => {
     const frameFile = (id) => ({
       id,

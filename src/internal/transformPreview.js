@@ -1,4 +1,5 @@
 import { requireProjectResolution } from "./projectResolution.js";
+import { getScaledResourceSize } from "./resourceScale.js";
 import { normalizeTransformValues } from "./transformValues.js";
 
 // The canvas element the transform applies to, which the editor's selection
@@ -20,10 +21,14 @@ const toPositiveNumber = (value, fallback) => {
   return Number.isFinite(number) && number > 0 ? number : fallback;
 };
 
-const createSpriteSize = (image) => ({
-  width: toPositiveNumber(image.width, FALLBACK_TARGET_SIZE),
-  height: toPositiveNumber(image.height, FALLBACK_TARGET_SIZE),
-});
+// The size an image or sprite draws at, its scale included.
+const createSpriteSize = (image) => {
+  const { width, height } = getScaledResourceSize(image);
+  return {
+    width: toPositiveNumber(width, FALLBACK_TARGET_SIZE),
+    height: toPositiveNumber(height, FALLBACK_TARGET_SIZE),
+  };
+};
 
 // A preview slot's image, if it still exists.
 export const getTransformPreviewImage = (imagesData, imageId) => {

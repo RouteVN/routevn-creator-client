@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "Hapus {itemName}? Tindakan ini tidak dapat diurungkan."
   descriptionLabel: "Deskripsi"
   dimensionsLabel: "Dimensi"
+  scaleLabel: "Skala"
   duplicateButton: "Gandakan"
   duplicateMenuItem: "Gandakan"
   durationLabel: "Durasi"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "Sembunyikan panel"
   showLabel: "Tampilkan panel"
 sliderValueField:
+  decreaseByLabel: "Kurangi sebanyak {step}"
+  increaseByLabel: "Tambah sebanyak {step}"
+  presetsLabel: "Prasetel"
+  submitLabel: "Terapkan"
+imageScaleField:
+  cancelLabel: "Batal"
   decreaseByLabel: "Kurangi sebanyak {step}"
   increaseByLabel: "Tambah sebanyak {step}"
   presetsLabel: "Prasetel"

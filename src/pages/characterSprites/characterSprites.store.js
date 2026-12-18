@@ -56,6 +56,12 @@ import {
   selectBlockedDeleteViewData,
 } from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
 import {
+  createResourceScaleDetailField,
+  createResourceScaleSlotField,
+  getResourceScale,
+  getResourceScalePreviewImage,
+} from "../../internal/ui/resourcePages/resourceScaleFields.js";
+import {
   buildTagViewData,
   closeCreateTagDialogState,
   commitDetailTagIdsState,
@@ -213,6 +219,7 @@ const buildImageDetailFields = (item, copy, dateTime) => {
           ? formatDimensions(item.width, item.height, dateTime)
           : "",
     },
+    createResourceScaleDetailField(item, copy, dateTime),
     RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
@@ -349,6 +356,7 @@ const createEditForm = ({ tagOptions, copy } = {}) => ({
       slot: "image-slot",
       label: copy.imageLabel,
     },
+    createResourceScaleSlotField(copy),
   ],
 });
 
@@ -663,6 +671,7 @@ export const createInitialState = () => ({
   },
   editPreviewFileId: undefined,
   editUploadResult: undefined,
+  editScale: 1,
   detailSelectedClipName: undefined,
   isSpritesheetDialogOpen: false,
   spritesheetDialogMode: "create",
@@ -815,6 +824,7 @@ export const clearCharacterSpritesView = ({ state }) => {
   };
   state.editPreviewFileId = undefined;
   state.editUploadResult = undefined;
+  state.editScale = 1;
   state.detailSelectedClipName = undefined;
   state.isSpritesheetDialogOpen = false;
   state.spritesheetDialogMode = "create";
@@ -958,7 +968,16 @@ export const openEditDialog = (
   };
   state.editPreviewFileId = previewFileId;
   state.editUploadResult = undefined;
+  // The Scale starts at the sprite's, and its field changes it outside the
+  // form.
+  state.editScale = getResourceScale(state.spritesData.items?.[itemId]);
 };
+
+export const setEditScale = ({ state }, { scale } = {}) => {
+  state.editScale = scale;
+};
+
+export const selectEditScale = ({ state }) => state.editScale;
 
 export const closeEditDialog = ({ state }, _payload = {}) => {
   state.isEditDialogOpen = false;
@@ -1616,6 +1635,13 @@ export const selectViewData = ({ state, i18n }) => {
     }),
     editDefaultValues: state.editDefaultValues,
     editPreviewFileId: state.editPreviewFileId,
+    scaleLabel: copy.scaleLabel,
+    editScale: state.editScale,
+    editScaleImage: getResourceScalePreviewImage({
+      item: state.spritesData.items?.[state.editItemId],
+      uploadResult: state.editUploadResult,
+    }),
+    projectResolution,
     isSpritesheetDialogOpen: state.isSpritesheetDialogOpen,
     isSpritesheetDialogPreviewMode,
     isSpritesheetAddDialogOpen:

@@ -7,6 +7,7 @@ import {
   toLayoutTextBackwardCompatibleText,
 } from "./layoutTextContent.js";
 import { DEFAULT_SAVE_LOAD_DATE_FORMAT } from "./saveLoadDateFormats.js";
+import { getScaledResourceSize } from "./resourceScale.js";
 import {
   getLayoutTextDirectionFields,
   isRightToLeftTextDirection,
@@ -558,11 +559,13 @@ const applySpriteAutoSize = ({ nextItem, imagesData }) => {
     return nextItem;
   }
 
-  if (nextItem.width === 0 && Number.isFinite(image.width)) {
-    nextItem.width = image.width;
+  // The size the image draws at, its scale included.
+  const imageSize = getScaledResourceSize(image);
+  if (nextItem.width === 0 && Number.isFinite(imageSize.width)) {
+    nextItem.width = imageSize.width;
   }
-  if (nextItem.height === 0 && Number.isFinite(image.height)) {
-    nextItem.height = image.height;
+  if (nextItem.height === 0 && Number.isFinite(imageSize.height)) {
+    nextItem.height = imageSize.height;
   }
 
   if (

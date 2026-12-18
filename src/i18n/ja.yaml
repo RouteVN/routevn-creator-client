@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "{itemName}を削除しますか？この操作は元に戻せません。"
   descriptionLabel: "説明"
   dimensionsLabel: "サイズ"
+  scaleLabel: "スケール"
   duplicateButton: "複製"
   duplicateMenuItem: "複製"
   durationLabel: "長さ"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "パネルを非表示"
   showLabel: "パネルを表示"
 sliderValueField:
+  decreaseByLabel: "{step}減らす"
+  increaseByLabel: "{step}増やす"
+  presetsLabel: "プリセット"
+  submitLabel: "確定"
+imageScaleField:
+  cancelLabel: "キャンセル"
   decreaseByLabel: "{step}減らす"
   increaseByLabel: "{step}増やす"
   presetsLabel: "プリセット"

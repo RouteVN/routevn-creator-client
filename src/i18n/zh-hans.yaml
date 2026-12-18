@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "要删除{itemName}吗？此操作无法撤销。"
   descriptionLabel: "说明"
   dimensionsLabel: "尺寸"
+  scaleLabel: "缩放"
   duplicateButton: "复制"
   duplicateMenuItem: "复制"
   durationLabel: "时长"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "隐藏面板"
   showLabel: "显示面板"
 sliderValueField:
+  decreaseByLabel: "减少 {step}"
+  increaseByLabel: "增加 {step}"
+  presetsLabel: "预设"
+  submitLabel: "确定"
+imageScaleField:
+  cancelLabel: "取消"
   decreaseByLabel: "减少 {step}"
   increaseByLabel: "增加 {step}"
   presetsLabel: "预设"

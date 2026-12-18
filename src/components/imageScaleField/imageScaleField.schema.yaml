@@ -1,0 +1,25 @@
+componentName: rvn-image-scale-field
+propsSchema:
+  type: object
+  properties:
+    value:
+      type: number
+      description: >-
+        The image's scale, which the field shows. 1 draws the image at the size
+        it was uploaded at.
+    label:
+      type: string
+      description: >-
+        The field's name, which screen readers announce and the preview's
+        controls show.
+    image:
+      type: object
+      description: The image the preview draws, by its fileId, width and height.
+    projectResolution:
+      type: object
+      description: >-
+        The project's width and height: the canvas the preview draws the image
+        on, at the size it draws at in the game.
+events:
+  value-change:
+    type: object

@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "Видалити {itemName}? Цю дію неможливо відмінити."
   descriptionLabel: "Опис"
   dimensionsLabel: "Розміри"
+  scaleLabel: "Масштаб"
   duplicateButton: "Дублювати"
   duplicateMenuItem: "Дублювати"
   durationLabel: "Тривалість"
@@ -2002,6 +2003,12 @@ tabletExplorerPanel:
   hideLabel: "Сховати панель"
   showLabel: "Показати панель"
 sliderValueField:
+  decreaseByLabel: "Зменшити на {step}"
+  increaseByLabel: "Збільшити на {step}"
+  presetsLabel: "Пресети"
+  submitLabel: "Застосувати"
+imageScaleField:
+  cancelLabel: "Скасувати"
   decreaseByLabel: "Зменшити на {step}"
   increaseByLabel: "Збільшити на {step}"
   presetsLabel: "Пресети"

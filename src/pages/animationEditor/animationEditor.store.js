@@ -24,6 +24,7 @@ import {
   getUpdateAnimationTween,
 } from "../../internal/animationDisplay.js";
 import { canAutoTweenProperty } from "../../internal/animationPlayback.js";
+import { getScaledResourceSize } from "../../internal/resourceScale.js";
 import {
   addKeyframeDefaultValues,
   ANIMATION_RESOURCE_CATEGORY,
@@ -579,6 +580,7 @@ const createPreviewBackgroundElement = ({
     };
   }
 
+  const imageSize = getScaledResourceSize(imageItem);
   return {
     id: "bg",
     type: "sprite",
@@ -586,8 +588,8 @@ const createPreviewBackgroundElement = ({
     fileType: imageItem.fileType ?? "image/png",
     x: width / 2,
     y: height / 2,
-    width: toPositiveNumber(imageItem.width, width),
-    height: toPositiveNumber(imageItem.height, height),
+    width: toPositiveNumber(imageSize.width, width),
+    height: toPositiveNumber(imageSize.height, height),
     anchorX: 0.5,
     anchorY: 0.5,
   };
@@ -628,6 +630,7 @@ const createPreviewContentElement = ({
     });
   }
 
+  const imageSize = getScaledResourceSize(imageItem);
   return {
     id,
     type: "sprite",
@@ -635,8 +638,8 @@ const createPreviewContentElement = ({
     fileType: imageItem.fileType ?? "image/png",
     x: centerX,
     y: centerY,
-    width: toPositiveNumber(imageItem.width, width),
-    height: toPositiveNumber(imageItem.height, height),
+    width: toPositiveNumber(imageSize.width, width),
+    height: toPositiveNumber(imageSize.height, height),
     anchorX: 0.5,
     anchorY: 0.5,
     scaleX: 1,
@@ -4143,6 +4146,7 @@ export const selectViewData = ({ state, i18n }) => {
             : "preview-incoming",
         ).imageId;
   const cameraImage = state.imagesData.items[cameraImageId];
+  const cameraImageScaledSize = getScaledResourceSize(cameraImage);
   const activeTimelineDuration = getActiveTimelineDuration(state);
   const transitionTimelineDuration =
     dialogType === "transition" ? activeTimelineDuration : 0;
@@ -4631,11 +4635,11 @@ export const selectViewData = ({ state, i18n }) => {
     cameraImageSize: cameraImage
       ? {
           width: toPositiveNumber(
-            cameraImage.width,
+            cameraImageScaledSize.width,
             state.projectResolution.width,
           ),
           height: toPositiveNumber(
-            cameraImage.height,
+            cameraImageScaledSize.height,
             state.projectResolution.height,
           ),
         }

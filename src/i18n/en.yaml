@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "Delete {itemName}? This cannot be undone."
   descriptionLabel: "Description"
   dimensionsLabel: "Dimensions"
+  scaleLabel: "Scale"
   duplicateButton: "Duplicate"
   duplicateMenuItem: "Duplicate"
   durationLabel: "Duration"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "Hide panel"
   showLabel: "Show panel"
 sliderValueField:
+  decreaseByLabel: "Decrease by {step}"
+  increaseByLabel: "Increase by {step}"
+  presetsLabel: "Presets"
+  submitLabel: "Submit"
+imageScaleField:
+  cancelLabel: "Cancel"
   decreaseByLabel: "Decrease by {step}"
   increaseByLabel: "Increase by {step}"
   presetsLabel: "Presets"
