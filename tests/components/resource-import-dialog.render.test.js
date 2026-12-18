@@ -146,6 +146,8 @@ const createCharacterPlan = () => ({
 
 // Tests set the asset store calls they need on these.
 const appService = {};
+// Audio starts within a sound card's click.
+const audioService = { unlock: vi.fn(async () => {}) };
 const projectService = {
   cancelResourceImport() {},
   discardResourceImportPlan() {},
@@ -184,6 +186,7 @@ beforeAll(() => {
     { handlers, schema, store, view },
     {
       appService,
+      audioService,
       browserEventsClient,
       subject: new Subject(),
       projectService,
@@ -209,6 +212,7 @@ beforeAll(() => {
 
 afterEach(() => {
   for (const key of Object.keys(appService)) delete appService[key];
+  audioService.unlock.mockClear();
   delete projectService.createResourceImportPlan;
   viewport.width = 1280;
 });
@@ -1166,6 +1170,114 @@ describe("resource-import-dialog rendering", () => {
     expect(preview.textContent).toContain("#FFD84D");
 
     dialog.remove();
+  });
+
+  it("plays a sound's card in a bar at the bottom of the pack page instead of full screen, which its player's close button or Escape closes", () => {
+    // Web Audio, which jsdom lacks.
+    window.AudioContext = class {};
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    const cancelled = vi.fn();
+    dialog.addEventListener("import-cancelled", cancelled);
+    const pack = { ...card("pack-1", "Pack One"), description: [] };
+    dialog.store.startOpeningPack({ operationId: "operation-1", pack });
+    dialog.store.setPackDetails({ pack });
+    const plan = {
+      ...createPlan(),
+      resources: ["One", "Two"].map((name, index) => ({
+        sourceId: `sounds:sound-${index + 1}`,
+        resourceType: "sounds",
+        type: "sound",
+        name: `Theme ${name}`,
+        largePreviewSourceId: `file-sound-${index + 1}`,
+      })),
+      reviewSections: [
+        {
+          resourceType: "sounds",
+          items: [
+            {
+              kind: "resources",
+              sourceIds: ["sounds:sound-1", "sounds:sound-2"],
+            },
+          ],
+        },
+      ],
+    };
+    dialog.store.setPackPage({ plan });
+    dialog.render();
+    const root = dialog.shadowRoot;
+    const clickCard = (sourceId) =>
+      root
+        .querySelector(`[data-asset-source-id="${sourceId}"]`)
+        .dispatchEvent(
+          new MouseEvent("click", { bubbles: true, composed: true }),
+        );
+    const bar = () => root.querySelector("#packSoundBar");
+    const barMedia = () =>
+      bar().querySelector("rvn-resource-import-preview-media");
+    expect(bar()).toBeNull();
+
+    // The sound plays in a bar under the page, as on the Sounds page, and
+    // nothing opens over the page.
+    clickCard("sounds:sound-1");
+    expect(root.querySelector("#assetPreviewOverlay")).toBeNull();
+    expect(bar().parentElement).toBe(root.querySelector("#dialogContent"));
+    expect(bar().previousElementSibling).toBe(
+      root.querySelector("#packScroll"),
+    );
+    expect(barMedia().hasAttribute("bar")).toBe(true);
+    expect(barMedia().getAttribute("planId")).toBe("plan-1");
+    expect(barMedia().getAttribute("sourceFileId")).toBe("file-sound-1");
+    expect(barMedia().getAttribute("label")).toBe("Theme One");
+    expect(audioService.unlock).toHaveBeenCalledTimes(1);
+
+    // Another sound's card plays that one in its place, in a new player
+    // that reads its file.
+    const firstMedia = barMedia();
+    clickCard("sounds:sound-2");
+    expect(root.querySelectorAll("#packSoundBar")).toHaveLength(1);
+    expect(barMedia()).not.toBe(firstMedia);
+    expect(firstMedia.isConnected).toBe(false);
+    expect(barMedia().getAttribute("sourceFileId")).toBe("file-sound-2");
+    expect(barMedia().getAttribute("label")).toBe("Theme Two");
+
+    // The player's close button closes the bar, and only it.
+    barMedia().dispatchEvent(
+      new CustomEvent("audio-player-close", { bubbles: true, composed: true }),
+    );
+    expect(bar()).toBeNull();
+    expect(root.querySelector("#packScroll")).not.toBeNull();
+    expect(cancelled).not.toHaveBeenCalled();
+
+    // Escape closes the bar before the store.
+    clickCard("sounds:sound-1");
+    root.querySelector("#dialog").dispatchEvent(new CustomEvent("close"));
+    expect(bar()).toBeNull();
+    expect(root.querySelector("#packScroll")).not.toBeNull();
+    expect(cancelled).not.toHaveBeenCalled();
+    root.querySelector("#dialog").dispatchEvent(new CustomEvent("close"));
+    expect(cancelled).toHaveBeenCalledTimes(1);
+
+    // The close button, in view above the bar, closes the store at once.
+    cancelled.mockClear();
+    dialog.store.syncFromProps({ props: { open: true }, reset: true });
+    dialog.store.startOpeningPack({ operationId: "operation-2", pack });
+    dialog.store.setPackDetails({ pack });
+    dialog.store.setPackPage({ plan });
+    dialog.render();
+    clickCard("sounds:sound-1");
+    expect(bar()).not.toBeNull();
+    root
+      .querySelector("#dialogCloseButton")
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    expect(cancelled).toHaveBeenCalledTimes(1);
+
+    dialog.remove();
+    delete window.AudioContext;
   });
 
   it("opens a character's page from its card, without an explorer and no wider than the pack page: sprites by folder, and the picked one's details", () => {

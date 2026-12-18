@@ -1,3 +1,4 @@
+import { withErrorDetails } from "../../internal/errorDetails.js";
 import { generateId } from "../../internal/id.js";
 
 const revokePreviewUrl = (store) => {
@@ -6,7 +7,8 @@ const revokePreviewUrl = (store) => {
 };
 
 export const handleBeforeMount = (deps) => {
-  const { projectService, audioService, store } = deps;
+  const { projectService, audioService, store, uiConfig } = deps;
+  store.setUiConfig({ uiConfig });
   return () => {
     const operationId = store.selectOperationId();
     if (operationId) {
@@ -18,6 +20,24 @@ export const handleBeforeMount = (deps) => {
     if (store.selectKind() === "audio") audioService.stop();
     revokePreviewUrl(store);
   };
+};
+
+// A sound the bar cannot read says why, and the bar closes, as the player's
+// close button closes it.
+const closeFailedBar = (deps, error) => {
+  const { appService, dispatchEvent, i18n } = deps;
+  const copy = i18n.audioPlayerPage;
+  appService.showAlertWhenIdle({
+    title: copy.errorTitle,
+    message: withErrorDetails(
+      copy.failedPlayback,
+      error,
+      copy.errorDetailsLabel,
+    ),
+  });
+  dispatchEvent(
+    new CustomEvent("audio-player-close", { bubbles: true, composed: true }),
+  );
 };
 
 const loadPreview = async (deps) => {
@@ -35,6 +55,7 @@ const loadPreview = async (deps) => {
   if (result.valid === false) {
     store.setLoadFailed({ operationId });
     render();
+    if (props.bar === true) closeFailedBar(deps, result.error);
     return;
   }
   const previewUrl = URL.createObjectURL(

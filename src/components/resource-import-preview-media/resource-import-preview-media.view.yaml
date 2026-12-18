@@ -22,17 +22,20 @@ styles:
     background-size: 12px 12px
 template:
   - rvn-visibility-observer#visibility:
-      - $if src:
+      # A sound plays in a bar, in the Sounds page's player, which looks as
+      # it does while it loads until the sound is read.
+      - $if bar:
+          - $if src:
+              - 'rvn-audio-player key=${src} src="${src}" autoPlay=true :title=${label} :mobileLayout=${mobileLayout}': null
+            $else:
+              - 'rtgl-view w=f h=f d=v bgc=mu style="min-height: 0;"':
+                  - 'div style="width: 100%; flex: 0 0 6px;"':
+                      - 'rtgl-view w=f h=6 br=full bgc=su style="background-color: var(--surface);"': null
+                  - rtgl-view w=f av=c p=md h=1fg:
+                      - rtgl-text c=mu-fg: ${loadingLabel}
+        $elif src:
           - $if kind == 'video':
               - 'rvn-preview-video key=${src} src="${src}" label="${label}" ?paused=${paused} ?hover=${hover}': null
-            $elif kind == 'audio':
-              # A sound plays in the Sounds page's player, under a music icon.
-              # Its clicks are the player's, not the dialog's.
-              - rtgl-view data-preview-controls=true w=f h=f d=v bgc=mu:
-                  - rtgl-view w=f h=1fg av=c ah=c:
-                      - rtgl-svg svg=music wh=48 c=mu-fg: null
-                  - 'rtgl-view w=f h=72 style="flex: 0 0 72px;"':
-                      - 'rvn-audio-player key=${src} src="${src}" autoPlay=true :title=${label}': null
             $else:
               - 'img.previewTransparencyGrid src="${src}" alt="${label}"': null
         $else:
