@@ -97,7 +97,7 @@ export const createInitialState = () => ({
   step: "code",
   codeInput: "",
   code: undefined,
-  preparing: false,
+  prepareId: undefined,
   prepared: undefined,
   runId: undefined,
   stage: undefined,
@@ -125,18 +125,19 @@ export const syncFromProps = ({ state }, { props }) => {
 };
 
 export const setCodeInput = ({ state }, { value }) => {
+  if (value !== state.codeInput) state.prepareId = undefined;
   state.codeInput = value;
   state.error = undefined;
 };
 
-export const startPrepare = ({ state }) => {
-  state.preparing = true;
+export const startPrepare = ({ state }, { prepareId }) => {
+  state.prepareId = prepareId;
   state.error = undefined;
 };
 
 // A code for another source's publication says where to upload it instead.
 export const showCodeError = ({ state }, { reason, publicationType }) => {
-  state.preparing = false;
+  state.prepareId = undefined;
   state.error = {
     reason: reason === "wrongType" ? ELSEWHERE_ERRORS[publicationType] : reason,
   };
@@ -144,7 +145,7 @@ export const showCodeError = ({ state }, { reason, publicationType }) => {
 
 // The code's destination, a publication the source can build.
 export const setPrepared = ({ state }, { code, prepared }) => {
-  state.preparing = false;
+  state.prepareId = undefined;
   state.code = code;
   state.prepared = prepared;
   state.step = "confirm";
@@ -201,13 +202,14 @@ export const failRun = ({ state }, { reason, rejectionCode, details }) => {
   state.error = { reason, rejectionCode, details };
 };
 
-// Cancelling or closing ends the run; its late results are dropped.
+// Cancelling or closing invalidates both code checks and upload runs.
 export const endRun = ({ state }) => {
+  state.prepareId = undefined;
   state.runId = undefined;
 };
 
 export const selectCodeInput = ({ state }) => state.codeInput;
-export const selectPreparing = ({ state }) => state.preparing;
+export const selectPrepareId = ({ state }) => state.prepareId;
 export const selectCode = ({ state }) => state.code;
 export const selectPrepared = ({ state }) => state.prepared;
 export const selectRunId = ({ state }) => state.runId;
@@ -286,7 +288,7 @@ export const selectViewData = ({ state, i18n }) => {
     isUploadStep: step === "upload",
     isDone: step === "done",
     codeInput: state.codeInput,
-    preparing: state.preparing,
+    preparing: state.prepareId !== undefined,
     continueDisabled: state.codeInput.trim() === "",
     destinationRows: type
       ? [
