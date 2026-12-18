@@ -98,7 +98,7 @@ pub(crate) fn validate_url(url: &Url) -> Result<(), String> {
     ))
 }
 
-pub(crate) fn build_http_client() -> Result<reqwest::Client, String> {
+pub(crate) fn http_client_builder() -> reqwest::ClientBuilder {
     // rustls-no-provider reqwest builds need a process-default CryptoProvider.
     // Install the ring provider once, mirroring error_reporting::init; if a
     // provider is already installed (production startup), this is a no-op.
@@ -116,9 +116,6 @@ pub(crate) fn build_http_client() -> Result<reqwest::Client, String> {
         .default_headers(headers)
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|error| err(DOWNLOAD_FAILED, error))
 }
 
 #[derive(Debug, Serialize)]
@@ -229,7 +226,10 @@ async fn download(
 ) -> Result<DownloadResult, String> {
     let start_url = Url::parse(url).map_err(|error| err(INVALID_URL, error))?;
     validate_url(&start_url)?;
-    let client = build_http_client()?;
+    let client = http_client_builder()
+        .read_timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|error| err(DOWNLOAD_FAILED, error))?;
     // The destination is new: an existing file is never overwritten, and it is
     // only deleted again (on failure) when this call created it.
     let mut writer = tokio::fs::OpenOptions::new()
