@@ -2,7 +2,7 @@ refs:
   dialog:
     eventListeners:
       close:
-        handler: handleDialogClose
+        handler: handleDialogDismiss
   dialogContent:
     eventListeners:
       pointerdown:
@@ -116,10 +116,12 @@ refs:
   assetPreviewOverlay:
     eventListeners:
       click:
-        handler: handleAssetPreviewOverlayClick
-      # A sound's player closes with its close button or Escape.
-      audio-player-close:
         handler: handleAssetPreviewClose
+  # The player's close event bubbles; the bar takes it.
+  packSoundBar:
+    eventListeners:
+      audio-player-close:
+        handler: handlePackSoundBarClose
         stopPropagation: true
   packCreatorButton:
     eventListeners:
@@ -479,6 +481,12 @@ template:
                                                               - rtgl-text s=sm: ${line.value}
                                   - rtgl-button#packImportButton v=pr w=f ?disabled=${pack.importDisabled}: ${pack.importLabel}
                       - 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
+              # A sound plays in a bar under the page, as on the Sounds page.
+              # The id keys the bar's player by the sound's file, so another
+              # sound mounts a new player that reads it.
+              - $if packSound:
+                  - 'rtgl-view#packSoundBar w=f h=72 style="flex: 0 0 72px;"':
+                      - 'rvn-resource-import-preview-media id="packSoundBarMedia-${packSound.sourceFileId}" planId=${planId} sourceFileId=${packSound.sourceFileId} label="${packSound.name}" ?bar=true': null
           - $if isCreatorStep && !isBusy:
               - 'rtgl-view d=v w=f h=1fg ah=c sv sbv=touch style="min-height: 0;"':
                   - 'rtgl-view d=v g=xl p=lg style="box-sizing: border-box; width: 100%; max-width: 1200px;"':

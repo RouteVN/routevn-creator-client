@@ -177,9 +177,13 @@ describe("resource-import-dialog.view", () => {
     expect(packInfo.indexOf("${pack.coverUrl}")).toBeLessThan(
       packInfo.indexOf("#packImportButton"),
     );
-    // The last assets can scroll clear of the bottom edge.
+    // The last assets can scroll clear of the bottom edge; a playing
+    // sound's bar sits under the page, outside what scrolls.
     expect(packInfo).toMatch(
-      /#packImportButton[^\n]*\n {22}- 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null\n {10}- \$if isCreatorStep/,
+      /#packImportButton[^\n]*\n {22}- 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null(\n {14}# [^\n]*){3}\n {14}- \$if packSound:\n {18}- 'rtgl-view#packSoundBar w=f h=72 style="flex: 0 0 72px;"':\n {22}- 'rvn-resource-import-preview-media id="packSoundBarMedia-\$\{packSound.sourceFileId\}" planId=\$\{planId\} sourceFileId=\$\{packSound.sourceFileId\} label="\$\{packSound.name\}" \?bar=true': null\n {10}- \$if isCreatorStep/,
+    );
+    expect(viewSource).toMatch(
+      /packSoundBar:\n {4}eventListeners:\n {6}audio-player-close:\n {8}handler: handlePackSoundBarClose\n {8}stopPropagation: true/,
     );
     expect(viewSource).toMatch(
       /'#packInfo':\n {4}position: sticky\n {4}top: var\(--spacing-lg\)\n {2}'@media only screen and \(max-width: 1024px\)':\n {4}'#packInfo':\n {6}position: static\n {6}order: -1/,

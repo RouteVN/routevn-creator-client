@@ -472,6 +472,8 @@ export const createInitialState = () => ({
   // Folder groups collapsed on the pack page.
   collapsedPackGroupKeys: [],
   previewAssetSourceId: undefined,
+  // The sound playing in the bar at the bottom of the pack page.
+  playingSoundSourceId: undefined,
   // The character page's character, the sprite it shows large, and where
   // the pack page was scrolled to, which Back returns to.
   characterSourceId: undefined,
@@ -516,6 +518,7 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.creator = createCreatorState();
     state.collapsedPackGroupKeys = [];
     state.previewAssetSourceId = undefined;
+    state.playingSoundSourceId = undefined;
     closeCharacterPage(state);
     state.reviewValues = {};
     state.plan = undefined;
@@ -582,6 +585,8 @@ export const setCatalogError = ({ state }, { cursor } = {}) => {
 // records that one: the store list, or the pack or creator page with the pack
 // or creator it showed.
 const pushHistory = (state) => {
+  // A sound playing on the pack page stops when the page is left.
+  state.playingSoundSourceId = undefined;
   const page = { step: state.step };
   if (state.step === PACK_STEP) page.id = state.pack.id;
   if (state.step === CREATOR_STEP) page.id = state.creator.id;
@@ -598,6 +603,7 @@ const isStillShown = (state, page) => {
 };
 
 const goBack = (state) => {
+  state.playingSoundSourceId = undefined;
   let page = state.history.pop();
   while (page && !isStillShown(state, page)) page = state.history.pop();
   state.step = page?.step ?? STORE_STEP;
@@ -722,6 +728,20 @@ export const closeAssetPreview = ({ state }) => {
   state.previewAssetSourceId = undefined;
 };
 
+// A sound's card plays it in the bar at the bottom of the pack page, as on
+// the Sounds page, instead of full screen; another sound's card plays that
+// one in its place.
+export const playPackSound = ({ state }, { sourceId } = {}) => {
+  state.playingSoundSourceId = sourceId;
+};
+
+export const stopPackSound = ({ state }) => {
+  state.playingSoundSourceId = undefined;
+};
+
+export const selectIsPackSoundPlaying = ({ state }) =>
+  state.playingSoundSourceId !== undefined;
+
 // A character's card opens its page, with its first sprite picked. Back
 // returns to the pack page, scrolled to where it was.
 export const openCharacterPage = (
@@ -788,6 +808,7 @@ export const clearPlan = ({ state }) => {
   state.planPackId = undefined;
   state.reviewValues = {};
   state.previewAssetSourceId = undefined;
+  state.playingSoundSourceId = undefined;
   closeCharacterPage(state);
 };
 
@@ -849,6 +870,7 @@ export const openPackStep = ({ state }) => {
 
 export const reopenLoadedPlan = ({ state }) => {
   if (!state.plan) return;
+  state.playingSoundSourceId = undefined;
   state.step = SELECTION_STEP;
   closeLicenseHint(state);
   state.error = undefined;
@@ -978,6 +1000,9 @@ export const selectIsCharacterSheetOpen = ({ state }) =>
 export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
   state.plan?.resources.find((resource) => resource.sourceId === sourceId)
     ?.resourceType === "characters";
+export const selectIsSoundAsset = ({ state }, { sourceId } = {}) =>
+  state.plan?.resources.find((resource) => resource.sourceId === sourceId)
+    ?.resourceType === "sounds";
 export const selectSearchPopoverFocusPending = ({ state }) =>
   state.searchPopover.isOpen && state.searchPopover.focusPending;
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
@@ -1320,6 +1345,9 @@ export const selectViewData = ({ state, i18n = {} }) => {
   const previewResource = resources.find(
     (resource) => resource.sourceId === state.previewAssetSourceId,
   );
+  const playingSoundResource = resources.find(
+    (resource) => resource.sourceId === state.playingSoundSourceId,
+  );
   const resourceBySourceId = new Map(
     resources.map((resource) => [resource.sourceId, resource]),
   );
@@ -1425,6 +1453,11 @@ export const selectViewData = ({ state, i18n = {} }) => {
       colorHex: previewResource.colorHex,
       sourceFileId:
         previewResource.largePreviewSourceId ?? previewResource.previewSourceId,
+    },
+    // A sound's own file, which the plan checked is audio.
+    packSound: playingSoundResource && {
+      name: playingSoundResource.name,
+      sourceFileId: playingSoundResource.largePreviewSourceId,
     },
     selectionTitle: copy.selectResourcesTitle ?? "Choose Resources",
     selectionBackLabel: copy.backButton ?? "Back",

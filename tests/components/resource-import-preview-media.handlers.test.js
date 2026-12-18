@@ -57,6 +57,7 @@ describe("resource-import-preview-media.handlers", () => {
       selectSrc: vi.fn(() => "blob:preview"),
       selectKind: vi.fn(() => "image"),
       cancelLoading: vi.fn(),
+      setUiConfig: vi.fn(),
     };
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 
@@ -78,6 +79,7 @@ describe("resource-import-preview-media.handlers", () => {
       selectSrc: vi.fn(() => "blob:sound"),
       selectKind: vi.fn(() => "audio"),
       cancelLoading: vi.fn(),
+      setUiConfig: vi.fn(),
     };
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 
