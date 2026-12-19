@@ -163,6 +163,10 @@ refs:
     eventListeners:
       click:
         handler: handleEditDialogImageClick
+  editScaleField:
+    eventListeners:
+      value-change:
+        handler: handleEditScaleValueChange
   detailHeader:
     eventListeners:
       click:
@@ -319,6 +323,8 @@ template:
                       - rtgl-view slot=image-slot w=120 h=120 av=c ah=c:
                           - rtgl-view#editDialogImagePlaceholder w=f h=f av=c ah=c ph=sm bgc=bg bc=bo bw=xs br=md cur=pointer:
                               - rtgl-text c=mu-fg s=sm ta=c: ${clickToUploadLabel}
+                  - rtgl-view slot=scale-slot w=f:
+                      - rvn-image-scale-field#editScaleField label="${scaleLabel}" :value=${editScale} :image=${editScaleImage} :projectResolution=${projectResolution}: null
   - $if isFolderNameDialogOpen:
       - rtgl-dialog#folderNameDialog ?open=${isFolderNameDialogOpen} s=sm:
           - rtgl-form#folderNameForm key=${folderNameDialogItemId} slot=content :defaultValues=${folderNameDialogDefaultValues} :form=${folderNameForm} w=f: null

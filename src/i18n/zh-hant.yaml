@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "要刪除{itemName}嗎？此操作無法復原。"
   descriptionLabel: "描述"
   dimensionsLabel: "尺寸"
+  scaleLabel: "縮放"
   duplicateButton: "建立副本"
   duplicateMenuItem: "建立副本"
   durationLabel: "時長"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "隱藏面板"
   showLabel: "顯示面板"
 sliderValueField:
+  decreaseByLabel: "減少 {step}"
+  increaseByLabel: "增加 {step}"
+  presetsLabel: "預設集"
+  submitLabel: "確定"
+imageScaleField:
+  cancelLabel: "取消"
   decreaseByLabel: "減少 {step}"
   increaseByLabel: "增加 {step}"
   presetsLabel: "預設集"

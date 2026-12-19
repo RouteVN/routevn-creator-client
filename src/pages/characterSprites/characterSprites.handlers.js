@@ -73,6 +73,7 @@ import {
   showMissingSpritesheetImages,
   showSpritesheetSourceFilesError,
 } from "../../internal/ui/spritesheetFramesSave.js";
+import { createResourceScaleUpdate } from "../../internal/ui/resourcePages/resourceScaleFields.js";
 import { selectCharacterSpritesPageCopy } from "./support/characterSpritesPageCopy.js";
 import { clearResourcePageSelection } from "../../internal/ui/resourcePages/resourceViewBackground.js";
 
@@ -1713,6 +1714,13 @@ export const handleEditDialogImageClick = async (deps) => {
   render();
 };
 
+// The Scale field reports its scale once it is submitted in its preview.
+export const handleEditScaleValueChange = (deps, payload) => {
+  const { render, store } = deps;
+  store.setEditScale({ scale: payload._event.detail.value });
+  render();
+};
+
 export const handleEditFormAction = async (deps, payload) => {
   const { appService, projectService, store, render } = deps;
   const copy = selectCopy(deps);
@@ -1739,10 +1747,16 @@ export const handleEditFormAction = async (deps, payload) => {
     return;
   }
 
+  const scaleUpdate = createResourceScaleUpdate({
+    scale: store.selectEditScale(),
+    item: store.selectSpriteItemById({ itemId: editItemId }),
+  });
+
   // The name typed in the dialog wins over the replaced file's name.
   const data = editUploadResult
     ? buildImageResourcePatchFromUploadResult(editUploadResult)
     : {};
+  Object.assign(data, scaleUpdate);
   data.name = name;
   data.description = values?.description ?? "";
   data.tagIds = Array.isArray(values?.tagIds) ? values.tagIds : [];

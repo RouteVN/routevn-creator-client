@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "Usunąć {itemName}? Tej operacji nie można cofnąć."
   descriptionLabel: "Opis"
   dimensionsLabel: "Wymiary"
+  scaleLabel: "Skala"
   duplicateButton: "Duplikuj"
   duplicateMenuItem: "Duplikuj"
   durationLabel: "Czas trwania"
@@ -2002,6 +2003,12 @@ tabletExplorerPanel:
   hideLabel: "Ukryj panel"
   showLabel: "Pokaż panel"
 sliderValueField:
+  decreaseByLabel: "Zmniejsz o {step}"
+  increaseByLabel: "Zwiększ o {step}"
+  presetsLabel: "Ustawienia wstępne"
+  submitLabel: "Zastosuj"
+imageScaleField:
+  cancelLabel: "Anuluj"
   decreaseByLabel: "Zmniejsz o {step}"
   increaseByLabel: "Zwiększ o {step}"
   presetsLabel: "Ustawienia wstępne"

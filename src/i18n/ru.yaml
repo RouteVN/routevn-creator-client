@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "Удалить {itemName}? Это действие нельзя отменить."
   descriptionLabel: "Описание"
   dimensionsLabel: "Размеры"
+  scaleLabel: "Масштаб"
   duplicateButton: "Дублировать"
   duplicateMenuItem: "Дублировать"
   durationLabel: "Длительность"
@@ -2002,6 +2003,12 @@ tabletExplorerPanel:
   hideLabel: "Скрыть панель"
   showLabel: "Показать панель"
 sliderValueField:
+  decreaseByLabel: "Уменьшить на {step}"
+  increaseByLabel: "Увеличить на {step}"
+  presetsLabel: "Пресеты"
+  submitLabel: "Применить"
+imageScaleField:
+  cancelLabel: "Отмена"
   decreaseByLabel: "Уменьшить на {step}"
   increaseByLabel: "Увеличить на {step}"
   presetsLabel: "Пресеты"

@@ -39,6 +39,7 @@ const createPreviewDeps = ({
     selectAdjacentSpriteItemId: vi.fn(({ direction }) => {
       return direction === "next" ? "sprite-2" : "sprite-0";
     }),
+    selectEditScale: vi.fn(() => 1),
     selectSpriteItemById: vi.fn(({ itemId }) => ({
       id: itemId,
       type: "image",
@@ -656,6 +657,8 @@ describe("characterSprites edit dialogs", () => {
     deps.projectService.updateCharacterSpriteItem = vi.fn(async () => ({}));
     Object.assign(deps.store, {
       selectEditItemId: vi.fn(() => "sprite-1"),
+      selectEditScale: vi.fn(() => 1),
+      selectSpriteItemById: vi.fn(() => ({ id: "sprite-1", type: "image" })),
       selectEditUploadResult: vi.fn(() => ({
         fileId: "file-2",
         thumbnailFileId: "thumbnail-2",

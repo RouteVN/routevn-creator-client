@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "ต้องการลบ {itemName} หรือไม่ การดำเนินการนี้ไม่สามารถเลิกทำได้"
   descriptionLabel: "คำอธิบาย"
   dimensionsLabel: "ขนาด"
+  scaleLabel: "สเกล"
   duplicateButton: "ทำสำเนา"
   duplicateMenuItem: "ทำสำเนา"
   durationLabel: "ระยะเวลา"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "ซ่อนแผง"
   showLabel: "แสดงแผง"
 sliderValueField:
+  decreaseByLabel: "ลดลง {step}"
+  increaseByLabel: "เพิ่มขึ้น {step}"
+  presetsLabel: "พรีเซ็ต"
+  submitLabel: "ส่ง"
+imageScaleField:
+  cancelLabel: "ยกเลิก"
   decreaseByLabel: "ลดลง {step}"
   increaseByLabel: "เพิ่มขึ้น {step}"
   presetsLabel: "พรีเซ็ต"

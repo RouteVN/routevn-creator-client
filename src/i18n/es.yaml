@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "¿Eliminar {itemName}? Esta acción no se puede deshacer."
   descriptionLabel: "Descripción"
   dimensionsLabel: "Dimensiones"
+  scaleLabel: "Escala"
   duplicateButton: "Duplicar"
   duplicateMenuItem: "Duplicar"
   durationLabel: "Duración"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "Ocultar panel"
   showLabel: "Mostrar panel"
 sliderValueField:
+  decreaseByLabel: "Disminuir en {step}"
+  increaseByLabel: "Aumentar en {step}"
+  presetsLabel: "Valores predefinidos"
+  submitLabel: "Enviar"
+imageScaleField:
+  cancelLabel: "Cancelar"
   decreaseByLabel: "Disminuir en {step}"
   increaseByLabel: "Aumentar en {step}"
   presetsLabel: "Valores predefinidos"

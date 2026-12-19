@@ -1,0 +1,77 @@
+refs:
+  valueButton:
+    eventListeners:
+      click:
+        handler: handleValueClick
+      keydown:
+        handler: handleValueKeyDown
+  previewDialog:
+    eventListeners:
+      close:
+        handler: handlePreviewDialogClose
+  previewOverlay:
+    eventListeners:
+      click:
+        handler: handleOverlayClick
+  form:
+    eventListeners:
+      form-input:
+        handler: handleFormInput
+      form-change:
+        handler: handleFormChange
+      keydown:
+        handler: handleFormKeyDown
+  presetsButton:
+    eventListeners:
+      click:
+        handler: handlePresetsButtonClick
+  stepButton*:
+    eventListeners:
+      hold-repeat:
+        handler: handleStepPress
+  cancelButton:
+    eventListeners:
+      click:
+        handler: handleCancelClick
+  submitButton:
+    eventListeners:
+      click:
+        handler: handleSubmitClick
+styles:
+  "#previewOverlay":
+    user-select: none
+    "-webkit-user-select": none
+    --focus-ring-outline: none
+    --focus-ring-box-shadow: none
+  ".scalePreviewFrame":
+    position: relative
+    box-shadow: 0 0 0 1px var(--border)
+    overflow: hidden
+  ".scalePreviewTransparencyGrid":
+    background-color: "#eef2f7"
+    background-image: 'linear-gradient(45deg, #94a3b8 25%, transparent 25%), linear-gradient(-45deg, #94a3b8 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #94a3b8 75%), linear-gradient(-45deg, transparent 75%, #94a3b8 75%)'
+    background-position: "0 0, 0 12px, 12px -12px, -12px 0"
+    background-repeat: repeat
+    background-size: 24px 24px
+template:
+  - rtgl-view#valueButton role=button tabindex=0 aria-label="${label}" w=f d=h ph=md br=md av=c cur=pointer bw=xs bc=bo h-bc=ac h=32 bgc=su:
+      - rtgl-text s=sm: ${valueText}
+  - $if previewOpen:
+      - rtgl-dialog#previewDialog open layout=fixed bare p=none:
+          - 'div#previewOverlay slot=content style="position: fixed; inset: 0; z-index: 3000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; box-sizing: border-box; background-color: rgba(0, 0, 0, 0.9);"':
+              - 'div#previewFrame.scalePreviewFrame.scalePreviewTransparencyGrid style="${frameStyle}"':
+                  - 'div#previewImage style="${imageWrapperStyle}"':
+                      - rvn-file-image fileId=${fileId} w=f h=f: null
+              - 'rtgl-view#previewControls bgc=bg bw=xs bc=bo br=md p=md g=sm style="width: 360px; max-width: 100%; box-sizing: border-box; flex: 0 0 auto;"':
+                  - rtgl-view d=h av=c w=f g=sm:
+                      - rtgl-text s=sm w=1fg: ${label}
+                      - rtgl-text#previewSize s=sm c=mu-fg: ${sizeText}
+                  - rtgl-form#form autofocus key=${formKey} :form=${form} :defaultValues=${formDefaultValues} w=f:
+                      - rtgl-view slot="scale-controls" d=h av=c w=f g=xs:
+                          - 'rtgl-button#presetsButton sq v=ol s=sm pre=chevronDown aria-label="${presetsLabel}" title="${presetsLabel}"': null
+                          - rtgl-view w=1fg: null
+                          - $for stepButton, i in stepButtons:
+                              - 'rtgl-button#stepButton${i} v=ol s=sm w=44 data-delta=${stepButton.delta} data-hold-repeat=true aria-label="${stepButton.label}" title="${stepButton.label}"': ${stepButton.text}
+                  - rtgl-view d=h g=sm w=f ah=e:
+                      - rtgl-button#cancelButton v=se s=sm: ${cancelLabel}
+                      - rtgl-button#submitButton v=pr s=sm: ${submitLabel}

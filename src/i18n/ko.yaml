@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "{itemName}를 삭제할까요? 이 작업은 되돌릴 수 없어요."
   descriptionLabel: "설명"
   dimensionsLabel: "크기"
+  scaleLabel: "크기"
   duplicateButton: "복제"
   duplicateMenuItem: "복제"
   durationLabel: "길이"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "패널 숨기기"
   showLabel: "패널 표시"
 sliderValueField:
+  decreaseByLabel: "{step}만큼 줄이기"
+  increaseByLabel: "{step}만큼 늘리기"
+  presetsLabel: "프리셋"
+  submitLabel: "확인"
+imageScaleField:
+  cancelLabel: "취소"
   decreaseByLabel: "{step}만큼 줄이기"
   increaseByLabel: "{step}만큼 늘리기"
   presetsLabel: "프리셋"

@@ -1022,6 +1022,7 @@ resourcePages:
   deleteMessage: "{itemName} حذف کریں؟ اسے کالعدم نہیں کیا جا سکتا۔"
   descriptionLabel: "تفصیل"
   dimensionsLabel: "پیمائش"
+  scaleLabel: "پیمانہ"
   duplicateButton: "نقل بنائیں"
   duplicateMenuItem: "نقل بنائیں"
   durationLabel: "دورانیہ"
@@ -1986,6 +1987,12 @@ tabletExplorerPanel:
   hideLabel: "پینل چھپائیں"
   showLabel: "پینل دکھائیں"
 sliderValueField:
+  decreaseByLabel: "{step} کم کریں"
+  increaseByLabel: "{step} بڑھائیں"
+  presetsLabel: "پری سیٹ"
+  submitLabel: "تصدیق کریں"
+imageScaleField:
+  cancelLabel: "منسوخ کریں"
   decreaseByLabel: "{step} کم کریں"
   increaseByLabel: "{step} بڑھائیں"
   presetsLabel: "پری سیٹ"

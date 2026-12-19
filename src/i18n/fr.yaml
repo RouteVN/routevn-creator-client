@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "Supprimer {itemName} ? Cette action est irréversible."
   descriptionLabel: "Description"
   dimensionsLabel: "Dimensions"
+  scaleLabel: "Échelle"
   duplicateButton: "Dupliquer"
   duplicateMenuItem: "Dupliquer"
   durationLabel: "Durée"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "Masquer le panneau"
   showLabel: "Afficher le panneau"
 sliderValueField:
+  decreaseByLabel: "Diminuer de {step}"
+  increaseByLabel: "Augmenter de {step}"
+  presetsLabel: "Préréglages"
+  submitLabel: "Valider"
+imageScaleField:
+  cancelLabel: "Annuler"
   decreaseByLabel: "Diminuer de {step}"
   increaseByLabel: "Augmenter de {step}"
   presetsLabel: "Préréglages"

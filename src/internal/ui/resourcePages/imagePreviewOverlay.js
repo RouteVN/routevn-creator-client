@@ -1,4 +1,5 @@
 import { formatProjectResolutionAspectRatio } from "../../projectResolution.js";
+import { getScaledResourceSize } from "../../resourceScale.js";
 
 export const IMAGE_PREVIEW_DISPLAY_MODE_FIT = "fit";
 export const IMAGE_PREVIEW_DISPLAY_MODE_CANVAS = "canvas";
@@ -68,8 +69,10 @@ export const createImagePreviewImageWrapperStyle = ({
     return "position: absolute; inset: 0;";
   }
 
-  const imageWidth = resolvePositiveNumber(image?.width);
-  const imageHeight = resolvePositiveNumber(image?.height);
+  // At canvas scale the image shows at the size it draws at in the game.
+  const imageSize = getScaledResourceSize(image);
+  const imageWidth = resolvePositiveNumber(imageSize.width);
+  const imageHeight = resolvePositiveNumber(imageSize.height);
   if (!imageWidth || !imageHeight) {
     return "position: absolute; inset: 0;";
   }

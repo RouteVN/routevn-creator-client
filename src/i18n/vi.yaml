@@ -1026,6 +1026,7 @@ resourcePages:
   deleteMessage: "Xóa {itemName}? Không thể hoàn tác thao tác này."
   descriptionLabel: "Mô tả"
   dimensionsLabel: "Kích thước"
+  scaleLabel: "Tỷ lệ"
   duplicateButton: "Nhân bản"
   duplicateMenuItem: "Nhân bản"
   durationLabel: "Thời lượng"
@@ -1990,6 +1991,12 @@ tabletExplorerPanel:
   hideLabel: "Ẩn bảng"
   showLabel: "Hiện bảng"
 sliderValueField:
+  decreaseByLabel: "Giảm {step}"
+  increaseByLabel: "Tăng {step}"
+  presetsLabel: "Thiết lập sẵn"
+  submitLabel: "Áp dụng"
+imageScaleField:
+  cancelLabel: "Hủy"
   decreaseByLabel: "Giảm {step}"
   increaseByLabel: "Tăng {step}"
   presetsLabel: "Thiết lập sẵn"

@@ -25,6 +25,7 @@ import {
 import { toVariableConditionTarget } from "../layoutConditions.js";
 import { requireProjectResolution } from "../projectResolution.js";
 import { withResolvedResourceFileMetadata } from "../resourceFileMetadata.js";
+import { RESOURCE_SCALE_FIELDS } from "../resourceScale.js";
 import {
   resolveSpritesheetAnimationFps,
   resolveSpritesheetSize,
@@ -755,6 +756,7 @@ const constructImageResources = (
       "fileSize",
       "width",
       "height",
+      ...RESOURCE_SCALE_FIELDS,
     ]);
     return result;
   }, {});
@@ -785,6 +787,7 @@ const constructSpritesheetResources = (
         "fileSize",
         "jsonData",
         "animations",
+        ...RESOURCE_SCALE_FIELDS,
       ]);
       const { width, height } = resolveSpritesheetSize(normalizedItem);
       result[spritesheetId].width = width;
@@ -821,6 +824,7 @@ const constructVideoResources = (
       "fileSize",
       "width",
       "height",
+      ...RESOURCE_SCALE_FIELDS,
     ]);
     return result;
   }, {});
@@ -1066,6 +1070,7 @@ const extractCharacterImages = (
           "fileSize",
           "width",
           "height",
+          ...RESOURCE_SCALE_FIELDS,
         ]);
       });
 

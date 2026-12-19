@@ -19,6 +19,12 @@ import {
   shouldStartCollapsedFileExplorer,
 } from "../../internal/ui/resourcePages/media/mediaPageShared.js";
 import { RESOURCE_USAGE_DETAIL_FIELD } from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import {
+  createResourceScaleDetailField,
+  createResourceScaleSlotField,
+  getResourceScale,
+  getResourceScalePreviewImage,
+} from "../../internal/ui/resourcePages/resourceScaleFields.js";
 import { selectImagesPageCopy } from "./support/imagesPageCopy.js";
 
 const AUTO_COLLAPSE_FILE_EXPLORER_ITEM_THRESHOLD =
@@ -76,6 +82,7 @@ const buildDetailFields = (item, { copy, dateTime } = {}) => {
           ? formatDimensions(item.width, item.height, dateTime)
           : "",
     },
+    createResourceScaleDetailField(item, copy, dateTime),
     RESOURCE_USAGE_DETAIL_FIELD,
   ];
 };
@@ -180,6 +187,7 @@ const createEditForm = ({ copy, tagOptions } = {}) => ({
       slot: "image-slot",
       label: copy.imageLabel,
     },
+    createResourceScaleSlotField(copy),
   ],
 });
 
@@ -191,7 +199,7 @@ const {
   updatePendingUpload,
   setSelectedItemId: setBaseSelectedItemId,
   setSelectedFolderId,
-  openEditDialog,
+  openEditDialog: openMediaEditDialog,
   closeEditDialog,
   openFolderNameDialog,
   closeFolderNameDialog,
@@ -308,6 +316,13 @@ const {
     viewData.blockedDeleteFolderId = state.blockedDeleteFolderId;
     viewData.blockedDeleteFolderName =
       state.data?.items?.[state.blockedDeleteFolderId]?.name ?? "";
+    viewData.scaleLabel = copy.scaleLabel;
+    viewData.editScale = state.editScale;
+    viewData.editScaleImage = getResourceScalePreviewImage({
+      item: state.data?.items?.[state.editItemId],
+      uploadResult: state.editUploadResult,
+    });
+    viewData.projectResolution = projectResolution;
     return viewData;
   },
 });
@@ -326,6 +341,7 @@ export const createInitialState = () => ({
   blockedDeleteFolderId: undefined,
   deletingItemIds: [],
   projectResolution: DEFAULT_PROJECT_RESOLUTION,
+  editScale: 1,
 });
 
 export {
@@ -335,7 +351,6 @@ export {
   updatePendingUpload,
   setBaseSelectedItemId as setSelectedItemId,
   setSelectedFolderId,
-  openEditDialog,
   closeEditDialog,
   openFolderNameDialog,
   closeFolderNameDialog,
@@ -507,6 +522,21 @@ export const setProjectResolution = ({ state }, { projectResolution } = {}) => {
     "Project resolution",
   );
 };
+
+// The edit dialog's Scale starts at the image's, and its field changes it
+// outside the form.
+export const openEditDialog = (context, payload = {}) => {
+  openMediaEditDialog(context, payload);
+  context.state.editScale = getResourceScale(
+    context.state.data?.items?.[payload.itemId],
+  );
+};
+
+export const setEditScale = ({ state }, { scale } = {}) => {
+  state.editScale = scale;
+};
+
+export const selectEditScale = ({ state }) => state.editScale;
 
 export const selectFullImagePreviewVisible = ({ state }) =>
   state.fullImagePreviewVisible;
