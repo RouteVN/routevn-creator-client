@@ -3450,6 +3450,9 @@ resourceImport:
   storeLoading: "กำลังโหลดแพ็กเกจทรัพยากร"
   storeEmpty: "ยังไม่มีแพ็กเกจทรัพยากรให้ใช้งาน"
   storeNoResults: "ไม่มีแพ็กเกจทรัพยากรที่ตรงกับการค้นหา"
+  storeNoCategoryResults: "ไม่มีแพ็กเกจทรัพยากรที่ตรงกับหมวดหมู่ที่เลือก"
+  categoriesTitle: "หมวดหมู่"
+  clearCategoriesButton: "ล้างหมวดหมู่"
   searchTitle: "ค้นหา"
   searchPlaceholder: "ค้นหาแพ็กเกจทรัพยากร"
   clearButton: "ล้าง"
@@ -3573,6 +3576,20 @@ resourceImportErrors:
     operation_in_progress: "การดำเนินการนำเข้านี้กำลังทำงานอยู่แล้ว"
     commit_outcome_unknown: "การนำเข้าอาจบันทึกแล้ว แต่การยืนยันถูกขัดจังหวะ รอให้โปรเจกต์ซิงค์เสร็จก่อน แล้วจึงลองอีกครั้งได้อย่างปลอดภัย"
     import_failed: "ไม่สามารถนำเข้าแพ็กเกจได้"
+assetStoreCategories:
+  backgrounds: "ฉากหลัง"
+  characters: "ตัวละคร"
+  itemsProps: "ไอเทมและพร็อพ"
+  uiIcons: "UI และไอคอน"
+  fonts: "ฟอนต์"
+  particles: "ฝุ่นละออง"
+  transitions: "ทรานสิชัน"
+  animations: "แอนิเมชัน"
+  videos: "วิดีโอ"
+  backgroundMusic: "เพลงประกอบ"
+  soundEffects: "เสียงประกอบ"
+  ambience: "เสียงบรรยากาศ"
+  voice: "เสียงพากย์"
 androidBackup:
   title: ข้อมูลสำรองของโปรเจกต์
   settingsTitle: การสำรองข้อมูลในเครื่องบน Android

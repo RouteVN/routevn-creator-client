@@ -78,20 +78,33 @@ const syncFromProps = (deps, props, { reset = false } = {}) => {
   deps.store.syncFromProps({ props, reset });
 };
 
-// Loads the first page of the store, or the page after `cursor`. A response
-// that arrives after a newer request, or after the dialog reopened, is dropped.
+// Loads the first page of the store, or the page after `cursor`, for the
+// search and the categories chosen. A response that arrives after a newer
+// request, or after the dialog reopened, is dropped. A first page that no
+// longer offers a chosen category drops it from the choice; the list, loaded
+// with it, then loads again from its first page, as a cursor continues only
+// the list it came with.
 const loadCatalog = async (deps, { cursor } = {}) => {
   const { appService, store, render } = deps;
   const requestId = generateId();
   store.startCatalogLoad({ requestId, cursor });
   render();
+  const categories = store.selectCatalogCategories();
   try {
     const page = await appService.listAssetStorePacks({
       cursor,
       query: store.selectCatalogQuery(),
+      categories,
     });
     if (store.selectCatalogRequestId() !== requestId) return;
-    store.setCatalogPage({ packs: page.packs, nextCursor: page.nextCursor });
+    store.setCatalogPage({
+      packs: page.packs,
+      nextCursor: page.nextCursor,
+      availableCategories: page.availableCategories,
+    });
+    if (store.selectCatalogCategories().length < categories.length) {
+      return loadCatalog(deps);
+    }
   } catch {
     if (store.selectCatalogRequestId() !== requestId) return;
     store.setCatalogError({ cursor });
@@ -339,6 +352,24 @@ export const handleStoreSearchClear = (deps) => {
   store.setSearchText({ value: "" });
   render();
   searchCatalog(deps, "");
+};
+
+// A category's chip chooses it, or drops it when chosen, and the list loads
+// again from its first page at once. The chip is a button, so Enter and
+// Space press it too.
+export const handleStoreCategoryClick = (deps, payload) => {
+  const { store } = deps;
+  const { categoryId } = payload._event.currentTarget.dataset;
+  store.toggleCatalogCategory({ categoryId });
+  return loadCatalog(deps);
+};
+
+// An empty list with categories chosen offers to clear them, keeping the
+// search.
+export const handleStoreCategoriesClear = (deps) => {
+  const { store } = deps;
+  store.clearCatalogCategories();
+  return loadCatalog(deps);
 };
 
 export const handleCatalogRetry = (deps) => {

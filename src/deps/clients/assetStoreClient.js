@@ -34,6 +34,23 @@ const ASSET_TYPES = Object.freeze([
   "VARIABLES",
   "CONTROLS",
 ]);
+// The categories a pack can be labelled with, in the order the app shows
+// them. A category the store adds later is left out until the app knows it.
+export const ASSET_STORE_CATEGORIES = Object.freeze([
+  "backgrounds",
+  "characters",
+  "itemsProps",
+  "uiIcons",
+  "fonts",
+  "particles",
+  "transitions",
+  "animations",
+  "videos",
+  "backgroundMusic",
+  "soundEffects",
+  "ambience",
+  "voice",
+]);
 
 export class AssetStoreError extends Error {
   constructor(code, message, options) {
@@ -215,8 +232,16 @@ const readAssetCounts = (assetCounts) =>
     isPositiveInteger(assetCounts[assetType]),
   ).map((assetType) => ({ assetType, count: assetCounts[assetType] }));
 
+// Category IDs as the app shows them: those it knows, each once, in its
+// order. A value that is not a list has none.
+const readCategories = (categories) =>
+  Array.isArray(categories)
+    ? ASSET_STORE_CATEGORIES.filter((category) => categories.includes(category))
+    : [];
+
 // The app has no purchases, so it shows and opens free packs only. A card
-// carries the title, summary, cover, asset counts, release date and creator.
+// carries the title, summary, cover, asset counts, categories, release date
+// and creator.
 // The description comes with the pack's details. The creator's avatar comes
 // from `avatarUrls`, which a pack page reads small beside its large cover.
 const readPack = (
@@ -244,6 +269,8 @@ const readPack = (
     summary: typeof data.summary === "string" ? data.summary.trim() : "",
     assetCounts,
     assetCount: assetCounts.reduce((total, { count }) => total + count, 0),
+    // A pack without labels has none.
+    categories: readCategories(data.categories),
     coverUrl: fileUrls.get(data.coverFileId),
     releasedAt: isTimestamp(data.listedAt) ? data.listedAt : undefined,
     creator,
@@ -490,15 +517,27 @@ export const createAssetStoreClient = ({
 
   return {
     // `query` matches pack titles and creator names; empty lists every pack.
-    // `assetTypes` lists packs with assets of any of the types.
-    async listAssetPacks({ cursor, query, assetTypes = [] } = {}) {
+    // `assetTypes` lists packs with assets of any of the types, and
+    // `categories` packs labelled with any of the categories. A cursor
+    // continues only the list it came with, so a change of any of them
+    // starts again from the first page.
+    async listAssetPacks({
+      cursor,
+      query,
+      assetTypes = [],
+      categories = [],
+    } = {}) {
       const trimmedQuery = query?.trim().slice(0, MAX_QUERY_LENGTH);
-      const result = await call("assetStore.listAssetPacks", {
+      const params = {
         query: trimmedQuery ? trimmedQuery : null,
         pricingType: "FREE",
         assetTypes: assetTypes.length > 0 ? assetTypes : null,
         page: { cursor: cursor ?? null, limit: PAGE_LIMIT },
-      });
+      };
+      // An asset store without categories refuses a parameter it does not
+      // know, even null, so `categories` goes out only when one is chosen.
+      if (categories.length > 0) params.categories = [...new Set(categories)];
+      const result = await call("assetStore.listAssetPacks", params);
       if (!Array.isArray(result.items) || !Array.isArray(result.files)) {
         throw unavailable(new Error("Invalid asset pack list."));
       }
@@ -510,6 +549,11 @@ export const createAssetStoreClient = ({
           .map((item) => readPack(item, fileUrls))
           .filter(Boolean),
         nextCursor: isText(result.nextCursor) ? result.nextCursor : undefined,
+        // The first page names the categories that free packs carry,
+        // whatever the search and the categories chosen, so the choice
+        // offers the same ones while they change. Later pages, a store whose
+        // packs have no categories and an older store name none.
+        availableCategories: readCategories(result.availableCategories),
       };
     },
 

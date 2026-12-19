@@ -369,4 +369,24 @@ describe("resource-import-dialog.view", () => {
     );
     expect(viewSource).toContain("handler: handleLoadingCancel");
   });
+
+  it("draws a chosen category chip filled, and lets hover change only a chip that is not chosen", () => {
+    // Native buttons, so the keyboard reaches and presses them.
+    expect(viewSource).toContain(
+      '\'button#storeCategoryChip${i}.categoryChip type=button data-category-id="${category.id}" aria-pressed="${category.selected}"\'',
+    );
+    expect(viewSource).toContain(
+      '\'button#storeCategoryRowChip${i}.categoryChip type=button data-category-id="${category.id}" aria-pressed="${category.selected}"\'',
+    );
+    expect(viewSource).toMatch(
+      /'\.categoryChip\[aria-pressed="false"\]:hover rtgl-tag::part\(surface\)':\n {4}border-color: var\(--accent\)\n/,
+    );
+    expect(viewSource).toMatch(
+      /'\.categoryChip\[aria-pressed="true"\] rtgl-tag::part\(surface\)':\n {4}background-color: var\(--accent\)\n {4}border-color: var\(--accent\)\n {4}color: var\(--accent-foreground\)/,
+    );
+    expect(viewSource).not.toMatch(/\.categoryChip:hover/);
+    expect(viewSource).toMatch(
+      /"\.categoryChip:focus-visible":\n {4}outline: "2px solid var\(--ring\)"/,
+    );
+  });
 });

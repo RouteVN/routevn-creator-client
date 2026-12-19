@@ -34,6 +34,8 @@ import {
   handleResourceSelectionKeyDown,
   handleResourceSelectionToggle,
   handleSelectionToggleAll,
+  handleStoreCategoriesClear,
+  handleStoreCategoryClick,
   handleStoreSearchButtonClick,
   handleStoreSearchClear,
   handleStoreSearchInput,
@@ -527,6 +529,7 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.appService.listAssetStorePacks).toHaveBeenCalledWith({
       cursor: undefined,
       query: "",
+      categories: [],
     });
     expect(state.step).toBe("store");
     expect(state.catalog).toMatchObject({
@@ -586,6 +589,7 @@ describe("resource-import-dialog asset store", () => {
       expect(deps.appService.listAssetStorePacks).toHaveBeenCalledWith({
         cursor: undefined,
         query: "forest",
+        categories: [],
       });
       // The search waiting for typing to settle never runs.
       await vi.advanceTimersByTimeAsync(300);
@@ -614,6 +618,7 @@ describe("resource-import-dialog asset store", () => {
       expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
         cursor: undefined,
         query: "dragon",
+        categories: [],
       });
 
       // Submitting the search already shown only closes the popover.
@@ -632,6 +637,7 @@ describe("resource-import-dialog asset store", () => {
       expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
         cursor: undefined,
         query: "",
+        categories: [],
       });
       await vi.advanceTimersByTimeAsync(300);
       expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(3);
@@ -662,6 +668,7 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
       cursor: "c2",
       query: "",
+      categories: [],
     });
     expect(state.catalog.status).toBe("ready");
     expect(state.catalog.packs.map((pack) => pack.id)).toEqual([
@@ -1261,6 +1268,7 @@ describe("resource-import-dialog asset store", () => {
       expect(deps.appService.listAssetStorePacks).toHaveBeenCalledWith({
         cursor: undefined,
         query: "transition",
+        categories: [],
       });
       expect(state.searchText).toBe("transition ");
 
@@ -1301,6 +1309,7 @@ describe("resource-import-dialog asset store", () => {
       expect(deps.appService.listAssetStorePacks).toHaveBeenCalledWith({
         cursor: undefined,
         query: "",
+        categories: [],
       });
       expect(state.catalog).toMatchObject({ query: "", status: "ready" });
       expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["all"]);
@@ -1315,6 +1324,7 @@ describe("resource-import-dialog asset store", () => {
       expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
         cursor: undefined,
         query: "dragon",
+        categories: [],
       });
       closeDialog(deps);
       openDialog(deps);
@@ -1347,6 +1357,7 @@ describe("resource-import-dialog asset store", () => {
       expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
         cursor: undefined,
         query: "",
+        categories: [],
       });
       closeDialog(deps);
     }
@@ -2426,5 +2437,260 @@ describe("resource-import-dialog from a URL", () => {
       "Asset Store",
     );
     expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("resource-import-dialog store categories", () => {
+  // A chip's click: a button with the category's ID.
+  const pressChip = (deps, categoryId) =>
+    handleStoreCategoryClick(deps, {
+      _event: { currentTarget: { dataset: { categoryId } } },
+    });
+
+  it("loads the list again from its first page with the categories chosen, and keeps them while paging", async () => {
+    const { state, deps } = createStoreDeps();
+    const offered = ["backgrounds", "characters", "voice"];
+    deps.appService.listAssetStorePacks
+      .mockResolvedValueOnce({
+        packs: [storePack("pack-1")],
+        nextCursor: "c2",
+        availableCategories: offered,
+      })
+      .mockResolvedValueOnce({
+        packs: [storePack("pack-2")],
+        nextCursor: "c3",
+        availableCategories: offered,
+      })
+      .mockResolvedValueOnce({ packs: [storePack("pack-3")] })
+      .mockResolvedValueOnce({
+        packs: [storePack("pack-1")],
+        availableCategories: offered,
+      });
+
+    openDialog(deps);
+    await settle();
+    expect(state.catalog.availableCategories).toEqual(offered);
+
+    const loading = pressChip(deps, "voice");
+    // The list empties at once, for the first page of the new choice.
+    expect(state.catalog).toMatchObject({
+      status: "loading",
+      packs: [],
+      nextCursor: undefined,
+      categories: ["voice"],
+    });
+    await loading;
+    expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: undefined,
+      query: "",
+      categories: ["voice"],
+    });
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["pack-2"]);
+
+    // The next page is for the same choice.
+    await handleLoadMorePacks(deps);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: "c3",
+      query: "",
+      categories: ["voice"],
+    });
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual([
+      "pack-2",
+      "pack-3",
+    ]);
+    expect(state.catalog.availableCategories).toEqual(offered);
+
+    // Pressing it again drops it, and every pack shows again.
+    await pressChip(deps, "voice");
+    expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: undefined,
+      query: "",
+      categories: [],
+    });
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(4);
+  });
+
+  it("searches within the categories chosen", async () => {
+    vi.useFakeTimers();
+    try {
+      const { deps } = createStoreDeps();
+      deps.appService.listAssetStorePacks.mockResolvedValue({
+        packs: [],
+        availableCategories: ["backgrounds", "characters"],
+      });
+      const cleanup = handleBeforeMount(deps);
+      openDialog(deps);
+      await vi.runAllTimersAsync();
+      await pressChip(deps, "characters");
+
+      handleStoreSearchInput(deps, { _event: { detail: { value: "forest" } } });
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+        cursor: undefined,
+        query: "forest",
+        categories: ["characters"],
+      });
+      cleanup();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops a page for a choice that another chip press replaced", async () => {
+    const { state, deps } = createStoreDeps();
+    const offered = ["backgrounds", "characters"];
+    const stale = deferred();
+    deps.appService.listAssetStorePacks
+      .mockResolvedValueOnce({ packs: [], availableCategories: offered })
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce({
+        packs: [storePack("both")],
+        availableCategories: offered,
+      });
+
+    openDialog(deps);
+    await settle();
+    pressChip(deps, "backgrounds");
+    await pressChip(deps, "characters");
+    stale.resolve({
+      packs: [storePack("backgrounds-only")],
+      availableCategories: offered,
+    });
+    await settle();
+
+    expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: undefined,
+      query: "",
+      categories: ["backgrounds", "characters"],
+    });
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["both"]);
+  });
+
+  it("drops a chosen category the store no longer offers and loads the list again without it", async () => {
+    const { state, deps } = createStoreDeps();
+    deps.appService.listAssetStorePacks
+      .mockResolvedValueOnce({
+        packs: [],
+        availableCategories: ["backgrounds", "characters"],
+      })
+      .mockResolvedValueOnce({
+        packs: [storePack("backgrounds-1")],
+        availableCategories: ["backgrounds", "characters"],
+      })
+      // Packs labelled Backgrounds were taken down in the meantime.
+      .mockResolvedValueOnce({
+        packs: [storePack("for-both")],
+        nextCursor: "for-both-2",
+        availableCategories: ["characters"],
+      })
+      .mockResolvedValueOnce({
+        packs: [storePack("characters-1")],
+        nextCursor: "characters-2",
+        availableCategories: ["characters"],
+      });
+
+    openDialog(deps);
+    await settle();
+    await pressChip(deps, "backgrounds");
+    await pressChip(deps, "characters");
+
+    // The page for both came with a cursor for both, so the list loads again
+    // for the choice that is left.
+    expect(
+      deps.appService.listAssetStorePacks.mock.calls.map(
+        ([request]) => request.categories,
+      ),
+    ).toEqual([
+      [],
+      ["backgrounds"],
+      ["backgrounds", "characters"],
+      ["characters"],
+    ]);
+    expect(state.catalog).toMatchObject({
+      categories: ["characters"],
+      nextCursor: "characters-2",
+    });
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual([
+      "characters-1",
+    ]);
+  });
+
+  it("lists every pack again when the store no longer offers any chosen category", async () => {
+    const { state, deps } = createStoreDeps();
+    deps.appService.listAssetStorePacks
+      .mockResolvedValueOnce({ packs: [], availableCategories: ["voice"] })
+      // The last pack labelled Voice was taken down in the meantime.
+      .mockResolvedValueOnce({ packs: [], availableCategories: [] })
+      .mockResolvedValueOnce({ packs: [storePack("any")] });
+
+    openDialog(deps);
+    await settle();
+    await pressChip(deps, "voice");
+
+    // The choice matched no pack; with nothing left in it, every pack shows.
+    expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: undefined,
+      query: "",
+      categories: [],
+    });
+    expect(state.catalog).toMatchObject({
+      status: "ready",
+      categories: [],
+      availableCategories: [],
+    });
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["any"]);
+  });
+
+  it("clears the categories from an empty list, keeping the search", async () => {
+    vi.useFakeTimers();
+    try {
+      const { state, deps } = createStoreDeps();
+      deps.appService.listAssetStorePacks.mockResolvedValue({
+        packs: [],
+        availableCategories: ["voice"],
+      });
+      const cleanup = handleBeforeMount(deps);
+      openDialog(deps);
+      await vi.runAllTimersAsync();
+      handleStoreSearchInput(deps, { _event: { detail: { value: "rain" } } });
+      await vi.advanceTimersByTimeAsync(300);
+      await pressChip(deps, "voice");
+
+      await handleStoreCategoriesClear(deps);
+
+      expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+        cursor: undefined,
+        query: "rain",
+        categories: [],
+      });
+      expect(state.catalog.categories).toEqual([]);
+      cleanup();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens again on every category, as it opens on no search", async () => {
+    const { state, deps } = createStoreDeps();
+    deps.appService.listAssetStorePacks.mockResolvedValue({
+      packs: [],
+      availableCategories: ["backgrounds"],
+    });
+    openDialog(deps);
+    await settle();
+    await pressChip(deps, "backgrounds");
+
+    closeDialog(deps);
+    openDialog(deps);
+    expect(state.catalog.availableCategories).toEqual([]);
+    await settle();
+
+    expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: undefined,
+      query: "",
+      categories: [],
+    });
+    expect(state.catalog.availableCategories).toEqual(["backgrounds"]);
   });
 });

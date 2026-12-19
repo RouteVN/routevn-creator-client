@@ -52,6 +52,19 @@ refs:
     eventListeners:
       click:
         handler: handleStoreSearchSubmit
+  # The category chips in the side panel, and in the row phones show instead.
+  storeCategoryChip*:
+    eventListeners:
+      click:
+        handler: handleStoreCategoryClick
+  storeCategoryRowChip*:
+    eventListeners:
+      click:
+        handler: handleStoreCategoryClick
+  storeCategoriesClearButton:
+    eventListeners:
+      click:
+        handler: handleStoreCategoriesClear
   packGrid:
     eventListeners:
       click:
@@ -267,6 +280,37 @@ styles:
   ".licenseHintTrigger:focus-visible":
     outline: "2px solid var(--ring)"
     outline-offset: 2px
+  # A category's chip is a button around a tag, drawn as the resource pages'
+  # tag filter draws its tags: outlined, and filled while chosen, with a
+  # check. Hover changes the border of a chip that is not chosen, and leaves
+  # a chosen one as it is.
+  ".categoryChip":
+    appearance: none
+    background: transparent
+    border: none
+    border-radius: var(--border-radius-md)
+    cursor: pointer
+    display: inline-flex
+    flex: 0 0 auto
+    font: inherit
+    margin: 0
+    padding: 0
+  ".categoryChip rtgl-tag":
+    --tag-border-radius: var(--border-radius-md)
+    cursor: pointer
+  ".categoryChip rtgl-tag::part(surface)":
+    background-color: transparent
+    border-color: var(--border)
+    color: var(--foreground)
+  '.categoryChip[aria-pressed="false"]:hover rtgl-tag::part(surface)':
+    border-color: var(--accent)
+  '.categoryChip[aria-pressed="true"] rtgl-tag::part(surface)':
+    background-color: var(--accent)
+    border-color: var(--accent)
+    color: var(--accent-foreground)
+  ".categoryChip:focus-visible":
+    outline: "2px solid var(--ring)"
+    outline-offset: 2px
   # Back arrows point toward the inline start.
   "#packBackButton:dir(rtl), #characterBackButton:dir(rtl), #creatorBackButton:dir(rtl), #selectionBackButton:dir(rtl)":
     transform: scaleX(-1)
@@ -310,6 +354,29 @@ template:
                       - rtgl-view d=v w=f g=sm:
                           - rtgl-text: ${catalog.searchTitle}
                           - 'rtgl-input#storeSearchInput s=sm w=f placeholder="${catalog.searchLabel}" aria-label="${catalog.searchLabel}" value=${catalog.searchText}': null
+                      # The categories the store's packs carry, each a chip
+                      # that chooses it; none show when they carry none.
+                      - $if catalog.hasCategories:
+                          - 'rtgl-view#storeCategories d=v w=f g=sm role=group aria-label="${catalog.categoriesTitle}"':
+                              - rtgl-text: ${catalog.categoriesTitle}
+                              - rtgl-view d=h w=f g=sm wrap:
+                                  - $for category, i in catalog.categories:
+                                      - 'button#storeCategoryChip${i}.categoryChip type=button data-category-id="${category.id}" aria-pressed="${category.selected}"':
+                                          - $if category.selected:
+                                              - rtgl-tag pre=check: ${category.label}
+                                            $else:
+                                              - rtgl-tag: ${category.label}
+                  # Phones have no side panel: the same chips sit in a row
+                  # under the header, which scrolls sideways and stays in
+                  # place while the packs scroll.
+                  - $if catalog.hasCategories:
+                      - 'rtgl-view#storeCategoryRow hide md-show d=h w=f g=sm ph=lg pt=lg pb=xs sh role=group aria-label="${catalog.categoriesTitle}" style="flex: 0 0 auto; box-sizing: border-box;"':
+                          - $for category, i in catalog.categories:
+                              - 'button#storeCategoryRowChip${i}.categoryChip type=button data-category-id="${category.id}" aria-pressed="${category.selected}"':
+                                  - $if category.selected:
+                                      - rtgl-tag pre=check: ${category.label}
+                                    $else:
+                                      - rtgl-tag: ${category.label}
                   - 'rtgl-view d=v w=1fg md-w=f h=f md-h=1fg sv sbv=touch g=lg p=lg bwl=xs md-bwl=none bc=bo style="min-width: 0; min-height: 0; box-sizing: border-box;"':
                       - $if catalog.isCatalogLoading:
                           - rtgl-view w=f h=180 av=c ah=c role=status aria-live=polite:
@@ -318,8 +385,10 @@ template:
                           - rtgl-view w=f h=180 av=c ah=c:
                               - rtgl-text c=mu-fg: ${catalog.catalogEmptyLabel}
                       - $if catalog.isNoResults:
-                          - rtgl-view w=f h=180 av=c ah=c:
-                              - rtgl-text c=mu-fg: ${catalog.noResultsLabel}
+                          - rtgl-view#storeNoResults w=f h=180 d=v av=c ah=c g=md:
+                              - rtgl-text c=mu-fg ta=c: ${catalog.noResultsLabel}
+                              - $if catalog.canClearCategories:
+                                  - rtgl-button#storeCategoriesClearButton v=se: ${catalog.clearCategoriesLabel}
                       - $if catalog.packs.length > 0:
                           - rtgl-grid#packGrid cols=4 xl-cols=3 lg-cols=2 sm-cols=2 g=lg sm-g=md w=f:
                               - $for pack in catalog.packs:
@@ -441,6 +510,10 @@ template:
                                           - $if pack.creatorAvatarUrl:
                                               - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
                                           - rtgl-text c=pr: ${pack.creatorName}
+                                  - $if pack.categories:
+                                      - rtgl-view#packCategories d=v g=xs:
+                                          - rtgl-text s=sm c=mu-fg: ${pack.categoriesLabel}
+                                          - rtgl-text: ${pack.categories}
                                   - $if pack.versionName:
                                       - rtgl-view d=v g=xs:
                                           - rtgl-text s=sm c=mu-fg: ${pack.versionLabel}
