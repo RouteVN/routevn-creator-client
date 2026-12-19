@@ -1,0 +1,295 @@
+---
+title: Asset Store Categories
+description: Shows the Asset Store's category chips beside the search, choosing categories to reload the packs from the first page, the empty list with Clear Categories, and the choice reset when the store opens again. VT runs offline, so the store's pack list is answered by a stand-in that filters packs by category.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Covers the Asset Store's categories.
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: keypress
+    key: g
+  - action: wait
+    ms: 120
+  - action: keypress
+    key: i
+  - action: waitFor
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog rtgl-dialog#dialog[open] #dialogCloseButton"
+    state: visible
+    timeoutMs: 5000
+  # Offline, the store cannot load its packs.
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #catalogRetryButton"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: hidden
+    selector: "rvn-resource-import-dialog #storeCategories"
+  # A stand-in store: five packs, each carrying some categories, and on the
+  # first page the categories they carry, in the app's order. It keeps every
+  # request so the steps below can check what the dialog asked for.
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - |
+        (() => {
+          const deepQuery = (root, selector) => {
+            const direct = root.querySelector(selector);
+            if (direct) return direct;
+            for (const node of root.querySelectorAll('*')) {
+              const found = node.shadowRoot && deepQuery(node.shadowRoot, selector);
+              if (found) return found;
+            }
+          };
+          const dialog = deepQuery(document, 'rvn-resource-import-dialog');
+          const creator = { id: 'creator-one', name: 'Makkuro Studio' };
+          const packs = [
+            ['pack-starter', 'Makkuro Starter Kit', 'Day and night backgrounds, and Makkuro with three expressions.', ['backgrounds', 'characters']],
+            ['pack-sprites', 'Makkuro Character Sprites', 'Makkuro with neutral, smiling and speaking expressions.', ['characters']],
+            ['pack-backgrounds', 'Makkuro Backgrounds', 'A lecture hall, forests and skies, by day and by night.', ['backgrounds']],
+            ['pack-music', 'Makkuro Music & Sounds', 'Happy and gloomy themes, with footsteps and night ambience.', ['backgroundMusic', 'soundEffects', 'ambience']],
+            ['pack-effects', 'Makkuro Night Effects', 'Fireflies and a moonlit wipe for night scenes.', ['particles', 'transitions']],
+          ].map(([id, title, summary, categories]) => ({
+            id,
+            title,
+            summary,
+            categories,
+            assetCounts: [{ assetType: 'IMAGES', count: 3 }],
+            assetCount: 3,
+            creator,
+          }));
+          window.vtAssetStoreRequests = [];
+          dialog.deps.appService.listAssetStorePacks = async ({ cursor, query, categories }) => {
+            window.vtAssetStoreRequests.push({ cursor, query, categories });
+            const words = query.toLowerCase();
+            const matching = packs.filter(
+              (pack) =>
+                (categories.length === 0 || pack.categories.some((category) => categories.includes(category))) &&
+                pack.title.toLowerCase().includes(words),
+            );
+            return {
+              packs: matching,
+              nextCursor: undefined,
+              availableCategories: cursor === undefined
+                ? ['backgrounds', 'characters', 'particles', 'transitions', 'backgroundMusic', 'soundEffects', 'ambience']
+                : [],
+            };
+          };
+          return true;
+        })()
+    value: true
+  - action: select
+    selector: "rvn-resource-import-dialog #catalogRetryButton"
+    steps:
+      - action: click
+  # Before: every pack, with the categories they carry beside the search and
+  # none chosen.
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='ambience']"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-effects']"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: hidden
+    selector: "rvn-resource-import-dialog #storeCategories button[aria-pressed='true']"
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "JSON.stringify(window.vtAssetStoreRequests)"
+    value: '[{"query":"","categories":[]}]'
+  - action: screenshot
+  # Choosing Characters, then Backgrounds, reloads the packs from the first
+  # page with both categories.
+  - action: select
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='characters']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='characters'][aria-pressed='true']"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-backgrounds']"
+    state: detached
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='backgrounds']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='backgrounds'][aria-pressed='true']"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-backgrounds']"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: hidden
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-music']"
+  - action: assert
+    type: hidden
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-effects']"
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "JSON.stringify(window.vtAssetStoreRequests.slice(1))"
+    value: '[{"query":"","categories":["characters"]},{"query":"","categories":["backgrounds","characters"]}]'
+  - action: move
+    x: 1300
+    y: 870
+  - action: screenshot
+  # No pack in Ambience matches the search: the list offers Clear
+  # Categories.
+  - action: select
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='backgrounds']"
+    steps:
+      - action: click
+  - action: select
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='characters']"
+    steps:
+      - action: click
+  - action: select
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='ambience']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-music']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-resource-import-dialog #storeSearchInput input"
+    steps:
+      - action: write
+        value: sprites
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #storeCategoriesClearButton"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: text
+    selector: "rvn-resource-import-dialog #storeNoResults"
+    value: No asset packs match the selected categories.
+  - action: screenshot
+  # Clear Categories keeps the search and shows every pack that matches it.
+  - action: select
+    selector: "rvn-resource-import-dialog #storeCategoriesClearButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-sprites']"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: hidden
+    selector: "rvn-resource-import-dialog #storeCategories button[aria-pressed='true']"
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "JSON.stringify(window.vtAssetStoreRequests.at(-1))"
+    value: '{"query":"sprites","categories":[]}'
+  - action: move
+    x: 1300
+    y: 870
+  - action: screenshot
+  # Opening the store again starts with no categories chosen.
+  - action: select
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='characters']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #storeCategories button[data-category-id='characters'][aria-pressed='true']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-resource-import-dialog #dialogCloseButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog rtgl-dialog#dialog[open]"
+    state: detached
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-effects']"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: hidden
+    selector: "rvn-resource-import-dialog #storeCategories button[aria-pressed='true']"
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "JSON.stringify(window.vtAssetStoreRequests.at(-1))"
+    value: '{"query":"","categories":[]}'
+---

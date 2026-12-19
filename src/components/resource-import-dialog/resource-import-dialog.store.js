@@ -37,6 +37,10 @@ const FIRST_STEP_BY_SOURCE = Object.freeze({
 const createCatalogState = () => ({
   status: "idle",
   query: "",
+  // The categories chosen, in the order the choice shows them, and those it
+  // offers: the ones the store's first page named.
+  categories: [],
+  availableCategories: [],
   packs: [],
   nextCursor: undefined,
   requestId: undefined,
@@ -554,6 +558,19 @@ export const setCatalogQuery = ({ state }, { query } = {}) => {
   state.catalog.query = query;
 };
 
+// A category's chip chooses it, or drops it when chosen; the store then
+// reloads from its first page. The choice keeps the chips' order.
+export const toggleCatalogCategory = ({ state }, { categoryId } = {}) => {
+  const { categories, availableCategories } = state.catalog;
+  state.catalog.categories = availableCategories.filter((id) =>
+    id === categoryId ? !categories.includes(id) : categories.includes(id),
+  );
+};
+
+export const clearCatalogCategories = ({ state }) => {
+  state.catalog.categories = [];
+};
+
 // A first page replaces the list; a cursor appends the next page to it.
 export const startCatalogLoad = ({ state }, { requestId, cursor } = {}) => {
   state.catalog.status = "loading";
@@ -566,7 +583,18 @@ export const startCatalogLoad = ({ state }, { requestId, cursor } = {}) => {
   }
 };
 
-export const setCatalogPage = ({ state }, { packs, nextCursor } = {}) => {
+// A first page also names the categories to offer. A chosen category it no
+// longer names is dropped from the choice.
+export const setCatalogPage = (
+  { state },
+  { packs, nextCursor, availableCategories = [] } = {},
+) => {
+  if (!state.catalog.loadingMore) {
+    state.catalog.availableCategories = availableCategories;
+    state.catalog.categories = state.catalog.categories.filter((id) =>
+      availableCategories.includes(id),
+    );
+  }
   state.catalog.status = "ready";
   state.catalog.requestId = undefined;
   state.catalog.loadingMore = false;
@@ -623,6 +651,7 @@ export const startOpeningPack = ({ state }, { operationId, pack } = {}) => {
     coverUrl: pack.coverUrl,
     assetCounts: pack.assetCounts,
     assetCount: pack.assetCount,
+    categories: pack.categories,
     creator: pack.creator,
     description: [],
     releasedAt: pack.releasedAt,
@@ -1006,6 +1035,7 @@ export const selectIsSoundAsset = ({ state }, { sourceId } = {}) =>
 export const selectSearchPopoverFocusPending = ({ state }) =>
   state.searchPopover.isOpen && state.searchPopover.focusPending;
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
+export const selectCatalogCategories = ({ state }) => state.catalog.categories;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
 export const selectCatalogFailedCursor = ({ state }) =>
@@ -1151,9 +1181,14 @@ const getCreatorViewData = ({ state, copy }) => {
   };
 };
 
-const getCatalogViewData = ({ state, copy }) => {
+// A category's name, as its chip and a pack's page show it.
+const getCategoryLabel = (categoryCopy, id) => categoryCopy[id] ?? id;
+
+const getCatalogViewData = ({ state, copy, categoryCopy }) => {
   const { catalog } = state;
-  const isFiltered = catalog.query !== "";
+  const isSearched = catalog.query !== "";
+  const hasChosenCategories = catalog.categories.length > 0;
+  const isFiltered = isSearched || hasChosenCategories;
   return {
     storeTitle: copy.storeTitle ?? "Asset Store",
     isCatalogLoading: catalog.status === "loading" && !catalog.loadingMore,
@@ -1163,14 +1198,29 @@ const getCatalogViewData = ({ state, copy }) => {
     // The phone search button and popover work like the resource pages'
     // filter: the button is filled while a search narrows the list, and
     // Clear is off when there is nothing to clear.
-    searchButtonVariant: isFiltered ? "pr" : "ol",
+    searchButtonVariant: isSearched ? "pr" : "ol",
     clearSearchLabel: copy.clearButton ?? "Clear",
-    clearSearchDisabled: state.searchText === "" && !isFiltered,
+    clearSearchDisabled: state.searchText === "" && !isSearched,
+    // A chip for each category the store's packs carry, pressed while it is
+    // chosen; none when they carry none.
+    categoriesTitle: copy.categoriesTitle ?? "Categories",
+    hasCategories: catalog.availableCategories.length > 0,
+    categories: catalog.availableCategories.map((id) => ({
+      id,
+      label: getCategoryLabel(categoryCopy, id),
+      selected: catalog.categories.includes(id),
+    })),
     isCatalogEmpty:
       catalog.status === "ready" && catalog.packs.length === 0 && !isFiltered,
     isNoResults:
       catalog.status === "ready" && catalog.packs.length === 0 && isFiltered,
-    noResultsLabel: copy.storeNoResults ?? "No asset packs match your search.",
+    noResultsLabel: hasChosenCategories
+      ? (copy.storeNoCategoryResults ??
+        "No asset packs match the selected categories.")
+      : (copy.storeNoResults ?? "No asset packs match your search."),
+    // An empty list with categories chosen offers to clear them.
+    canClearCategories: hasChosenCategories,
+    clearCategoriesLabel: copy.clearCategoriesButton ?? "Clear Categories",
     isCatalogFailed: catalog.status === "error",
     catalogLoadingLabel: copy.storeLoading ?? "Loading asset packs",
     catalogEmptyLabel: copy.storeEmpty ?? "No asset packs are available yet.",
@@ -1234,11 +1284,14 @@ const getPackGroups = ({
   return groups;
 };
 
-const getPackViewData = ({ state, copy, dateTime }) => {
+const getPackViewData = ({ state, copy, categoryCopy, dateTime }) => {
   const { pack } = state;
   if (!pack) return undefined;
   const formatDay = (epochMs) =>
     epochMs === undefined ? undefined : formatCalendarDate(epochMs, dateTime);
+  const categoryLabels = (pack.categories ?? []).map((id) =>
+    getCategoryLabel(categoryCopy, id),
+  );
   return {
     id: pack.id,
     title: pack.title,
@@ -1248,6 +1301,13 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     creatorName: pack.creator.name,
     creatorAvatarUrl: pack.creator.avatarUrl,
     versionName: pack.versionName,
+    // The pack's categories as one line, such as "Backgrounds, Characters",
+    // or undefined for a pack without any.
+    categories:
+      categoryLabels.length > 0
+        ? formatList(categoryLabels, dateTime)
+        : undefined,
+    categoriesLabel: copy.categoriesTitle ?? "Categories",
     released: formatDay(pack.releasedAt),
     updated: formatDay(pack.updatedAt),
     // `{ name, url, summary }`, as the store client reads it.
@@ -1279,6 +1339,7 @@ const getPackViewData = ({ state, copy, dateTime }) => {
 
 export const selectViewData = ({ state, i18n = {} }) => {
   const copy = i18n.resourceImport ?? {};
+  const categoryCopy = i18n.assetStoreCategories ?? {};
   const plan = state.plan;
   const warnings = (plan?.warnings ?? []).filter(
     (warning) => warning.code !== "name_conflict",
@@ -1441,9 +1502,14 @@ export const selectViewData = ({ state, i18n = {} }) => {
     defaultValues: state.reviewValues,
     formContext: state.reviewValues,
     errorMessage: state.error?.message,
-    catalog: getCatalogViewData({ state, copy }),
+    catalog: getCatalogViewData({ state, copy, categoryCopy }),
     searchPopover: state.searchPopover,
-    pack: getPackViewData({ state, copy, dateTime: i18n.dateTime }),
+    pack: getPackViewData({
+      state,
+      copy,
+      categoryCopy,
+      dateTime: i18n.dateTime,
+    }),
     licenseHint: state.licenseHint,
     isAssetPreviewOpen: previewResource !== undefined,
     assetPreview: previewResource && {

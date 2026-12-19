@@ -1,10 +1,24 @@
+import { readdirSync, readFileSync } from "node:fs";
+import yaml from "js-yaml";
 import { describe, expect, it, vi } from "vitest";
 import {
+  ASSET_STORE_CATEGORIES,
   createAssetStoreClient,
   resolveAssetStoreRpcUrl,
 } from "../../src/deps/clients/assetStoreClient.js";
 
 const RPC_URL = "http://127.0.0.1:3100/asset-store/rpc";
+
+// Every app locale's catalog, by locale.
+const I18N_DIR = new URL("../../src/i18n/", import.meta.url);
+const LOCALE_CATALOGS = Object.fromEntries(
+  readdirSync(I18N_DIR)
+    .filter((name) => name.endsWith(".yaml"))
+    .map((name) => [
+      name.replace(/\.yaml$/, ""),
+      yaml.load(readFileSync(new URL(name, I18N_DIR), "utf8")),
+    ]),
+);
 
 const creator = {
   id: "Cr8rCreatorOne01",
@@ -247,6 +261,7 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackOne00001",
           summary: "Hand-drawn forest backgrounds.",
           ...packCounts,
+          categories: [],
           coverUrl: "https://files.example/FiPackCover00001",
           releasedAt: 1786492800000,
           creator: {
@@ -257,6 +272,7 @@ describe("assetStoreClient", () => {
         },
       ],
       nextCursor: "cursor-2",
+      availableCategories: [],
     });
   });
 
@@ -275,7 +291,11 @@ describe("assetStoreClient", () => {
       cursor: null,
       limit: 20,
     });
-    expect(page).toEqual({ packs: [], nextCursor: undefined });
+    expect(page).toEqual({
+      packs: [],
+      nextCursor: undefined,
+      availableCategories: [],
+    });
   });
 
   it("sends a trimmed search query of at most 100 characters", async () => {
@@ -314,6 +334,130 @@ describe("assetStoreClient", () => {
 
     expect(sentAssetTypes(0)).toEqual(["IMAGES", "SOUNDS"]);
     expect(sentAssetTypes(1)).toBeNull();
+  });
+
+  it("sends the chosen categories, each once, and leaves the parameter out when none is chosen", async () => {
+    const { client, fetchImpl } = createClient(() =>
+      rpcResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { items: [], files: [], nextCursor: null },
+      }),
+    );
+    const sentParams = (call) =>
+      JSON.parse(fetchImpl.mock.calls[call][1].body).params;
+
+    await client.listAssetPacks({
+      cursor: "cursor-2",
+      categories: ["characters", "backgrounds", "characters"],
+    });
+    await client.listAssetPacks({ categories: [] });
+    await client.listAssetPacks();
+
+    expect(sentParams(0)).toEqual({
+      query: null,
+      pricingType: "FREE",
+      assetTypes: null,
+      categories: ["characters", "backgrounds"],
+      page: { cursor: "cursor-2", limit: 20 },
+    });
+    // An asset store without categories refuses the parameter, even null.
+    expect(sentParams(1)).not.toHaveProperty("categories");
+    expect(sentParams(2)).not.toHaveProperty("categories");
+  });
+
+  it("reads the categories the first page offers: those the app knows, each once, in its order", async () => {
+    const pages = [
+      {
+        availableCategories: [
+          "voice",
+          "backgrounds",
+          "laterCategory",
+          "characters",
+          "backgrounds",
+          7,
+        ],
+      },
+      // Later pages, and an asset store without categories, name none.
+      {},
+      { availableCategories: null },
+      { availableCategories: "backgrounds" },
+    ];
+    let call = 0;
+    const { client } = createClient(() =>
+      rpcResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { items: [], files: [], nextCursor: null, ...pages[call++] },
+      }),
+    );
+
+    const offered = [];
+    for (let index = 0; index < pages.length; index += 1) {
+      offered.push((await client.listAssetPacks()).availableCategories);
+    }
+
+    expect(offered).toEqual([
+      ["backgrounds", "characters", "voice"],
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  it("reads a pack's categories on its card and its page: those the app knows, in its order", async () => {
+    const categories = ["soundEffects", "laterCategory", "backgrounds"];
+    const { client } = createClient(({ method }) =>
+      rpcResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result:
+          method === "assetStore.listAssetPacks"
+            ? {
+                items: [
+                  packItem("AsPkPackOne00001", { categories }),
+                  packItem("AsPkPackTwo00001"),
+                  packItem("AsPkPackThree001", { categories: "voice" }),
+                ],
+                files,
+                nextCursor: null,
+              }
+            : {
+                assetPack: {
+                  id: "AsPkPackOne00001",
+                  data: packItem("AsPkPackOne00001", { categories }).data,
+                },
+                creator,
+                files,
+                manifest,
+                mediaFiles,
+              },
+      }),
+    );
+
+    const { packs } = await client.listAssetPacks();
+    const pack = await client.getAssetPackById({
+      assetPackId: "AsPkPackOne00001",
+    });
+
+    // A pack without labels, or with a value that is not a list, has none.
+    expect(packs.map((card) => card.categories)).toEqual([
+      ["backgrounds", "soundEffects"],
+      [],
+      [],
+    ]);
+    expect(pack.categories).toEqual(["backgrounds", "soundEffects"]);
+  });
+
+  it("names every category it knows in every language", () => {
+    for (const [locale, catalog] of Object.entries(LOCALE_CATALOGS)) {
+      for (const category of ASSET_STORE_CATEGORIES) {
+        expect(
+          catalog.assetStoreCategories[category],
+          `${locale}: ${category}`,
+        ).toMatch(/\S/);
+      }
+    }
   });
 
   it("drops paid and malformed packs and images without a usable URL", async () => {
@@ -355,6 +499,7 @@ describe("assetStoreClient", () => {
         title: "Pack AsPkNoCover00001",
         summary: "",
         ...packCounts,
+        categories: [],
         coverUrl: undefined,
         releasedAt: 1786492800000,
         creator: { id: creator.id, name: creator.name, avatarUrl: undefined },
@@ -951,6 +1096,7 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackTwo00001",
           summary: "Hand-drawn forest backgrounds.",
           ...packCounts,
+          categories: [],
           coverUrl: "https://files.example/FiPackCover00001",
           releasedAt: 1786492800000,
           creator: packCreator,
@@ -960,6 +1106,7 @@ describe("assetStoreClient", () => {
           title: "Pack AsPkPackOne00001",
           summary: "Padded summary.",
           ...packCounts,
+          categories: [],
           coverUrl: undefined,
           releasedAt: 1786492800000,
           creator: packCreator,

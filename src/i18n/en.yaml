@@ -3457,6 +3457,9 @@ resourceImport:
   storeLoading: "Loading asset packs"
   storeEmpty: "No asset packs are available yet."
   storeNoResults: "No asset packs match your search."
+  storeNoCategoryResults: "No asset packs match the selected categories."
+  categoriesTitle: "Categories"
+  clearCategoriesButton: "Clear Categories"
   searchTitle: "Search"
   searchPlaceholder: "Search asset packs"
   clearButton: "Clear"
@@ -3580,6 +3583,20 @@ resourceImportErrors:
     operation_in_progress: "This import operation is already running."
     commit_outcome_unknown: "The import may have been saved, but confirmation was interrupted. Wait for project sync, then retry safely."
     import_failed: "The pack could not be imported."
+assetStoreCategories:
+  backgrounds: "Backgrounds"
+  characters: "Characters"
+  itemsProps: "Items & Props"
+  uiIcons: "UI & Icons"
+  fonts: "Fonts"
+  particles: "Particles"
+  transitions: "Transitions"
+  animations: "Animations"
+  videos: "Videos"
+  backgroundMusic: "Background Music"
+  soundEffects: "Sound Effects"
+  ambience: "Ambience"
+  voice: "Voice"
 androidBackup:
   title: Project backups
   settingsTitle: Android local backups

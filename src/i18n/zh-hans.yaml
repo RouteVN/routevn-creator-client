@@ -3457,6 +3457,9 @@ resourceImport:
   storeLoading: "正在加载素材包"
   storeEmpty: "暂时没有可用的素材包。"
   storeNoResults: "没有与搜索匹配的素材包。"
+  storeNoCategoryResults: "没有与所选分类匹配的素材包。"
+  categoriesTitle: "分类"
+  clearCategoriesButton: "清除分类"
   searchTitle: "搜索"
   searchPlaceholder: "搜索素材包"
   clearButton: "清除"
@@ -3580,6 +3583,20 @@ resourceImportErrors:
     operation_in_progress: "导入已在进行中。"
     commit_outcome_unknown: "导入可能已保存，但确认过程中断了。请等待项目同步完成，然后可以放心重试。"
     import_failed: "无法导入素材包。"
+assetStoreCategories:
+  backgrounds: "背景"
+  characters: "角色"
+  itemsProps: "物品与道具"
+  uiIcons: "界面与图标"
+  fonts: "字体"
+  particles: "粒子"
+  transitions: "转场"
+  animations: "动画"
+  videos: "视频"
+  backgroundMusic: "背景音乐"
+  soundEffects: "音效"
+  ambience: "环境音"
+  voice: "语音"
 androidBackup:
   title: 项目备份
   settingsTitle: Android 本地备份

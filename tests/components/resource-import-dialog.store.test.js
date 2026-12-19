@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  clearCatalogCategories,
   clearPlan,
   clearSearchPopoverFocusPending,
   closeAssetPreview,
@@ -40,7 +41,9 @@ import {
   startLoadingPackage,
   startOpeningPack,
   openUrlStep,
+  selectCatalogCategories,
   syncFromProps,
+  toggleCatalogCategory,
 } from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
 import { EN_I18N, JA_I18N, RU_I18N } from "../support/i18n.js";
 
@@ -1453,5 +1456,212 @@ describe("resource-import-dialog.store character page", () => {
     openPackWith(state, [createCharacter()]);
     expect(state.characterSourceId).toBeUndefined();
     expect(selectPackScrollTop({ state })).toBe(0);
+  });
+});
+
+describe("resource-import-dialog.store categories", () => {
+  // The store list after a first page that offers `availableCategories`.
+  const openCatalog = (availableCategories) => {
+    const state = createInitialState();
+    syncFromProps({ state }, { props: { open: true } });
+    startCatalogLoad({ state }, { requestId: "request-1" });
+    setCatalogPage(
+      { state },
+      { packs: [], nextCursor: "cursor-2", availableCategories },
+    );
+    return state;
+  };
+
+  it("offers a chip for each category the first page names, in its order, and keeps them while more pages load", () => {
+    const state = openCatalog(["backgrounds", "itemsProps", "voice"]);
+
+    expect(selectViewData({ state, i18n: EN_I18N }).catalog).toMatchObject({
+      categoriesTitle: "Categories",
+      hasCategories: true,
+      categories: [
+        { id: "backgrounds", label: "Backgrounds", selected: false },
+        { id: "itemsProps", label: "Items & Props", selected: false },
+        { id: "voice", label: "Voice", selected: false },
+      ],
+    });
+    expect(
+      selectViewData({ state, i18n: JA_I18N }).catalog.categories.map(
+        (category) => category.label,
+      ),
+    ).toEqual(["背景", "アイテム・小道具", "ボイス"]);
+
+    // A later page names no categories; the chips stay.
+    startCatalogLoad({ state }, { requestId: "request-2", cursor: "cursor-2" });
+    setCatalogPage({ state }, { packs: [] });
+    expect(state.catalog.availableCategories).toEqual([
+      "backgrounds",
+      "itemsProps",
+      "voice",
+    ]);
+    expect(selectViewData({ state, i18n: EN_I18N }).catalog.hasCategories).toBe(
+      true,
+    );
+  });
+
+  it("shows no chips when the store's packs carry no categories", () => {
+    const state = openCatalog([]);
+
+    expect(selectViewData({ state, i18n: EN_I18N }).catalog).toMatchObject({
+      hasCategories: false,
+      categories: [],
+    });
+  });
+
+  it("chooses and drops categories in the chips' order, and drops one the store no longer offers", () => {
+    const state = openCatalog(["backgrounds", "characters", "voice"]);
+
+    toggleCatalogCategory({ state }, { categoryId: "voice" });
+    toggleCatalogCategory({ state }, { categoryId: "backgrounds" });
+    expect(selectCatalogCategories({ state })).toEqual([
+      "backgrounds",
+      "voice",
+    ]);
+    expect(
+      selectViewData({ state, i18n: EN_I18N }).catalog.categories.map(
+        (category) => category.selected,
+      ),
+    ).toEqual([true, false, true]);
+
+    toggleCatalogCategory({ state }, { categoryId: "voice" });
+    expect(selectCatalogCategories({ state })).toEqual(["backgrounds"]);
+
+    // The chips stay while the list reloads for the new choice.
+    startCatalogLoad({ state }, { requestId: "request-2" });
+    expect(selectViewData({ state, i18n: EN_I18N }).catalog.hasCategories).toBe(
+      true,
+    );
+    setCatalogPage(
+      { state },
+      { packs: [], availableCategories: ["characters", "voice"] },
+    );
+    expect(selectCatalogCategories({ state })).toEqual([]);
+    expect(state.catalog.availableCategories).toEqual(["characters", "voice"]);
+
+    toggleCatalogCategory({ state }, { categoryId: "voice" });
+    clearCatalogCategories({ state });
+    expect(selectCatalogCategories({ state })).toEqual([]);
+  });
+
+  it("says when no pack is in the chosen categories and offers to clear them", () => {
+    const state = openCatalog(["backgrounds", "characters"]);
+    toggleCatalogCategory({ state }, { categoryId: "characters" });
+    startCatalogLoad({ state }, { requestId: "request-2" });
+    setCatalogPage(
+      { state },
+      { packs: [], availableCategories: ["backgrounds", "characters"] },
+    );
+
+    expect(selectViewData({ state, i18n: EN_I18N }).catalog).toMatchObject({
+      isCatalogEmpty: false,
+      isNoResults: true,
+      noResultsLabel: "No asset packs match the selected categories.",
+      canClearCategories: true,
+      clearCategoriesLabel: "Clear Categories",
+      // The phone search button is filled for a search only.
+      searchButtonVariant: "ol",
+      clearSearchDisabled: true,
+    });
+    expect(selectViewData({ state, i18n: JA_I18N }).catalog).toMatchObject({
+      noResultsLabel:
+        "選択したカテゴリーに一致する素材パッケージはありません。",
+      clearCategoriesLabel: "カテゴリーをクリア",
+    });
+
+    // A search alone keeps its own message and nothing to clear here.
+    clearCatalogCategories({ state });
+    setCatalogQuery({ state }, { query: "dragon" });
+    expect(selectViewData({ state, i18n: EN_I18N }).catalog).toMatchObject({
+      isNoResults: true,
+      noResultsLabel: "No asset packs match your search.",
+      canClearCategories: false,
+      searchButtonVariant: "pr",
+    });
+  });
+
+  it("forgets the categories when the store opens again, as it forgets the search", () => {
+    const state = openCatalog(["backgrounds"]);
+    toggleCatalogCategory({ state }, { categoryId: "backgrounds" });
+    setCatalogQuery({ state }, { query: "forest" });
+
+    syncFromProps({ state }, { props: { open: false } });
+    syncFromProps({ state }, { props: { open: true } });
+
+    expect(state.catalog).toMatchObject({
+      query: "",
+      categories: [],
+      availableCategories: [],
+    });
+    expect(selectViewData({ state, i18n: EN_I18N }).catalog.hasCategories).toBe(
+      false,
+    );
+  });
+
+  it("shows a pack's categories on its page in one line, from its card and then its details", () => {
+    const state = createInitialState();
+    const creator = { id: "creator-1", name: "Creator One" };
+    startOpeningPack(
+      { state },
+      {
+        operationId: "operation-1",
+        pack: {
+          id: "pack-1",
+          title: "Pack One",
+          assetCounts: [],
+          assetCount: 0,
+          categories: ["backgrounds"],
+          creator,
+        },
+      },
+    );
+    expect(selectViewData({ state, i18n: EN_I18N }).pack).toMatchObject({
+      categoriesLabel: "Categories",
+      categories: "Backgrounds",
+    });
+
+    setPackDetails(
+      { state },
+      {
+        pack: {
+          id: "pack-1",
+          title: "Pack One",
+          assetCounts: [],
+          assetCount: 0,
+          categories: ["backgrounds", "characters", "soundEffects"],
+          description: [],
+          creator,
+        },
+      },
+    );
+    expect(selectViewData({ state, i18n: EN_I18N }).pack.categories).toBe(
+      "Backgrounds, Characters, Sound Effects",
+    );
+    // Japanese joins them with its own list separator.
+    expect(selectViewData({ state, i18n: JA_I18N }).pack).toMatchObject({
+      categoriesLabel: "カテゴリー",
+      categories: "背景、キャラクター、効果音",
+    });
+
+    setPackDetails(
+      { state },
+      {
+        pack: {
+          id: "pack-1",
+          title: "Pack One",
+          assetCounts: [],
+          assetCount: 0,
+          categories: [],
+          description: [],
+          creator,
+        },
+      },
+    );
+    expect(
+      selectViewData({ state, i18n: EN_I18N }).pack.categories,
+    ).toBeUndefined();
   });
 });
