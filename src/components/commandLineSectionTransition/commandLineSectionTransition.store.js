@@ -1,4 +1,8 @@
 import { toFlatItems } from "../../internal/project/tree.js";
+import {
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
 import { getTransitionAnimationOptions } from "../../internal/animationOptions.js";
 import {
   normalizeAnimationPlaybackContinuity,
@@ -134,8 +138,9 @@ export const selectSubmitData = ({ state }) => ({
 
 export const selectViewData = ({ state, props, i18n }) => {
   const copy = selectCommandLineCopy(i18n);
-  const scenes = toFlatItems(state.scenes);
-  const allScenes = scenes.filter((item) => item.type === "scene");
+  const allScenes = toFolderedItems(state.scenes).filter(
+    (item) => item.type === "scene",
+  );
   // The scene is set when the dialog opens; a cleared scene lists no sections.
   const selectedSceneId = state.formValues?.sceneId;
   const selectedAnimationId =
@@ -158,7 +163,7 @@ export const selectViewData = ({ state, props, i18n }) => {
     },
   ];
 
-  const sceneOptions = allScenes.map((scene) => ({
+  const sceneOptions = toFolderSectionOptions(allScenes, (scene) => ({
     value: scene.id,
     label: scene.name,
   }));

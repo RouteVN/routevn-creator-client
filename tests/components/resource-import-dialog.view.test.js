@@ -105,7 +105,13 @@ describe("resource-import-dialog.view", () => {
     expect(viewSource).not.toContain(
       "rtgl-text c=de-fg: ${catalog.catalogFailedLabel}",
     );
-    expect(viewSource).toContain("rtgl-button#loadMorePacksButton");
+    // The list ends in a loading row with a spinner, whose trigger loads
+    // the next page; there is no Load More button.
+    expect(viewSource).not.toContain("loadMorePacksButton");
+    expect(viewSource).toContain("div.loadingSpinner aria-hidden=true");
+    expect(viewSource).toContain(
+      "rvn-visibility-observer#loadMorePacksTrigger${catalog.packs.length}",
+    );
     expect(viewSource).toContain("handler: handlePackGridClick");
     expect(viewSource).toContain("handler: handlePackGridKeyDown");
   });
@@ -141,9 +147,13 @@ describe("resource-import-dialog.view", () => {
     expect(packInfo.indexOf("${pack.coverUrl}")).toBeLessThan(
       packInfo.indexOf("#packImportButton"),
     );
-    // The last assets can scroll clear of the bottom edge.
+    // The last assets can scroll clear of the bottom edge; a playing
+    // sound's bar sits under the page, outside what scrolls.
     expect(packInfo).toMatch(
-      /#packImportButton[^\n]*\n {22}- 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null\n {10}- \$if isCreatorStep/,
+      /#packImportButton[^\n]*\n {22}- 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null(\n {14}# [^\n]*){3}\n {14}- \$if packSound:\n {18}- 'rtgl-view#packSoundBar w=f h=72 style="flex: 0 0 72px;"':\n {22}- 'rvn-resource-import-preview-media id="packSoundBarMedia-\$\{packSound.sourceFileId\}" planId=\$\{planId\} sourceFileId=\$\{packSound.sourceFileId\} label="\$\{packSound.name\}" \?bar=true': null\n {10}- \$if isCreatorStep/,
+    );
+    expect(viewSource).toMatch(
+      /packSoundBar:\n {4}eventListeners:\n {6}audio-player-close:\n {8}handler: handlePackSoundBarClose\n {8}stopPropagation: true/,
     );
     expect(viewSource).toMatch(
       /'#packInfo':\n {4}position: sticky\n {4}top: var\(--spacing-lg\)\n {2}'@media only screen and \(max-width: 1024px\)':\n {4}'#packInfo':\n {6}position: static\n {6}order: -1/,

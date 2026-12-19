@@ -479,6 +479,8 @@ export const createInitialState = () => ({
   // Folder groups collapsed on the pack page.
   collapsedPackGroupKeys: [],
   previewAssetSourceId: undefined,
+  // The sound playing in the bar at the bottom of the pack page.
+  playingSoundSourceId: undefined,
   // The character page's character, the sprite it shows large, and where
   // the pack page was scrolled to, which Back returns to.
   characterSourceId: undefined,
@@ -526,6 +528,7 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.creator = createCreatorState();
     state.collapsedPackGroupKeys = [];
     state.previewAssetSourceId = undefined;
+    state.playingSoundSourceId = undefined;
     closeCharacterPage(state);
     state.reviewValues = {};
     state.plan = undefined;
@@ -647,6 +650,8 @@ export const setCatalogScrollTop = ({ state }, { scrollTop }) => {
 // A profile can lead to another pack. Keep the previous details and choices
 // so Back can recreate its previews without keeping a second plan alive.
 const pushHistory = (state) => {
+  // A sound playing on the pack page stops when the page is left.
+  state.playingSoundSourceId = undefined;
   const page = { step: state.step };
   if (state.step === PACK_STEP) {
     page.pack = state.pack;
@@ -656,6 +661,7 @@ const pushHistory = (state) => {
 };
 
 const goBack = (state) => {
+  state.playingSoundSourceId = undefined;
   const page = state.history.pop();
   state.step = page?.step ?? STORE_STEP;
   state.error = undefined;
@@ -783,6 +789,20 @@ export const closeAssetPreview = ({ state }) => {
   state.previewAssetSourceId = undefined;
 };
 
+// A sound's card plays it in the bar at the bottom of the pack page, as on
+// the Sounds page, instead of full screen; another sound's card plays that
+// one in its place.
+export const playPackSound = ({ state }, { sourceId } = {}) => {
+  state.playingSoundSourceId = sourceId;
+};
+
+export const stopPackSound = ({ state }) => {
+  state.playingSoundSourceId = undefined;
+};
+
+export const selectIsPackSoundPlaying = ({ state }) =>
+  state.playingSoundSourceId !== undefined;
+
 // A character's card opens its page, with its first sprite picked. Back
 // returns to the pack page, scrolled to where it was.
 export const openCharacterPage = (
@@ -849,6 +869,7 @@ export const clearPlan = ({ state }) => {
   state.planPackId = undefined;
   state.reviewValues = {};
   state.previewAssetSourceId = undefined;
+  state.playingSoundSourceId = undefined;
   closeCharacterPage(state);
 };
 
@@ -933,6 +954,7 @@ export const openPackStep = ({ state }) => {
 
 export const reopenLoadedPlan = ({ state }) => {
   if (!state.plan) return;
+  state.playingSoundSourceId = undefined;
   state.step = SELECTION_STEP;
   closeLicenseHint(state);
   state.error = undefined;
@@ -1073,9 +1095,15 @@ export const selectAppliedDraft = ({ state }) =>
   appliedCategories(state.availableCategories, state.categoryDraft);
 export const selectStockedSelection = ({ state }, { categories }) =>
   appliedCategories(state.availableCategories, categories);
+export const selectIsSoundAsset = ({ state }, { sourceId } = {}) =>
+  state.plan?.resources.find((resource) => resource.sourceId === sourceId)
+    ?.resourceType === "sounds";
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
+// The store has another page and nothing is loading or failed.
+export const selectCatalogCanLoadMore = ({ state }) =>
+  state.catalog.nextCursor !== undefined && state.catalog.status === "ready";
 export const selectCatalogFailedCursor = ({ state }) =>
   state.catalog.failedCursor;
 export const selectCatalogPackById = ({ state }, { packId } = {}) =>
@@ -1387,12 +1415,11 @@ const getCatalogViewData = ({ state, copy, assetCategories, dateTime }) => {
       copy.storeLoadFailed ??
       "The asset store could not be loaded. Check your connection and try again.",
     retryLabel: copy.retryButton ?? "Try Again",
-    hasMorePacks:
-      catalog.nextCursor !== undefined &&
-      catalog.status !== "error" &&
-      !catalog.loadingMore,
-    isLoadingMorePacks: catalog.loadingMore,
-    loadMoreLabel: copy.loadMoreButton ?? "Load More",
+    // The loading row shows while the next page loads, and before, while
+    // its trigger waits to come into view.
+    showMorePacksRow:
+      catalog.loadingMore || selectCatalogCanLoadMore({ state }),
+    hasMorePacks: selectCatalogCanLoadMore({ state }),
     packs: catalog.packs.map((pack) =>
       getPackCardViewData({
         pack,
@@ -1564,6 +1591,9 @@ export const selectViewData = ({ state, i18n = {} }) => {
   const previewResource = resources.find(
     (resource) => resource.sourceId === state.previewAssetSourceId,
   );
+  const playingSoundResource = resources.find(
+    (resource) => resource.sourceId === state.playingSoundSourceId,
+  );
   const resourceBySourceId = new Map(
     resources.map((resource) => [resource.sourceId, resource]),
   );
@@ -1688,6 +1718,11 @@ export const selectViewData = ({ state, i18n = {} }) => {
       colorHex: previewResource.colorHex,
       sourceFileId:
         previewResource.largePreviewSourceId ?? previewResource.previewSourceId,
+    },
+    // A sound's own file, which the plan checked is audio.
+    packSound: playingSoundResource && {
+      name: playingSoundResource.name,
+      sourceFileId: playingSoundResource.largePreviewSourceId,
     },
     selectionTitle: copy.selectResourcesTitle ?? "Choose Resources",
     selectionBackLabel: copy.backButton ?? "Back",

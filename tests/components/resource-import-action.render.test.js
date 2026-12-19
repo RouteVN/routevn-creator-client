@@ -107,6 +107,13 @@ const availableCategories = [
   "soundEffects",
   "visualEffects",
 ];
+// The list loads its next page once the loading row under its cards nears
+// the view.
+const loadNextPage = async (find) => {
+  const trigger = () => find("#morePacksRow rvn-visibility-observer");
+  await vi.waitFor(() => expect(trigger()).not.toBeNull());
+  trigger().dispatchEvent(new CustomEvent("visible"));
+};
 const pickOnly = (find, category) => {
   find("#categoryToggle").click();
   find(`[data-category="${category}"]`).click();
@@ -370,7 +377,7 @@ describe("Asset Store from the resource toolbar", () => {
     );
     expect(fresh.find("#storeSearchInput").value).toBe("");
     expect(fresh.find("[data-pack-id]").dataset.packId).toBe("video");
-    expect(fresh.find("#loadMorePacksButton")).toBeNull();
+    expect(fresh.find("#morePacksRow")).toBeNull();
   });
 
   it("reopens the same toolbar at the top of its default first page", async () => {
@@ -391,8 +398,7 @@ describe("Asset Store from the resource toolbar", () => {
     const action = resourceAction("characters", true);
     const { find } = await openStore(action);
     find("#categoryClear").click();
-    await vi.waitFor(() => expect(find("#loadMorePacksButton")).not.toBeNull());
-    find("#loadMorePacksButton").click();
+    await loadNextPage(find);
     await vi.waitFor(() =>
       expect(find('[data-pack-id="later"]')).not.toBeNull(),
     );
@@ -411,7 +417,7 @@ describe("Asset Store from the resource toolbar", () => {
     });
     expect(fresh.find("#categoryHeading").textContent).toBe("Characters");
     expect(fresh.find("#catalogScroll").scrollTop).toBe(0);
-    expect(fresh.find("#loadMorePacksButton")).toBeNull();
+    expect(fresh.find("#morePacksRow")).toBeNull();
     expect(fresh.find('[data-pack-id="later"]')).toBeNull();
   });
 
@@ -446,7 +452,7 @@ describe("Asset Store from the resource toolbar", () => {
     expect(root.activeElement).toBe(find("#categoryButton"));
     expect(find("#categoryPicker[open]")).toBeNull();
     expect(find("#categoryHeading").textContent).toBe("Sound Effects");
-    find("#loadMorePacksButton").click();
+    await loadNextPage(find);
     await vi.waitFor(() => expect(find('[data-pack-id="two"]')).not.toBeNull());
     for (const dismiss of [
       () => find("#categoryClose").click(),
@@ -524,7 +530,7 @@ describe("Asset Store from the resource toolbar", () => {
     find("#categoryButton").click();
     pickOnly(find, "soundEffects");
     await settle();
-    find("#loadMorePacksButton").click();
+    await loadNextPage(find);
     await settle();
     expect(find('[data-pack-id="one"]')).not.toBeNull();
     expect(find("#catalogRetryButton").textContent).toBe("Try Again");

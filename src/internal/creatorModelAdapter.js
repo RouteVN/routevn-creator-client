@@ -3,6 +3,7 @@ import {
   processCommand as processCreatorModelCommand,
   replayCommands as replayCreatorModelCommands,
 } from "@routevn/creator-model";
+import { RESOURCE_SCALE_FIELDS } from "./resourceScale.js";
 
 class CreatorModelAdapterError extends Error {
   constructor(message) {
@@ -42,6 +43,7 @@ const CHARACTER_IMAGE_CREATE_KEYS = Object.freeze([
   "thumbnailFileId",
   "width",
   "height",
+  ...RESOURCE_SCALE_FIELDS,
 ]);
 
 const CHARACTER_FOLDER_CREATE_KEYS = Object.freeze([
@@ -74,6 +76,7 @@ const CHARACTER_IMAGE_UPDATE_KEYS = Object.freeze([
   "thumbnailFileId",
   "width",
   "height",
+  ...RESOURCE_SCALE_FIELDS,
 ]);
 
 const CHARACTER_FOLDER_UPDATE_KEYS = Object.freeze(["name", "description"]);
@@ -167,6 +170,28 @@ const validateStringField = ({ value, path }) => {
 const validateFiniteNumberField = ({ value, path }) => {
   if (value !== undefined && !isFiniteNumber(value)) {
     return createInvalidResult(`${path} must be a finite number when provided`);
+  }
+
+  return VALID_RESULT;
+};
+
+// An image sprite's scale is a number above 0; an update clears it with null.
+const validateScaleFields = ({ data, path, allowNull }) => {
+  for (const key of RESOURCE_SCALE_FIELDS) {
+    const value = data[key];
+    if (
+      value === undefined ||
+      (allowNull && value === null) ||
+      (isFiniteNumber(value) && value > 0)
+    ) {
+      continue;
+    }
+
+    return createInvalidResult(
+      allowNull
+        ? `${path}.${key} must be a finite number greater than 0 or null`
+        : `${path}.${key} must be a finite number greater than 0 when provided`,
+    );
   }
 
   return VALID_RESULT;
@@ -414,11 +439,27 @@ const validateCharacterSpriteBaseData = ({ data, path }) => {
   });
 };
 
-const validateCharacterImageData = ({ data, path, requireFileId }) => {
+const validateCharacterImageData = ({
+  data,
+  path,
+  requireFileId,
+  allowNullScale = false,
+}) => {
   for (const key of ["width", "height"]) {
     const result = validateFiniteNumberField({
       value: data[key],
       path: `${path}.${key}`,
+    });
+    if (result.valid === false) {
+      return result;
+    }
+  }
+
+  {
+    const result = validateScaleFields({
+      data,
+      path,
+      allowNull: allowNullScale,
     });
     if (result.valid === false) {
       return result;
@@ -682,6 +723,7 @@ const validateCharacterSpriteUpdateData = ({ data, currentItem }) => {
       data,
       path: "payload.data",
       requireFileId: false,
+      allowNullScale: true,
     });
   }
 
@@ -2207,7 +2249,12 @@ const reduceCharacterSpriteCommand = ({ repositoryState, command }) => {
       currentItem,
       data: payload.data,
     });
-    for (const key of ["width", "height", "frameSource"]) {
+    for (const key of [
+      "width",
+      "height",
+      "frameSource",
+      ...RESOURCE_SCALE_FIELDS,
+    ]) {
       if (payload.data[key] === null) {
         delete nextItem[key];
       }

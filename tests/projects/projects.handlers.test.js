@@ -927,6 +927,42 @@ describe("projects create dialog", () => {
     );
   });
 
+  it("creates the bundled template at 1024 x 768 when that resolution is chosen", async () => {
+    const deps = createDeps();
+
+    await handleCreateDialogSubmit(deps, {
+      _event: {
+        detail: {
+          values: {
+            name: "New Project",
+            description: "",
+            language: "en",
+            iconFile: undefined,
+            template: BUNDLED_TEMPLATE,
+            resolution: "1024x768",
+            resolutionWidth: 1024,
+            resolutionHeight: 768,
+            projectPath: "/projects/new-project",
+          },
+        },
+      },
+    });
+
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+    expect(deps.appService.createNewProject).toHaveBeenCalledWith({
+      name: "New Project",
+      description: "",
+      language: "en",
+      iconFile: undefined,
+      projectPath: "/projects/new-project",
+      template: "default",
+      projectResolution: {
+        width: 1024,
+        height: 768,
+      },
+    });
+  });
+
   it("crashes the app instead of creating a test crash project", async () => {
     const deps = createDeps({ platform: "android" });
 

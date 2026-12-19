@@ -94,10 +94,14 @@ steps:
   - action: waitFor
     selector: "[data-pack-id='steps-20']"
     state: visible
+  # The next page loads as the end of the list scrolls into view.
   - action: select
-    selector: "#loadMorePacksButton"
+    selector: "#catalogScroll"
     steps:
-      - action: click
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 10000
   - action: waitFor
     selector: "[data-pack-id='mixed'] .cardTitle"
     state: visible
@@ -235,14 +239,19 @@ steps:
         })()
     value: true
   - action: screenshot
+  # The next page loads as the end of the list scrolls into view.
   - action: select
-    selector: "#loadMorePacksButton"
+    selector: "#catalogScroll"
     steps:
-      - action: click
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 10000
   - action: waitFor
     selector: "[data-pack-id='steps-40']"
     state: visible
+  # The last page ends the list without a loading row.
   - action: assert
     type: hidden
-    selector: "#loadMorePacksButton"
+    selector: "#morePacksRow"
 ---

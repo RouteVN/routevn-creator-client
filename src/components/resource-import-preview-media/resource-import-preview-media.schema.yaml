@@ -14,4 +14,7 @@ propsSchema:
       type: boolean
     hover:
       type: boolean
+    bar:
+      type: boolean
+      description: A sound shows only the Sounds page's player, for a bar at the bottom of a page
   required: [planId, sourceFileId]

@@ -14,6 +14,10 @@ import {
 } from "../animationMasks.js";
 import { canAutoTweenProperty } from "../animationPlayback.js";
 import {
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "../folderSectionOptions.js";
+import {
   collectParticleTextureImageIds,
   createRenderableParticleData,
   isRenderableParticleTexture,
@@ -21,6 +25,7 @@ import {
 import { toVariableConditionTarget } from "../layoutConditions.js";
 import { requireProjectResolution } from "../projectResolution.js";
 import { withResolvedResourceFileMetadata } from "../resourceFileMetadata.js";
+import { RESOURCE_SCALE_FIELDS } from "../resourceScale.js";
 import {
   resolveSpritesheetAnimationFps,
   resolveSpritesheetSize,
@@ -751,6 +756,7 @@ const constructImageResources = (
       "fileSize",
       "width",
       "height",
+      ...RESOURCE_SCALE_FIELDS,
     ]);
     return result;
   }, {});
@@ -781,6 +787,7 @@ const constructSpritesheetResources = (
         "fileSize",
         "jsonData",
         "animations",
+        ...RESOURCE_SCALE_FIELDS,
       ]);
       const { width, height } = resolveSpritesheetSize(normalizedItem);
       result[spritesheetId].width = width;
@@ -817,6 +824,7 @@ const constructVideoResources = (
       "fileSize",
       "width",
       "height",
+      ...RESOURCE_SCALE_FIELDS,
     ]);
     return result;
   }, {});
@@ -1062,6 +1070,7 @@ const extractCharacterImages = (
           "fileSize",
           "width",
           "height",
+          ...RESOURCE_SCALE_FIELDS,
         ]);
       });
 
@@ -1824,30 +1833,42 @@ export const findSceneIdBySectionId = (scenes, sectionId) => {
 };
 
 export const getVariableOptions = (variablesData, options = {}) => {
-  const { type, showType = false, includeComputed = true } = options;
-  const variablesItems = variablesData?.items || {};
-  const variableEntries = Object.entries(variablesItems);
+  const {
+    type,
+    showType = false,
+    includeComputed = true,
+    groupByFolder = false,
+  } = options;
+  const isVariableOption = (item) => {
+    if (item.type !== "variable") {
+      return false;
+    }
+    if (type && item.variableType !== type) {
+      return false;
+    }
+    if (!includeComputed && item.computed !== undefined) {
+      return false;
+    }
+    return true;
+  };
+  const toVariableOption = (variable) => {
+    const variableType = (variable.variableType || "string").toLowerCase();
+    return {
+      label: showType ? `${variable.name} (${variableType})` : variable.name,
+      value: variable.id,
+    };
+  };
 
-  return variableEntries
-    .filter(([_, item]) => {
-      if (item.type !== "variable") {
-        return false;
-      }
-      if (type && item.variableType !== type) {
-        return false;
-      }
-      if (!includeComputed && item.computed !== undefined) {
-        return false;
-      }
-      return true;
-    })
-    .map(([id, variable]) => {
-      const variableType = (variable.variableType || "string").toLowerCase();
-      return {
-        label: showType ? `${variable.name} (${variableType})` : variable.name,
-        value: id,
-      };
-    });
+  if (groupByFolder) {
+    return toFolderSectionOptions(
+      toFolderedItems(variablesData).filter(isVariableOption),
+      toVariableOption,
+    );
+  }
+
+  return Object.entries(variablesData?.items || {})
+    .filter(([_, item]) => isVariableOption(item))
+    .map(([id, variable]) => toVariableOption({ ...variable, id }));
 };
 
 const decodeComputedReferenceQuotedPart = (rawValue) => {

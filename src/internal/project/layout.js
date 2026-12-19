@@ -1,4 +1,8 @@
 import { resolveResourceFileType } from "../resourceFileMetadata.js";
+import {
+  RESOURCE_SCALE_FIELDS,
+  getScaledResourceSize,
+} from "../resourceScale.js";
 import { resolveLayoutReferences } from "route-engine-js";
 import { getFirstTextStyleId } from "../../constants/textStyles.js";
 import { toAlphanumericId } from "../layoutEditorElementRegistry.js";
@@ -387,9 +391,11 @@ const createVisualMediaElement = ({
   };
 
   if (resourceType === "image") {
+    // The element takes the size the image draws at, scale included, since
+    // an element with a size of its own ignores its image's scale.
     element.type = "sprite";
     element.imageId = resourceId;
-    setVisualMediaSize(element, resource);
+    setVisualMediaSize(element, getScaledResourceSize(resource));
   } else if (resourceType === "spritesheet") {
     element.type = "spritesheet-animation";
     element.resourceId = resourceId;
@@ -2511,6 +2517,12 @@ const createImageResources = (imageItems = {}, filesData = {}) => {
     }
     if (normalizedItem.height !== undefined) {
       image.height = normalizedItem.height;
+    }
+    // A sprite without a size of its own draws at its image's scaled size.
+    for (const field of RESOURCE_SCALE_FIELDS) {
+      if (normalizedItem[field] !== undefined) {
+        image[field] = normalizedItem[field];
+      }
     }
 
     images[imageId] = image;

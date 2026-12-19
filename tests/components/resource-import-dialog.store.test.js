@@ -19,6 +19,7 @@ import {
   openPackStep,
   openStoreStep,
   reopenLoadedPlan,
+  selectCatalogCanLoadMore,
   selectChoiceFieldValues,
   selectViewData,
   setAllResourcesSelected,
@@ -233,19 +234,33 @@ describe("resource-import-dialog.store", () => {
         openLabel: "View Pack One, Creator One",
       },
     ]);
+    // The list ends in the loading row, whose trigger waits to come into
+    // view.
     expect(view.catalog).toMatchObject({
       isCatalogLoading: false,
+      showMorePacksRow: true,
       hasMorePacks: true,
-      isLoadingMorePacks: false,
+      catalogLoadingLabel: "Loading asset packs",
     });
+    expect(view.catalog).not.toHaveProperty("loadMoreLabel");
+    expect(selectCatalogCanLoadMore({ state })).toBe(true);
 
+    // While the next page loads, the row stays without a trigger.
     startCatalogLoad({ state }, { requestId: "request-2", cursor: "cursor-2" });
     expect(selectViewData({ state, i18n: {} }).catalog).toMatchObject({
       isCatalogLoading: false,
-      isLoadingMorePacks: true,
+      showMorePacksRow: true,
       hasMorePacks: false,
     });
+    expect(selectCatalogCanLoadMore({ state })).toBe(false);
     expect(state.catalog.packs).toHaveLength(1);
+
+    // The last page ends the list without the row.
+    setCatalogPage({ state }, { packs: [], nextCursor: undefined });
+    expect(selectViewData({ state, i18n: {} }).catalog).toMatchObject({
+      showMorePacksRow: false,
+      hasMorePacks: false,
+    });
   });
 
   it("shows the empty and failed store states", () => {
@@ -264,6 +279,7 @@ describe("resource-import-dialog.store", () => {
       isCatalogEmpty: false,
       isCatalogFailed: true,
       retryLabel: "Try Again",
+      showMorePacksRow: false,
       hasMorePacks: false,
     });
   });
@@ -840,9 +856,9 @@ describe("resource-import-dialog.store", () => {
         },
       ],
     });
-    // The creator page has every pack at once, so it has no Load More.
+    // The creator page has every pack at once, so it loads no more.
     expect(view).not.toHaveProperty("hasMorePacks");
-    expect(view).not.toHaveProperty("loadMoreLabel");
+    expect(view).not.toHaveProperty("showMorePacksRow");
 
     setCreatorPage(
       { state },

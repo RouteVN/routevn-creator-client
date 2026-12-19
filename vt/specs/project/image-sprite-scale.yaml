@@ -1,0 +1,364 @@
+---
+title: Image And Sprite Scale
+description: Sets an image's and a character sprite's scale from the Scale preview in their edit dialogs, which redraws the image as the scale changes, and shows the saved scale in the detail panel and the canvas-scale preview before and after.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: VT Image And Sprite Scale
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: keypress
+    key: g
+  - action: wait
+    ms: 120
+  - action: keypress
+    key: i
+  - action: waitFor
+    selector: rvn-images
+    state: attached
+    timeoutMs: 10000
+  # The template's title background, a 1920x1080 image.
+  - action: waitFor
+    selector: "rvn-media-resources-view#groupview #itemRef0x3"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-media-resources-view#groupview #itemRef0x3"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#detailView rtgl-text:has-text('Scale')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 01: the detail panel shows a scale of 1.
+  - action: screenshot
+  - action: select
+    selector: "rvn-media-resources-view#groupview #itemRef0x3"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: "#previewOverlay"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  # 02: at canvas scale the image fills the canvas.
+  - action: screenshot
+  - action: select
+    selector: "#previewOverlay"
+    steps:
+      - action: focus
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "#previewOverlay"
+    state: hidden
+    timeoutMs: 10000
+  - action: select
+    selector: "#detailHeader"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #editScaleField #valueButton"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 03: the edit dialog shows the Scale after the image, at 1.
+  - action: screenshot
+  - action: select
+    selector: "rvn-images #editScaleField #valueButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #editScaleField #previewOverlay"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-images #editScaleField #previewSize:has-text('1920 × 1080')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 500
+  # 04: clicking the Scale opens the image on the canvas at its scale, with
+  # the slider, its number, step buttons and presets under it.
+  - action: screenshot
+  - action: select
+    selector: "rvn-images #editScaleField rtgl-slider-input[data-field-name='value'] rtgl-input-number input"
+    steps:
+      - action: clear
+      - action: write
+        value: "0.5"
+  - action: waitFor
+    selector: "rvn-images #editScaleField #previewSize:has-text('960 × 540')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 05: the image redraws at half size as the scale is typed.
+  - action: screenshot
+  - action: select
+    selector: "rvn-images #editScaleField #submitButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #editScaleField #previewOverlay"
+    state: detached
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-images #editScaleField #valueButton:has-text('0.5')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 06: the dialog shows the new scale, which Update saves.
+  - action: screenshot
+  - action: select
+    selector: "#editDialog rtgl-button[data-action-id='submit']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#editDialog"
+    state: hidden
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#detailView rtgl-text:has-text('0.5')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 07: the detail panel shows the saved scale.
+  - action: screenshot
+  - action: select
+    selector: "rvn-media-resources-view#groupview #itemRef0x3"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: "#previewOverlay"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  # 08: at canvas scale the image now covers half the canvas each way.
+  - action: screenshot
+  - action: select
+    selector: "#previewOverlay"
+    steps:
+      - action: focus
+  - action: keypress
+    key: Escape
+  - action: waitFor
+    selector: "#previewOverlay"
+    state: hidden
+    timeoutMs: 10000
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/characters
+  - action: waitFor
+    selector: "#addBtnHeaderRef0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#addBtnHeaderRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#addCharacterDialog[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "#addCharacterDialog rtgl-input#field0 input"
+    steps:
+      - action: clear
+      - action: write
+        value: Character One
+  - action: select
+    selector: "#addCharacterDialog rtgl-button[data-action-id='submit']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#charactersView #itemRef0x0"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#spritesButtonRef0x0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#uploadBtnHeaderRef0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#uploadBtnHeaderRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: 'rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role="menuitem"]:has-text("Image")'
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: 'rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role="menuitem"]:has-text("Image")'
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#rtglVtFilePickerInput"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "#rtglVtFilePickerInput"
+    steps:
+      - action: upload
+        files:
+          - vt/fixtures/spritesheet.png
+  - action: wait
+    ms: 500
+  - action: waitFor
+    selector: "rvn-character-sprites #groupview #itemRef0x0"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-character-sprites #groupview #itemRef0x0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-character-sprites #detailView rtgl-text:has-text('Scale')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-character-sprites #detailHeader"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-character-sprites #editScaleField #valueButton"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 09: the sprite edit dialog shows the Scale after the image, at 1.
+  - action: screenshot
+  - action: select
+    selector: "rvn-character-sprites #editScaleField #valueButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-character-sprites #editScaleField #previewOverlay"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-character-sprites #editScaleField #stepButton3"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-character-sprites #editScaleField #previewSize:has-text('70 × 35')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 10: a step button scales the sprite up by 0.1 as it is pressed.
+  - action: screenshot
+  - action: select
+    selector: "rvn-character-sprites #editScaleField #cancelButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-character-sprites #editScaleField #previewOverlay"
+    state: detached
+    timeoutMs: 5000
+  # Cancel leaves the scale as it was.
+  - action: assert
+    type: text
+    selector: "rvn-character-sprites #editScaleField #valueButton"
+    value: "1"
+  - action: select
+    selector: "rvn-character-sprites #editScaleField #valueButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-character-sprites #editScaleField #previewOverlay"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-character-sprites #editScaleField rtgl-slider-input[data-field-name='value'] rtgl-input-number input"
+    steps:
+      - action: clear
+      - action: write
+        value: "0.25"
+  - action: waitFor
+    selector: "rvn-character-sprites #editScaleField #previewSize:has-text('16 × 8')"
+    state: visible
+    timeoutMs: 5000
+  - action: keypress
+    key: Enter
+  - action: waitFor
+    selector: "rvn-character-sprites #editScaleField #previewOverlay"
+    state: detached
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-character-sprites #editScaleField #valueButton:has-text('0.25')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-character-sprites #editDialog rtgl-button[data-action-id='submit']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-character-sprites #editDialog"
+    state: hidden
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-character-sprites #detailView rtgl-text:has-text('0.25')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 11: the sprite's detail panel shows the scale typed and entered.
+  - action: screenshot
+---

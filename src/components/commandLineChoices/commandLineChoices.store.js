@@ -1,4 +1,9 @@
 import { toFlatItems } from "../../internal/project/tree.js";
+import {
+  getFirstOptionValue,
+  toFolderedItems,
+  toFolderSectionOptions,
+} from "../../internal/folderSectionOptions.js";
 import { getTransitionAnimationOptions } from "../../internal/animationOptions.js";
 import {
   normalizeAnimationPlaybackContinuity,
@@ -104,12 +109,13 @@ const toPlainObject = (value) => {
 };
 
 const getChoiceLayoutOptions = (layouts = []) => {
-  return layouts
-    .filter((layout) => layout.layoutType === "choice")
-    .map((layout) => ({
+  return toFolderSectionOptions(
+    layouts.filter((layout) => layout.layoutType === "choice"),
+    (layout) => ({
       value: layout?.id || "",
       label: layout?.name || "",
-    }));
+    }),
+  );
 };
 
 const resolveSelectedResourceId = ({ layouts, resourceId } = {}) => {
@@ -124,7 +130,7 @@ const resolveSelectedResourceId = ({ layouts, resourceId } = {}) => {
     return resourceId;
   }
 
-  return resourceOptions[0]?.value ?? "";
+  return getFirstOptionValue(resourceOptions) ?? "";
 };
 
 const getDropdownMenuItems = (choiceIndex, itemCount) => {
@@ -459,15 +465,13 @@ const form = {
 export const selectViewData = ({ state, props, i18n }) => {
   const copy = selectCommandLineCopy(i18n);
   const layouts = props?.layouts || [];
-  const allScenes = toFlatItems(state.scenes).filter(
+  const allScenes = toFolderedItems(state.scenes).filter(
     (item) => item.type === "scene",
   );
-  const scenes = allScenes.map((item) => {
-    return {
-      label: item.name,
-      value: item.id,
-    };
-  });
+  const scenes = toFolderSectionOptions(allScenes, (item) => ({
+    label: item.name,
+    value: item.id,
+  }));
 
   const selectedScene = allScenes.find(
     (scene) => scene.id === state.editForm.sceneId,

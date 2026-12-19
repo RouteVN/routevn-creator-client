@@ -169,6 +169,32 @@ describe("publisher upload dialog rendering", () => {
     dialog.remove();
   });
 
+  it("keeps an edited code on screen when the previous code check returns", async () => {
+    const pending = Promise.withResolvers();
+    appService.prepareBuildUpload = vi.fn(() => pending.promise);
+    const dialog = openDialog();
+    typeCode(dialog, "K7QM4XRT");
+    dialog.shadowRoot.querySelector("#continueButton").click();
+    await vi.waitFor(() =>
+      expect(appService.prepareBuildUpload).toHaveBeenCalledOnce(),
+    );
+
+    typeCode(dialog, "BBBBBBBB");
+    pending.resolve(prepared());
+    await pending.promise;
+    expect(dialog.shadowRoot.querySelector("#uploadButton")).toBeNull();
+    expect(
+      dialog.shadowRoot.querySelector("#codeInput").getAttribute("value"),
+    ).toBe("BBBBBBBB");
+    expect(
+      dialog.shadowRoot
+        .querySelector("#continueButton")
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    delete appService.prepareBuildUpload;
+    dialog.remove();
+  });
+
   it("keeps the link where the language names RouteVN Publisher", async () => {
     await i18nRuntime.set("ja");
     const dialog = openDialog();

@@ -17,9 +17,12 @@ import {
 import { formatDimensions } from "../../internal/dates.js";
 import { selectProjectTemplateTitle } from "../../internal/ui/projectTemplates.js";
 
+// The resolutions the bundled template is offered in. It is scaled from
+// 1920x1080 to the one chosen; other templates keep their own.
 const CREATE_PROJECT_RESOLUTION_OPTIONS = PROJECT_RESOLUTION_OPTIONS.filter(
   ({ value }) =>
     value === DEFAULT_PROJECT_RESOLUTION_PRESET ||
+    value === "1024x768" ||
     value === CUSTOM_PROJECT_RESOLUTION_PRESET,
 );
 

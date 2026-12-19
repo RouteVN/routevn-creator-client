@@ -123,6 +123,47 @@ describe("projectTemplateDialog handlers", () => {
     ]);
   });
 
+  it("loads a page only once its trigger shows, never twice at a time, nor after a failure or the last page", async () => {
+    let resolveNext;
+    const listProjectTemplates = vi
+      .fn()
+      .mockResolvedValueOnce({ templates: [card("one")], nextCursor: "1" })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNext = resolve;
+        }),
+      )
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ templates: [card("three")] });
+    const deps = createDeps({ listProjectTemplates });
+    handlers.handleBeforeMount(deps);
+    await settle();
+    expect(listProjectTemplates).toHaveBeenCalledTimes(1);
+
+    // A trigger still in the list while its page loads loads nothing more.
+    const loading = handlers.handleLoadMoreTemplates(deps);
+    handlers.handleLoadMoreTemplates(deps);
+    expect(listProjectTemplates).toHaveBeenCalledTimes(2);
+    expect(listProjectTemplates).toHaveBeenLastCalledWith({ cursor: "1" });
+    resolveNext({ templates: [card("two")], nextCursor: "2" });
+    await loading;
+
+    // A failed page waits for Try Again instead of loading again.
+    await handlers.handleLoadMoreTemplates(deps);
+    expect(deps.store.selectViewData().isCatalogFailed).toBe(true);
+    await handlers.handleLoadMoreTemplates(deps);
+    expect(listProjectTemplates).toHaveBeenCalledTimes(3);
+
+    await handlers.handleCatalogRetry(deps);
+    await handlers.handleLoadMoreTemplates(deps);
+    expect(listProjectTemplates).toHaveBeenCalledTimes(4);
+    expect(deps.store.selectViewData().templates.map(({ id }) => id)).toEqual([
+      "one",
+      "two",
+      "three",
+    ]);
+  });
+
   it("chooses the bundled template without opening a page", () => {
     const getProjectTemplate = vi.fn();
     const deps = createDeps({ getProjectTemplate });

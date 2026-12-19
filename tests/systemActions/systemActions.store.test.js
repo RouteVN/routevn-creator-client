@@ -1178,6 +1178,8 @@ describe("systemActions.store", () => {
         id: "profile-form-layout",
         name: "Profile Form",
         layoutType: "input",
+        parentId: null,
+        folderLabel: undefined,
         elements: inputElements,
       },
     ]);

@@ -60,6 +60,12 @@ export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
 
+// The store has another page and nothing is loading or failed.
+export const selectCatalogCanLoadMore = ({ state }) =>
+  state.catalog.status === "ready" &&
+  state.catalog.loadingCursor === undefined &&
+  state.catalog.nextCursor !== undefined;
+
 export const selectCatalogFailedCursor = ({ state }) =>
   state.catalog.failedCursor;
 
@@ -199,12 +205,12 @@ export const selectViewData = ({ state, i18n }) => {
     isCatalogFailed: catalog.status === "failed",
     catalogFailedLabel: copy.templatesLoadFailed,
     retryLabel: copy.retryButton,
-    isLoadingMore: catalog.loadingCursor !== undefined,
-    hasMoreTemplates:
-      catalog.status === "ready" &&
-      catalog.loadingCursor === undefined &&
-      catalog.nextCursor !== undefined,
-    loadMoreLabel: copy.loadMoreButton,
+    // The loading row shows while the next page loads, and before, while
+    // its trigger waits to come into view.
+    showMoreTemplatesRow:
+      catalog.loadingCursor !== undefined ||
+      selectCatalogCanLoadMore({ state }),
+    hasMoreTemplates: selectCatalogCanLoadMore({ state }),
     detail: createDetailView({ state, i18n, copy }),
     detailLoadingLabel: copy.templateLoading,
     detailFailedLabel: copy.templateLoadFailed,

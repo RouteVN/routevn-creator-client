@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import Subject from "../../src/deps/subject.js";
 import {
   handleAssetPreviewClose,
-  handleAssetPreviewOverlayClick,
   handleBeforeMount,
   handleCatalogRetry,
   handleCharacterBack,
@@ -15,6 +14,7 @@ import {
   handleCreatorLinkClick,
   handleCreatorRetry,
   handleDialogClose,
+  handleDialogDismiss,
   handleFormAction,
   handleFormChange,
   handleSelectionBack,
@@ -28,6 +28,7 @@ import {
   handlePackGridClick,
   handlePackImport,
   handlePackGridKeyDown,
+  handlePackSoundBarClose,
   handlePackGroupKeyDown,
   handlePackGroupToggle,
   handleResourceSelectionKeyDown,
@@ -68,6 +69,7 @@ const createDeps = () => {
       store: {
         selectStep: vi.fn(() => "selection"),
         selectIsCharacterSheetOpen: vi.fn(() => false),
+        selectIsPackSoundPlaying: vi.fn(() => false),
         selectPlan: vi.fn(() => plan),
         selectPlanPackId: vi.fn(() => "pack-1"),
         selectReviewValues: vi.fn(() => ({})),
@@ -689,6 +691,50 @@ describe("resource-import-dialog asset store", () => {
       "pack-2",
     ]);
     expect(state.catalog.nextCursor).toBeUndefined();
+  });
+
+  it("loads a page only once its trigger shows, never twice at a time, nor after a failure or the last page", async () => {
+    const { state, deps } = createStoreDeps();
+    const nextPage = deferred();
+    deps.appService.listAssetStorePacks
+      .mockResolvedValueOnce({ packs: [storePack("pack-1")], nextCursor: "c2" })
+      .mockReturnValueOnce(nextPage.promise)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ packs: [storePack("pack-3")] });
+
+    openDialog(deps);
+    await settle();
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
+
+    // A trigger still in the list while its page loads loads nothing more.
+    const loading = handleLoadMorePacks(deps);
+    handleLoadMorePacks(deps);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(2);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: "c2",
+      query: "",
+    });
+    nextPage.resolve({ packs: [storePack("pack-2")], nextCursor: "c3" });
+    await loading;
+
+    // A failed page waits for Try Again instead of loading again.
+    await handleLoadMorePacks(deps);
+    expect(state.catalog).toMatchObject({
+      status: "error",
+      failedCursor: "c3",
+    });
+    await handleLoadMorePacks(deps);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(3);
+
+    await handleCatalogRetry(deps);
+    expect(state.catalog.nextCursor).toBeUndefined();
+    await handleLoadMorePacks(deps);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(4);
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual([
+      "pack-1",
+      "pack-2",
+      "pack-3",
+    ]);
   });
 
   it("drops a page that arrives after the dialog reopened", async () => {
@@ -1545,24 +1591,6 @@ describe("resource-import-dialog asset store", () => {
     expect(deps.refs.packScroll.scrollTop).toBe(480);
   });
 
-  it("keeps a preview open for clicks on its controls, such as a sound's player", () => {
-    const { state, deps } = createStoreDeps();
-    state.previewAssetSourceId = "sounds:sound-1";
-    const controls = { dataset: { previewControls: "true" } };
-
-    handleAssetPreviewOverlayClick(deps, {
-      _event: { composedPath: () => [{}, controls, { dataset: {} }] },
-    });
-    expect(state.previewAssetSourceId).toBe("sounds:sound-1");
-    expect(deps.render).not.toHaveBeenCalled();
-
-    handleAssetPreviewOverlayClick(deps, {
-      _event: { composedPath: () => [{ dataset: {} }, {}] },
-    });
-    expect(state.previewAssetSourceId).toBeUndefined();
-    expect(deps.render).toHaveBeenCalledTimes(1);
-  });
-
   const openPackPage = async (deps, packId = "pack-1") => {
     deps.appService.getAssetStorePack.mockResolvedValue({
       ...storePack(packId),
@@ -1974,6 +2002,179 @@ const cancelledEvents = (deps) =>
   deps.dispatchEvent.mock.calls.filter(
     ([event]) => event.type === "import-cancelled",
   );
+
+// A pack page with two sounds, an image and a character.
+const openSoundPack = (deps) => {
+  const pack = { ...storePack("pack-1"), description: [] };
+  deps.store.startOpeningPack({ operationId: "operation-1", pack });
+  deps.store.setPackDetails({ pack });
+  deps.store.setPackPage({
+    plan: {
+      planId: "plan-1",
+      package: {},
+      resources: [
+        ...["One", "Two"].map((name, index) => ({
+          sourceId: `sounds:sound-${index + 1}`,
+          resourceType: "sounds",
+          type: "sound",
+          name: `Theme ${name}`,
+          largePreviewSourceId: `file-sound-${index + 1}`,
+        })),
+        {
+          sourceId: "images:image-1",
+          resourceType: "images",
+          type: "image",
+          name: "Forest",
+          previewSourceId: "file-image-1",
+          largePreviewSourceId: "file-image-1",
+        },
+        {
+          sourceId: "characters:character-1",
+          resourceType: "characters",
+          type: "character",
+          name: "Character One",
+          spriteCount: 0,
+          spriteSections: [],
+        },
+      ],
+    },
+  });
+};
+
+const clickAsset = (deps, assetSourceId) =>
+  handlePackAssetClick(deps, {
+    _event: { composedPath: () => [{}, { dataset: { assetSourceId } }, {}] },
+  });
+
+const createSoundDeps = () => {
+  const { state, deps } = createStoreDeps();
+  // Web Audio, which the sound bar needs.
+  vi.stubGlobal("window", { AudioContext: class {} });
+  deps.audioService = { unlock: vi.fn(async () => {}) };
+  deps.appService.showAlert = vi.fn();
+  deps.appService.getPlatform = () => "web";
+  openSoundPack(deps);
+  return { state, deps };
+};
+
+describe("resource-import-dialog sound bar", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("plays a sound's card in the bar at the bottom of the pack page instead of full screen, and another sound's in its place", () => {
+    const { state, deps } = createSoundDeps();
+    // Audio starts within the click, once the render has let go of the
+    // sound playing before.
+    const calls = [];
+    deps.render.mockImplementation(() => calls.push("render"));
+    deps.audioService.unlock.mockImplementation(async () => {
+      calls.push("unlock");
+    });
+
+    clickAsset(deps, "sounds:sound-1");
+    expect(state.playingSoundSourceId).toBe("sounds:sound-1");
+    expect(state.previewAssetSourceId).toBeUndefined();
+    expect(calls).toEqual(["render", "unlock"]);
+    expect(dialogStore.selectViewData({ state })).toMatchObject({
+      isAssetPreviewOpen: false,
+      assetPreview: undefined,
+      packSound: { name: "Theme One", sourceFileId: "file-sound-1" },
+    });
+
+    handlePackAssetKeyDown(deps, {
+      _event: {
+        key: "Enter",
+        composedPath: () => [{ dataset: { assetSourceId: "sounds:sound-2" } }],
+        preventDefault: vi.fn(),
+      },
+    });
+    expect(dialogStore.selectViewData({ state }).packSound).toEqual({
+      name: "Theme Two",
+      sourceFileId: "file-sound-2",
+    });
+
+    // An image still opens full screen, over the bar.
+    clickAsset(deps, "images:image-1");
+    expect(state.previewAssetSourceId).toBe("images:image-1");
+    expect(state.playingSoundSourceId).toBe("sounds:sound-2");
+  });
+
+  it("says that audio is unavailable instead of opening the bar", () => {
+    const { state, deps } = createSoundDeps();
+    vi.stubGlobal("window", {});
+
+    clickAsset(deps, "sounds:sound-1");
+    expect(deps.appService.showAlert).toHaveBeenCalledTimes(1);
+    expect(deps.audioService.unlock).not.toHaveBeenCalled();
+    expect(state.playingSoundSourceId).toBeUndefined();
+    expect(deps.render).not.toHaveBeenCalled();
+  });
+
+  it("closes the bar from its player's close button, and Escape closes it before the store", () => {
+    const { state, deps } = createSoundDeps();
+    clickAsset(deps, "sounds:sound-1");
+
+    handlePackSoundBarClose(deps);
+    expect(state.playingSoundSourceId).toBeUndefined();
+    expect(dialogStore.selectViewData({ state }).packSound).toBeUndefined();
+
+    clickAsset(deps, "sounds:sound-1");
+    handleDialogDismiss(deps);
+    expect(state.playingSoundSourceId).toBeUndefined();
+    expect(state.step).toBe("pack");
+    expect(deps.dispatchEvent).not.toHaveBeenCalled();
+
+    handleDialogDismiss(deps);
+    expect(deps.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "import-cancelled" }),
+    );
+  });
+
+  it("closes the store from its close button while a sound plays", () => {
+    const { deps } = createSoundDeps();
+    clickAsset(deps, "sounds:sound-1");
+
+    handleDialogClose(deps);
+    expect(deps.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "import-cancelled" }),
+    );
+  });
+
+  it("stops the sound when the pack page is left, so coming back plays nothing", async () => {
+    const { state, deps } = createSoundDeps();
+    deps.appService.getAssetStoreCreator.mockResolvedValue({
+      creator: { id: "creator-1", name: "Creator One", links: [] },
+      packs: [],
+    });
+    const leaves = [
+      ["Import", () => handlePackImport(deps), () => handleSelectionBack(deps)],
+      [
+        "a character's page",
+        () => clickAsset(deps, "characters:character-1"),
+        () => handleCharacterBack(deps),
+      ],
+      [
+        "the creator's page",
+        () => handlePackCreatorClick(deps),
+        () => handleCreatorBack(deps),
+      ],
+    ];
+    for (const [page, leave, comeBack] of leaves) {
+      clickAsset(deps, "sounds:sound-1");
+      await leave();
+      expect(state.playingSoundSourceId, page).toBeUndefined();
+      comeBack();
+      expect(state.step, page).toBe("pack");
+      expect(dialogStore.selectViewData({ state }).packSound, page).toBe(
+        undefined,
+      );
+    }
+
+    clickAsset(deps, "sounds:sound-1");
+    handlePackBack(deps);
+    expect(state.step).toBe("store");
+    expect(state.playingSoundSourceId).toBeUndefined();
+  });
+});
 
 describe("resource-import-dialog from a zip file", () => {
   it("reads the package while showing that it loads, then opens its selection", async () => {

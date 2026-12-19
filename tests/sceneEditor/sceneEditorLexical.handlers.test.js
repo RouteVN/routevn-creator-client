@@ -1146,6 +1146,55 @@ describe("sceneEditorLexical.handlers actions dialog", () => {
     });
   });
 
+  it("opens the background transform editor around the center a scaled image draws at", () => {
+    const openBackgroundTransformEditor = vi.fn();
+
+    handleBackgroundTransformCustomize(
+      {
+        store: {
+          selectRepositoryState: vi.fn(() => ({
+            project: { resolution: { width: 1920, height: 1080 } },
+            images: {
+              items: {
+                "bg-forest": {
+                  id: "bg-forest",
+                  width: 3840,
+                  height: 2160,
+                  scaleX: 0.5,
+                  scaleY: 0.25,
+                },
+              },
+            },
+            transforms: { items: {} },
+          })),
+          selectSelectedLine: vi.fn(() => ({ actions: {} })),
+          setTemporaryPresentationState: vi.fn(),
+          openBackgroundTransformEditor,
+        },
+        refs: {},
+        render: vi.fn(),
+        subject: { dispatch: vi.fn() },
+      },
+      {
+        _event: {
+          stopPropagation: vi.fn(),
+          detail: { background: { resourceId: "bg-forest" } },
+        },
+      },
+    );
+
+    expect(openBackgroundTransformEditor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transform: expect.objectContaining({
+          x: 960,
+          y: 540,
+          originX: 960,
+          originY: 270,
+        }),
+      }),
+    );
+  });
+
   it("applies dedicated transform editor updates to the scene preview", () => {
     const setBackgroundTransformEditorTransform = vi.fn();
     const deps = {

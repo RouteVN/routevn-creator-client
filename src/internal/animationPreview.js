@@ -9,6 +9,7 @@ import {
   getUpdateAnimationTween,
 } from "./animationDisplay.js";
 import { canAutoTweenProperty } from "./animationPlayback.js";
+import { getScaledResourceSize } from "./resourceScale.js";
 
 export const ANIMATION_PREVIEW_BG_COLOR = "#4a4a4a";
 export const ANIMATION_PREVIEW_UPDATE_ELEMENT_ID = "preview-element";
@@ -323,6 +324,7 @@ const createPreviewBackgroundElement = ({
     };
   }
 
+  const imageSize = getScaledResourceSize(imageItem);
   return {
     id: "bg",
     type: "sprite",
@@ -330,8 +332,8 @@ const createPreviewBackgroundElement = ({
     fileType: imageItem.fileType ?? "image/png",
     x: width / 2,
     y: height / 2,
-    width: toPositiveNumber(imageItem.width, width),
-    height: toPositiveNumber(imageItem.height, height),
+    width: toPositiveNumber(imageSize.width, width),
+    height: toPositiveNumber(imageSize.height, height),
     anchorX: 0.5,
     anchorY: 0.5,
   };
@@ -363,6 +365,7 @@ const createPreviewContentElement = ({
     });
   }
 
+  const imageSize = getScaledResourceSize(imageItem);
   return {
     id,
     type: "sprite",
@@ -370,8 +373,8 @@ const createPreviewContentElement = ({
     fileType: imageItem.fileType ?? "image/png",
     x: centerX,
     y: centerY,
-    width: toPositiveNumber(imageItem.width, width),
-    height: toPositiveNumber(imageItem.height, height),
+    width: toPositiveNumber(imageSize.width, width),
+    height: toPositiveNumber(imageSize.height, height),
     anchorX: 0.5,
     anchorY: 0.5,
     scaleX: 1,

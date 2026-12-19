@@ -1,3 +1,4 @@
+import { getScaledResourceSize } from "../../../internal/resourceScale.js";
 import { resolveSpritesheetFrameName } from "../../../internal/spritesheets.js";
 
 const DEFAULT_TEXT_REVEAL_INDICATOR_SIZE = 12;
@@ -52,9 +53,9 @@ const toInteger = (value, fallback) => {
   return Number.isFinite(number) ? Math.round(number) : fallback;
 };
 
+// The size an image draws at, its scale included, in whole pixels.
 export const getImageDimensions = (imageItem) => {
-  const width = Number(imageItem?.width);
-  const height = Number(imageItem?.height);
+  const { width, height } = getScaledResourceSize(imageItem);
 
   return {
     width: Number.isFinite(width) && width > 0 ? Math.round(width) : undefined,

@@ -2,7 +2,7 @@ refs:
   dialog:
     eventListeners:
       close:
-        handler: handleDialogClose
+        handler: handleDialogDismiss
   dialogContent:
     eventListeners:
       pointerdown:
@@ -128,10 +128,12 @@ refs:
   assetPreviewOverlay:
     eventListeners:
       click:
-        handler: handleAssetPreviewOverlayClick
-      # A sound's player closes with its close button or Escape.
-      audio-player-close:
         handler: handleAssetPreviewClose
+  # The player's close event bubbles; the bar takes it.
+  packSoundBar:
+    eventListeners:
+      audio-player-close:
+        handler: handlePackSoundBarClose
         stopPropagation: true
   packCreatorButton:
     eventListeners:
@@ -180,9 +182,9 @@ refs:
     eventListeners:
       click:
         handler: handleCatalogRetry
-  loadMorePacksButton:
+  loadMorePacksTrigger*:
     eventListeners:
-      click:
+      visible:
         handler: handleLoadMorePacks
   resourceSelectionGrid:
     eventListeners:
@@ -535,6 +537,30 @@ styles:
       min-height: 86px
       gap: 6px
       padding-block: 12px 8px
+  # The row under the store's packs while it has more: a spinner beside the
+  # loading label.
+  ".loadingSpinner":
+    width: 16px
+    height: 16px
+    border: 2px solid var(--border)
+    border-top-color: var(--primary)
+    border-radius: 50%
+    box-sizing: border-box
+    flex-shrink: "0"
+    animation: resourceImportLoadingSpin 0.8s linear infinite
+  "@keyframes resourceImportLoadingSpin":
+    to:
+      transform: rotate(360deg)
+  # The next page loads once this area, from the loading row up over the last
+  # cards, comes into view, so it often arrives before the list's end does.
+  # The scrolling list clips it, so it reaches no further than the list.
+  ".loadMoreTrigger":
+    position: absolute
+    left: 0
+    right: 0
+    bottom: 0
+    height: 800px
+    pointer-events: none
   # Back arrows point toward the inline start.
   "#packBackButton:dir(rtl), #characterBackButton:dir(rtl), #creatorBackButton:dir(rtl), #selectionBackButton:dir(rtl)":
     transform: scaleX(-1)
@@ -617,12 +643,22 @@ template:
                               - rtgl-view w=f h=1fg d=v av=c ah=c g=md role=alert:
                                   - rtgl-text c=mu-fg ta=c: ${catalog.catalogFailedLabel}
                                   - rtgl-button#catalogRetryButton v=se: ${catalog.retryLabel}
-                          - $if catalog.isLoadingMorePacks:
-                              - rtgl-view w=f ah=c p=md role=status aria-live=polite:
+                          # While the store has more packs, the list ends in a
+                          # loading row, and the next page loads as it nears the
+                          # view. Each page gets a new trigger, so a page too
+                          # short to fill the list loads the next at once.
+                          - $if catalog.showMorePacksRow:
+                              - rtgl-view#morePacksRow d=h w=f av=c ah=c g=sm p=md pos=rel role=status aria-live=polite:
+                                  - div.loadingSpinner aria-hidden=true: null
                                   - rtgl-text c=mu-fg: ${catalog.catalogLoadingLabel}
-                          - $if catalog.hasMorePacks:
-                              - rtgl-view w=f ah=c:
-                                  - rtgl-button#loadMorePacksButton v=se: ${catalog.loadMoreLabel}
+                                  - $if catalog.hasMorePacks:
+                                      - div.loadMoreTrigger aria-hidden=true:
+                                          - rvn-visibility-observer#loadMorePacksTrigger${catalog.packs.length}: null
+                          # Room under the last card, so the list scrolls it clear
+                          # of the panel's bottom edge. The empty, failed and
+                          # loading states keep the middle of the panel.
+                          - $if catalog.packs.length > 0:
+                              - 'rtgl-view#catalogBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
           - $if isPackStep && !isBusy:
               # The hint of the License row's line whose question mark has the
               # pointer or focus. It is part of the pack page, so it goes when
@@ -757,6 +793,12 @@ template:
                                                               - rtgl-text s=sm: ${line.value}
                                   - rtgl-button#packImportButton v=pr w=f ?disabled=${pack.importDisabled}: ${pack.importLabel}
                       - 'rtgl-view#packBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
+              # A sound plays in a bar under the page, as on the Sounds page.
+              # The id keys the bar's player by the sound's file, so another
+              # sound mounts a new player that reads it.
+              - $if packSound:
+                  - 'rtgl-view#packSoundBar w=f h=72 style="flex: 0 0 72px;"':
+                      - 'rvn-resource-import-preview-media id="packSoundBarMedia-${packSound.sourceFileId}" planId=${planId} sourceFileId=${packSound.sourceFileId} label="${packSound.name}" ?bar=true': null
           - $if isCreatorStep && !isBusy:
               - 'rtgl-view#creatorScroll tabindex=-1 d=v w=f h=1fg ah=c sv sbv=touch style="min-height: 0;"':
                   - 'rtgl-view d=v g=xl p=lg style="box-sizing: border-box; width: 100%; max-width: 1200px;"':
@@ -808,6 +850,7 @@ template:
                           - rtgl-view w=f h=180 d=v av=c ah=c g=md role=alert:
                               - rtgl-text c=mu-fg ta=c: ${creator.errorMessage}
                               - rtgl-button#creatorRetryButton v=se: ${creator.retryLabel}
+                      - 'rtgl-view#creatorBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
           # A character's page: the sprites in groups by folder, and the
           # picked sprite's details beside them. It is no wider than the pack
           # page's content, and centred like it. Back returns to the pack page.

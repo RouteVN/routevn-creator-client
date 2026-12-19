@@ -2,6 +2,7 @@ import { sameCategories } from "../../internal/assetCategoryFilter.js";
 import { debounceTime, filter } from "rxjs";
 import { ASSET_PACKAGE_RESOURCE_CONFIGS } from "../../internal/assetPackageResources.js";
 import { generateId } from "../../internal/id.js";
+import { warnIfAudioUnavailable } from "../../internal/ui/audioUnavailableNotice.js";
 
 const SELECTION_STEP = "selection";
 const STORE_SEARCH_ACTION = "resourceImport.storeSearch";
@@ -388,8 +389,11 @@ export const handleCatalogRetry = (deps) => {
   return loadCatalog(deps, { cursor: store.selectCatalogFailedCursor() });
 };
 
+// The loading row's trigger came into view: the next page loads. A trigger
+// left in the list for a moment after a load started is ignored.
 export const handleLoadMorePacks = (deps) => {
   const { store } = deps;
+  if (!store.selectCatalogCanLoadMore()) return undefined;
   return loadCatalog(deps, { cursor: store.selectCatalogNextCursor() });
 };
 
@@ -681,8 +685,21 @@ const findAssetCard = (_event) =>
     .composedPath()
     .find((target) => target?.dataset?.assetSourceId !== undefined);
 
-// An asset's card previews it full screen; a character's opens its page,
-// which Back leaves for the pack page, scrolled to where it was.
+// A sound plays in the bar at the bottom of the pack page, as on the Sounds
+// page. Audio starts within the click, so a phone plays it without another
+// tap: after the render, which lets go of the sound playing before, so the
+// audio it starts is the one the new player uses.
+const playPackSound = (deps, sourceId) => {
+  const { audioService, store, render } = deps;
+  if (warnIfAudioUnavailable(deps)) return;
+  store.playPackSound({ sourceId });
+  render();
+  void audioService.unlock().catch(() => {});
+};
+
+// An asset's card previews it full screen, and a sound's plays it; a
+// character's opens its page, which Back leaves for the pack page, scrolled
+// to where it was.
 const openAssetPreview = (deps, card) => {
   const { store, refs, render } = deps;
   const { packScroll } = refs;
@@ -690,6 +707,10 @@ const openAssetPreview = (deps, card) => {
   if (store.selectIsCharacterAsset({ sourceId })) {
     store.openCharacterPage({ sourceId, packScrollTop: packScroll.scrollTop });
     render();
+    return;
+  }
+  if (store.selectIsSoundAsset({ sourceId })) {
+    playPackSound(deps, sourceId);
     return;
   }
   store.openAssetPreview({ sourceId });
@@ -782,20 +803,18 @@ export const handlePackGroupKeyDown = (deps, payload) => {
   handlePackGroupToggle(deps, payload);
 };
 
+// Escape or a click anywhere closes the preview.
 export const handleAssetPreviewClose = (deps) => {
   const { store, render } = deps;
   store.closeAssetPreview();
   render();
 };
 
-// A click closes the preview, except on a preview's own controls, such as a
-// sound's player.
-export const handleAssetPreviewOverlayClick = (deps, payload) => {
-  const onControls = payload._event
-    .composedPath()
-    .some((target) => target?.dataset?.previewControls !== undefined);
-  if (onControls) return;
-  handleAssetPreviewClose(deps);
+// The player's close button, or a sound the bar cannot read, closes it.
+export const handlePackSoundBarClose = (deps) => {
+  const { store, render } = deps;
+  store.stopPackSound();
+  render();
 };
 
 const findPackCard = (_event) =>
@@ -828,6 +847,19 @@ export const handleDialogClose = (deps) => {
   }
   closeStore(deps);
   emitCancelled(deps);
+};
+
+// Escape and the system Back close a playing sound's bar before the store,
+// as Escape closes the Sounds page's player. The close button, in view above
+// the bar, closes the store.
+export const handleDialogDismiss = (deps) => {
+  const { store, render } = deps;
+  if (store.selectIsPackSoundPlaying()) {
+    store.stopPackSound();
+    render();
+    return;
+  }
+  handleDialogClose(deps);
 };
 
 const buildReviewPayload = ({ plan, values }) => {

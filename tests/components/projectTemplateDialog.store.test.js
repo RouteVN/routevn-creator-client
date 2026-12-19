@@ -70,7 +70,7 @@ describe("projectTemplateDialog store", () => {
     expect(view.hasMoreTemplates).toBe(false);
   });
 
-  it("shows store templates as cards, with Load More while pages remain", () => {
+  it("shows store templates as cards, ending in a loading row that loads the next page while pages remain", () => {
     const { store } = createStore();
     store.startCatalogLoad({ requestId: "request-1" });
     store.setCatalogPage({ templates: [card("one")], nextCursor: "1" });
@@ -88,20 +88,26 @@ describe("projectTemplateDialog store", () => {
       },
     ]);
     expect(view.placeholderCards).toEqual([]);
+    // The loading row waits for its trigger to come into view.
+    expect(view.showMoreTemplatesRow).toBe(true);
     expect(view.hasMoreTemplates).toBe(true);
+    expect(store.selectCatalogCanLoadMore()).toBe(true);
 
-    // The next page keeps the first and shows its loading under it.
+    // The next page keeps the first and shows the loading row under it,
+    // without a trigger to load it again.
     store.startCatalogLoad({ requestId: "request-2", cursor: "1" });
     view = store.selectViewData();
     expect(view.templates).toHaveLength(1);
-    expect(view.isLoadingMore).toBe(true);
+    expect(view.showMoreTemplatesRow).toBe(true);
     expect(view.hasMoreTemplates).toBe(false);
+    expect(store.selectCatalogCanLoadMore()).toBe(false);
 
     store.setCatalogPage({ templates: [card("two")], nextCursor: undefined });
     view = store.selectViewData();
     expect(view.templates.map(({ id }) => id)).toEqual(["one", "two"]);
-    expect(view.isLoadingMore).toBe(false);
+    expect(view.showMoreTemplatesRow).toBe(false);
     expect(view.hasMoreTemplates).toBe(false);
+    expect(store.selectCatalogCanLoadMore()).toBe(false);
   });
 
   it("keeps the cards and the cursor to retry when a later page fails", () => {

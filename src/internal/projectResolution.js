@@ -20,6 +20,12 @@ export const PROJECT_RESOLUTION_PRESETS = Object.freeze([
     width: 1080,
     height: 1920,
   },
+  {
+    value: "1024x768",
+    label: "1024x768",
+    width: 1024,
+    height: 768,
+  },
   // {
   //   value: "1280x720",
   //   label: "1280x720",
@@ -144,6 +150,12 @@ const scaleLayoutElementItem = (item, scale) => {
   scaleObjectField(nextItem, "height", scale.y);
   scaleObjectField(nextItem, "gapX", scale.x);
   scaleObjectField(nextItem, "gapY", scale.y);
+  // A fixed aspect ratio follows the width and height the item now has, so
+  // resizing it later keeps that shape. A save image becomes the project's
+  // shape, as the screenshots it shows are.
+  if (isFiniteNumber(nextItem.aspectRatioLock)) {
+    nextItem.aspectRatioLock = (nextItem.aspectRatioLock * scale.x) / scale.y;
+  }
 
   if (Object.hasOwn(nextItem, "textStyle")) {
     nextItem.textStyle = scaleTextStyleOverrides(nextItem.textStyle, scale);

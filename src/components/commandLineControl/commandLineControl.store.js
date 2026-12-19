@@ -1,3 +1,4 @@
+import { toFolderSectionOptions } from "../../internal/folderSectionOptions.js";
 import {
   localizeCommandLineBreadcrumb,
   localizeCommandLineForm,
@@ -44,7 +45,7 @@ export const selectViewData = ({ state, props, i18n }) => {
   const copy = selectCommandLineCopy(i18n);
   const controls = props.controls || [];
 
-  const controlOptions = controls.map((control) => ({
+  const controlOptions = toFolderSectionOptions(controls, (control) => ({
     value: control.id,
     label: control.name,
   }));

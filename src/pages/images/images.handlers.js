@@ -31,6 +31,7 @@ import {
   prepareResourceUsage,
   showResourceDeleteBlocked,
 } from "../../internal/ui/resourcePages/resourceDeleteUsage.js";
+import { createResourceScaleUpdate } from "../../internal/ui/resourcePages/resourceScaleFields.js";
 import { selectImagesPageCopy } from "./support/imagesPageCopy.js";
 
 const MAX_PARALLEL_UPLOADS = 1;
@@ -976,6 +977,13 @@ export const handleEditDialogImageClick = async (deps) => {
   render();
 };
 
+// The Scale field reports its scale once it is submitted in its preview.
+export const handleEditScaleValueChange = (deps, payload) => {
+  const { render, store } = deps;
+  store.setEditScale({ scale: payload._event.detail.value });
+  render();
+};
+
 export const handleEditFormAction = async (deps, payload) => {
   const { appService, projectService, store } = deps;
   const copy = selectCopy(deps);
@@ -999,6 +1007,11 @@ export const handleEditFormAction = async (deps, payload) => {
     return;
   }
 
+  const scaleUpdate = createResourceScaleUpdate({
+    scale: store.selectEditScale(),
+    item: store.selectImageItemById({ itemId: editItemId }),
+  });
+
   const editUploadResult = store.selectEditUploadResult();
   const imagePatch = editUploadResult
     ? buildImageResourcePatchFromUploadResult(editUploadResult)
@@ -1013,6 +1026,7 @@ export const handleEditFormAction = async (deps, payload) => {
         fileRecords: editUploadResult?.fileRecords,
         data: {
           ...imagePatch,
+          ...scaleUpdate,
           name,
           description: values?.description ?? "",
           tagIds: Array.isArray(values?.tagIds) ? values.tagIds : [],

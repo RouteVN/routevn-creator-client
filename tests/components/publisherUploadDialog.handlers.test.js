@@ -98,6 +98,12 @@ const continueWith = async (deps, value) => {
 const closeEvents = (deps) =>
   deps.dispatchEvent.mock.calls.filter(([event]) => event.type === "close");
 
+const cancelAndReopen = async (deps) => {
+  await handlers.handleCancelClick(deps);
+  handlers.handleOnUpdate(deps, { newProps: { open: false } });
+  handlers.handleOnUpdate(deps, { newProps: { open: true, version } });
+};
+
 describe("publisherUploadDialog handlers", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -130,6 +136,65 @@ describe("publisherUploadDialog handlers", () => {
     await first;
 
     expect(deps.appService.prepareBuildUpload).toHaveBeenCalledTimes(1);
+    expect(deps.store.selectViewData().isConfirmStep).toBe(true);
+  });
+
+  it.each(["BBBBBBBB", "K7QM4XRT"])(
+    "keeps the new destination when a cancelled code check finishes last (%s)",
+    async (firstCode) => {
+      const deps = createDeps();
+      const pending = deferred();
+      deps.appService.prepareBuildUpload.mockReturnValueOnce(pending.promise);
+
+      const first = continueWith(deps, firstCode);
+      await cancelAndReopen(deps);
+      await continueWith(deps, "K7QM4XRT");
+      pending.resolve(
+        prepared({
+          publicationName: firstCode === "K7QM4XRT" ? "Story One" : "Story Two",
+          upload: { url: "https://uploads.example/old", fields: {} },
+          storageKey: "old",
+        }),
+      );
+      await first;
+
+      expect(deps.store.selectViewData().destination).toBe(
+        "To Story One 0.2.0",
+      );
+      await handlers.handleUploadClick(deps);
+      expect(deps.projectService.uploadPublisherBuild).toHaveBeenCalledWith(
+        expect.objectContaining({ upload: prepared().upload }),
+      );
+      expect(deps.appService.waitForBuildCheck).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: "K7QM4XRT",
+          storageKey: prepared().storageKey,
+        }),
+      );
+    },
+  );
+
+  it("keeps checking the new code when a cancelled check fails", async () => {
+    const deps = createDeps();
+    const pending = deferred();
+    const current = deferred();
+    deps.appService.prepareBuildUpload
+      .mockReturnValueOnce(pending.promise)
+      .mockReturnValueOnce(current.promise);
+
+    const first = continueWith(deps, "BBBBBBBB");
+    await cancelAndReopen(deps);
+    const second = continueWith(deps, "K7QM4XRT");
+    pending.reject(new CreatorUploadError("codeExpired", "expired"));
+    await first;
+
+    expect(deps.store.selectViewData()).toMatchObject({
+      isCodeStep: true,
+      preparing: true,
+      errorMessage: undefined,
+    });
+    current.resolve(prepared());
+    await second;
     expect(deps.store.selectViewData().isConfirmStep).toBe(true);
   });
 
@@ -300,6 +365,44 @@ describe("publisherUploadDialog handlers", () => {
     expect(deps.projectService.uploadPublisherBuild).toHaveBeenCalledTimes(2);
     expect(deps.store.selectViewData().isDone).toBe(true);
   });
+
+  it.each(["retry", "expiring form"])(
+    "ignores a cancelled %s preparation after the dialog reopens",
+    async (reason) => {
+      const deps = createDeps();
+      const pending = deferred();
+      if (reason === "expiring form") {
+        deps.appService.prepareBuildUpload.mockResolvedValueOnce(
+          prepared({ expiresAt: NOW }),
+        );
+      }
+      await continueWith(deps, "BBBBBBBB");
+      if (reason === "retry") {
+        deps.projectService.uploadPublisherBuild.mockRejectedValueOnce(
+          nativeError("uploadFailed", "connection reset"),
+        );
+        await handlers.handleUploadClick(deps);
+      }
+      deps.appService.prepareBuildUpload.mockReturnValueOnce(pending.promise);
+      const running =
+        reason === "retry"
+          ? handlers.handleRetryClick(deps)
+          : handlers.handleUploadClick(deps);
+      await vi.waitFor(() =>
+        expect(deps.appService.prepareBuildUpload).toHaveBeenCalledTimes(2),
+      );
+
+      await cancelAndReopen(deps);
+      await continueWith(deps, "K7QM4XRT");
+      pending.resolve(prepared({ publicationName: "Story Two" }));
+      await running;
+
+      expect(deps.projectService.createPublisherBuild).toHaveBeenCalledTimes(1);
+      expect(deps.store.selectViewData().destination).toBe(
+        "To Story One 0.2.0",
+      );
+    },
+  );
 
   it("shows a dropped upload with Try again", async () => {
     const deps = createDeps({

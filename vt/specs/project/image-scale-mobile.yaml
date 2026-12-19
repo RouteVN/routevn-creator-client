@@ -1,0 +1,182 @@
+---
+title: Image Scale Mobile
+description: Sets an image's scale from the Scale preview in its edit dialog on a phone, which redraws the image as the scale is typed, and shows the saved scale in the detail sheet.
+url: /projects?vt-input-mode=touch
+skipInitialScreenshot: true
+viewport:
+  id: mobile
+  width: 360
+  height: 800
+steps:
+  - action: waitFor
+    selector: "#mobileCreateMenuButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileCreateMenuButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Covers image scale on a phone.
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-button[data-action-id=submit]
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#mobileTabItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-mobile-sidebar [data-item-id='images']
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: rvn-mobile-sidebar [data-item-id='images']
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-images
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-images #groupview #itemRef0x3"
+    state: visible
+    timeoutMs: 20000
+  - action: select
+    selector: "rvn-images #groupview #itemRef0x3"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #mobileDetailView rtgl-text:has-text('Scale')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "rvn-images #mobileDetailView rtgl-text:has-text('Dimensions')"
+    steps:
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 400
+  - action: wait
+    ms: 300
+  # 01: the detail sheet shows a scale of 1.
+  - action: screenshot
+  - action: select
+    selector: "rvn-images #mobileDetailSheet #detailHeader"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #editScaleField #valueButton"
+    state: attached
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: select
+    selector: "rvn-images #editScaleField #valueButton"
+    steps:
+      - action: focus
+  - action: wait
+    ms: 300
+  # 02: the edit dialog shows the Scale, at 1.
+  - action: screenshot
+  - action: select
+    selector: "rvn-images #editScaleField #valueButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #editScaleField #previewOverlay"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-images #editScaleField rtgl-slider-input[data-field-name='value'] rtgl-input-number input"
+    steps:
+      - action: clear
+      - action: write
+        value: "0.5"
+  - action: waitFor
+    selector: "rvn-images #editScaleField #previewSize:has-text('960 × 540')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  # 03: on a phone the preview fits the canvas above the controls, and
+  # redraws the image at half size as the scale is typed.
+  - action: screenshot
+  - action: select
+    selector: "rvn-images #editScaleField #submitButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #editScaleField #previewOverlay"
+    state: detached
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-images #editScaleField #valueButton:has-text('0.5')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-images #editDialog rtgl-button[data-action-id='submit']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #editDialog"
+    state: hidden
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-images #groupview #itemRef0x3"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images #mobileDetailView rtgl-text:has-text('0.5')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "rvn-images #mobileDetailView rtgl-text:has-text('Dimensions')"
+    steps:
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 400
+  - action: wait
+    ms: 300
+  # 04: the detail sheet shows the saved scale.
+  - action: screenshot
+---
