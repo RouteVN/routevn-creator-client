@@ -1,0 +1,214 @@
+---
+title: Mobile Asset Store Categories
+description: Shows the Asset Store's category chips in a row under the header on phones, and choosing a category to reload the packs. VT runs offline, so the store's pack list is answered by a stand-in that filters packs by category.
+url: /projects?vt-input-mode=touch
+skipInitialScreenshot: true
+viewport:
+  id: mobile
+  width: 360
+  height: 800
+steps:
+  - action: waitFor
+    selector: "#mobileCreateMenuButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileCreateMenuButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Covers the Asset Store's categories on phones.
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-button[data-action-id=submit]
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#mobileTabItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-mobile-sidebar [data-item-id='images']
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: rvn-mobile-sidebar [data-item-id='images']
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rvn-images rvn-resource-import-action #storeButton"
+    steps:
+      - action: click
+  # Offline, the store cannot load its packs.
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #catalogRetryButton"
+    state: visible
+    timeoutMs: 10000
+  # A stand-in store: five packs, each carrying some categories, and on the
+  # first page the categories they carry, in the app's order.
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - |
+        (() => {
+          const deepQuery = (root, selector) => {
+            const direct = root.querySelector(selector);
+            if (direct) return direct;
+            for (const node of root.querySelectorAll('*')) {
+              const found = node.shadowRoot && deepQuery(node.shadowRoot, selector);
+              if (found) return found;
+            }
+          };
+          const dialog = deepQuery(document, 'rvn-resource-import-dialog');
+          const creator = { id: 'creator-one', name: 'Makkuro Studio' };
+          const packs = [
+            ['pack-starter', 'Makkuro Starter Kit', 'Day and night backgrounds, and Makkuro with three expressions.', ['backgrounds', 'characters']],
+            ['pack-sprites', 'Makkuro Character Sprites', 'Makkuro with neutral, smiling and speaking expressions.', ['characters']],
+            ['pack-backgrounds', 'Makkuro Backgrounds', 'A lecture hall, forests and skies, by day and by night.', ['backgrounds']],
+            ['pack-music', 'Makkuro Music & Sounds', 'Happy and gloomy themes, with footsteps and night ambience.', ['backgroundMusic', 'soundEffects', 'ambience']],
+            ['pack-effects', 'Makkuro Night Effects', 'Fireflies and a moonlit wipe for night scenes.', ['particles', 'transitions']],
+          ].map(([id, title, summary, categories]) => ({
+            id,
+            title,
+            summary,
+            categories,
+            assetCounts: [{ assetType: 'IMAGES', count: 3 }],
+            assetCount: 3,
+            creator,
+          }));
+          window.vtAssetStoreRequests = [];
+          dialog.deps.appService.listAssetStorePacks = async ({ cursor, query, categories }) => {
+            window.vtAssetStoreRequests.push({ cursor, query, categories });
+            const words = query.toLowerCase();
+            const matching = packs.filter(
+              (pack) =>
+                (categories.length === 0 || pack.categories.some((category) => categories.includes(category))) &&
+                pack.title.toLowerCase().includes(words),
+            );
+            return {
+              packs: matching,
+              nextCursor: undefined,
+              availableCategories: cursor === undefined
+                ? ['backgrounds', 'characters', 'particles', 'transitions', 'backgroundMusic', 'soundEffects', 'ambience']
+                : [],
+            };
+          };
+          return true;
+        })()
+    value: true
+  - action: select
+    selector: "rvn-resource-import-dialog #catalogRetryButton"
+    steps:
+      - action: click
+  # Before: the chips sit in a row under the header, none chosen; the side
+  # panel with the search is hidden on phones.
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #storeCategoryRow button[data-category-id='characters']"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-music']"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: hidden
+    selector: "rvn-resource-import-dialog #storeCategories"
+  - action: assert
+    type: hidden
+    selector: "rvn-resource-import-dialog #storeCategoryRow button[aria-pressed='true']"
+  - action: screenshot
+  # Choosing Characters reloads the packs with it.
+  - action: select
+    selector: "rvn-resource-import-dialog #storeCategoryRow button[data-category-id='characters']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-resource-import-dialog #storeCategoryRow button[data-category-id='characters'][aria-pressed='true']"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-music']"
+    state: detached
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-resource-import-dialog [data-pack-id='pack-sprites']"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "JSON.stringify(window.vtAssetStoreRequests)"
+    value: '[{"query":"","categories":[]},{"query":"","categories":["characters"]}]'
+  # The pointer leaves the row so its overlay scroll indicator fades, as it
+  # does on a phone once the finger lifts.
+  - action: move
+    x: 180
+    y: 700
+  - action: wait
+    ms: 1500
+  - action: screenshot
+  # The row scrolls sideways to the last categories.
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - |
+        (() => {
+          const deepQuery = (root, selector) => {
+            const direct = root.querySelector(selector);
+            if (direct) return direct;
+            for (const node of root.querySelectorAll('*')) {
+              const found = node.shadowRoot && deepQuery(node.shadowRoot, selector);
+              if (found) return found;
+            }
+          };
+          const row = deepQuery(document, '#storeCategoryRow');
+          row.scrollLeft = row.scrollWidth;
+          return row.scrollLeft > 0;
+        })()
+    value: true
+  - action: wait
+    ms: 1500
+  - action: screenshot
+---
