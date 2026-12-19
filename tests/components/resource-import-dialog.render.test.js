@@ -217,6 +217,16 @@ afterEach(() => {
   viewport.width = 1280;
 });
 
+// The room the repository's scrolling pages leave under their last item: a
+// 240 px view that does not shrink, last in its scrolling view.
+const expectBottomSpacer = (spacer) => {
+  expect(spacer).not.toBeNull();
+  expect(spacer.getAttribute("h")).toBe("240");
+  expect(spacer.getAttribute("aria-hidden")).toBe("true");
+  expect(spacer.getAttribute("style")).toContain("flex: 0 0 240px");
+  expect(spacer.nextElementSibling).toBeNull();
+};
+
 describe("resource-import-dialog rendering", () => {
   it("renders store packs as cards with their cover, summary and creator", () => {
     const dialog = document.createElement(
@@ -291,10 +301,109 @@ describe("resource-import-dialog rendering", () => {
       ),
     ).not.toBeNull();
     expect(cards[1].querySelector("rtgl-image")).toBeNull();
+    // The store has more, so the list ends in the loading row and its
+    // trigger, not a button.
+    expect(dialog.shadowRoot.querySelector("#morePacksRow")).not.toBeNull();
     expect(
-      dialog.shadowRoot.querySelector("#loadMorePacksButton"),
+      dialog.shadowRoot.querySelector("#loadMorePacksTrigger2"),
     ).not.toBeNull();
+    expect(dialog.shadowRoot.querySelector("#loadMorePacksButton")).toBeNull();
     expect(dialog.shadowRoot.querySelector("rtgl-form")).toBeNull();
+
+    dialog.remove();
+  });
+
+  it("loads the next page when the end of the list comes into view, showing a spinner while it loads", async () => {
+    const pages = [];
+    appService.listAssetStorePacks = vi.fn(
+      () =>
+        new Promise((resolve, reject) => {
+          pages.push({ resolve, reject });
+        }),
+    );
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    const query = (selector) => dialog.shadowRoot.querySelector(selector);
+    // The first page's loading keeps the middle of the panel, with no room
+    // under it.
+    dialog.store.startCatalogLoad({ requestId: "request-1" });
+    dialog.render();
+    expect(query("#catalogBottomSpacer")).toBeNull();
+    dialog.store.setCatalogPage({
+      packs: [card("pack-1", "Pack One"), card("pack-2", "Pack Two")],
+      nextCursor: "cursor-2",
+    });
+    dialog.render();
+    const packIds = () =>
+      [...dialog.shadowRoot.querySelectorAll("[data-pack-id]")].map(
+        (element) => element.dataset.packId,
+      );
+    const row = () => query("#morePacksRow");
+    const trigger = () => query("rvn-visibility-observer");
+
+    // The row under the cards shows the spinner and the loading label, and
+    // holds the trigger.
+    expect(row().getAttribute("role")).toBe("status");
+    expect(row().querySelector(".loadingSpinner")).not.toBeNull();
+    expect(row().textContent).toContain("Loading asset packs");
+    expect(trigger().id).toBe("loadMorePacksTrigger2");
+    expect(trigger().closest(".loadMoreTrigger")).not.toBeNull();
+    expect(appService.listAssetStorePacks).not.toHaveBeenCalled();
+    // Room under the row, so the list scrolls its end clear of the panel's
+    // bottom edge.
+    expect(row().nextElementSibling).toBe(query("#catalogBottomSpacer"));
+    expectBottomSpacer(query("#catalogBottomSpacer"));
+
+    trigger().dispatchEvent(new CustomEvent("visible"));
+
+    expect(appService.listAssetStorePacks).toHaveBeenCalledWith({
+      cursor: "cursor-2",
+      query: "",
+    });
+    // While the page loads, the spinner stays and the trigger is gone.
+    expect(row().querySelector(".loadingSpinner")).not.toBeNull();
+    expect(trigger()).toBeNull();
+    expect(packIds()).toEqual(["pack-1", "pack-2"]);
+
+    pages[0].resolve({
+      packs: [card("pack-3", "Pack Three")],
+      nextCursor: "cursor-3",
+    });
+    await settle();
+
+    // A new trigger, for the page after.
+    expect(packIds()).toEqual(["pack-1", "pack-2", "pack-3"]);
+    expect(trigger().id).toBe("loadMorePacksTrigger3");
+
+    // A page that fails stops the loading: Try Again shows, with no row.
+    trigger().dispatchEvent(new CustomEvent("visible"));
+    pages[1].reject(new Error("offline"));
+    await settle();
+    expect(row()).toBeNull();
+    expect(query("#catalogRetryButton")).not.toBeNull();
+    expectBottomSpacer(query("#catalogBottomSpacer"));
+
+    query("#catalogRetryButton").dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: "cursor-3",
+      query: "",
+    });
+    expect(row().querySelector(".loadingSpinner")).not.toBeNull();
+    pages[2].resolve({ packs: [card("pack-4", "Pack Four")] });
+    await settle();
+
+    // The last page ends the list, with the room under it.
+    expect(packIds()).toEqual(["pack-1", "pack-2", "pack-3", "pack-4"]);
+    expect(row()).toBeNull();
+    expect(query("#packGrid").nextElementSibling).toBe(
+      query("#catalogBottomSpacer"),
+    );
+    expectBottomSpacer(query("#catalogBottomSpacer"));
+    expect(appService.listAssetStorePacks).toHaveBeenCalledTimes(3);
 
     dialog.remove();
   });
@@ -1584,6 +1693,8 @@ describe("resource-import-dialog rendering", () => {
     expect(cards[1].textContent).toContain("Pack Two");
     expect(cards[1].textContent).toContain("Creator One");
     expect(dialog.shadowRoot.querySelector("#creatorLinks")).not.toBeNull();
+    // Room under the packs, so the page scrolls them clear of the bottom.
+    expectBottomSpacer(dialog.shadowRoot.querySelector("#creatorBottomSpacer"));
 
     dialog.remove();
   });
