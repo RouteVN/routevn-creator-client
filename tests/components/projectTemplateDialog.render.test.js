@@ -84,6 +84,16 @@ beforeAll(() => {
   );
 });
 
+// The room the repository's scrolling pages leave under their last item: a
+// 240 px view that does not shrink, last in its scrolling view.
+const expectBottomSpacer = (spacer) => {
+  expect(spacer).not.toBeNull();
+  expect(spacer.getAttribute("h")).toBe("240");
+  expect(spacer.getAttribute("aria-hidden")).toBe("true");
+  expect(spacer.getAttribute("style")).toContain("flex: 0 0 240px");
+  expect(spacer.nextElementSibling).toBeNull();
+};
+
 describe("project template dialog rendering", () => {
   it("renders the bundled template first, then the store's cards", () => {
     const dialog = document.createElement(
@@ -124,9 +134,101 @@ describe("project template dialog rendering", () => {
     expect(
       cards[1].querySelector('rtgl-image[src="https://files.example/one.png"]'),
     ).not.toBeNull();
+    // The store has more, so the list ends in the loading row and its
+    // trigger, not a button.
+    expect(dialog.shadowRoot.querySelector("#moreTemplatesRow")).not.toBeNull();
+    expect(
+      dialog.shadowRoot.querySelector("#loadMoreTemplatesTrigger2"),
+    ).not.toBeNull();
     expect(
       dialog.shadowRoot.querySelector("#loadMoreTemplatesButton"),
-    ).not.toBeNull();
+    ).toBeNull();
+    dialog.remove();
+  });
+
+  it("loads the next page when the end of the list comes into view, showing a spinner while it loads", async () => {
+    const pages = [];
+    templateAppService.listProjectTemplates = vi.fn(
+      () =>
+        new Promise((resolve, reject) => {
+          pages.push({ resolve, reject });
+        }),
+    );
+    const dialog = document.createElement(
+      "rvn-project-template-dialog-render-test",
+    );
+    document.body.append(dialog);
+    dialog.store.startCatalogLoad({ requestId: "request-1" });
+    dialog.store.setCatalogPage({
+      templates: [card("one"), card("two")],
+      nextCursor: "2",
+    });
+    dialog.render();
+    const query = (selector) => dialog.shadowRoot.querySelector(selector);
+    const templateIds = () =>
+      [...dialog.shadowRoot.querySelectorAll("[data-template-id]")].map(
+        (element) => element.dataset.templateId,
+      );
+    const row = () => query("#moreTemplatesRow");
+    const trigger = () => query("rvn-visibility-observer");
+
+    // The row under the cards shows the spinner and the loading label, and
+    // holds the trigger.
+    expect(row().getAttribute("role")).toBe("status");
+    expect(row().querySelector(".loadingSpinner")).not.toBeNull();
+    expect(row().textContent).toContain("Loading templates");
+    expect(trigger().id).toBe("loadMoreTemplatesTrigger2");
+    expect(trigger().closest(".loadMoreTrigger")).not.toBeNull();
+    // Room under the row, so the list scrolls its end clear of the
+    // dialog's bottom edge.
+    expect(row().nextElementSibling).toBe(query("#templateListBottomSpacer"));
+    expectBottomSpacer(query("#templateListBottomSpacer"));
+    expect(query("#templateListBottomSpacer").parentElement.id).toBe(
+      "templateListScroll",
+    );
+
+    trigger().dispatchEvent(new CustomEvent("visible"));
+
+    expect(templateAppService.listProjectTemplates).toHaveBeenCalledWith({
+      cursor: "2",
+    });
+    // While the page loads, the spinner stays and the trigger is gone.
+    expect(row().querySelector(".loadingSpinner")).not.toBeNull();
+    expect(trigger()).toBeNull();
+
+    pages[0].resolve({ templates: [card("three")], nextCursor: "3" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // A new trigger, for the page after.
+    expect(templateIds()).toEqual(["default", "one", "two", "three"]);
+    expect(trigger().id).toBe("loadMoreTemplatesTrigger3");
+
+    // A page that fails stops the loading: Try Again shows, with no row.
+    trigger().dispatchEvent(new CustomEvent("visible"));
+    pages[1].reject(new Error("offline"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(row()).toBeNull();
+    expect(query("#catalogRetryButton")).not.toBeNull();
+
+    query("#catalogRetryButton").dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(templateAppService.listProjectTemplates).toHaveBeenLastCalledWith({
+      cursor: "3",
+    });
+    pages[2].resolve({ templates: [card("four")] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // The last page ends the list, with the room under it.
+    expect(templateIds()).toEqual(["default", "one", "two", "three", "four"]);
+    expect(row()).toBeNull();
+    expect(query("#templateGrid").nextElementSibling).toBe(
+      query("#templateListBottomSpacer"),
+    );
+    expectBottomSpacer(query("#templateListBottomSpacer"));
+    expect(templateAppService.listProjectTemplates).toHaveBeenCalledTimes(3);
+
+    delete templateAppService.listProjectTemplates;
     dialog.remove();
   });
 

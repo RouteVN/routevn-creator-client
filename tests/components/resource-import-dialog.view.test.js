@@ -141,7 +141,13 @@ describe("resource-import-dialog.view", () => {
     expect(viewSource).not.toContain(
       "rtgl-text c=de-fg: ${catalog.catalogFailedLabel}",
     );
-    expect(viewSource).toContain("rtgl-button#loadMorePacksButton");
+    // The list ends in a loading row with a spinner, whose trigger loads
+    // the next page; there is no Load More button.
+    expect(viewSource).not.toContain("loadMorePacksButton");
+    expect(viewSource).toContain("div.loadingSpinner aria-hidden=true");
+    expect(viewSource).toContain(
+      "rvn-visibility-observer#loadMorePacksTrigger${catalog.packs.length}",
+    );
     expect(viewSource).toContain("handler: handlePackGridClick");
     expect(viewSource).toContain("handler: handlePackGridKeyDown");
   });

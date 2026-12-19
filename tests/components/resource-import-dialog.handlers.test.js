@@ -671,6 +671,50 @@ describe("resource-import-dialog asset store", () => {
     expect(state.catalog.nextCursor).toBeUndefined();
   });
 
+  it("loads a page only once its trigger shows, never twice at a time, nor after a failure or the last page", async () => {
+    const { state, deps } = createStoreDeps();
+    const nextPage = deferred();
+    deps.appService.listAssetStorePacks
+      .mockResolvedValueOnce({ packs: [storePack("pack-1")], nextCursor: "c2" })
+      .mockReturnValueOnce(nextPage.promise)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ packs: [storePack("pack-3")] });
+
+    openDialog(deps);
+    await settle();
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(1);
+
+    // A trigger still in the list while its page loads loads nothing more.
+    const loading = handleLoadMorePacks(deps);
+    handleLoadMorePacks(deps);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(2);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenLastCalledWith({
+      cursor: "c2",
+      query: "",
+    });
+    nextPage.resolve({ packs: [storePack("pack-2")], nextCursor: "c3" });
+    await loading;
+
+    // A failed page waits for Try Again instead of loading again.
+    await handleLoadMorePacks(deps);
+    expect(state.catalog).toMatchObject({
+      status: "error",
+      failedCursor: "c3",
+    });
+    await handleLoadMorePacks(deps);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(3);
+
+    await handleCatalogRetry(deps);
+    expect(state.catalog.nextCursor).toBeUndefined();
+    await handleLoadMorePacks(deps);
+    expect(deps.appService.listAssetStorePacks).toHaveBeenCalledTimes(4);
+    expect(state.catalog.packs.map((pack) => pack.id)).toEqual([
+      "pack-1",
+      "pack-2",
+      "pack-3",
+    ]);
+  });
+
   it("drops a page that arrives after the dialog reopened", async () => {
     const { state, deps } = createStoreDeps();
     const stale = deferred();

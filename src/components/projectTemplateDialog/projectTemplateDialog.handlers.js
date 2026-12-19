@@ -119,8 +119,11 @@ export const handleCatalogRetry = (deps) => {
   return loadCatalog(deps, { cursor: store.selectCatalogFailedCursor() });
 };
 
+// The loading row's trigger came into view: the next page loads. A trigger
+// left in the list for a moment after a load started is ignored.
 export const handleLoadMoreTemplates = (deps) => {
   const { store } = deps;
+  if (!store.selectCatalogCanLoadMore()) return undefined;
   return loadCatalog(deps, { cursor: store.selectCatalogNextCursor() });
 };
 

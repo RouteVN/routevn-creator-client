@@ -25,9 +25,9 @@ refs:
     eventListeners:
       click:
         handler: handleCatalogRetry
-  loadMoreTemplatesButton:
+  loadMoreTemplatesTrigger*:
     eventListeners:
-      click:
+      visible:
         handler: handleLoadMoreTemplates
   detailBackButton:
     eventListeners:
@@ -78,6 +78,30 @@ refs:
       click:
         handler: handleUseTemplateClick
 styles:
+  # The row under the store's templates while it has more: a spinner beside
+  # the loading label, as the asset store's.
+  ".loadingSpinner":
+    width: 16px
+    height: 16px
+    border: 2px solid var(--border)
+    border-top-color: var(--primary)
+    border-radius: 50%
+    box-sizing: border-box
+    flex-shrink: "0"
+    animation: projectTemplateLoadingSpin 0.8s linear infinite
+  "@keyframes projectTemplateLoadingSpin":
+    to:
+      transform: rotate(360deg)
+  # The next page loads once this area, from the loading row up over the last
+  # cards, comes into view, so it often arrives before the list's end does.
+  # The scrolling list clips it, so it reaches no further than the list.
+  ".loadMoreTrigger":
+    position: absolute
+    left: 0
+    right: 0
+    bottom: 0
+    height: 800px
+    pointer-events: none
   # An almost full-screen dialog, as the asset store's: 32 px from each window
   # edge, at most 1600 px wide. Up to 768 px wide it fills the window.
   '#dialogContent':
@@ -212,12 +236,20 @@ template:
                       - rtgl-view w=f d=v av=c ah=c g=md p=lg role=alert:
                           - rtgl-text c=mu-fg ta=c: ${catalogFailedLabel}
                           - rtgl-button#catalogRetryButton v=se: ${retryLabel}
-                  - $if isLoadingMore:
-                      - rtgl-view w=f ah=c p=md role=status aria-live=polite:
+                  # While the store has more templates, the list ends in a
+                  # loading row, and the next page loads as it nears the
+                  # view. Each page gets a new trigger, so a page too short
+                  # to fill the list loads the next at once.
+                  - $if showMoreTemplatesRow:
+                      - rtgl-view#moreTemplatesRow d=h w=f av=c ah=c g=sm p=md pos=rel role=status aria-live=polite:
+                          - div.loadingSpinner aria-hidden=true: null
                           - rtgl-text c=mu-fg: ${catalogLoadingLabel}
-                  - $if hasMoreTemplates:
-                      - rtgl-view w=f ah=c:
-                          - rtgl-button#loadMoreTemplatesButton v=se: ${loadMoreLabel}
+                          - $if hasMoreTemplates:
+                              - div.loadMoreTrigger aria-hidden=true:
+                                  - rvn-visibility-observer#loadMoreTemplatesTrigger${templates.length}: null
+                  # Room under the last card, so the list scrolls it clear of
+                  # the dialog's bottom edge.
+                  - 'rtgl-view#templateListBottomSpacer h=240 aria-hidden=true style="flex: 0 0 240px;"': null
           - $if isDetailStep:
               # The hint of the License row's line whose question mark has the
               # pointer or focus. It is part of the template's page, so it

@@ -11,8 +11,10 @@ templates over the form; what is typed in the form stays.
 
 The templates list the bundled template first, at once, with a picture of
 its title screen (`static/templates/default/cover.webp`), then the store's
-templates as cards, newest first, with Load More while pages remain. Choosing
-the bundled template returns to the form. A store template opens its page: its
+templates as cards, newest first. While pages remain, the list ends in a
+loading row with a spinner, and the next page loads as the list's end nears
+the view; a page that fails shows Try Again instead. Choosing the bundled
+template returns to the form. A store template opens its page: its
 screenshots, one at a time in a 16:9 frame with previous and next and a row of
 thumbnails (Left and Right move between them while the frame has focus), its
 description, and its summary, creator, resolution, languages, version, dates

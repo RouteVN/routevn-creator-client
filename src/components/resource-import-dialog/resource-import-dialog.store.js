@@ -1008,6 +1008,9 @@ export const selectSearchPopoverFocusPending = ({ state }) =>
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
+// The store has another page and nothing is loading or failed.
+export const selectCatalogCanLoadMore = ({ state }) =>
+  state.catalog.nextCursor !== undefined && state.catalog.status === "ready";
 export const selectCatalogFailedCursor = ({ state }) =>
   state.catalog.failedCursor;
 export const selectCatalogPackById = ({ state }, { packId } = {}) =>
@@ -1178,12 +1181,11 @@ const getCatalogViewData = ({ state, copy }) => {
       copy.storeLoadFailed ??
       "The asset store could not be loaded. Check your connection and try again.",
     retryLabel: copy.retryButton ?? "Try Again",
-    hasMorePacks:
-      catalog.nextCursor !== undefined &&
-      catalog.status !== "error" &&
-      !catalog.loadingMore,
-    isLoadingMorePacks: catalog.loadingMore,
-    loadMoreLabel: copy.loadMoreButton ?? "Load More",
+    // The loading row shows while the next page loads, and before, while
+    // its trigger waits to come into view.
+    showMorePacksRow:
+      catalog.loadingMore || selectCatalogCanLoadMore({ state }),
+    hasMorePacks: selectCatalogCanLoadMore({ state }),
     packs: catalog.packs.map((pack) => getPackCardViewData({ pack, copy })),
   };
 };
