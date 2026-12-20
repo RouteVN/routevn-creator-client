@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toProjectExportFileName } from "../../src/pages/project/support/projectExportFileName.js";
+import { toProjectExportFileName } from "../../src/internal/projectExportFileName.js";
 
 const byteLength = (text) => new TextEncoder().encode(text).length;
 

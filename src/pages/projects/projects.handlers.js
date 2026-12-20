@@ -37,6 +37,11 @@ import {
   resolveAppLocale,
 } from "../../internal/ui/appLocale.js";
 import {
+  canExportProjectSource,
+  createExportSourceMenuItem,
+  exportProjectSource,
+} from "../../internal/ui/projectSourceExport.js";
+import {
   ensureProjectFolder,
   reconnectProjectFolder,
 } from "./support/projectFolderSetupFlow.js";
@@ -1223,13 +1228,19 @@ const openLocalProjectMenu = (deps, event, { clientX, clientY }) => {
     return;
   }
 
+  const items = [];
+  if (canExportProjectSource(appService.getPlatform())) {
+    items.push(createExportSourceMenuItem(i18n));
+  }
+  items.push({ label: projectActionLabel, type: "item", value: "delete" });
+
   const menuPayload = {
     x: clientX,
     y: clientY,
     scope: "local",
     projectId: projectId,
     projectPath,
-    items: [{ label: projectActionLabel, type: "item", value: "delete" }],
+    items,
   };
 
   store.openDropdownMenu(menuPayload);
@@ -1465,7 +1476,7 @@ export const handleDeleteConfirmationInput = (deps, payload) => {
 };
 
 export const handleDropdownMenuClickItem = async (deps, payload) => {
-  const { store, render } = deps;
+  const { appService, projectService, store, render, i18n } = deps;
   const detail = payload._event.detail;
 
   const item = detail.item || detail;
@@ -1494,6 +1505,22 @@ export const handleDropdownMenuClickItem = async (deps, payload) => {
       projectName: project.name || "",
     });
     render();
+    return;
+  }
+
+  if (item.value === "export" && targetScope === "local" && projectId) {
+    const project = store
+      .selectProjects()
+      .find((projectItem) => projectItem?.id === projectId);
+    store.closeDropdownMenu();
+    render();
+    await exportProjectSource({
+      appService,
+      projectService,
+      i18n,
+      projectId,
+      projectName: project?.name,
+    });
     return;
   }
 

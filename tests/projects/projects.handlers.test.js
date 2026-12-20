@@ -16,6 +16,7 @@ import {
   handleTemplateSelect,
   handleDeleteConfirmationInput,
   handleDeleteDialogConfirm,
+  handleDropdownMenuClickItem,
   handleImportSourceMenuClickItem,
   handleLanguageDialogClose,
   handleLanguageFormAction,
@@ -2534,6 +2535,11 @@ describe("projects long-press menus", () => {
       projectPath: '/projects/Project "One"',
       items: [
         {
+          label: EN_I18N.projectPage.exportProject,
+          type: "item",
+          value: "export",
+        },
+        {
           label: EN_I18N.projectsPage.removeButton,
           type: "item",
           value: "delete",
@@ -2707,11 +2713,182 @@ describe("projects.handleProjectContextMenu", () => {
       projectPath: "",
       items: [
         {
+          label: EN_I18N.projectPage.exportProject,
+          type: "item",
+          value: "export",
+        },
+        {
           label: EN_I18N.projectsPage.deleteButton,
           type: "item",
           value: "delete",
         },
       ],
+    });
+  });
+});
+
+describe("projects Export source", () => {
+  const openMenu = (deps) =>
+    handleProjectContextMenu(deps, {
+      _event: {
+        preventDefault: vi.fn(),
+        clientX: 10,
+        clientY: 20,
+        currentTarget: {
+          dataset: {
+            projectId: "project-1",
+            projectPath: "/projects/project-one",
+          },
+        },
+      },
+    });
+
+  const menuValues = (deps) =>
+    deps.store.openDropdownMenu.mock.calls[0][0].items.map(
+      (item) => item.value,
+    );
+
+  it.each([
+    ["android", ["export", "delete"]],
+    ["ios", ["export", "delete"]],
+    ["tauri", ["delete"]],
+    ["web", ["delete"]],
+  ])("offers it in the project menu on %s", (platform, values) => {
+    const deps = createDeps({ platform });
+
+    openMenu(deps);
+
+    expect(menuValues(deps)).toEqual(values);
+  });
+
+  it("leaves it out for a stale row with no project id", () => {
+    const deps = createDeps({ platform: "android" });
+
+    handleProjectLongPress(deps, {
+      _event: {
+        detail: { clientX: 20, clientY: 120, pointerType: "touch" },
+        currentTarget: { dataset: { projectPath: "/projects/project-one" } },
+      },
+    });
+
+    expect(menuValues(deps)).toEqual(["delete"]);
+  });
+
+  // Deps for a click on Export source in the menu of Project One, a project
+  // that is not open.
+  const createExportDeps = ({
+    platform = "android",
+    saveFilePicker = vi.fn(async () => "content://saved/project.zip"),
+    exportProjectZip = vi.fn(async () => ({
+      name: "Project One-20261203-101500.zip",
+    })),
+  } = {}) => {
+    const deps = createDeps({ platform });
+    deps.appService.saveFilePicker = saveFilePicker;
+    deps.projectService.exportProjectZip = exportProjectZip;
+    deps.store.selectDropdownMenuTargetScope = vi.fn(() => "local");
+    deps.store.selectDropdownMenuTargetProjectId = vi.fn(() => "project-1");
+    deps.store.selectDropdownMenuTargetProjectPath = vi.fn(
+      () => "/projects/project-one",
+    );
+    deps.store.closeDropdownMenu = vi.fn();
+    deps.store.openDeleteDialog = vi.fn();
+    return deps;
+  };
+
+  const clickExportSource = (deps) =>
+    handleDropdownMenuClickItem(deps, {
+      _event: { detail: { item: { value: "export" } } },
+    });
+
+  it.each(["android", "ios"])(
+    "saves the %s project as a zip chosen in the save dialog, with progress",
+    async (platform) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 11, 3, 10, 15, 0));
+      const deps = createExportDeps({ platform });
+      try {
+        await clickExportSource(deps);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      const copy = EN_I18N.projectPage;
+      expect(deps.store.closeDropdownMenu).toHaveBeenCalledOnce();
+      expect(deps.store.openDeleteDialog).not.toHaveBeenCalled();
+      expect(deps.appService.saveFilePicker).toHaveBeenCalledWith({
+        title: copy.selectExportFolderTitle,
+        defaultPath: "Project One-20261203-101500.zip",
+        filters: [{ name: copy.zipFileTypeName, extensions: ["zip"] }],
+        mimeType: "application/zip",
+      });
+      expect(deps.appService.showProgressDialog).toHaveBeenCalledWith({
+        title: copy.exportingProject,
+        progress: {},
+      });
+      expect(deps.projectService.exportProjectZip).toHaveBeenCalledWith({
+        projectId: "project-1",
+        uri: "content://saved/project.zip",
+      });
+      const progressDialog =
+        deps.appService.showProgressDialog.mock.results[0].value;
+      expect(progressDialog.close).toHaveBeenCalledOnce();
+      expect(deps.appService.showAlert).toHaveBeenCalledWith({
+        message: 'Project exported to "Project One-20261203-101500.zip".',
+        title: copy.exportCompleteTitle,
+      });
+      expect(progressDialog.close.mock.invocationCallOrder[0]).toBeLessThan(
+        deps.appService.showAlert.mock.invocationCallOrder[0],
+      );
+    },
+  );
+
+  it("does nothing more when the save dialog is cancelled", async () => {
+    const deps = createExportDeps({
+      saveFilePicker: vi.fn(async () => undefined),
+    });
+
+    await clickExportSource(deps);
+
+    expect(deps.projectService.exportProjectZip).not.toHaveBeenCalled();
+    expect(deps.appService.showProgressDialog).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("alerts and exports nothing when the save dialog fails", async () => {
+    const deps = createExportDeps({
+      saveFilePicker: vi.fn(async () => {
+        throw new Error("Another document picker is already open.");
+      }),
+    });
+
+    await clickExportSource(deps);
+
+    const copy = EN_I18N.projectPage;
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message: copy.failedSelectExportFolder,
+      title: copy.errorTitle,
+    });
+    expect(deps.projectService.exportProjectZip).not.toHaveBeenCalled();
+    expect(deps.appService.showProgressDialog).not.toHaveBeenCalled();
+  });
+
+  it("closes the progress and leads a failure alert with the localized message", async () => {
+    const deps = createExportDeps({
+      exportProjectZip: vi.fn(async () => {
+        throw new Error("Failed to save the project ZIP.");
+      }),
+    });
+
+    await clickExportSource(deps);
+
+    const copy = EN_I18N.projectPage;
+    const progressDialog =
+      deps.appService.showProgressDialog.mock.results[0].value;
+    expect(progressDialog.close).toHaveBeenCalledOnce();
+    expect(deps.appService.showAlert).toHaveBeenCalledWith({
+      message: `${copy.failedExportProject}\n\n${copy.errorDetailsLabel}\nFailed to save the project ZIP.`,
+      title: copy.errorTitle,
     });
   });
 });

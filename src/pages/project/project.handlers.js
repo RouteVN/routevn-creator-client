@@ -2,11 +2,15 @@ import { canUploadToPublisher } from "../../internal/uploadCode.js";
 import { mountMobileResourceWindowLayout } from "../../internal/ui/resourcePages/mobileResourcePage.js";
 import { requireProjectResolution } from "../../internal/projectResolution.js";
 import { requireProjectLanguage } from "../../internal/projectLanguage.js";
-import { withErrorDetails } from "../../internal/errorDetails.js";
 import {
   checkProjectTemplate,
   exportProjectTemplate,
 } from "../../internal/ui/projectTemplateExport.js";
+import {
+  canExportProjectSource,
+  createExportSourceMenuItem,
+  exportProjectSource,
+} from "../../internal/ui/projectSourceExport.js";
 import { createProjectStateStream } from "../../deps/services/shared/projectStateStream.js";
 import {
   catchError,
@@ -19,15 +23,11 @@ import {
   tap,
   timer,
 } from "rxjs";
-import {
-  formatProjectPageCopy,
-  selectProjectPageCopy,
-} from "./support/projectPageCopy.js";
+import { selectProjectPageCopy } from "./support/projectPageCopy.js";
 import {
   buildProjectAnalytics,
   selectProjectAnalyticsResourceRoute,
 } from "./support/projectAnalytics.js";
-import { toProjectExportFileName } from "./support/projectExportFileName.js";
 
 const ICON_VALIDATIONS = [
   {
@@ -238,23 +238,16 @@ const getActionMenuPosition = (event) => {
   };
 };
 
-// A local project on Android and iOS can be exported as a zip of its source
-// folder, which project import accepts.
-const canExportNativeProject = (appService) => {
-  const platform = appService.getPlatform();
-  return (
-    (platform === "android" || platform === "ios") &&
-    appService.getCurrentProjectEntry()?.source === "local"
-  );
-};
+const canExportCurrentProjectSource = (appService) =>
+  canExportProjectSource(appService.getPlatform()) &&
+  appService.getCurrentProjectEntry()?.source === "local";
 
-const exportCurrentNativeProject = async (deps) => {
+const exportCurrentProjectSource = async (deps) => {
   const { appService, projectService, store, render, i18n } = deps;
   const copy = selectProjectPageCopy(i18n);
-  const currentProject = appService.getCurrentProjectEntry();
-  const projectId = currentProject?.id ?? "";
+  const projectId = appService.getCurrentProjectEntry()?.id;
 
-  if (!canExportNativeProject(appService)) {
+  if (!canExportCurrentProjectSource(appService)) {
     return;
   }
 
@@ -266,54 +259,27 @@ const exportCurrentNativeProject = async (deps) => {
     return;
   }
 
-  let uri;
-  try {
-    uri = await appService.saveFilePicker({
-      title: copy.selectExportFolderTitle,
-      defaultPath: toProjectExportFileName(
-        store.selectCurrentProject().name,
-        new Date(),
-      ),
-      filters: [{ name: copy.zipFileTypeName, extensions: ["zip"] }],
-      mimeType: "application/zip",
-    });
-  } catch {
-    appService.showAlert({
-      message: copy.failedSelectExportFolder,
-      title: copy.errorTitle,
-    });
-    return;
-  }
-
-  if (!uri) {
-    return;
-  }
-
-  store.setProjectExportLoading({ isLoading: true });
-  render();
-
-  try {
-    const result = await projectService.exportProjectZip({ projectId, uri });
-    store.setProjectExportLoading({ isLoading: false });
+  // The page's own overlay shows the export, and keeps the system Back from
+  // leaving the project while it runs.
+  const showProgress = () => {
+    store.setProjectExportLoading({ isLoading: true });
     render();
-    await appService.showAlert({
-      message: formatProjectPageCopy(copy.exportedProjectMessage, {
-        projectName: result.name,
-      }),
-      title: copy.exportCompleteTitle,
-    });
-  } catch (error) {
-    store.setProjectExportLoading({ isLoading: false });
-    render();
-    await appService.showAlert({
-      message: withErrorDetails(
-        copy.failedExportProject,
-        error,
-        copy.errorDetailsLabel,
-      ),
-      title: copy.errorTitle,
-    });
-  }
+    return {
+      close: () => {
+        store.setProjectExportLoading({ isLoading: false });
+        render();
+      },
+    };
+  };
+
+  await exportProjectSource({
+    appService,
+    projectService,
+    i18n,
+    projectId,
+    projectName: store.selectCurrentProject().name,
+    showProgress,
+  });
 };
 
 export const handleProjectActionsClick = (deps, payload) => {
@@ -324,8 +290,8 @@ export const handleProjectActionsClick = (deps, payload) => {
   event.stopPropagation();
 
   const items = [];
-  if (canExportNativeProject(appService)) {
-    items.push({ label: copy.exportProject, type: "item", value: "export" });
+  if (canExportCurrentProjectSource(appService)) {
+    items.push(createExportSourceMenuItem(i18n));
   }
   const exportTemplateItem = { label: copy.exportTemplate, type: "item" };
   // The template can also go to a draft in RouteVN Publisher with an upload
@@ -386,7 +352,7 @@ export const handleProjectActionMenuClickItem = async (deps, payload) => {
   render();
 
   if (item?.value === "export") {
-    await exportCurrentNativeProject(deps);
+    await exportCurrentProjectSource(deps);
   }
   if (item?.value === "exportTemplate") {
     const { appService, projectService, i18n } = deps;
