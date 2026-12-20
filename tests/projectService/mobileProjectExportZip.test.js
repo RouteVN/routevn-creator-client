@@ -115,6 +115,35 @@ describe("Android exportProjectZip", () => {
     ]);
   });
 
+  // The Projects list exports a project with none open, so nothing reopens.
+  it("saves the zip of a project that is not open", async () => {
+    mocked.callAndroidBridge.mockResolvedValue(true);
+    mocked.core.getEnsuredProjectId = vi.fn(() => undefined);
+    mocked.core.ensureRepository = vi.fn(async () => {
+      throw new Error("No project selected (missing ?p= in URL)");
+    });
+    const service = await createService("android");
+
+    const exported = service.exportProjectZip({
+      projectId: "project-2",
+      uri: URI,
+    });
+    await vi.waitFor(() => expect(mocked.callAndroidBridge).toHaveBeenCalled());
+    finishAndroidExport({ export: SAVED });
+
+    await expect(exported).resolves.toEqual(SAVED);
+    expect(mocked.core.releaseProjectRuntime).toHaveBeenCalledWith("project-2");
+    expect(mocked.callAndroidBridge).toHaveBeenCalledWith("exportProjectZip", {
+      requestId: expect.any(String),
+      projectId: "project-2",
+      uri: URI,
+    });
+    expect(mocked.callAndroidBridge).not.toHaveBeenCalledWith(
+      "discardPendingSaveDocument",
+      expect.anything(),
+    );
+  });
+
   it("removes the chosen document when no project is selected", async () => {
     mocked.callAndroidBridge.mockResolvedValue(true);
     mocked.core.getEnsuredProjectId = vi.fn(() => undefined);
@@ -144,6 +173,25 @@ describe("iOS exportProjectZip", () => {
     });
     expect(mocked.core.releaseProjectRuntime).toHaveBeenCalledWith("project-1");
     expect(mocked.core.ensureRepository).toHaveBeenCalled();
+  });
+
+  // The Projects list exports a project with none open, so nothing reopens.
+  it("saves the zip of a project that is not open", async () => {
+    mocked.callIOSBridge.mockResolvedValue(SAVED);
+    mocked.core.getEnsuredProjectId = vi.fn(() => undefined);
+    mocked.core.ensureRepository = vi.fn(async () => {
+      throw new Error("No project selected (missing ?p= in URL)");
+    });
+    const service = await createService("ios");
+
+    await expect(
+      service.exportProjectZip({ projectId: "project-2", uri: URI }),
+    ).resolves.toEqual(SAVED);
+    expect(mocked.core.releaseProjectRuntime).toHaveBeenCalledWith("project-2");
+    expect(mocked.callIOSBridge).toHaveBeenCalledWith("exportProjectZip", {
+      projectId: "project-2",
+      uri: URI,
+    });
   });
 
   it("reopens the project when it cannot be released", async () => {
