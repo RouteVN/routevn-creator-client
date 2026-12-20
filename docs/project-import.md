@@ -100,9 +100,12 @@ reaches app storage or the chosen folder.
 
 ## Exporting a project (Android and iOS)
 
-On Android and iOS, the project page's actions menu offers **Export source** for a local project. It asks
-where to save `<project name>-<yyyyMMdd-HHmmss>.zip` with the save file picker (the system save dialog on
-Android; a folder in Files on iOS, where a taken name gets a ` (2)` suffix). The name follows the project
+On Android and iOS, the project page's actions menu offers **Export source** for a local project, and so does
+the menu a project opens in the Projects list (right-click, or long press on touch), next to Delete or
+Remove; there the project need not be open, and a progress dialog shows while it exports. Both use
+`exportProjectSource` in `src/internal/ui/projectSourceExport.js`. It asks where to save
+`<project name>-<yyyyMMdd-HHmmss>.zip` with the save file picker (the system save dialog on Android; a folder
+in Files on iOS, where a taken name gets a ` (2)` suffix). The name follows the project
 folder rules: characters file systems refuse become spaces, leading dots are dropped, and the project name is
 cut to 80 characters and 200 UTF-8 bytes. The export writes the zip that zip import
 accepts: `project.db` at the root, and the regular files directly inside `files/` and `file-metadata/` under
