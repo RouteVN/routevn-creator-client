@@ -516,7 +516,7 @@ describe("assetStoreClient", () => {
               categories: [
                 "soundEffects",
                 "backgroundMusic",
-                "illustrations",
+                "particles",
                 "soundEffects",
                 "backgrounds",
                 "future",
@@ -579,7 +579,7 @@ describe("assetStoreClient", () => {
     expect(pack).toMatchObject({
       categories: [
         "backgrounds",
-        "illustrations",
+        "particles",
         "backgroundMusic",
         "soundEffects",
       ],

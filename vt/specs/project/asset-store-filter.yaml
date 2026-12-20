@@ -96,7 +96,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryHeading:has-text('Sound Effects')"
+    selector: "#categoryButton rtgl-tag:has-text('Sound Effects')"
     state: visible
   - action: waitFor
     selector: "[data-pack-id='mixed']"
@@ -152,14 +152,26 @@ steps:
   - action: wait
     ms: 300
   - action: screenshot
+  # Choosing every category lifts the filter.
   - action: select
-    selector: "#categoryClear"
+    selector: "#categoryButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryApply"
+    state: visible
+  - action: select
+    selector: "#categoryToggle:has-text('Select All')"
+    steps:
+      - action: click
+  - action: select
+    selector: "#categoryApply"
     steps:
       - action: click
   - action: waitFor
     selector: "[data-pack-id='untagged']"
     state: visible
-  # The cleared header leaves the pointer over a newly inserted card.
+  # Apply leaves the pointer over a newly inserted card.
   - action: select
     selector: "#storeSearchInput"
     steps:

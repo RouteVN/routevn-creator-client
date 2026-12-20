@@ -1,6 +1,6 @@
 ---
 title: Asset Store Resource Defaults on a Phone
-description: Open from Images, switch to Characters and clear the default category.
+description: Open from Images, switch to Characters and show every category.
 url: /projects?vt-store=1&vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:
@@ -79,12 +79,12 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "[data-pack-id='mixed']"
+    selector: "[data-pack-id='backgrounds']"
     state: visible
   - action: wait
     ms: 300
   - action: waitFor
-    selector: "#categoryButton[data-active='false']"
+    selector: "#categoryButton rtgl-tag:has-text('Items & Props')"
     state: visible
   - action: screenshot
   - action: select
@@ -106,7 +106,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryHeading:has-text('Characters')"
+    selector: "#categoryButton rtgl-tag:has-text('Characters')"
     state: visible
   - action: waitFor
     selector: "[data-pack-id='characters']"
@@ -114,12 +114,24 @@ steps:
   - action: wait
     ms: 300
   - action: screenshot
+  # Choosing every category lifts the filter.
   - action: select
-    selector: "#categoryClear"
+    selector: "#categoryButton"
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryButton[data-active='false']"
+    selector: "#categoryApply"
+    state: visible
+  - action: select
+    selector: "#categoryToggle:has-text('Select All')"
+    steps:
+      - action: click
+  - action: select
+    selector: "#categoryApply"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryButton rtgl-tag:has-text('All')"
     state: visible
   - action: waitFor
     selector: "[data-pack-id='untagged']"
@@ -140,7 +152,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryHeading:has-text('Characters')"
+    selector: "#categoryButton rtgl-tag:has-text('Characters')"
     state: visible
   - action: waitFor
     selector: "[data-pack-id='characters']"

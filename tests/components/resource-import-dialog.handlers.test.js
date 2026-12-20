@@ -38,7 +38,6 @@ import {
   handleCategoryApply,
   handleCategoryOpen,
   handleCategoryToggle,
-  handleCategoryClear,
   handleStoreSearchClear,
   handleStoreSearchInput,
   handleStoreSearchKeyDown,
@@ -588,7 +587,10 @@ describe("resource-import-dialog asset store", () => {
       await vi.advanceTimersByTimeAsync(500);
       expect(list).toHaveBeenCalledTimes(2);
       expect(state.catalog.packs.map((pack) => pack.id)).toEqual(["steps"]);
-      await handleCategoryClear(deps);
+      // Choosing every category lifts the filter.
+      handleCategoryOpen(deps);
+      handleCategoryToggle(deps);
+      await handleCategoryApply(deps);
       expect(list).toHaveBeenLastCalledWith({
         categories: undefined,
         query: "steps",

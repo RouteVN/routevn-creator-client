@@ -28,7 +28,7 @@
     pack("characters", "Character Sprites", ["characters"]),
     pack("props", "Everyday Objects", ["itemsProps"]),
     pack("backgrounds", "Forest Backgrounds", ["backgrounds"]),
-    pack("animation", "Scene Transitions", ["visualEffects"]),
+    pack("animation", "Scene Transitions", ["transitions"]),
     pack("music", "Piano Themes", ["backgroundMusic"]),
   ];
   if (new URL(location.href).searchParams.has("vt-store-single")) {
@@ -48,7 +48,6 @@
     }));
     const mixed = pack("mixed", "Forest Steps", [
       "backgrounds",
-      "illustrations",
       "itemsProps",
       "backgroundMusic",
       "soundEffects",

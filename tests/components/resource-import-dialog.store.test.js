@@ -113,6 +113,8 @@ describe("resource-import-dialog.store", () => {
       catalog: {
         storeTitle: "Asset Store",
         isCatalogLoading: true,
+        // The same row shows for the first page as for each after it.
+        showMorePacksRow: true,
         isCatalogEmpty: false,
         isCatalogFailed: false,
         hasMorePacks: false,
@@ -122,40 +124,43 @@ describe("resource-import-dialog.store", () => {
   });
 
   it.each([
-    ["en", 1, EN_I18N, "Backgrounds", "1 selected", "1 pack shown"],
-    ["en", 2, EN_I18N, "2 categories", "2 selected", "Packs shown: 2"],
-    ["fr", 2, FR_I18N, "2 catégories", "Sélection : 2", "Paquets affichés : 2"],
+    ["en", 1, EN_I18N, ["Backgrounds"], "1 pack shown"],
+    ["en", 2, EN_I18N, ["Backgrounds", "Characters"], "Packs shown: 2"],
     [
-      "ru",
+      "fr",
       2,
-      RU_I18N,
-      "2 категории",
-      "Выбрано 2 категории",
-      "Показано 2 набора",
+      FR_I18N,
+      ["Arrière-plans", "Personnages"],
+      "Paquets affichés : 2",
     ],
+    ["ru", 2, RU_I18N, ["Фоны", "Персонажи"], "Показано 2 набора"],
     [
       "ru",
       5,
       RU_I18N,
-      "5 категорий",
-      "Выбрано 5 категорий",
+      [
+        "Фоны",
+        "Персонажи",
+        "Предметы и реквизит",
+        "Анимации",
+        "Фоновая музыка",
+      ],
       "Показано 5 наборов",
     ],
   ])(
-    "localizes applied, draft and visible counts for %s %i",
-    (_lang, count, i18n, label, hint, status) => {
+    "localizes the applied tags and visible count for %s %i",
+    (_lang, count, i18n, tags, status) => {
       const state = createInitialState();
       const ids = [
         "backgrounds",
         "characters",
         "itemsProps",
-        "visualEffects",
+        "animations",
         "backgroundMusic",
         "soundEffects",
       ];
       setAvailableCategories({ state }, { ids });
       setCatalogCategories({ state }, { categories: ids.slice(0, count) });
-      openCategoryPicker({ state });
       const packs = Array.from({ length: count }, (_, index) => ({
         id: "pack-" + index,
         title: "Pack",
@@ -163,11 +168,121 @@ describe("resource-import-dialog.store", () => {
       }));
       setCatalogPage({ state }, { packs });
       const view = selectViewData({ state, i18n });
-      expect(view.picker.currentLabel).toBe(label);
-      expect(view.picker.hint).toBe(hint);
+      expect(view.picker.label).toBe(i18n.resourceImport.categoriesLabel);
+      expect(view.picker.tags).toEqual(tags);
       expect(view.catalog.statusLabel).toBe(status);
     },
   );
+
+  it.each([
+    ["en", EN_I18N, "All"],
+    ["ja", JA_I18N, "すべて"],
+    ["fr", FR_I18N, "Toutes"],
+  ])(
+    "shows one All tag while no category filters in %s",
+    (_lang, i18n, all) => {
+      const state = createInitialState();
+      setAvailableCategories({ state }, { ids: ["backgrounds", "characters"] });
+      const { picker } = selectViewData({ state, i18n });
+      expect(picker.tags).toEqual([all]);
+      // The picker's footer carries no count or hint, only Apply.
+      expect(picker).not.toHaveProperty("hint");
+    },
+  );
+
+  it.each([
+    ["en", EN_I18N, ["Images", "Sounds", "Animations"]],
+    ["ja", JA_I18N, ["画像", "音声", "アニメーション"]],
+  ])(
+    "groups picker tiles under the app's resource names in %s",
+    (_lang, i18n, labels) => {
+      const state = createInitialState();
+      setAvailableCategories(
+        { state },
+        {
+          // Every category the store has, in no particular order. Fonts and
+          // videos have no tile while their pages offer no Asset Store, nor
+          // UI & icons and voice while they are held back.
+          ids: [
+            "voice",
+            "soundEffects",
+            "transitions",
+            "backgrounds",
+            "fonts",
+            "animations",
+            "characters",
+            "ambience",
+            "backgroundMusic",
+            "particles",
+            "videos",
+            "uiIcons",
+            "itemsProps",
+          ],
+        },
+      );
+      openCategoryPicker({ state });
+      const { sections } = selectViewData({ state, i18n }).picker;
+      expect(sections.map(({ label }) => label)).toEqual(labels);
+      expect(
+        sections.map(({ id, options }) => [
+          id,
+          options.map(({ index, id: category, icon, selected }) => [
+            index,
+            category,
+            icon,
+            selected,
+          ]),
+        ]),
+      ).toEqual([
+        [
+          "images",
+          [
+            [0, "backgrounds", "image", true],
+            [1, "characters", "character", true],
+            [2, "itemsProps", "props", true],
+          ],
+        ],
+        [
+          "sounds",
+          [
+            [3, "backgroundMusic", "music", true],
+            [4, "soundEffects", "audio", true],
+            [5, "ambience", "audioEffects", true],
+          ],
+        ],
+        [
+          "animations",
+          [
+            [6, "animations", "animation", true],
+            [7, "particles", "particles", true],
+            [8, "transitions", "transition", true],
+          ],
+        ],
+      ]);
+      // Tiles draw in the text color, so none carries its own.
+      for (const { options } of sections) {
+        for (const option of options)
+          expect(option).not.toHaveProperty("color");
+      }
+    },
+  );
+
+  it("shows only sections with an offered category", () => {
+    const state = createInitialState();
+    setAvailableCategories({ state }, { ids: ["characters", "soundEffects"] });
+    setCatalogCategories({ state }, { categories: ["soundEffects"] });
+    openCategoryPicker({ state });
+    const { sections } = selectViewData({ state, i18n: EN_I18N }).picker;
+    expect(
+      sections.map(({ label, options }) => [
+        label,
+        options.map(({ index, id, selected }) => [index, id, selected]),
+      ]),
+    ).toEqual([
+      ["Images", [[0, "characters", false]]],
+      ["Sounds", [[1, "soundEffects", true]]],
+    ]);
+  });
 
   it("names cards by pack and creator in Japanese", () => {
     const state = createInitialState();

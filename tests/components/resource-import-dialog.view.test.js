@@ -16,7 +16,7 @@ describe("resource-import-dialog.view", () => {
     );
     // Its own close button sits at the header's right, not the dialog's.
     expect(viewSource).toContain(
-      'button#dialogCloseButton type=button aria-label="${closeLabel}" title="${closeLabel}"',
+      'rtgl-button#dialogCloseButton sq v=gh pre=x aria-label="${closeLabel}" title="${closeLabel}"',
     );
     expect(viewSource).toContain(
       "rtgl-view#dialogContent slot=content d=v bgc=bg br=md overflow=hidden",
@@ -105,10 +105,10 @@ describe("resource-import-dialog.view", () => {
     expect(viewSource).not.toContain(
       "rtgl-text c=de-fg: ${catalog.catalogFailedLabel}",
     );
-    // The list ends in a loading row with a spinner, whose trigger loads
-    // the next page; there is no Load More button.
+    // The list ends in a loading row, text alone, whose trigger loads the
+    // next page; there is no Load More button and no spinner.
     expect(viewSource).not.toContain("loadMorePacksButton");
-    expect(viewSource).toContain("div.loadingSpinner aria-hidden=true");
+    expect(viewSource).not.toMatch(/spinner/i);
     expect(viewSource).toContain(
       "rvn-visibility-observer#loadMorePacksTrigger${catalog.packs.length}",
     );

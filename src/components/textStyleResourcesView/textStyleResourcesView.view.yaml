@@ -98,7 +98,8 @@ template:
                       - 'rtgl-button#menuButton sq pre=hamburger v=ol aria-label="${menuButtonLabel}" title="${menuButtonLabel}"': null
                   - $if navTitle:
                       - rtgl-text c=mu-fg: ${navTitle}
-              - rvn-resource-import-action#resourceImportAction :additionalMenuItems=${resourceImportMenuItems}: null
+              - $if showResourceImportAction:
+                  - rvn-resource-import-action#resourceImportAction :additionalMenuItems=${resourceImportMenuItems} :showImport=${showImport}: null
               - $if showZoomPopoverButton:
                   - 'rtgl-button#zoomButton sq pre=zoomIn v=ol aria-label="${zoomButtonLabel}" title="${zoomButtonLabel}"': null
               - $if showSearch:

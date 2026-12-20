@@ -1601,6 +1601,7 @@ export const selectViewData = ({ state, props, i18n }) => {
   });
   const mobileLayout = parseBooleanProp(props.mobileLayout);
   const showTagFilter = parseBooleanProp(props.showTagFilter);
+  const showImport = parseBooleanProp(props.showImport, true);
   const resourceImportMenuItems = buildResourceOverflowMenuItems({
     showFilter: mobileLayout && showTagFilter,
     i18n,
@@ -2051,6 +2052,8 @@ export const selectViewData = ({ state, props, i18n }) => {
     },
     showTagFilter: showTagFilter && !mobileLayout,
     resourceImportMenuItems,
+    showImport,
+    showResourceImportAction: showImport || resourceImportMenuItems.length > 0,
     showSearch:
       parseBooleanProp(props.showSearch, true) && !searchInFilterPopover,
     showFilterPopoverSearch: searchInFilterPopover,

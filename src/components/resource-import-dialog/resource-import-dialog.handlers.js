@@ -9,6 +9,12 @@ const STORE_SEARCH_ACTION = "resourceImport.storeSearch";
 const STORE_SEARCH_CANCEL_ACTION = "resourceImport.storeSearchCancel";
 const STORE_SEARCH_DEBOUNCE_MS = 300;
 
+// Whether `categories` keeps some of `current` and adds none.
+const isStockedSubset = (categories, current) =>
+  categories?.length > 0 &&
+  categories.length < (current?.length ?? 0) &&
+  categories.every((id) => current.includes(id));
+
 const mapErrorMessage = (error, i18n = {}) => {
   const copy = i18n.resourceImport ?? {};
   const messages = i18n.resourceImportErrors ?? {};
@@ -115,7 +121,12 @@ const loadCatalog = async (deps, { cursor } = {}) => {
         ) {
           refs.storeSearchInput.focus();
         }
-        if (!sameCategories(categories, current)) {
+        // A category without packs matches none, so dropping the unstocked
+        // ones keeps this page. Anything else, such as every stocked one
+        // chosen, which means no filter, loads again.
+        if (isStockedSubset(categories, current)) {
+          store.setStockedCatalogCategories({ categories });
+        } else if (!sameCategories(categories, current)) {
           store.setCatalogCategories({ categories });
           return loadCatalog(deps);
         }
@@ -344,11 +355,18 @@ export const handleCategoryOpen = (deps) => {
   tile.focus();
 };
 
+// Focus returns to the categories field, or to the search box when the store
+// offers no categories.
+const focusCategoryButton = (refs, options) => {
+  const { categoryButton, storeSearchInput } = refs;
+  (categoryButton ?? storeSearchInput)?.focus(options);
+};
+
 const finishCategoryPicker = (deps, categories) => {
   const { store, refs, render } = deps;
   store.closeCategoryPicker();
   render();
-  (refs.categoryButton ?? refs.storeSearchInput).focus();
+  focusCategoryButton(refs);
   return changeCategories(deps, store.selectStockedSelection({ categories }));
 };
 
@@ -376,12 +394,6 @@ export const handleCategoryToggle = ({ store, render }) => {
 export const handleCategoryApply = (deps) => {
   const { store } = deps;
   return finishCategoryPicker(deps, store.selectAppliedDraft());
-};
-
-export const handleCategoryClear = (deps) => {
-  const { refs } = deps;
-  (refs.categoryButton ?? refs.storeSearchInput).focus();
-  return changeCategories(deps, undefined);
 };
 
 export const handleCatalogRetry = (deps) => {
@@ -501,9 +513,9 @@ export const handlePackBack = (deps) => {
     store.selectStep() === "store" ? refs.packGrid : refs.creatorPackGrid;
   const cards = Array.from(grid?.querySelectorAll("[data-pack-id]") ?? []);
   const origin = cards.find((card) => card.dataset.packId === packId);
-  const target =
-    origin ?? cards[0] ?? refs.categoryButton ?? refs.storeSearchInput;
-  target?.focus({ preventScroll: true });
+  const card = origin ?? cards[0];
+  if (card) card.focus({ preventScroll: true });
+  else focusCategoryButton(refs, { preventScroll: true });
 };
 
 // Show each page as it arrives. An older request must never extend a new

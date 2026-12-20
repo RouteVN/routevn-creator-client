@@ -89,7 +89,10 @@ const expectInGrid = async (tile) => {
 const expectSoundEffects = async (page, label) => {
   await page.locator("#categoryPicker").waitFor({ state: "hidden" });
   await page.locator("#categoryButton:focus").waitFor();
-  assert.equal(await page.locator("#categoryHeading").textContent(), label);
+  assert.deepEqual(
+    await page.locator("#categoryButton rtgl-tag").allTextContents(),
+    [label],
+  );
   await page.locator("[data-pack-id='mixed']").waitFor();
   await page.locator("[data-pack-id='untagged']").waitFor({ state: "hidden" });
 };
@@ -134,7 +137,10 @@ const keyboardPicker = async (page) => {
   );
   await capture(page, "selected");
   await page.keyboard.press("Escape");
-  await page.locator("#categoryClear").press("Enter");
+  // Choosing every category lifts the filter.
+  await page.locator("#categoryButton:focus").press("Enter");
+  await picker.locator("#categoryToggle").click();
+  await picker.locator("#categoryApply").click();
   await page.locator("#categoryButton:focus").waitFor();
   await page.locator("[data-pack-id=untagged]").waitFor();
   await page.locator("[data-pack-id=mixed]").press("Enter");
@@ -206,7 +212,9 @@ const touchPicker = async (page) => {
   );
   await picker.locator("#categoryClose").tap();
   await expectSoundEffects(page, "المؤثرات الصوتية");
-  await page.locator("#categoryClear").tap();
+  await page.locator("#categoryButton").tap();
+  await picker.locator("#categoryToggle").tap();
+  await picker.locator("#categoryApply").tap();
   await page.locator("[data-pack-id='untagged']").waitFor();
 };
 

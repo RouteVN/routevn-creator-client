@@ -308,7 +308,7 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
-  it("loads the next page when the end of the list comes into view, showing a spinner while it loads", async () => {
+  it("loads the next page when the end of the list comes into view, with the first page's loading row", async () => {
     const pages = [];
     appService.listAssetStorePacks = vi.fn(
       () =>
@@ -321,10 +321,16 @@ describe("resource-import-dialog rendering", () => {
     );
     document.body.append(dialog);
     const query = (selector) => dialog.shadowRoot.querySelector(selector);
-    // The first page's loading keeps the middle of the panel, with no room
-    // under it.
+    // The first page loads under the same row as every page after it, text
+    // alone, with no room under it.
     dialog.store.startCatalogLoad({ requestId: "request-1" });
     dialog.render();
+    const loading = () => [
+      ...dialog.shadowRoot.querySelectorAll("#catalogScroll [role=status]"),
+    ];
+    expect(loading().map((status) => status.id)).toEqual(["morePacksRow"]);
+    expect(loading()[0].textContent.trim()).toBe("Loading asset packs");
+    expect(loading()[0].children).toHaveLength(1);
     expect(query("#catalogBottomSpacer")).toBeNull();
     dialog.store.setCatalogPage({
       packs: [card("pack-1", "Pack One"), card("pack-2", "Pack Two")],
@@ -338,11 +344,11 @@ describe("resource-import-dialog rendering", () => {
     const row = () => query("#morePacksRow");
     const trigger = () => query("rvn-visibility-observer");
 
-    // The row under the cards shows the spinner and the loading label, and
-    // holds the trigger.
+    // The row under the cards shows the loading label alone, and holds the
+    // trigger.
     expect(row().getAttribute("role")).toBe("status");
-    expect(row().querySelector(".loadingSpinner")).not.toBeNull();
-    expect(row().textContent).toContain("Loading asset packs");
+    expect(row().querySelector("[class*=pinner]")).toBeNull();
+    expect(row().textContent.trim()).toBe("Loading asset packs");
     expect(trigger().id).toBe("loadMorePacksTrigger2");
     expect(trigger().closest(".loadMoreTrigger")).not.toBeNull();
     expect(appService.listAssetStorePacks).not.toHaveBeenCalled();
@@ -357,8 +363,8 @@ describe("resource-import-dialog rendering", () => {
       cursor: "cursor-2",
       query: "",
     });
-    // While the page loads, the spinner stays and the trigger is gone.
-    expect(row().querySelector(".loadingSpinner")).not.toBeNull();
+    // While the page loads, the row stays and the trigger is gone.
+    expect(row().textContent.trim()).toBe("Loading asset packs");
     expect(trigger()).toBeNull();
     expect(packIds()).toEqual(["pack-1", "pack-2"]);
 
@@ -387,7 +393,7 @@ describe("resource-import-dialog rendering", () => {
       cursor: "cursor-3",
       query: "",
     });
-    expect(row().querySelector(".loadingSpinner")).not.toBeNull();
+    expect(row().textContent.trim()).toBe("Loading asset packs");
     pages[2].resolve({ packs: [card("pack-4", "Pack Four")] });
     await settle();
 
@@ -539,7 +545,7 @@ describe("resource-import-dialog rendering", () => {
     return dialog;
   };
 
-  it("shows specific pack labels and hides the section when only the retired label remains", async () => {
+  it("shows specific pack labels and hides the section when only an unknown label remains", async () => {
     projectService.createResourceImportPlan = () => new Promise(() => {});
     for (const [categories, labels] of [
       [
@@ -547,9 +553,9 @@ describe("resource-import-dialog rendering", () => {
         ["Background Music", "Sound Effects"],
       ],
       [["soundEffects"], ["Sound Effects"]],
-      [["illustrations"], []],
-      [["illustrations", "itemsProps"], ["Items & Props"]],
-      [["illustrations", "characters"], ["Characters"]],
+      [["future"], []],
+      [["future", "itemsProps"], ["Items & Props"]],
+      [["future", "particles"], ["Particles"]],
       [[], []],
       [undefined, []],
     ]) {

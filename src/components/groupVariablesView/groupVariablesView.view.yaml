@@ -273,7 +273,8 @@ template:
                   - 'rtgl-button#menuButton sq pre=hamburger v=ol aria-label="${menuButtonLabel}" title="${menuButtonLabel}"': null
               - $if navTitle:
                   - rtgl-text: ${navTitle}
-          - rvn-resource-import-action#resourceImportAction :additionalMenuItems=${resourceImportMenuItems}: null
+          - $if showResourceImportAction:
+              - rvn-resource-import-action#resourceImportAction :additionalMenuItems=${resourceImportMenuItems} :showImport=${showImport}: null
           - $if showSearch:
               - rtgl-input#searchInput s=sm placeholder="${searchPlaceholder}" value=${searchQuery} h=1fg: null
           - $if showTagFilter:

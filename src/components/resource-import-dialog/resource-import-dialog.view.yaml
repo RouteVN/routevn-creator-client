@@ -58,10 +58,6 @@ refs:
         handler: handleCategoryFocus
       click:
         handler: handleCategoryChoice
-  categoryClear:
-    eventListeners:
-      click:
-        handler: handleCategoryClear
   catalogScroll: {}
   packGrid:
     eventListeners:
@@ -301,10 +297,6 @@ styles:
     outline: "2px solid var(--ring)"
     outline-offset: 2px
   '.storeFilters, .pickerContent':
-    --category-stroke: "#aabeea"
-    --category-surface: "#252d3c"
-    --category-ink: "#142349"
-  '.storeFilters, .pickerContent, .catalogHeader':
     box-sizing: border-box
     display: flex
     flex: none
@@ -316,17 +308,7 @@ styles:
     width: 268px
     padding: 18px 16px
     overflow-y: auto
-  '.storeFilters button, .pickerContent button, #categoryClear, #dialogCloseButton':
-    display: flex
-    align-items: center
-    cursor: pointer
-    color: inherit
-    font: inherit
-    background: transparent
-    border: none
-    padding: 0
-    border-radius: 6px
-  '.storeSearch, #categoryButton':
+  '.storeSearch':
     display: flex
     align-items: center
     min-height: 38px
@@ -335,7 +317,6 @@ styles:
     padding: 0 11px
     border: 1px solid var(--ring)
     border-radius: 6px
-  '.storeSearch':
     color: var(--muted-foreground)
     min-width: 0
   '#storeSearchInput':
@@ -349,31 +330,48 @@ styles:
     padding: 0
   '#storeSearchInput::placeholder':
     color: var(--muted-foreground)
-  '#categoryButton':
-    width: 100%
-    min-height: 42px
-    overflow-wrap: anywhere
-    text-align: start
-  '#categoryButton span':
-    flex: 1
-  '#categoryButton[data-active="true"], #categoryClose:hover, #categoryClear:hover, #dialogCloseButton:hover, #categoryToggle:hover':
-    background: var(--secondary)
-  '.catalogHeader, .pickerHeader':
-    display: flex
+  '.categoryField':
+    display: grid
+    grid-template-columns: 1fr auto
+    grid-template-areas: '"label icon" "tags tags"'
     align-items: center
-    gap: 14px
-    padding: 8px 16px
-  '.catalogHeader h2, .pickerHeader h2':
+    gap: 8px
+    width: calc(100% + 16px)
+    margin: 0 -8px
+    padding: 8px
+    border: none
+    border-radius: 6px
+    background: transparent
+    color: var(--foreground)
+    font: inherit
+    text-align: start
+    cursor: pointer
+  '.categoryField:hover':
+    background: var(--muted)
+  '.categoryField:focus-visible':
+    outline: "2px solid var(--ring)"
+    outline-offset: 0
+  '.categoryFieldLabel':
+    grid-area: label
+    font-size: 13px
+    font-weight: 600
+    color: var(--muted-foreground)
+  '.categoryFieldIcon':
+    grid-area: icon
+    display: flex
+    color: var(--muted-foreground)
+  '.categoryField:hover .categoryFieldIcon':
+    color: var(--foreground)
+  '.categoryTags':
+    grid-area: tags
+    display: flex
+    flex-wrap: wrap
+    gap: 6px
+    min-width: 0
+  '.pickerHeader h2':
     font-size: 20px
     font-weight: 600
     margin: 0
-    overflow-wrap: anywhere
-  '#categoryClear':
-    gap: 4px
-    font-size: 13px
-    color: var(--muted-foreground)
-    min-height: 44px
-    padding: 6px 8px
     overflow-wrap: anywhere
   '.pickerContent':
     flex-direction: column
@@ -386,50 +384,50 @@ styles:
     grid-template-columns: 1fr auto auto
     gap: 6px
     align-items: center
-  '#categoryClose, #dialogCloseButton':
-    width: 44px
-    height: 44px
-    justify-content: center
-    flex: none
-  '#categoryToggle':
-    min-height: 44px
-    color: var(--muted-foreground)
-    padding: 0 8px
-    font-weight: 500
   '.pickerFooter':
     display: flex
     align-items: center
-    justify-content: space-between
+    justify-content: flex-end
     flex: none
     gap: 12px
     padding: 12px 24px 18px
     color: var(--muted-foreground)
     overflow-wrap: anywhere
-  '#categoryApply':
-    justify-content: center
-    padding: 0 20px
-    min-width: 96px
-    min-height: 44px
-    font-weight: 600
-    color: var(--primary-foreground)
-    background: var(--primary)
-  '#categoryApply:enabled:hover':
-    opacity: 0.9
-  '#categoryApply:disabled':
-    cursor: default
-    opacity: 0.45
   '.categoryOptions':
-    display: grid
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(27%, 6rem)), 1fr))
-    grid-auto-rows: max-content
+    display: flex
+    flex-direction: column
     min-height: 0
-    gap: 12px
+    gap: 20px
     padding: 4px 24px 6px
     overflow-y: auto
     overscroll-behavior: contain
+  '.categorySection':
+    display: flex
+    flex-direction: column
+    flex: none
+    gap: 8px
+  '.categorySectionTitle':
+    margin: 0
+    font-size: 13px
+    font-weight: 600
+    color: var(--muted-foreground)
+    overflow-wrap: anywhere
+  # auto-fill keeps a lone tile at one column's width.
+  '.categoryGrid':
+    display: grid
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(27%, 6rem)), 1fr))
+    grid-auto-rows: max-content
+    gap: 12px
+  # The category tiles are toggle cards; the other controls are standard
+  # buttons, which draw themselves.
   '.pickerContent .categoryTile':
     scroll-margin-block: 4px
     position: relative
+    display: flex
+    align-items: center
+    cursor: pointer
+    color: inherit
+    font: inherit
     flex-direction: column
     gap: 13px
     justify-content: center
@@ -454,16 +452,14 @@ styles:
     border-radius: 50%
     width: 18px
     height: 18px
-    background: var(--category-stroke)
-    --foreground: var(--category-ink)
-  '.pickerContent .categoryTile:hover, #categoryButton:hover':
+    background: var(--primary)
+    --foreground: var(--primary-foreground)
+  '.pickerContent .categoryTile:hover':
     border-color: var(--ring)
   '.pickerContent .categoryTile[aria-pressed="true"]':
-    box-shadow: "inset 0 0 0 1px var(--category-stroke)"
-    border-color: var(--category-stroke)
-    background: var(--category-surface)
-    color: white
-  '#dialogCloseButton:focus-visible, .storeSearch:focus-within, #categoryButton:focus-visible, #categoryClear:focus-visible, .pickerContent button:focus-visible':
+    box-shadow: "inset 0 0 0 1px var(--primary)"
+    border-color: var(--primary)
+  '.storeSearch:focus-within, .pickerContent .categoryTile:focus-visible':
     outline: 2px solid var(--ring)
     outline-offset: 2px
   '@media (max-width: 768px)':
@@ -471,33 +467,24 @@ styles:
       padding-top: 0
     '.storeFilters':
       width: 100%
-      flex-direction: row
-      gap: 9px
-      padding: 12px
-    '.storeSearch':
-      flex: 1
+      gap: 4px
+      padding: 12px 12px 4px
     '#storeSearchInput':
       font-size: 16px
-    '#categoryButton span, #categoryButton rtgl-svg:last-child':
-      display: none
-    '#categoryButton':
-      width: 44px
-      height: 44px
-      justify-content: center
-    '#categoryButton[data-active="true"]':
-      --foreground: var(--category-stroke)
-      border-color: var(--category-stroke)
-      background: var(--category-surface)
-    '.catalogHeader':
-      padding: 0 12px 6px
-      gap: 8px
-    '.catalogHeader h2, .pickerHeader h2':
+    # Under the search box, the field takes one row: label, tags, icon.
+    '.categoryField':
+      grid-template-columns: auto 1fr auto
+      grid-template-areas: '"label tags icon"'
+      column-gap: 10px
+    '.pickerHeader h2':
       font-size: 18px
     '.pickerHeader':
       padding-block: 4px
       padding-inline: 16px 10px
     '.categoryOptions':
       padding: 4px 14px
+      gap: 16px
+    '.categoryGrid':
       gap: 8px
     '.pickerContent .categoryTile':
       font-size: 13px
@@ -512,6 +499,7 @@ styles:
   '@media (max-width: 365px)':
     '.categoryOptions':
       padding: 4px 9px
+    '.categoryGrid':
       gap: 6px
   '@media (max-width: 520px)':
     '.pickerHeader':
@@ -521,13 +509,9 @@ styles:
       grid-row: 2
       grid-column: 1 / -1
       justify-self: start
-      margin-inline-start: -8px
     '.pickerFooter':
       font-size: 13px
       padding: 8px 14px 12px
-    '#categoryApply':
-      min-width: 80px
-      padding-inline: 14px
   '@media (max-height: 390px)':
     '.pickerHeader':
       padding-block: 0
@@ -537,20 +521,6 @@ styles:
       min-height: 86px
       gap: 6px
       padding-block: 12px 8px
-  # The row under the store's packs while it has more: a spinner beside the
-  # loading label.
-  ".loadingSpinner":
-    width: 16px
-    height: 16px
-    border: 2px solid var(--border)
-    border-top-color: var(--primary)
-    border-radius: 50%
-    box-sizing: border-box
-    flex-shrink: "0"
-    animation: resourceImportLoadingSpin 0.8s linear infinite
-  "@keyframes resourceImportLoadingSpin":
-    to:
-      transform: rotate(360deg)
   # The next page loads once this area, from the loading row up over the last
   # cards, comes into view, so it often arrives before the list's end does.
   # The scrolling list clips it, so it reaches no further than the list.
@@ -571,8 +541,7 @@ template:
           # the dialog's own close button at its right.
           - 'rtgl-view d=h w=f av=c g=md ph=lg pv=xs bwb=xs bc=bo style="box-sizing: border-box; flex: 0 0 auto;"':
               - rtgl-text s=lg w=1fg: ${dialogTitle}
-              - 'button#dialogCloseButton type=button aria-label="${closeLabel}" title="${closeLabel}"':
-                  - rtgl-svg svg=x wh=18 aria-hidden=true: null
+              - 'rtgl-button#dialogCloseButton sq v=gh pre=x aria-label="${closeLabel}" title="${closeLabel}"': null
           - $if errorMessage:
               - 'rtgl-view w=f ph=lg pt=md style="box-sizing: border-box;"':
                   - rtgl-view w=f p=md bgc=de br=md role=alert aria-live=assertive:
@@ -593,24 +562,19 @@ template:
                       - label.storeSearch:
                           - rtgl-svg svg=search wh=18 aria-hidden=true: null
                           - 'input#storeSearchInput type=search name=asset-pack-search autocomplete=off maxlength=100 placeholder="${catalog.searchPlaceholder}" aria-label="${catalog.searchLabel}" :value=${catalog.searchText}': null
+                      # One button opens the picker: its label, edit icon and
+                      # tags all take the click.
                       - $if picker.available:
-                          - div.categoryField:
-                              - 'button#categoryButton type=button aria-haspopup=dialog aria-label="${picker.buttonLabel}" title="${picker.title}" data-active=${picker.hasCategory}':
-                                  - rtgl-svg svg=filter wh=20 aria-hidden=true: null
-                                  - span: ${picker.currentLabel}
-                                  - rtgl-svg svg=chevronDown wh=15 aria-hidden=true: null
+                          - 'button#categoryButton.categoryField type=button aria-haspopup=dialog aria-label="${picker.buttonLabel}"':
+                              - span.categoryFieldLabel: ${picker.label}
+                              - span.categoryFieldIcon:
+                                  - rtgl-svg svg=edit wh=16: null
+                              - span.categoryTags:
+                                  - $for tag in picker.tags:
+                                      - rtgl-tag s=sm v=mu: ${tag}
                   - 'rtgl-view d=v w=1fg md-w=f h=f md-h=1fg bwl=xs md-bwl=none bc=bo style="min-width: 0; min-height: 0; box-sizing: border-box;"':
                       - div#catalogStatus role=status aria-live=polite aria-atomic=true: ${catalog.statusLabel}
-                      - $if picker.hasCategory:
-                          - div.catalogHeader:
-                              - h2#categoryHeading: ${picker.currentLabel}
-                              - button#categoryClear type=button:
-                                  - rtgl-svg svg=x wh=14 aria-hidden=true: null
-                                  - span: ${picker.clearLabel}
                       - 'rtgl-view#catalogScroll d=v w=f h=1fg sv sbv=touch g=lg ph=lg pb=lg style="min-height: 0; box-sizing: border-box;"':
-                          - $if catalog.isCatalogLoading:
-                              - rtgl-view w=f h=180 av=c ah=c role=status aria-live=polite:
-                                  - rtgl-text c=mu-fg: ${catalog.catalogLoadingLabel}
                           - $if catalog.isCatalogEmpty:
                               - rtgl-view w=f h=180 av=c ah=c:
                                   - rtgl-text c=mu-fg: ${catalog.catalogEmptyLabel}
@@ -643,13 +607,13 @@ template:
                               - rtgl-view w=f h=1fg d=v av=c ah=c g=md role=alert:
                                   - rtgl-text c=mu-fg ta=c: ${catalog.catalogFailedLabel}
                                   - rtgl-button#catalogRetryButton v=se: ${catalog.retryLabel}
-                          # While the store has more packs, the list ends in a
-                          # loading row, and the next page loads as it nears the
+                          # The list's one loading state: this row, alone while
+                          # the first page loads, then under the cards while the
+                          # store has more. The next page loads as it nears the
                           # view. Each page gets a new trigger, so a page too
                           # short to fill the list loads the next at once.
                           - $if catalog.showMorePacksRow:
-                              - rtgl-view#morePacksRow d=h w=f av=c ah=c g=sm p=md pos=rel role=status aria-live=polite:
-                                  - div.loadingSpinner aria-hidden=true: null
+                              - rtgl-view#morePacksRow w=f av=c ah=c p=md pos=rel role=status aria-live=polite:
                                   - rtgl-text c=mu-fg: ${catalog.catalogLoadingLabel}
                                   - $if catalog.hasMorePacks:
                                       - div.loadMoreTrigger aria-hidden=true:
@@ -805,7 +769,7 @@ template:
                       - rtgl-view d=h w=f av=c:
                           - 'rtgl-button#creatorBackButton sq pre=chevronLeft v=ol aria-label="${creator.backLabel}" title="${creator.backLabel}"': null
                       - $if creator.isLoading:
-                          - rtgl-view w=f h=180 av=c ah=c role=status aria-live=polite:
+                          - rtgl-view w=f av=c ah=c p=md role=status aria-live=polite:
                               - rtgl-text c=mu-fg: ${creator.loadingLabel}
                       - $if creator.isReady:
                           - rtgl-view d=h sm-d=v w=f g=lg av=s:
@@ -844,7 +808,7 @@ template:
                                                           - rtgl-image wh=20 br=f of=cov src=${pack.creatorAvatarUrl}: null
                                                       - rtgl-text s=sm c=mu-fg w=1fg ellipsis: ${pack.creatorName}
                       - $if creator.isLoadingMore:
-                          - rtgl-view w=f av=c ah=c role=status aria-live=polite:
+                          - rtgl-view w=f av=c ah=c p=md role=status aria-live=polite:
                               - rtgl-text c=mu-fg: ${creator.loadingMoreLabel}
                       - $if creator.isFailed:
                           - rtgl-view w=f h=180 d=v av=c ah=c g=md role=alert:
@@ -1019,18 +983,20 @@ template:
               - div.pickerHeader:
                   - h2: ${picker.title}
                   - $if picker.multiple:
-                      - button#categoryToggle type=button: ${picker.toggleLabel}
-                  - 'button#categoryClose type=button aria-label="${closeLabel}"':
-                      - rtgl-svg svg=x wh=18 aria-hidden=true: null
+                      - rtgl-button#categoryToggle v=gh s=sm: ${picker.toggleLabel}
+                  - 'rtgl-button#categoryClose sq v=gh pre=x aria-label="${closeLabel}" title="${closeLabel}"': null
               - div.categoryOptions:
-                  - $for option, i in picker.options:
-                      - 'button#categoryOption${i}.categoryTile type=button data-category="${option.id}" aria-pressed="${option.selected}"':
-                          - 'span.categoryIcon style="--foreground: ${option.color};"':
-                              - rtgl-svg svg=${option.icon} wh=28 aria-hidden=true: null
-                          - span: ${option.label}
-                          - $if option.selected:
-                              - span.categoryCheck aria-hidden=true:
-                                  - rtgl-svg svg=check wh=14: null
+                  - $for section in picker.sections:
+                      - div#categorySection${section.id}.categorySection role=group aria-labelledby=categorySectionTitle${section.id}:
+                          - h3#categorySectionTitle${section.id}.categorySectionTitle: ${section.label}
+                          - div.categoryGrid:
+                              - $for option in section.options:
+                                  - 'button#categoryOption${option.index}.categoryTile type=button data-category="${option.id}" aria-pressed="${option.selected}"':
+                                      - span.categoryIcon:
+                                          - rtgl-svg svg=${option.icon} wh=28 aria-hidden=true: null
+                                      - span: ${option.label}
+                                      - $if option.selected:
+                                          - span.categoryCheck aria-hidden=true:
+                                              - rtgl-svg svg=check wh=14: null
               - div.pickerFooter:
-                  - span role=status aria-live=polite: ${picker.hint}
-                  - button#categoryApply type=button ?disabled=${picker.applyDisabled}: ${picker.applyLabel}
+                  - rtgl-button#categoryApply ?disabled=${picker.applyDisabled}: ${picker.applyLabel}

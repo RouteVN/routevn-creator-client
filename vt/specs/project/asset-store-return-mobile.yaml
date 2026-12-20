@@ -98,7 +98,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryHeading:has-text('Sound Effects')"
+    selector: "#categoryButton rtgl-tag:has-text('Sound Effects')"
     state: visible
   - action: select
     selector: "#storeSearchInput"

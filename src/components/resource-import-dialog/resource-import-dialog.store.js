@@ -1,6 +1,6 @@
 import {
+  CATEGORY_SECTIONS,
   initialCategories,
-  packDetailCategories,
   stockedCategories,
   appliedCategories,
 } from "../../internal/assetCategoryFilter.js";
@@ -568,6 +568,12 @@ export const setCatalogCategories = ({ state }, { categories }) => {
     categories,
     searchText: state.catalog.searchText,
   });
+};
+
+// Drops chosen categories the store has no packs in. The loaded packs match
+// either way, so they stay.
+export const setStockedCatalogCategories = ({ state }, { categories }) => {
+  state.catalog.categories = categories;
 };
 
 export const setAvailableCategories = ({ state }, { ids }) => {
@@ -1272,19 +1278,57 @@ const getCreatorViewData = ({ state, copy, dateTime }) => {
   };
 };
 
-const categorySymbols = {
-  backgrounds: ["image", "#84d7bb"],
-  characters: ["character", "#f5bd91"],
-  itemsProps: ["props", "#edaccd"],
-  visualEffects: ["particles", "#c9acff"],
-  backgroundMusic: ["music", "#b4bbff"],
-  soundEffects: ["audio", "#f5b47e"],
+// Tile icons draw in the text color, like the app's other icons.
+const categoryIcons = {
+  backgrounds: "image",
+  characters: "character",
+  itemsProps: "props",
+  animations: "animation",
+  particles: "particles",
+  transitions: "transition",
+  backgroundMusic: "music",
+  soundEffects: "audio",
+  ambience: "audioEffects",
+};
+
+// Section headings reuse the app's resource names.
+const defaultSectionLabels = {
+  images: "Images",
+  animations: "Animations",
+  sounds: "Sounds",
+};
+
+// Offered categories under their section headings. Tiles are numbered
+// across sections, so each keeps one id however the sections fall.
+const getCategorySections = ({
+  availableCategories,
+  categoryDraft,
+  assetCategories,
+  resourceTypes,
+}) => {
+  let index = 0;
+  const sections = [];
+  for (const section of CATEGORY_SECTIONS) {
+    const ids = section.categories.filter((id) =>
+      availableCategories.includes(id),
+    );
+    if (ids.length === 0) continue;
+    sections.push({
+      id: section.id,
+      label: resourceTypes?.[section.id] ?? defaultSectionLabels[section.id],
+      options: ids.map((id) => ({
+        id,
+        index: index++,
+        icon: categoryIcons[id],
+        label: categoryLabel(assetCategories, id),
+        selected: categoryDraft?.includes(id),
+      })),
+    });
+  }
+  return sections;
 };
 
 const defaultCatalogCounts = {
-  categoryCount_one: "{count} category",
-  categoryCount_other: "{count} categories",
-  selectedCount_other: "{count} selected",
   resultsShown_one: "{count} pack shown",
   resultsShown_other: "Packs shown: {count}",
 };
@@ -1300,61 +1344,43 @@ const formatCatalogCount = (copy, key, count, dateTime) =>
     },
   );
 
-const getCategoryPicker = ({ state, copy, assetCategories, dateTime }) => {
+const getCategoryPicker = ({
+  state,
+  copy,
+  assetCategories,
+  resourceTypes,
+  dateTime,
+}) => {
   const { availableCategories, categoryDraft, catalog } = state;
   const selected = catalog.categories;
   const title = copy.filterByCategory ?? "Filter by category";
-  let currentLabel = copy.categoriesLabel ?? "Categories";
-  if (selected?.length === 1)
-    currentLabel = categoryLabel(assetCategories, selected[0]);
-  else if (selected)
-    currentLabel = formatCatalogCount(
-      copy,
-      "categoryCount",
-      selected.length,
-      dateTime,
-    );
+  // The applied categories, or one tag for all of them when none filters.
+  const tags = selected
+    ? selected.map((id) => categoryLabel(assetCategories, id))
+    : [copy.allCategories ?? "All"];
   const multiple = availableCategories.length > 1;
   const all = multiple && categoryDraft?.length === availableCategories.length;
-  let hint = copy.chooseCategory ?? "Choose at least one category.";
-  if (all || (!multiple && !categoryDraft?.length))
-    hint = copy.allCategoryHint ?? "Includes uncategorized packs.";
-  else if (categoryDraft?.length)
-    hint = formatCatalogCount(
-      copy,
-      "selectedCount",
-      categoryDraft.length,
-      dateTime,
-    );
   return {
     open: categoryDraft !== undefined,
     available: availableCategories.length > 0,
     title,
-    currentLabel,
-    hint,
+    label: copy.categoriesLabel ?? "Categories",
+    tags,
+    buttonLabel: formatI18nCopy(copy.labelValue ?? "{label}: {value}", {
+      label: title,
+      value: formatList(tags, dateTime),
+    }),
     toggleLabel: all
       ? (copy.deselectAllButton ?? "Deselect All")
       : (copy.selectAllButton ?? "Select All"),
     applyLabel: copy.applyCategories ?? "Apply",
     multiple,
     applyDisabled: multiple && categoryDraft?.length === 0,
-    hasCategory: !!selected,
-    buttonLabel: selected
-      ? formatI18nCopy(copy.labelValue ?? "{label}: {value}", {
-          label: title,
-          value: currentLabel,
-        })
-      : title,
-    clearLabel: copy.clearCategoryLabel ?? "Clear filters",
-    options: availableCategories.map((id) => {
-      const [icon, color] = categorySymbols[id];
-      return {
-        id,
-        icon,
-        color,
-        label: categoryLabel(assetCategories, id),
-        selected: categoryDraft?.includes(id),
-      };
+    sections: getCategorySections({
+      availableCategories,
+      categoryDraft,
+      assetCategories,
+      resourceTypes,
     }),
   };
 };
@@ -1393,12 +1419,13 @@ const getCatalogViewData = ({ state, copy, assetCategories, dateTime }) => {
       dateTime,
     );
   }
+  const isCatalogLoading =
+    catalog.status === "typing" ||
+    (catalog.status === "loading" && !catalog.loadingMore);
   return {
     statusLabel,
     storeTitle: copy.storeTitle ?? "Asset Store",
-    isCatalogLoading:
-      catalog.status === "typing" ||
-      (catalog.status === "loading" && !catalog.loadingMore),
+    isCatalogLoading,
     searchLabel: copy.searchLabel ?? "Search packs or creators",
     searchPlaceholder: copy.searchPlaceholder ?? "Search packs or creators…",
     searchText: catalog.searchText,
@@ -1415,10 +1442,12 @@ const getCatalogViewData = ({ state, copy, assetCategories, dateTime }) => {
       copy.storeLoadFailed ??
       "The asset store could not be loaded. Check your connection and try again.",
     retryLabel: copy.retryButton ?? "Try Again",
-    // The loading row shows while the next page loads, and before, while
-    // its trigger waits to come into view.
+    // The one loading row shows while a page loads, the first included, and
+    // while the next one's trigger waits to come into view.
     showMorePacksRow:
-      catalog.loadingMore || selectCatalogCanLoadMore({ state }),
+      isCatalogLoading ||
+      catalog.loadingMore ||
+      selectCatalogCanLoadMore({ state }),
     hasMorePacks: selectCatalogCanLoadMore({ state }),
     packs: catalog.packs.map((pack) =>
       getPackCardViewData({
@@ -1488,7 +1517,7 @@ const getPackViewData = ({ state, copy, dateTime, assetCategories }) => {
     coverUrl: pack.coverUrl,
     description: pack.description,
     categoriesLabel: copy.categoriesLabel ?? "Categories",
-    categories: packDetailCategories(pack.categories).map((id) =>
+    categories: (pack.categories ?? []).map((id) =>
       categoryLabel(assetCategories, id),
     ),
     creatorName: pack.creator.name,
@@ -1702,6 +1731,7 @@ export const selectViewData = ({ state, i18n = {} }) => {
       dateTime: i18n.dateTime,
       copy,
       assetCategories: i18n.assetCategories,
+      resourceTypes: i18n.resourceTypes,
     }),
     pack: getPackViewData({
       state,

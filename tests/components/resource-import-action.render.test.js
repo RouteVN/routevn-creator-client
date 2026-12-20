@@ -45,6 +45,9 @@ beforeAll(async () => {
   globalThis.CSSStyleSheet = class CSSStyleSheet {
     replaceSync() {}
   };
+  // The real standard button: its native button sits in its shadow root.
+  const { RettangoliButton } = await import("@rettangoli/ui");
+  customElements.define("rtgl-button", RettangoliButton({}));
   mountComponent("resource-import-dialog", dialogHandlers, dialogStore);
   mountComponent("resourceImportAction", actionHandlers, actionStore);
   for (const name of [
@@ -105,7 +108,8 @@ const availableCategories = [
   "characters",
   "backgroundMusic",
   "soundEffects",
-  "visualEffects",
+  "animations",
+  "particles",
 ];
 // The list loads its next page once the loading row under its cards nears
 // the view.
@@ -113,6 +117,19 @@ const loadNextPage = async (find) => {
   const trigger = () => find("#morePacksRow rvn-visibility-observer");
   await vi.waitFor(() => expect(trigger()).not.toBeNull());
   trigger().dispatchEvent(new CustomEvent("visible"));
+};
+// The tags in the sidebar's Categories field, or none without the field.
+const categoryTags = (find) =>
+  [...(find("#categoryButton")?.querySelectorAll("rtgl-tag") ?? [])].map(
+    (tag) => tag.textContent,
+  );
+// Choosing every category is how a filter is lifted.
+const showAllCategories = async (find) => {
+  await vi.waitFor(() => expect(find("#categoryButton")).not.toBeNull());
+  find("#categoryButton").click();
+  if (find("#categoryToggle")?.textContent === "Select All")
+    find("#categoryToggle").click();
+  find("#categoryApply").click();
 };
 const pickOnly = (find, category) => {
   find("#categoryToggle").click();
@@ -127,13 +144,14 @@ describe("Asset Store from the resource toolbar", () => {
         "soundEffects",
         "characters",
         "backgroundMusic",
-        "illustrations",
+        // The store has it, but the picker offers no Fonts tile for now.
+        "fonts",
       ],
       packs: [pack("mixed")],
     }));
     const { find, root } = await openStore();
     await settle();
-    expect(find("#categoryHeading")).toBeNull();
+    expect(categoryTags(find)).toEqual(["All"]);
     find("#categoryButton").click();
     const checked = () =>
       [...root.querySelectorAll("[data-category][aria-pressed=true]")].map(
@@ -145,8 +163,12 @@ describe("Asset Store from the resource toolbar", () => {
       "soundEffects",
     ]);
     expect(find("#categoryToggle").textContent).toBe("Deselect All");
+    // The footer holds Apply alone: no count, and no hint when none is chosen.
+    const footer = () => find(".pickerFooter").textContent.trim();
+    expect(footer()).toBe("Apply");
     find("#categoryToggle").click();
-    expect(find("#categoryApply").disabled).toBe(true);
+    expect(footer()).toBe("Apply");
+    expect(find("#categoryApply").hasAttribute("disabled")).toBe(true);
     find('[data-category="soundEffects"]').click();
     find('[data-category="backgroundMusic"]').click();
     expect(list).toHaveBeenCalledTimes(1);
@@ -157,7 +179,7 @@ describe("Asset Store from the resource toolbar", () => {
       query: "",
       cursor: undefined,
     });
-    expect(find("#categoryHeading").textContent).toBe("2 categories");
+    expect(categoryTags(find)).toEqual(["Background Music", "Sound Effects"]);
     find("#categoryButton").click();
     find("#categoryToggle").click();
     find("#categoryClose").click();
@@ -187,16 +209,13 @@ describe("Asset Store from the resource toolbar", () => {
     find("#categoryButton").click();
     expect(find("#categoryToggle")).toBeNull();
     expect(tile().getAttribute("aria-pressed")).toBe("true");
-    expect(find(".pickerFooter").textContent).toContain("1 selected");
+    expect(find(".pickerFooter").textContent.trim()).toBe("Apply");
     tile().click();
-    expect(find("#categoryApply").disabled).toBe(false);
-    expect(find(".pickerFooter").textContent).toContain(
-      "Includes uncategorized packs.",
-    );
+    expect(find("#categoryApply").hasAttribute("disabled")).toBe(false);
     find("#categoryApply").click();
     await settle();
     expect(find("[data-pack-id=legacy]")).not.toBeNull();
-    expect(find("#categoryHeading")).toBeNull();
+    expect(categoryTags(find)).toEqual(["All"]);
 
     find("#categoryButton").click();
     expect(root.activeElement).toBe(tile());
@@ -232,26 +251,6 @@ describe("Asset Store from the resource toolbar", () => {
     expect(find('[data-pack-id="legacy"]')).not.toBeNull();
     expect(find("#catalogStatus").textContent).toContain("1");
   });
-  it("can clear a default before the inventory request completes", async () => {
-    let finish;
-    const list = (appService.listAssetStorePacks = vi
-      .fn()
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-      )
-      .mockResolvedValue({ packs: [pack("all")], availableCategories: [] }));
-    const { find, root } = await openStore(resourceAction("characters", false));
-    find("#categoryClear").click();
-    await settle();
-    finish({ packs: [pack("stale")], availableCategories });
-    await settle();
-    expect(root.activeElement).toBe(find("#storeSearchInput"));
-    expect(find("#categoryHeading")).toBeNull();
-    expect(find("[data-pack-id=all]")).not.toBeNull();
-    expect(list).toHaveBeenCalledTimes(2);
-  });
 
   it("keeps the draft stable and reconciles new inventory on dismissal", async () => {
     let finish;
@@ -281,27 +280,21 @@ describe("Asset Store from the resource toolbar", () => {
   });
 
   it.each([
-    ["characters", "characters", "Characters"],
-    ["characterSprites", "characters", "Characters"],
-    ["animations", "visualEffects", "Animation & Effects"],
-    ["particles", "visualEffects", "Animation & Effects"],
-    ...[
-      "fonts",
-      "videos",
-      "layouts",
+    ["characters", ["characters"], ["Characters"]],
+    ["characterSprites", ["characters"], ["Characters"]],
+    ["animations", ["animations"], ["Animations"]],
+    ["particles", ["particles"], ["Particles"]],
+    // The store here has packs in only two of the three sound categories,
+    // so the first page stays and the third is dropped without a reload.
+    [
       "sounds",
-      "images",
-      "spritesheets",
-      "textStyles",
-      "colors",
-      "transforms",
-      "variables",
-      "other",
-      undefined,
-    ].map((page) => [page, undefined, undefined]),
+      ["backgroundMusic", "soundEffects", "ambience"],
+      ["Background Music", "Sound Effects"],
+    ],
+    ...["other", undefined].map((page) => [page, undefined, ["All"]]),
   ])(
     "opens from %s with the matching first page",
-    async (page, category, label) => {
+    async (page, categories, tags) => {
       const list = (appService.listAssetStorePacks = vi.fn(
         async ({ categories }) => ({
           availableCategories,
@@ -312,14 +305,14 @@ describe("Asset Store from the resource toolbar", () => {
         list.mockClear();
         const { find } = await openStore(resourceAction(page, mobile));
         await settle();
-        expect(find("#categoryHeading")?.textContent).toBe(label);
+        expect(categoryTags(find)).toEqual(tags);
         expect(list).toHaveBeenCalledExactlyOnceWith({
-          categories: category ? [category] : undefined,
+          categories,
           query: "",
           cursor: undefined,
         });
         expect(find("[data-pack-id]").dataset.packId).toBe(
-          category ?? "everything",
+          categories?.[0] ?? "everything",
         );
         document.body.replaceChildren();
       }
@@ -344,9 +337,9 @@ describe("Asset Store from the resource toolbar", () => {
     const action = resourceAction("characters", false);
     const { find } = await openStore(action);
     await settle();
-    find("#categoryClear").click();
+    await showAllCategories(find);
     await settle();
-    expect(find("#categoryHeading")).toBeNull();
+    expect(categoryTags(find)).toEqual(["All"]);
     const input = find("#storeSearchInput");
     input.value = "waves";
     input.dispatchEvent(new Event("input"));
@@ -359,7 +352,7 @@ describe("Asset Store from the resource toolbar", () => {
     });
     action.storeContext = "animations";
     await settle();
-    expect(find("#categoryHeading").textContent).toBe("Background Music");
+    expect(categoryTags(find)).toEqual(["Background Music"]);
     find("#dialogCloseButton").click();
     await settle();
     await vi.waitFor(() => expect(find("#dialog[open]")).toBeNull());
@@ -369,12 +362,10 @@ describe("Asset Store from the resource toolbar", () => {
     expect(list).toHaveBeenCalledTimes(4);
     expect(list).toHaveBeenLastCalledWith({
       query: "",
-      categories: ["visualEffects"],
+      categories: ["animations"],
       cursor: undefined,
     });
-    expect(fresh.find("#categoryHeading").textContent).toBe(
-      "Animation & Effects",
-    );
+    expect(categoryTags(fresh.find)).toEqual(["Animations"]);
     expect(fresh.find("#storeSearchInput").value).toBe("");
     expect(fresh.find("[data-pack-id]").dataset.packId).toBe("video");
     expect(fresh.find("#morePacksRow")).toBeNull();
@@ -397,7 +388,7 @@ describe("Asset Store from the resource toolbar", () => {
       .mockResolvedValueOnce({ availableCategories, packs: [pack("fresh")] }));
     const action = resourceAction("characters", true);
     const { find } = await openStore(action);
-    find("#categoryClear").click();
+    await showAllCategories(find);
     await loadNextPage(find);
     await vi.waitFor(() =>
       expect(find('[data-pack-id="later"]')).not.toBeNull(),
@@ -415,7 +406,7 @@ describe("Asset Store from the resource toolbar", () => {
       categories: ["characters"],
       cursor: undefined,
     });
-    expect(fresh.find("#categoryHeading").textContent).toBe("Characters");
+    expect(categoryTags(fresh.find)).toEqual(["Characters"]);
     expect(fresh.find("#catalogScroll").scrollTop).toBe(0);
     expect(fresh.find("#morePacksRow")).toBeNull();
     expect(fresh.find('[data-pack-id="later"]')).toBeNull();
@@ -440,9 +431,10 @@ describe("Asset Store from the resource toolbar", () => {
       ),
     ).toEqual([
       "Characters",
-      "Animation & Effects",
       "Background Music",
       "Sound Effects",
+      "Animations",
+      "Particles",
     ]);
     const selected = () => find('[data-category][aria-pressed="true"]');
     expect(selected().textContent.trim()).toBe("Characters");
@@ -451,7 +443,7 @@ describe("Asset Store from the resource toolbar", () => {
     await vi.waitFor(() => expect(find('[data-pack-id="one"]')).not.toBeNull());
     expect(root.activeElement).toBe(find("#categoryButton"));
     expect(find("#categoryPicker[open]")).toBeNull();
-    expect(find("#categoryHeading").textContent).toBe("Sound Effects");
+    expect(categoryTags(find)).toEqual(["Sound Effects"]);
     await loadNextPage(find);
     await vi.waitFor(() => expect(find('[data-pack-id="two"]')).not.toBeNull());
     for (const dismiss of [
@@ -501,12 +493,12 @@ describe("Asset Store from the resource toolbar", () => {
     expect(find("#catalogScroll").textContent).toContain(
       "No packs in Background Music yet.",
     );
-    find("#categoryClear").click();
+    await showAllCategories(find);
     await settle();
     expect(find("#catalogScroll").textContent).toContain(
       "No asset packs are available yet.",
     );
-    expect(find("#categoryClear")).toBeNull();
+    expect(categoryTags(find)).toEqual(["All"]);
   });
 
   it("retries a failed continuation under the same criteria without repeating cards", async () => {
@@ -554,7 +546,7 @@ describe("Asset Store from the resource toolbar", () => {
       ...mixed,
       categories: [
         "backgrounds",
-        "illustrations",
+        "particles",
         "backgroundMusic",
         "soundEffects",
       ],
@@ -618,6 +610,7 @@ describe("Asset Store from the resource toolbar", () => {
     });
     expect(labels("#packCategories rtgl-tag")).toEqual([
       "Backgrounds",
+      "Particles",
       "Background Music",
       "Sound Effects",
     ]);
@@ -654,8 +647,228 @@ describe("Asset Store from the resource toolbar", () => {
     expect(sky().getAttribute("aria-pressed")).toBe("true");
     find("#selectionBackButton").click();
     find("#packBackButton").click();
-    expect(find("#categoryHeading").textContent).toBe("Sound Effects");
+    expect(categoryTags(find)).toEqual(["Sound Effects"]);
     expect(list).toHaveBeenCalledTimes(2);
     expect(root.activeElement).toBe(find('[data-pack-id="mixed"]'));
+  });
+});
+
+describe("Asset Store category picker layout", () => {
+  it("groups tiles under the app's resource names and draws them in theme colors", async () => {
+    appService.listAssetStorePacks = vi.fn().mockResolvedValue({
+      availableCategories,
+      packs: [pack("mixed")],
+    });
+    const { find, root } = await openStore();
+    await settle();
+    find("#categoryButton").click();
+    await vi.waitFor(() => expect(find("#categoryPicker")).not.toBeNull());
+
+    const sections = [...root.querySelectorAll("#categoryPicker [role=group]")];
+    expect(
+      sections.map((section) => [
+        root.getElementById(section.getAttribute("aria-labelledby"))
+          .textContent,
+        [...section.querySelectorAll("[data-category]")].map(
+          (tile) => `${tile.id}:${tile.dataset.category}`,
+        ),
+      ]),
+    ).toEqual([
+      ["Images", ["categoryOption0:characters"]],
+      [
+        "Sounds",
+        ["categoryOption1:backgroundMusic", "categoryOption2:soundEffects"],
+      ],
+      [
+        "Animations",
+        ["categoryOption3:animations", "categoryOption4:particles"],
+      ],
+    ]);
+    // Every control but the tiles and the Categories field is a standard
+    // button.
+    for (const id of [
+      "dialogCloseButton",
+      "categoryToggle",
+      "categoryClose",
+      "categoryApply",
+    ]) {
+      expect(find(`#${id}`).tagName, id).toBe("RTGL-BUTTON");
+    }
+    // Icons take the text color; no tile carries a color of its own.
+    for (const tile of root.querySelectorAll("[data-category]")) {
+      expect(tile.querySelector("[style]")).toBeNull();
+    }
+  });
+
+  it("shows the applied categories as tags under a Categories label, and any part opens the picker", async () => {
+    appService.listAssetStorePacks = vi.fn().mockResolvedValue({
+      availableCategories,
+      packs: [pack("mixed")],
+    });
+    const { find } = await openStore(resourceAction("sounds", false));
+    await settle();
+    const field = find("#categoryButton");
+    expect(field.tagName).toBe("BUTTON");
+    expect(field.querySelector(".categoryFieldLabel").textContent).toBe(
+      "Categories",
+    );
+    expect(
+      field.querySelector(".categoryFieldIcon rtgl-svg").getAttribute("svg"),
+    ).toBe("edit");
+    expect(categoryTags(find)).toEqual(["Background Music", "Sound Effects"]);
+    expect(field.getAttribute("aria-label")).toBe(
+      "Filter by category: Background Music, Sound Effects",
+    );
+    // The list starts with the packs: no heading or clear button above them.
+    expect(find("#catalogScroll").previousElementSibling.id).toBe(
+      "catalogStatus",
+    );
+    for (const part of [
+      field.querySelector("rtgl-tag"),
+      field.querySelector(".categoryFieldIcon"),
+      field.querySelector(".categoryFieldLabel"),
+    ]) {
+      part.click();
+      expect(find("#categoryPicker[open]")).not.toBeNull();
+      expect(find(".pickerFooter").textContent.trim()).toBe("Apply");
+      find("#categoryClose").click();
+      expect(find("#categoryPicker[open]")).toBeNull();
+    }
+    // Every category chosen shows a single All tag.
+    await showAllCategories(find);
+    await settle();
+    expect(categoryTags(find)).toEqual(["All"]);
+    expect(find("#categoryButton").getAttribute("aria-label")).toBe(
+      "Filter by category: All",
+    );
+  });
+
+  it("styles chosen tiles and the active filter with the theme, not fixed colors", () => {
+    const { styles } = yaml.load(
+      readFileSync(
+        "src/components/resource-import-dialog/resource-import-dialog.view.yaml",
+        "utf8",
+      ),
+    );
+    const rules = [];
+    const collect = (block) => {
+      for (const [selector, value] of Object.entries(block)) {
+        if (selector.startsWith("@media")) collect(value);
+        else if (/category|picker/i.test(selector))
+          rules.push([selector, value]);
+      }
+    };
+    collect(styles);
+    for (const [selector, value] of rules) {
+      expect(JSON.stringify(value), selector).not.toMatch(
+        /#[0-9a-f]{3,8}\b|white/i,
+      );
+    }
+    expect(
+      Object.fromEntries(rules)[
+        '.pickerContent .categoryTile[aria-pressed="true"]'
+      ],
+    ).toEqual({
+      "box-shadow": "inset 0 0 0 1px var(--primary)",
+      "border-color": "var(--primary)",
+    });
+  });
+});
+
+describe("Asset Store opened from a resource page", () => {
+  const everyCategory = [
+    "backgrounds",
+    "characters",
+    "itemsProps",
+    "uiIcons",
+    "animations",
+    "particles",
+    "transitions",
+    "backgroundMusic",
+    "soundEffects",
+    "ambience",
+    "voice",
+  ];
+
+  it.each([
+    // The store has UI & icons and voice packs too, but the picker holds
+    // both back.
+    ["images", ["backgrounds", "itemsProps"], ["Backgrounds", "Items & Props"]],
+    [
+      "sounds",
+      ["backgroundMusic", "soundEffects", "ambience"],
+      ["Background Music", "Sound Effects", "Ambience"],
+    ],
+  ])(
+    "opens from %s with only that page's categories chosen",
+    async (page, categories, tags) => {
+      const list = (appService.listAssetStorePacks = vi.fn().mockResolvedValue({
+        availableCategories: everyCategory,
+        packs: [pack("one")],
+      }));
+      const { find, root } = await openStore(resourceAction(page, false));
+      await settle();
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(list).toHaveBeenCalledWith({
+        query: "",
+        categories,
+        cursor: undefined,
+      });
+      expect(categoryTags(find)).toEqual(tags);
+      find("#categoryButton").click();
+      expect(
+        [...root.querySelectorAll("[data-category][aria-pressed=true]")].map(
+          (tile) => tile.dataset.category,
+        ),
+      ).toEqual(categories);
+      expect(
+        root.querySelector(
+          '[data-category="uiIcons"], [data-category="voice"]',
+        ),
+      ).toBeNull();
+    },
+  );
+
+  it("keeps the first page when the store has packs in only some of the page's categories", async () => {
+    const list = (appService.listAssetStorePacks = vi.fn().mockResolvedValue({
+      availableCategories: ["backgrounds", "characters", "soundEffects"],
+      packs: [pack("one")],
+    }));
+    const { find, root } = await openStore(resourceAction("images", false));
+    await settle();
+    expect(list).toHaveBeenCalledExactlyOnceWith({
+      query: "",
+      categories: ["backgrounds", "itemsProps"],
+      cursor: undefined,
+    });
+    expect(categoryTags(find)).toEqual(["Backgrounds"]);
+    find("#categoryButton").click();
+    expect(
+      [...root.querySelectorAll("[data-category][aria-pressed=true]")].map(
+        (tile) => tile.dataset.category,
+      ),
+    ).toEqual(["backgrounds"]);
+  });
+
+  it.each([
+    "fonts",
+    "videos",
+    "layouts",
+    "transforms",
+    "spritesheets",
+    "colors",
+    "textStyles",
+    "variables",
+  ])("offers no Asset Store on %s for now", (page) => {
+    for (const mobile of [false, true]) {
+      const action = resourceAction(page, mobile);
+      expect(
+        action?.shadowRoot.querySelector("#storeButton") ?? null,
+      ).toBeNull();
+      document.body.replaceChildren();
+    }
+    // Pages that still offer it keep the button.
+    const images = resourceAction("images", false);
+    expect(images.shadowRoot.querySelector("#storeButton")).not.toBeNull();
   });
 });
