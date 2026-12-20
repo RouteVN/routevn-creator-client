@@ -77,6 +77,8 @@ describe("tutorials page", () => {
       "LBxMxhVSPMs",
       "15fFRZErtdc",
       "ohnQGGLFBwQ",
+      "P8hoSc3TWjY",
+      "YJGxVcbbq8Q",
     ];
     const page = createPage({ uiConfig: { id: "touch", inputMode: "touch" } });
     const mobileGroup = page
@@ -96,6 +98,10 @@ describe("tutorials page", () => {
     expect(html).toContain(
       "How to Navigate Scene Map and Scene Editor on Mobile",
     );
+    expect(html).toContain(
+      "How to Connect Scenes and Sections using Section Transitions on Mobile",
+    );
+    expect(html).toContain("How to Add Choices on Mobile");
   });
 
   it("shows folders and video cards with YouTube thumbnails", () => {
