@@ -113,7 +113,7 @@ steps:
     steps:
       - action: click
   - action: select
-    selector: "#categoryApply:enabled"
+    selector: "#categoryApply:not([disabled])"
     steps:
       - action: click
   - action: waitFor

@@ -62,6 +62,25 @@ steps:
     selector: "rvn-images rvn-resource-import-action #storeButton"
     steps:
       - action: click
+  # Images opens on its own categories; choosing every one lists all packs.
+  - action: waitFor
+    selector: "#categoryButton rtgl-tag:has-text('Items & Props')"
+    state: visible
+  - action: select
+    selector: "#categoryButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#categoryApply"
+    state: visible
+  - action: select
+    selector: "#categoryToggle:has-text('Select All')"
+    steps:
+      - action: click
+  - action: select
+    selector: "#categoryApply"
+    steps:
+      - action: click
   - action: waitFor
     selector: "[data-pack-id='mixed']"
     state: visible
@@ -82,7 +101,7 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "#categoryApply:disabled"
+    selector: "#categoryApply[disabled]"
     state: visible
   - action: wait
     ms: 300
