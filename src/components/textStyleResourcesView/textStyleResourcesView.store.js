@@ -241,6 +241,7 @@ export const selectViewData = ({ state, props, i18n }) => {
   const showTagFilter = parseBooleanProp(props.showTagFilter);
   const showZoomControls =
     useColumnZoomControl && parseBooleanProp(props.showZoomControls);
+  const showImport = parseBooleanProp(props.showImport, true);
   const resourceImportMenuItems = buildResourceOverflowMenuItems({
     showZoom: mobileLayout && showZoomControls,
     showFilter: mobileLayout && showTagFilter,
@@ -349,6 +350,8 @@ export const selectViewData = ({ state, props, i18n }) => {
     },
     showTagFilter: showTagFilter && !mobileLayout,
     resourceImportMenuItems,
+    showImport,
+    showResourceImportAction: showImport || resourceImportMenuItems.length > 0,
     hasActiveTagFilter,
     tagFilterButtonVariant: hasActiveFilter ? "pr" : "ol",
     itemsPerRow,

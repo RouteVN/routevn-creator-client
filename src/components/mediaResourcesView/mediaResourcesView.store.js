@@ -365,6 +365,7 @@ export const selectViewData = ({ state, props, i18n }) => {
     showFilter: filterInOverflowMenu,
     i18n,
   });
+  const showImport = parseBooleanProp(props.showImport, true);
   const showMenuButton = parseBooleanProp(props.showMenuButton);
   const menuButtonPlacement =
     props.menuButtonPlacement === "trailing" ? "trailing" : "leading";
@@ -540,6 +541,7 @@ export const selectViewData = ({ state, props, i18n }) => {
   });
 
   return {
+    storeContext: props.storeContext,
     navTitle: props.navTitle,
     groups,
     selectedItemId: props.selectedItemId,
@@ -586,6 +588,9 @@ export const selectViewData = ({ state, props, i18n }) => {
     zoomButtonLabel: viewCopy.zoomLabel,
     filterButtonLabel: viewCopy.filterLabel,
     resourceImportMenuItems,
+    showImport,
+    // The Asset Store button and three-dot menu, shown while either is.
+    showResourceImportAction: showImport || resourceImportMenuItems.length > 0,
     showSearch:
       parseBooleanProp(props.showSearch, true) && !searchInFilterPopover,
     showFilterPopoverSearch: searchInFilterPopover,

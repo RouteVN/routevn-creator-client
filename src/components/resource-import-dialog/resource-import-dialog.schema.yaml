@@ -2,6 +2,9 @@ componentName: rvn-resource-import-dialog
 propsSchema:
   type: object
   properties:
+    storeContext:
+      type: string
+      description: Resource page that opened the Asset Store
     open:
       type: boolean
     source:

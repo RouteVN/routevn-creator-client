@@ -2,6 +2,9 @@ componentName: rvn-catalog-resources-view
 propsSchema:
   type: object
   properties:
+    storeContext:
+      type: string
+      description: Resource page that opened the Asset Store
     navTitle:
       type: string
       description: Optional title to display in the header

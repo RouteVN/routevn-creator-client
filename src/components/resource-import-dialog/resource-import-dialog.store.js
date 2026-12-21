@@ -1,12 +1,21 @@
 import {
+  CATEGORY_SECTIONS,
+  initialCategories,
+  stockedCategories,
+  appliedCategories,
+} from "../../internal/assetCategoryFilter.js";
+import {
   formatI18nCopy,
+  formatPluralCopy,
   selectPluralCopy,
 } from "../../internal/ui/i18nCopy.js";
+import { ASSET_CATEGORIES } from "../../internal/assetCategories.js";
 import { USE_PACK_DEPENDENCY } from "../../internal/assetImportPlan.js";
 import {
   formatCalendarDate,
   formatDimensions,
   formatList,
+  formatNumber,
   formatPercent,
 } from "../../internal/dates.js";
 import { formatFileSize } from "../../internal/files.js";
@@ -34,9 +43,12 @@ const FIRST_STEP_BY_SOURCE = Object.freeze({
   url: URL_STEP,
 });
 
-const createCatalogState = () => ({
+const createCatalogState = ({ categories, searchText = "" } = {}) => ({
   status: "idle",
-  query: "",
+  categories,
+  searchText,
+  query: searchText.trim(),
+  scrollTop: 0,
   packs: [],
   nextCursor: undefined,
   requestId: undefined,
@@ -49,6 +61,8 @@ const createCreatorState = () => ({
   id: undefined,
   requestId: undefined,
   profile: undefined,
+  scrollTop: 0,
+  nextCursor: undefined,
   error: undefined,
   packs: [],
 });
@@ -401,14 +415,6 @@ const createProjectTargets = () => ({
   resourcesByType: {},
 });
 
-// On phones the store's search opens in a popover under the header's search
-// button; its input takes focus once the popover is placed.
-const createSearchPopoverState = () => ({
-  isOpen: false,
-  focusPending: false,
-  position: { x: 0, y: 0 },
-});
-
 // The hint of a license summary line, in a tooltip by the question mark
 // after the line's label while the pointer is on it or it has focus. It
 // belongs to the pack page it opened on: whatever takes that page off the
@@ -458,8 +464,9 @@ export const createInitialState = () => ({
   sourceName: undefined,
   // The URL typed on the URL step, kept when the step shows again.
   urlValue: "",
-  searchText: "",
-  searchPopover: createSearchPopoverState(),
+  availableCategories: [],
+  pendingCategories: undefined,
+  categoryDraft: undefined,
   catalog: createCatalogState(),
   planPackId: undefined,
   pack: undefined,
@@ -508,9 +515,12 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
     state.step = FIRST_STEP_BY_SOURCE[state.source];
     state.sourceName = undefined;
     state.urlValue = "";
-    state.searchText = "";
-    state.searchPopover = createSearchPopoverState();
-    state.catalog = createCatalogState();
+    state.availableCategories = [];
+    state.pendingCategories = undefined;
+    state.categoryDraft = undefined;
+    state.catalog = createCatalogState({
+      categories: initialCategories(props.storeContext),
+    });
     state.planPackId = undefined;
     state.pack = undefined;
     state.packStatus = "idle";
@@ -530,28 +540,76 @@ export const syncFromProps = ({ state }, { props, reset = false } = {}) => {
   }
 };
 
+export const endCatalogSession = ({ state }) => {
+  state.history = [];
+  state.catalog = createCatalogState();
+  state.availableCategories = [];
+  state.pendingCategories = undefined;
+  state.categoryDraft = undefined;
+};
+
+// Invalidate the old page as soon as the input changes. Only the request
+// waits for typing to settle.
 export const setSearchText = ({ state }, { value } = {}) => {
-  state.searchText = value;
+  const { catalog } = state;
+  if (value.trim() === catalog.query) {
+    catalog.searchText = value;
+    return;
+  }
+  state.catalog = createCatalogState({
+    categories: catalog.categories,
+    searchText: value,
+  });
+  state.catalog.status = "typing";
 };
 
-export const openSearchPopover = ({ state }, { position } = {}) => {
-  state.searchPopover.isOpen = true;
-  state.searchPopover.focusPending = true;
-  state.searchPopover.position = position;
+export const setCatalogCategories = ({ state }, { categories }) => {
+  state.catalog = createCatalogState({
+    categories,
+    searchText: state.catalog.searchText,
+  });
 };
 
-export const closeSearchPopover = ({ state }) => {
-  state.searchPopover.isOpen = false;
-  state.searchPopover.focusPending = false;
+// Drops chosen categories the store has no packs in. The loaded packs match
+// either way, so they stay.
+export const setStockedCatalogCategories = ({ state }, { categories }) => {
+  state.catalog.categories = categories;
 };
 
-export const clearSearchPopoverFocusPending = ({ state }) => {
-  state.searchPopover.focusPending = false;
+export const setAvailableCategories = ({ state }, { ids }) => {
+  const available = stockedCategories(ids);
+  // A pending search can finish during editing. Keep the buttons stable
+  // until the user applies or dismisses the draft.
+  if (state.categoryDraft) state.pendingCategories = available;
+  else state.availableCategories = available;
 };
 
-// A new query reloads the store from its first page.
-export const setCatalogQuery = ({ state }, { query } = {}) => {
-  state.catalog.query = query;
+export const openCategoryPicker = ({ state }) => {
+  const unrestricted =
+    state.availableCategories.length === 1 ? [] : state.availableCategories;
+  state.categoryDraft = [...(state.catalog.categories ?? unrestricted)];
+};
+
+export const closeCategoryPicker = ({ state }) => {
+  state.categoryDraft = undefined;
+  if (state.pendingCategories) {
+    state.availableCategories = state.pendingCategories;
+    state.pendingCategories = undefined;
+  }
+};
+
+export const toggleAllCategories = ({ state }) => {
+  state.categoryDraft =
+    state.categoryDraft.length === state.availableCategories.length
+      ? []
+      : [...state.availableCategories];
+};
+
+export const toggleCategory = ({ state }, { category }) => {
+  const draft = state.categoryDraft;
+  const index = draft.indexOf(category);
+  if (index === -1) draft.push(category);
+  else draft.splice(index, 1);
 };
 
 // A first page replaces the list; a cursor appends the next page to it.
@@ -566,11 +624,21 @@ export const startCatalogLoad = ({ state }, { requestId, cursor } = {}) => {
   }
 };
 
+// A pack can move across a page boundary while the list is being read.
+const appendPacks = (packs, page) => {
+  const seen = new Set(packs.map((pack) => pack.id));
+  for (const pack of page) {
+    if (seen.has(pack.id)) continue;
+    seen.add(pack.id);
+    packs.push(pack);
+  }
+};
+
 export const setCatalogPage = ({ state }, { packs, nextCursor } = {}) => {
   state.catalog.status = "ready";
   state.catalog.requestId = undefined;
   state.catalog.loadingMore = false;
-  state.catalog.packs.push(...packs);
+  appendPacks(state.catalog.packs, packs);
   state.catalog.nextCursor = nextCursor;
 };
 
@@ -581,31 +649,26 @@ export const setCatalogError = ({ state }, { cursor } = {}) => {
   state.catalog.failedCursor = cursor;
 };
 
-// Back returns to the page the user came from. Each page opened from another
-// records that one: the store list, or the pack or creator page with the pack
-// or creator it showed.
+export const setCatalogScrollTop = ({ state }, { scrollTop }) => {
+  state.catalog.scrollTop = scrollTop;
+};
+
+// A profile can lead to another pack. Keep the previous details and choices
+// so Back can recreate its previews without keeping a second plan alive.
 const pushHistory = (state) => {
   // A sound playing on the pack page stops when the page is left.
   state.playingSoundSourceId = undefined;
   const page = { step: state.step };
-  if (state.step === PACK_STEP) page.id = state.pack.id;
-  if (state.step === CREATOR_STEP) page.id = state.creator.id;
+  if (state.step === PACK_STEP) {
+    page.pack = state.pack;
+    if (state.plan) page.reviewValues = state.reviewValues;
+  }
   state.history.push(page);
-};
-
-// A page Back would return to that no longer shows what it showed, such as a
-// pack page left with Back or now showing another pack, is skipped, so Back
-// always ends at the store list.
-const isStillShown = (state, page) => {
-  if (page.step === PACK_STEP) return state.pack?.id === page.id;
-  if (page.step === CREATOR_STEP) return state.creator.id === page.id;
-  return true;
 };
 
 const goBack = (state) => {
   state.playingSoundSourceId = undefined;
-  let page = state.history.pop();
-  while (page && !isStillShown(state, page)) page = state.history.pop();
+  const page = state.history.pop();
   state.step = page?.step ?? STORE_STEP;
   state.error = undefined;
 };
@@ -615,7 +678,7 @@ const goBack = (state) => {
 // with its description, version and last update, and the assets load last.
 export const startOpeningPack = ({ state }, { operationId, pack } = {}) => {
   state.operationId = operationId;
-  pushHistory(state);
+  if (state.step !== PACK_STEP) pushHistory(state);
   state.step = PACK_STEP;
   state.pack = {
     id: pack.id,
@@ -687,11 +750,15 @@ export const setPlan = ({ state }, { plan, projectTargets } = {}) => {
 // The pack's assets, read from its manifest, finish the pack page. Import then
 // opens the selection without another request. The step stays as it is, so
 // a page the user moved on to, such as the creator's, stays open.
-export const setPackPage = ({ state }, { plan, projectTargets } = {}) => {
+export const setPackPage = (
+  { state },
+  { plan, projectTargets, reviewValues } = {},
+) => {
   state.plan = plan;
   state.projectTargets = projectTargets ?? createProjectTargets();
   state.planPackId = state.pack.id;
-  state.reviewValues = createReviewValues(plan, state.projectTargets);
+  state.reviewValues =
+    reviewValues ?? createReviewValues(plan, state.projectTargets);
   state.operationId = undefined;
   state.packStatus = "ready";
   state.formKey += 1;
@@ -812,25 +879,40 @@ export const clearPlan = ({ state }) => {
   closeCharacterPage(state);
 };
 
-// A pack page left with Back is closed: Back from elsewhere skips it.
 export const returnFromPackPage = ({ state }) => {
-  state.pack = undefined;
-  state.packStatus = "idle";
+  if (!state.plan) {
+    state.pack = undefined;
+    state.packStatus = "idle";
+  }
   closeLicenseHint(state);
   goBack(state);
 };
 
 // The creator page opens from a pack page or, for a creator already loaded,
 // again from wherever it was left.
-export const startCreatorLoad = ({ state }, { requestId, creatorId } = {}) => {
+export const startCreatorLoad = (
+  { state },
+  { requestId, creatorId, cursor } = {},
+) => {
   if (state.step !== CREATOR_STEP) pushHistory(state);
   state.step = CREATOR_STEP;
   closeLicenseHint(state);
   state.error = undefined;
-  state.creator = createCreatorState();
-  state.creator.status = "loading";
-  state.creator.id = creatorId;
+  if (!cursor) {
+    state.creator = createCreatorState();
+    state.creator.status = "loading";
+    state.creator.id = creatorId;
+  }
+  state.creator.error = undefined;
   state.creator.requestId = requestId;
+};
+
+export const setCreatorScrollTop = ({ state }, { scrollTop }) => {
+  state.creator.scrollTop = scrollTop;
+};
+
+export const cancelCreatorLoad = ({ state }) => {
+  state.creator.requestId = undefined;
 };
 
 export const reopenCreatorPage = ({ state }) => {
@@ -840,15 +922,23 @@ export const reopenCreatorPage = ({ state }) => {
   state.error = undefined;
 };
 
-export const setCreatorPage = ({ state }, { profile, packs } = {}) => {
-  state.creator.status = "ready";
-  state.creator.requestId = undefined;
-  state.creator.profile = profile;
-  state.creator.packs = packs;
+export const setCreatorPage = (
+  { state },
+  { profile, packs, nextCursor } = {},
+) => {
+  const { creator } = state;
+  if (!creator.nextCursor) {
+    creator.profile = profile;
+    creator.packs = [];
+  }
+  appendPacks(creator.packs, packs);
+  creator.status = "ready";
+  creator.nextCursor = nextCursor;
+  if (!nextCursor) creator.requestId = undefined;
 };
 
 export const setCreatorError = ({ state }, { error } = {}) => {
-  state.creator.status = "error";
+  if (!state.creator.nextCursor) state.creator.status = "error";
   state.creator.requestId = undefined;
   state.creator.error = error;
 };
@@ -991,7 +1081,6 @@ export const selectChoiceFieldValues = ({ state }) => {
 };
 
 export const selectInstanceId = ({ state }) => state.instanceId;
-export const selectSearchText = ({ state }) => state.searchText;
 export const selectPackScrollTop = ({ state }) => state.packScrollTop;
 export const selectIsCharacterSheetOpen = ({ state }) =>
   state.isCharacterSheetOpen;
@@ -1000,11 +1089,21 @@ export const selectIsCharacterSheetOpen = ({ state }) =>
 export const selectIsCharacterAsset = ({ state }, { sourceId } = {}) =>
   state.plan?.resources.find((resource) => resource.sourceId === sourceId)
     ?.resourceType === "characters";
+export const selectSearchPending = ({ state }) =>
+  state.catalog.status === "typing";
+export const selectCatalogScrollTop = ({ state }) => state.catalog.scrollTop;
+export const selectCatalogCategories = ({ state }) => state.catalog.categories;
+export const selectHasChoices = ({ state }) =>
+  state.availableCategories.length > 0;
+export const selectPickerOpen = ({ state }) =>
+  state.categoryDraft !== undefined;
+export const selectAppliedDraft = ({ state }) =>
+  appliedCategories(state.availableCategories, state.categoryDraft);
+export const selectStockedSelection = ({ state }, { categories }) =>
+  appliedCategories(state.availableCategories, categories);
 export const selectIsSoundAsset = ({ state }, { sourceId } = {}) =>
   state.plan?.resources.find((resource) => resource.sourceId === sourceId)
     ?.resourceType === "sounds";
-export const selectSearchPopoverFocusPending = ({ state }) =>
-  state.searchPopover.isOpen && state.searchPopover.focusPending;
 export const selectCatalogQuery = ({ state }) => state.catalog.query;
 export const selectCatalogRequestId = ({ state }) => state.catalog.requestId;
 export const selectCatalogNextCursor = ({ state }) => state.catalog.nextCursor;
@@ -1016,23 +1115,37 @@ export const selectCatalogFailedCursor = ({ state }) =>
 export const selectCatalogPackById = ({ state }, { packId } = {}) =>
   state.catalog.packs.find((pack) => pack.id === packId) ??
   state.creator.packs.find((pack) => pack.id === packId);
+// Reopening the same pack from its profile shares one plan across both visits.
+export const selectKeepPackOnBack = ({ state }) =>
+  state.planPackId !== undefined &&
+  state.history.at(-2)?.pack?.id === state.planPackId;
+export const selectPackToRestore = ({ state }) =>
+  state.pack ? undefined : state.history.at(-1);
 export const selectPack = ({ state }) => state.pack;
+export const selectCreatorScrollTop = ({ state }) => state.creator.scrollTop;
 export const selectCreatorId = ({ state }) => state.creator.id;
 export const selectCreatorStatus = ({ state }) => state.creator.status;
+export const selectCreatorNextCursor = ({ state }) => state.creator.nextCursor;
 export const selectCreatorRequestId = ({ state }) => state.creator.requestId;
 
+const categoryLabel = (assetCategories, id) =>
+  assetCategories?.[id] ?? ASSET_CATEGORIES[id];
+
 // One pack card, the same in the store list and on a creator page.
-const getPackCardViewData = ({ pack, copy }) => ({
-  id: pack.id,
-  title: pack.title,
-  summary: pack.summary ?? "",
-  coverUrl: pack.coverUrl,
-  creatorName: pack.creator.name,
-  creatorAvatarUrl: pack.creator.avatarUrl,
-  openLabel: formatI18nCopy(copy.openPackLabel ?? "Open {name}", {
+const getPackCardViewData = ({ pack, copy, dateTime }) => {
+  const open = formatI18nCopy(copy.openPackLabel ?? "Open {name}", {
     name: pack.title,
-  }),
-});
+  });
+  return {
+    id: pack.id,
+    title: pack.title,
+    summary: pack.summary ?? "",
+    coverUrl: pack.coverUrl,
+    creatorName: pack.creator.name,
+    creatorAvatarUrl: pack.creator.avatarUrl,
+    openLabel: formatList([open, pack.creator.name], dateTime),
+  };
+};
 
 // "12 sprites", in the count's plural form.
 const formatSpriteCount = ({ copy, count, dateTime }) =>
@@ -1133,13 +1246,19 @@ const getCharacterViewData = ({ state, copy, fileCopy, dateTime }) => {
   };
 };
 
-const getCreatorViewData = ({ state, copy }) => {
+const getCreatorViewData = ({ state, copy, dateTime }) => {
   const { creator } = state;
   return {
     isLoading: creator.status === "loading",
-    isFailed: creator.status === "error",
+    isFailed: creator.error !== undefined,
+    isLoadingMore:
+      creator.status === "ready" && creator.requestId !== undefined,
+    loadingMoreLabel: copy.storeLoading ?? "Loading asset packs",
     isReady: creator.status === "ready",
-    errorMessage: creator.error?.message,
+    errorMessage:
+      creator.nextCursor && creator.error?.code === "asset_store_unavailable"
+        ? (copy.creatorMoreFailed ?? "Could not load more packs.")
+        : creator.error?.message,
     loadingLabel: copy.creatorLoading ?? "Loading creator",
     retryLabel: copy.retryButton ?? "Try Again",
     backLabel: copy.backButton ?? "Back",
@@ -1149,44 +1268,194 @@ const getCreatorViewData = ({ state, copy }) => {
     links: creator.profile?.links ?? [],
     packsTitle: copy.creatorPacksTitle ?? "Asset packs",
     noPacksLabel: copy.creatorNoPacks ?? "This creator has no asset packs yet.",
-    hasNoPacks: creator.status === "ready" && creator.packs.length === 0,
-    packs: creator.packs.map((pack) => getPackCardViewData({ pack, copy })),
+    hasNoPacks:
+      creator.status === "ready" &&
+      !creator.nextCursor &&
+      creator.packs.length === 0,
+    packs: creator.packs.map((pack) =>
+      getPackCardViewData({ pack, copy, dateTime }),
+    ),
   };
 };
 
-const getCatalogViewData = ({ state, copy }) => {
+// Tile icons draw in the text color, like the app's other icons.
+const categoryIcons = {
+  backgrounds: "image",
+  characters: "character",
+  itemsProps: "props",
+  animations: "animation",
+  particles: "particles",
+  transitions: "transition",
+  backgroundMusic: "music",
+  soundEffects: "audio",
+  ambience: "audioEffects",
+};
+
+// Section headings reuse the app's resource names.
+const defaultSectionLabels = {
+  images: "Images",
+  animations: "Animations",
+  sounds: "Sounds",
+};
+
+// Offered categories under their section headings. Tiles are numbered
+// across sections, so each keeps one id however the sections fall.
+const getCategorySections = ({
+  availableCategories,
+  categoryDraft,
+  assetCategories,
+  resourceTypes,
+}) => {
+  let index = 0;
+  const sections = [];
+  for (const section of CATEGORY_SECTIONS) {
+    const ids = section.categories.filter((id) =>
+      availableCategories.includes(id),
+    );
+    if (ids.length === 0) continue;
+    sections.push({
+      id: section.id,
+      label: resourceTypes?.[section.id] ?? defaultSectionLabels[section.id],
+      options: ids.map((id) => ({
+        id,
+        index: index++,
+        icon: categoryIcons[id],
+        label: categoryLabel(assetCategories, id),
+        selected: categoryDraft?.includes(id),
+      })),
+    });
+  }
+  return sections;
+};
+
+const defaultCatalogCounts = {
+  resultsShown_one: "{count} pack shown",
+  resultsShown_other: "Packs shown: {count}",
+};
+
+const formatCatalogCount = (copy, key, count, dateTime) =>
+  formatPluralCopy(
+    copy[`${key}_other`] ? copy : defaultCatalogCounts,
+    key,
+    count,
+    {
+      dateTime,
+      replacements: { count: formatNumber(count, dateTime) },
+    },
+  );
+
+const getCategoryPicker = ({
+  state,
+  copy,
+  assetCategories,
+  resourceTypes,
+  dateTime,
+}) => {
+  const { availableCategories, categoryDraft, catalog } = state;
+  const selected = catalog.categories;
+  const title = copy.filterByCategory ?? "Filter by category";
+  // The applied categories, or one tag for all of them when none filters.
+  const tags = selected
+    ? selected.map((id) => categoryLabel(assetCategories, id))
+    : [copy.allCategories ?? "All"];
+  const multiple = availableCategories.length > 1;
+  const all = multiple && categoryDraft?.length === availableCategories.length;
+  return {
+    open: categoryDraft !== undefined,
+    available: availableCategories.length > 0,
+    title,
+    label: copy.categoriesLabel ?? "Categories",
+    tags,
+    buttonLabel: formatI18nCopy(copy.labelValue ?? "{label}: {value}", {
+      label: title,
+      value: formatList(tags, dateTime),
+    }),
+    toggleLabel: all
+      ? (copy.deselectAllButton ?? "Deselect All")
+      : (copy.selectAllButton ?? "Select All"),
+    applyLabel: copy.applyCategories ?? "Apply",
+    multiple,
+    applyDisabled: multiple && categoryDraft?.length === 0,
+    sections: getCategorySections({
+      availableCategories,
+      categoryDraft,
+      assetCategories,
+      resourceTypes,
+    }),
+  };
+};
+
+const getCatalogViewData = ({ state, copy, assetCategories, dateTime }) => {
   const { catalog } = state;
   const isFiltered = catalog.query !== "";
+  const isEmpty = catalog.status === "ready" && catalog.packs.length === 0;
+  const categoryEmptyLabel = formatI18nCopy(
+    copy.categoryEmpty ?? "No packs in {category} yet.",
+    {
+      category: formatList(
+        (catalog.categories ?? []).map((id) =>
+          categoryLabel(assetCategories, id),
+        ),
+        dateTime,
+      ),
+    },
+  );
+  const noResultsLabel =
+    copy.storeNoResults ?? "No asset packs match your search.";
+  const catalogEmptyLabel =
+    copy.storeEmpty ?? "No asset packs are available yet.";
+  let statusLabel = "";
+  if (isEmpty) {
+    statusLabel = isFiltered
+      ? noResultsLabel
+      : catalog.categories
+        ? categoryEmptyLabel
+        : catalogEmptyLabel;
+  } else if (catalog.status === "ready") {
+    statusLabel = formatCatalogCount(
+      copy,
+      "resultsShown",
+      catalog.packs.length,
+      dateTime,
+    );
+  }
+  const isCatalogLoading =
+    catalog.status === "typing" ||
+    (catalog.status === "loading" && !catalog.loadingMore);
   return {
+    statusLabel,
     storeTitle: copy.storeTitle ?? "Asset Store",
-    isCatalogLoading: catalog.status === "loading" && !catalog.loadingMore,
-    searchTitle: copy.searchTitle ?? "Search",
-    searchLabel: copy.searchPlaceholder ?? "Search asset packs",
-    searchText: state.searchText,
-    // The phone search button and popover work like the resource pages'
-    // filter: the button is filled while a search narrows the list, and
-    // Clear is off when there is nothing to clear.
-    searchButtonVariant: isFiltered ? "pr" : "ol",
-    clearSearchLabel: copy.clearButton ?? "Clear",
-    clearSearchDisabled: state.searchText === "" && !isFiltered,
-    isCatalogEmpty:
-      catalog.status === "ready" && catalog.packs.length === 0 && !isFiltered,
-    isNoResults:
-      catalog.status === "ready" && catalog.packs.length === 0 && isFiltered,
-    noResultsLabel: copy.storeNoResults ?? "No asset packs match your search.",
+    isCatalogLoading,
+    searchLabel: copy.searchLabel ?? "Search packs or creators",
+    searchPlaceholder: copy.searchPlaceholder ?? "Search packs or creators…",
+    searchText: catalog.searchText,
+    isCatalogEmpty: isEmpty && !isFiltered && !catalog.categories,
+    isCategoryEmpty: isEmpty && !isFiltered && !!catalog.categories,
+    isNoResults: isEmpty && isFiltered,
+    categoryEmptyLabel,
+    clearSearchLabel: copy.clearSearchLabel ?? "Clear Search",
+    noResultsLabel,
     isCatalogFailed: catalog.status === "error",
     catalogLoadingLabel: copy.storeLoading ?? "Loading asset packs",
-    catalogEmptyLabel: copy.storeEmpty ?? "No asset packs are available yet.",
+    catalogEmptyLabel,
     catalogFailedLabel:
       copy.storeLoadFailed ??
       "The asset store could not be loaded. Check your connection and try again.",
     retryLabel: copy.retryButton ?? "Try Again",
-    // The loading row shows while the next page loads, and before, while
-    // its trigger waits to come into view.
+    // The one loading row shows while a page loads, the first included, and
+    // while the next one's trigger waits to come into view.
     showMorePacksRow:
-      catalog.loadingMore || selectCatalogCanLoadMore({ state }),
+      isCatalogLoading ||
+      catalog.loadingMore ||
+      selectCatalogCanLoadMore({ state }),
     hasMorePacks: selectCatalogCanLoadMore({ state }),
-    packs: catalog.packs.map((pack) => getPackCardViewData({ pack, copy })),
+    packs: catalog.packs.map((pack) =>
+      getPackCardViewData({
+        pack,
+        copy,
+        dateTime,
+      }),
+    ),
   };
 };
 // The pack page groups its assets the way resource pages do: the type's own
@@ -1236,7 +1505,7 @@ const getPackGroups = ({
   return groups;
 };
 
-const getPackViewData = ({ state, copy, dateTime }) => {
+const getPackViewData = ({ state, copy, dateTime, assetCategories }) => {
   const { pack } = state;
   if (!pack) return undefined;
   const formatDay = (epochMs) =>
@@ -1247,6 +1516,10 @@ const getPackViewData = ({ state, copy, dateTime }) => {
     summary: pack.summary ?? "",
     coverUrl: pack.coverUrl,
     description: pack.description,
+    categoriesLabel: copy.categoriesLabel ?? "Categories",
+    categories: (pack.categories ?? []).map((id) =>
+      categoryLabel(assetCategories, id),
+    ),
     creatorName: pack.creator.name,
     creatorAvatarUrl: pack.creator.avatarUrl,
     versionName: pack.versionName,
@@ -1405,7 +1678,11 @@ export const selectViewData = ({ state, i18n = {} }) => {
       dateTime: i18n.dateTime,
     }),
     isCreatorStep: state.step === CREATOR_STEP,
-    creator: getCreatorViewData({ state, copy }),
+    creator: getCreatorViewData({
+      state,
+      copy,
+      dateTime: i18n.dateTime,
+    }),
     isSelectionStep,
     allResourcesSelected,
     selectionToggleAllLabel: allResourcesSelected
@@ -1443,9 +1720,25 @@ export const selectViewData = ({ state, i18n = {} }) => {
     defaultValues: state.reviewValues,
     formContext: state.reviewValues,
     errorMessage: state.error?.message,
-    catalog: getCatalogViewData({ state, copy }),
-    searchPopover: state.searchPopover,
-    pack: getPackViewData({ state, copy, dateTime: i18n.dateTime }),
+    catalog: getCatalogViewData({
+      state,
+      copy,
+      dateTime: i18n.dateTime,
+      assetCategories: i18n.assetCategories,
+    }),
+    picker: getCategoryPicker({
+      state,
+      dateTime: i18n.dateTime,
+      copy,
+      assetCategories: i18n.assetCategories,
+      resourceTypes: i18n.resourceTypes,
+    }),
+    pack: getPackViewData({
+      state,
+      copy,
+      dateTime: i18n.dateTime,
+      assetCategories: i18n.assetCategories,
+    }),
     licenseHint: state.licenseHint,
     isAssetPreviewOpen: previewResource !== undefined,
     assetPreview: previewResource && {
@@ -1496,7 +1789,6 @@ export const selectViewData = ({ state, i18n = {} }) => {
     progressCountLabel: `${state.progress.completed} / ${state.progress.total}`,
     progressPercentLabel: formatPercent(progressPercent, i18n.dateTime),
     cancelButton: copy.cancelButton ?? "Cancel Import",
-    dialogAriaLabel: copy.title ?? "Import Package",
     closeLabel: copy.closeLabel ?? "Close",
   };
 };

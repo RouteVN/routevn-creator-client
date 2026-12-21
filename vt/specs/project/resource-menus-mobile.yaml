@@ -206,10 +206,10 @@ steps:
     selector: "rvn-colors rvn-resource-import-action #menuButton"
     state: visible
     timeoutMs: 10000
-  - action: waitFor
+  # Colors offers no Asset Store for now.
+  - action: assert
+    type: hidden
     selector: "rvn-colors rvn-resource-import-action #storeButton"
-    state: visible
-    timeoutMs: 10000
   - action: assert
     type: hidden
     selector: "rvn-colors #tagFilterButton"

@@ -2,6 +2,9 @@ componentName: rvn-resource-import-action
 propsSchema:
   type: object
   properties:
+    storeContext:
+      type: string
+      description: Resource page that opened the Asset Store
     additionalMenuItems:
       type: array
       description: Actions for the three-dot menu, which shows only when there are some

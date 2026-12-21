@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   clearPlan,
-  clearSearchPopoverFocusPending,
   closeAssetPreview,
   openCharacterPage,
   returnFromCharacterPage,
@@ -11,10 +10,7 @@ import {
   closeCharacterSheet,
   selectIsCharacterSheetOpen,
   toggleCharacterGroup,
-  closeSearchPopover,
-  openSearchPopover,
   returnFromCreatorPage,
-  selectSearchPopoverFocusPending,
   setCreatorError,
   setCreatorPage,
   startCreatorLoad,
@@ -27,9 +23,11 @@ import {
   selectChoiceFieldValues,
   selectViewData,
   setAllResourcesSelected,
+  openCategoryPicker,
+  setAvailableCategories,
+  setCatalogCategories,
   setCatalogError,
   setCatalogPage,
-  setCatalogQuery,
   setPackDetails,
   setPackLoadError,
   setPackPage,
@@ -43,7 +41,7 @@ import {
   openUrlStep,
   syncFromProps,
 } from "../../src/components/resource-import-dialog/resource-import-dialog.store.js";
-import { EN_I18N, JA_I18N, RU_I18N } from "../support/i18n.js";
+import { EN_I18N, FR_I18N, JA_I18N, RU_I18N } from "../support/i18n.js";
 
 const createMultiResourcePlan = () => ({
   planId: "plan-1",
@@ -115,12 +113,190 @@ describe("resource-import-dialog.store", () => {
       catalog: {
         storeTitle: "Asset Store",
         isCatalogLoading: true,
+        // The same row shows for the first page as for each after it.
+        showMorePacksRow: true,
         isCatalogEmpty: false,
         isCatalogFailed: false,
         hasMorePacks: false,
         packs: [],
       },
     });
+  });
+
+  it.each([
+    ["en", 1, EN_I18N, ["Backgrounds"], "1 pack shown"],
+    ["en", 2, EN_I18N, ["Backgrounds", "Characters"], "Packs shown: 2"],
+    [
+      "fr",
+      2,
+      FR_I18N,
+      ["Arrière-plans", "Personnages"],
+      "Paquets affichés : 2",
+    ],
+    ["ru", 2, RU_I18N, ["Фоны", "Персонажи"], "Показано 2 набора"],
+    [
+      "ru",
+      5,
+      RU_I18N,
+      [
+        "Фоны",
+        "Персонажи",
+        "Предметы и реквизит",
+        "Анимации",
+        "Фоновая музыка",
+      ],
+      "Показано 5 наборов",
+    ],
+  ])(
+    "localizes the applied tags and visible count for %s %i",
+    (_lang, count, i18n, tags, status) => {
+      const state = createInitialState();
+      const ids = [
+        "backgrounds",
+        "characters",
+        "itemsProps",
+        "animations",
+        "backgroundMusic",
+        "soundEffects",
+      ];
+      setAvailableCategories({ state }, { ids });
+      setCatalogCategories({ state }, { categories: ids.slice(0, count) });
+      const packs = Array.from({ length: count }, (_, index) => ({
+        id: "pack-" + index,
+        title: "Pack",
+        creator: { id: "creator-1", name: "Creator One" },
+      }));
+      setCatalogPage({ state }, { packs });
+      const view = selectViewData({ state, i18n });
+      expect(view.picker.label).toBe(i18n.resourceImport.categoriesLabel);
+      expect(view.picker.tags).toEqual(tags);
+      expect(view.catalog.statusLabel).toBe(status);
+    },
+  );
+
+  it.each([
+    ["en", EN_I18N, "All"],
+    ["ja", JA_I18N, "すべて"],
+    ["fr", FR_I18N, "Toutes"],
+  ])(
+    "shows one All tag while no category filters in %s",
+    (_lang, i18n, all) => {
+      const state = createInitialState();
+      setAvailableCategories({ state }, { ids: ["backgrounds", "characters"] });
+      const { picker } = selectViewData({ state, i18n });
+      expect(picker.tags).toEqual([all]);
+      // The picker's footer carries no count or hint, only Apply.
+      expect(picker).not.toHaveProperty("hint");
+    },
+  );
+
+  it.each([
+    ["en", EN_I18N, ["Images", "Sounds", "Animations"]],
+    ["ja", JA_I18N, ["画像", "音声", "アニメーション"]],
+  ])(
+    "groups picker tiles under the app's resource names in %s",
+    (_lang, i18n, labels) => {
+      const state = createInitialState();
+      setAvailableCategories(
+        { state },
+        {
+          // Every category the store has, in no particular order. Fonts and
+          // videos have no tile while their pages offer no Asset Store, nor
+          // UI & icons and voice while they are held back.
+          ids: [
+            "voice",
+            "soundEffects",
+            "transitions",
+            "backgrounds",
+            "fonts",
+            "animations",
+            "characters",
+            "ambience",
+            "backgroundMusic",
+            "particles",
+            "videos",
+            "uiIcons",
+            "itemsProps",
+          ],
+        },
+      );
+      openCategoryPicker({ state });
+      const { sections } = selectViewData({ state, i18n }).picker;
+      expect(sections.map(({ label }) => label)).toEqual(labels);
+      expect(
+        sections.map(({ id, options }) => [
+          id,
+          options.map(({ index, id: category, icon, selected }) => [
+            index,
+            category,
+            icon,
+            selected,
+          ]),
+        ]),
+      ).toEqual([
+        [
+          "images",
+          [
+            [0, "backgrounds", "image", true],
+            [1, "characters", "character", true],
+            [2, "itemsProps", "props", true],
+          ],
+        ],
+        [
+          "sounds",
+          [
+            [3, "backgroundMusic", "music", true],
+            [4, "soundEffects", "audio", true],
+            [5, "ambience", "audioEffects", true],
+          ],
+        ],
+        [
+          "animations",
+          [
+            [6, "animations", "animation", true],
+            [7, "particles", "particles", true],
+            [8, "transitions", "transition", true],
+          ],
+        ],
+      ]);
+      // Tiles draw in the text color, so none carries its own.
+      for (const { options } of sections) {
+        for (const option of options)
+          expect(option).not.toHaveProperty("color");
+      }
+    },
+  );
+
+  it("shows only sections with an offered category", () => {
+    const state = createInitialState();
+    setAvailableCategories({ state }, { ids: ["characters", "soundEffects"] });
+    setCatalogCategories({ state }, { categories: ["soundEffects"] });
+    openCategoryPicker({ state });
+    const { sections } = selectViewData({ state, i18n: EN_I18N }).picker;
+    expect(
+      sections.map(({ label, options }) => [
+        label,
+        options.map(({ index, id, selected }) => [index, id, selected]),
+      ]),
+    ).toEqual([
+      ["Images", [[0, "characters", false]]],
+      ["Sounds", [[1, "soundEffects", true]]],
+    ]);
+  });
+
+  it("names cards by pack and creator in Japanese", () => {
+    const state = createInitialState();
+    const pack = {
+      id: "pack-1",
+      title: "Pack One",
+      creator: { id: "creator-1", name: "Creator One" },
+    };
+    setCatalogPage({ state }, { packs: [pack] });
+    setCreatorPage({ state }, { profile: pack.creator, packs: [pack] });
+    const view = selectViewData({ state, i18n: JA_I18N });
+    for (const card of [view.catalog.packs[0], view.creator.packs[0]]) {
+      expect(card.openLabel).toBe("「Pack One」を開く、Creator One");
+    }
   });
 
   it("shows store packs with localized card labels", () => {
@@ -170,7 +346,7 @@ describe("resource-import-dialog.store", () => {
         coverUrl: "https://files.example/cover.png",
         creatorName: "Creator One",
         creatorAvatarUrl: "https://files.example/avatar.png",
-        openLabel: "View Pack One",
+        openLabel: "View Pack One, Creator One",
       },
     ]);
     // The list ends in the loading row, whose trigger waits to come into
@@ -225,7 +401,7 @@ describe("resource-import-dialog.store", () => {
 
   it("tells an empty search apart from an empty store", () => {
     const state = createInitialState();
-    setCatalogQuery({ state }, { query: "dragon" });
+    setSearchText({ state }, { value: "dragon" });
     startCatalogLoad({ state }, { requestId: "request-1" });
     setCatalogPage({ state }, { packs: [] });
 
@@ -233,58 +409,15 @@ describe("resource-import-dialog.store", () => {
       isCatalogEmpty: false,
       isNoResults: true,
       noResultsLabel: "No asset packs match your search.",
-      searchLabel: "Search asset packs",
+      searchLabel: "Search packs or creators",
     });
 
-    setCatalogQuery({ state }, { query: "" });
+    setSearchText({ state }, { value: "" });
+    setCatalogPage({ state }, { packs: [] });
     expect(selectViewData({ state, i18n: {} }).catalog).toMatchObject({
       isCatalogEmpty: true,
       isNoResults: false,
     });
-  });
-
-  it("opens the phone search popover under its button and focuses it once", () => {
-    const state = createInitialState();
-    syncFromProps({ state }, { props: { open: true } });
-    expect(selectViewData({ state, i18n: {} }).catalog).toMatchObject({
-      searchButtonVariant: "ol",
-      clearSearchLabel: "Clear",
-      clearSearchDisabled: true,
-    });
-    setSearchText({ state }, { value: "fo" });
-    expect(
-      selectViewData({
-        state,
-        i18n: { resourceImport: { clearButton: "Effacer" } },
-      }).catalog,
-    ).toMatchObject({
-      clearSearchLabel: "Effacer",
-      clearSearchDisabled: false,
-    });
-
-    openSearchPopover({ state }, { position: { x: 340, y: 56 } });
-    expect(selectViewData({ state, i18n: {} }).searchPopover).toEqual({
-      isOpen: true,
-      focusPending: true,
-      position: { x: 340, y: 56 },
-    });
-    expect(selectSearchPopoverFocusPending({ state })).toBe(true);
-    clearSearchPopoverFocusPending({ state });
-    expect(selectSearchPopoverFocusPending({ state })).toBe(false);
-
-    // The button stays filled while a search narrows the list.
-    setCatalogQuery({ state }, { query: "forest" });
-    closeSearchPopover({ state });
-    expect(selectViewData({ state, i18n: {} })).toMatchObject({
-      searchPopover: { isOpen: false, focusPending: false },
-      catalog: { searchButtonVariant: "pr" },
-    });
-
-    // Reopening the dialog starts with the popover closed.
-    openSearchPopover({ state }, { position: { x: 340, y: 56 } });
-    syncFromProps({ state }, { props: { open: false } });
-    syncFromProps({ state }, { props: { open: true } });
-    expect(state.searchPopover.isOpen).toBe(false);
   });
 
   it("groups the pack's assets by folder, labelled with their path, and collapses a group", () => {
@@ -394,6 +527,8 @@ describe("resource-import-dialog.store", () => {
           title: "Pack One",
           coverUrl: "https://files.example/cover.png",
           releasedAt: 1786492800000,
+          // Ignore stale labels on cards from earlier stores.
+          categories: ["soundEffects"],
           assetCounts: [{ assetType: "IMAGES", count: 12 }],
           assetCount: 12,
           creator,
@@ -419,6 +554,7 @@ describe("resource-import-dialog.store", () => {
       assetsLoadingLabel: "Loading assets",
       assetPlaceholders: [0, 1, 2, 3, 4, 5, 6, 7],
     });
+    expect(view.pack.categories).toEqual([]);
     expect(view.packGroups).toEqual([]);
 
     setPackDetails(
@@ -428,6 +564,7 @@ describe("resource-import-dialog.store", () => {
           id: "pack-1",
           title: "Pack One",
           coverUrl: "https://files.example/cover.png",
+          categories: ["backgrounds", "characters"],
           assetCounts: [
             { assetType: "IMAGES", count: 1 },
             { assetType: "TRANSFORMS", count: 1 },
@@ -447,9 +584,14 @@ describe("resource-import-dialog.store", () => {
     );
     view = selectViewData({ state, i18n: {} });
     // The details replace the card.
+    expect(selectViewData({ state, i18n: JA_I18N }).pack).toMatchObject({
+      categoriesLabel: "カテゴリー",
+      categories: ["背景", "キャラクター"],
+    });
     expect(view.pack).not.toHaveProperty("screenshotUrls");
     expect(view.pack).toMatchObject({
       id: "pack-1",
+      categories: ["Backgrounds", "Characters"],
       description: [
         { text: "First paragraph." },
         { text: "Second paragraph." },
@@ -825,7 +967,7 @@ describe("resource-import-dialog.store", () => {
           coverUrl: "https://files.example/cover.png",
           creatorName: "Creator One",
           creatorAvatarUrl: "https://files.example/avatar.png",
-          openLabel: "Open Pack One",
+          openLabel: "Open Pack One, Creator One",
         },
       ],
     });
