@@ -181,6 +181,18 @@ describe("projectAssetService", () => {
     ]);
   });
 
+  it("rejects an oversized asset before processing or storing any file in a direct upload", async () => {
+    const storeFile = vi.fn();
+    const service = createProjectAssetService({ fileAdapter: { storeFile } });
+    await expect(
+      service.uploadFiles([
+        { name: "one.png", size: 1 },
+        { name: "two.png", size: 52_428_801 },
+      ]),
+    ).rejects.toMatchObject({ code: "asset_file_too_large" });
+    expect(storeFile).not.toHaveBeenCalled();
+  });
+
   it("rejects audio uploads that cannot be decoded before storing them", async () => {
     mocked.detectFileType.mockReturnValue("audio");
     const decodeError = new Error("Failed to decode audio file");

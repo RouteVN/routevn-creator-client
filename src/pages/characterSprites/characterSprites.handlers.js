@@ -1,3 +1,4 @@
+import { filterAssetUploadFiles } from "../../internal/ui/assetUploadValidation.js";
 import { filterImageUploadFiles } from "../../internal/ui/imageUploadValidation.js";
 import { nameFromFileName } from "../../internal/files.js";
 import { generateId, generatePrefixedId } from "../../internal/id.js";
@@ -689,6 +690,7 @@ const pickSpritesheetSourceFile = async ({
   return appService.pickFiles({
     accept,
     multiple,
+    requireAllFiles: true,
   });
 };
 
@@ -1510,12 +1512,22 @@ export const handleUploadClick = async (deps, payload) => {
 export const handleFilesDropped = async (deps, payload) => {
   const { appService, store } = deps;
   const copy = selectCopy(deps);
-  const { files, rejectedFiles, targetGroupId } = payload._event.detail;
+  const {
+    files: droppedFiles = [],
+    rejectedFiles,
+    targetGroupId,
+  } = payload._event.detail;
 
   if ((rejectedFiles?.length ?? 0) > 0) {
     showInvalidImportFormatToast(appService, copy);
     return;
   }
+
+  const hasJsonFile = droppedFiles.some((file) =>
+    JSON_FILE_PATTERN.test(file.name),
+  );
+  const files = filterAssetUploadFiles(deps, droppedFiles, hasJsonFile);
+  if (!files.length) return;
 
   const uploadTarget = resolveCharacterSpriteUploadTarget({
     appService,
@@ -1527,9 +1539,6 @@ export const handleFilesDropped = async (deps, payload) => {
     return;
   }
 
-  const hasJsonFile = (files ?? []).some((file) =>
-    JSON_FILE_PATTERN.test(file?.name ?? ""),
-  );
   if (hasJsonFile) {
     const selection = await parseImportSelection({
       deps,

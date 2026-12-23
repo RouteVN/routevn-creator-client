@@ -1,3 +1,4 @@
+import { filterAssetUploadFiles } from "../../internal/ui/assetUploadValidation.js";
 import { filterImageUploadFiles } from "../../internal/ui/imageUploadValidation.js";
 import { generateId } from "../../internal/id.js";
 import { tap } from "rxjs";
@@ -321,6 +322,7 @@ const pickSourceFile = async ({
   return appService.pickFiles({
     accept,
     multiple,
+    requireAllFiles: true,
   });
 };
 
@@ -740,12 +742,19 @@ export const handleAddClick = (deps, payload) => {
 export const handleFilesDropped = async (deps, payload) => {
   const { appService } = deps;
   const copy = selectCopy(deps);
-  const { files, rejectedFiles, targetGroupId } = payload._event.detail;
+  const {
+    files: droppedFiles,
+    rejectedFiles,
+    targetGroupId,
+  } = payload._event.detail;
 
   if ((rejectedFiles?.length ?? 0) > 0) {
     showInvalidImportFormatToast(appService, copy);
     return;
   }
+
+  const files = filterAssetUploadFiles(deps, droppedFiles ?? [], true);
+  if (!files.length) return;
 
   const selection = await parseImportSelection({
     deps,

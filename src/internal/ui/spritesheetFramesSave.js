@@ -137,6 +137,11 @@ const getMissingImagesMessage = (i18n, missingImages = []) => {
 // undefined for any other failure.
 const getSourceFilesMessage = (i18n, error) => {
   const copy = selectSpritesheetFramesCopy(i18n);
+  if (error?.code === "asset_file_too_large") {
+    return formatI18nCopy(i18n.appPage.assetFileSizeError, {
+      name: error.fileName,
+    });
+  }
   if (error?.code === "spritesheet_images_missing") {
     return getMissingImagesMessage(i18n, error.missingImages);
   }
@@ -312,6 +317,9 @@ export const buildSpritesheetDataFromFramesDraft = async ({
       sourceIndexByFrameKey: result.sourceIndexByFrameKey,
     };
   } catch (error) {
+    if (error?.code === "asset_file_too_large") {
+      return fail(getSourceFilesMessage(i18n, error));
+    }
     if (error?.code === "spritesheet_too_large") {
       return fail(
         formatI18nCopy(copy.sheetTooLargeMessage, {

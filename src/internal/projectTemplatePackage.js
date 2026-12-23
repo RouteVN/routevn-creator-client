@@ -1,3 +1,5 @@
+import { MAX_ASSET_FILE_BYTES } from "./assetFileSize.js";
+
 // A project template package: a project's current state, without its
 // history, and the files that state uses. It is one ZIP of stored entries:
 // `project-template.json`, the manifest, then `files/<id>` for each of its
@@ -12,7 +14,7 @@ const MIB = 1024 * 1024;
 
 export const PROJECT_TEMPLATE_LIMITS = Object.freeze({
   files: 2000,
-  fileBytes: 50 * MIB,
+  fileBytes: MAX_ASSET_FILE_BYTES,
   totalBytes: 2048 * MIB,
   manifestBytes: 8 * MIB,
   resolution: 16384,

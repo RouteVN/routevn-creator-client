@@ -65,6 +65,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLConnection;
@@ -200,6 +201,7 @@ public class MainActivity extends Activity {
     private volatile boolean canGoBackInWebApp = false;
     private Object backInvokedCallback;
     private String pendingAndroidFilePickerRequestId;
+    private long pendingAndroidFilePickerMaxBytes;
     private boolean pendingAndroidFilePickerMultiple = false;
     private String pendingAndroidSaveFilePickerRequestId;
     private String pendingAndroidFolderPickerRequestId;
@@ -1946,7 +1948,8 @@ public class MainActivity extends Activity {
                 String accept = payload.optString("accept", "");
 
                 runOnUiThread(() ->
-                    launchAndroidFilePicker(requestId, multiple, accept, payload.optString("source", "files"))
+                    launchAndroidFilePicker(requestId, multiple, accept,
+                        payload.optString("source", "files"), payload.optLong("maxFileBytes", Long.MAX_VALUE))
                 );
                 return bridgeSuccess(true);
             } catch (Exception error) {
@@ -5182,7 +5185,8 @@ public class MainActivity extends Activity {
         String requestId,
         boolean multiple,
         String accept,
-        String source
+        String source,
+        long maxBytes
     ) {
         if (pendingAndroidFilePickerRequestId != null) {
             sendAndroidFilePickerError(
@@ -5204,6 +5208,7 @@ public class MainActivity extends Activity {
 
         pendingAndroidFilePickerRequestId = requestId;
         pendingAndroidFilePickerMultiple = multiple;
+        pendingAndroidFilePickerMaxBytes = maxBytes;
 
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -5239,6 +5244,7 @@ public class MainActivity extends Activity {
     ) {
         String requestId = pendingAndroidFilePickerRequestId;
         boolean multiple = pendingAndroidFilePickerMultiple;
+        long maxBytes = pendingAndroidFilePickerMaxBytes;
         clearPendingAndroidFilePicker();
 
         if (requestId == null) {
@@ -5262,7 +5268,8 @@ public class MainActivity extends Activity {
                     createPickerFileResult(
                         requestId,
                         Uri.parse(uris.getString(index)),
-                        index
+                        index,
+                        maxBytes
                     )
                 );
             }
@@ -5989,13 +5996,17 @@ public class MainActivity extends Activity {
     private JSONObject createPickerFileResult(
         String requestId,
         Uri uri,
-        int index
+        int index,
+        long maxBytes
     ) throws Exception {
         String fileId = safePathSegment("file-" + index);
         String displayName = resolveContentDisplayName(uri, fileId);
         String mimeType = resolveContentMimeType(uri, displayName);
         displayName = ensureAudioFileExtension(displayName, mimeType);
-        long size = writePickerFileBytes(requestId, fileId, uri, mimeType);
+        Long reportedSize = queryUriSize(uri);
+        long size = reportedSize != null && reportedSize > maxBytes
+            ? reportedSize
+            : writePickerFileBytes(requestId, fileId, uri, mimeType, maxBytes);
 
         JSONObject file = new JSONObject();
         file.put("requestId", requestId);
@@ -6003,6 +6014,7 @@ public class MainActivity extends Activity {
         file.put("name", displayName);
         file.put("type", mimeType);
         file.put("size", size);
+        if (size > maxBytes) return file;
         file.put(
             "url",
             "https://" +
@@ -6019,7 +6031,8 @@ public class MainActivity extends Activity {
         String requestId,
         String fileId,
         Uri uri,
-        String mimeType
+        String mimeType,
+        long maxBytes
     ) throws Exception {
         File pickerRoot = getPickerRoot(requestId);
         File file = resolveSafeRelativeFile(new File(pickerRoot, "files"), fileId);
@@ -6033,7 +6046,11 @@ public class MainActivity extends Activity {
             if (input == null) {
                 throw new IllegalStateException("Failed to read selected file.");
             }
-            size = writeStream(file, input);
+            size = writeStream(file, input, maxBytes);
+        }
+        if (size > maxBytes) {
+            if (!file.delete()) throw new IOException("Failed to remove partial picker file.");
+            return size;
         }
 
         writeBytes(
@@ -6447,24 +6464,34 @@ public class MainActivity extends Activity {
     }
 
     private long writeStream(File file, InputStream input) throws Exception {
+        return writeStream(file, input, Long.MAX_VALUE);
+    }
+
+    private long writeStream(File file, InputStream input, long maxBytes) throws Exception {
         File parentFile = file.getParentFile();
         if (parentFile != null && !parentFile.exists() && !parentFile.mkdirs()) {
             throw new IllegalStateException("Failed to create output directory.");
         }
 
         try (FileOutputStream output = new FileOutputStream(file)) {
-            return writeOutputStream(output, input);
+            return writeOutputStream(output, input, maxBytes);
         }
     }
 
     private long writeOutputStream(OutputStream output, InputStream input)
         throws Exception {
+        return writeOutputStream(output, input, Long.MAX_VALUE);
+    }
+
+    private long writeOutputStream(OutputStream output, InputStream input, long maxBytes)
+        throws Exception {
         long totalBytes = 0;
         byte[] buffer = new byte[8192];
         int read;
         while ((read = input.read(buffer)) != -1) {
-            output.write(buffer, 0, read);
             totalBytes += read;
+            if (totalBytes > maxBytes) return totalBytes;
+            output.write(buffer, 0, read);
         }
         return totalBytes;
     }

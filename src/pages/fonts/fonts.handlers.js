@@ -1,3 +1,4 @@
+import { filterAssetUploadFiles } from "../../internal/ui/assetUploadValidation.js";
 import { generateId } from "../../internal/id.js";
 import { createFontInfoExtractor } from "./support/fontInfoExtractor.js";
 import { processPendingUploads } from "../../internal/ui/resourcePages/media/processPendingUploads.js";
@@ -389,7 +390,10 @@ export const handleUploadClick = async (deps, payload) => {
 };
 
 export const handleFilesDropped = async (deps, payload) => {
-  const { files, targetGroupId } = payload._event.detail;
+  const { files: droppedFiles, targetGroupId } = payload._event.detail;
+
+  const files = filterAssetUploadFiles(deps, droppedFiles ?? []);
+  if (!files.length) return;
 
   await createFontsFromFiles({
     deps,

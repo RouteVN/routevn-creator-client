@@ -429,6 +429,7 @@ describe("config asset package import", () => {
 
     expect(deps.appService.pickFiles).toHaveBeenCalledWith({
       accept: ".zip,application/zip",
+      purpose: "archive",
       multiple: false,
     });
     expect(deps.store.openImportDialog).toHaveBeenCalledWith({
