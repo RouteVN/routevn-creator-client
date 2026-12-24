@@ -92,6 +92,11 @@
   };
 
   const profile = new URL(location.href).searchParams.has("vt-store-profile");
+  if (profile) {
+    window.open = (url) => {
+      document.documentElement.dataset.openedUrl = url;
+    };
+  }
   let failContinuation = true;
   const fetch = window.fetch.bind(window);
   window.fetch = async (url, request) => {
@@ -134,7 +139,13 @@
       case "assetStore.getCreatorById":
         if (profile) {
           const header = {
-            creator: { id: creator.id, data: { name: creator.name } },
+            creator: {
+              id: creator.id,
+              data: {
+                name: creator.name,
+                links: [{ label: "Portfolio", url: "https://example.org/art" }],
+              },
+            },
             files: [],
           };
           const mixed = items.find((item) => item.id === "mixed");

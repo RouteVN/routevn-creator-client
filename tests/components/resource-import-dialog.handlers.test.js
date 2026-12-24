@@ -472,6 +472,7 @@ const createStoreDeps = () => {
       getAssetStoreCreator: vi.fn(),
       cancelAssetStoreCreator: vi.fn(),
       openUrl: vi.fn(),
+      openCreatorLink: vi.fn(),
       getPath: vi.fn(() => "/project/scenes"),
       showToast: vi.fn(),
     },
@@ -1973,8 +1974,10 @@ describe("resource-import-dialog asset store", () => {
     });
     handleCreatorLinkClick(deps, { _event: { composedPath: () => [{}] } });
 
-    expect(deps.appService.openUrl).toHaveBeenCalledTimes(1);
-    expect(deps.appService.openUrl).toHaveBeenCalledWith("https://x.example");
+    expect(deps.appService.openCreatorLink).toHaveBeenCalledTimes(1);
+    expect(deps.appService.openCreatorLink).toHaveBeenCalledWith(
+      "https://x.example",
+    );
   });
 });
 

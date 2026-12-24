@@ -57,6 +57,7 @@ export const createAppServiceCore = ({
     globalUI,
     filePicker,
     openUrl,
+    openCreatorLink: platformAdapter.openCreatorLink,
     appVersion,
     platform,
     distribution,

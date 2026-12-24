@@ -11,6 +11,7 @@ mod discord_presence {
     }
 }
 mod client_update;
+mod creator_link;
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod download;
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
@@ -179,6 +180,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_persisted_scope::init())
         .invoke_handler(tauri::generate_handler![
+            creator_link::open_creator_link,
             export_android::export_android_apk,
             export_android::export_android_app_bundle,
             export_android::get_android_bundle_export_capabilities,

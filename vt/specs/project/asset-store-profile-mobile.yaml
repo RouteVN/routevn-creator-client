@@ -121,6 +121,14 @@ steps:
     ms: 300
   - action: screenshot
   - action: select
+    selector: "#creatorLinks rtgl-button"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "html[data-opened-url='https://example.org/art']"
+    state: attached
+    timeoutMs: 2000
+  - action: select
     selector: "#creatorRetryButton"
     steps:
       - action: click

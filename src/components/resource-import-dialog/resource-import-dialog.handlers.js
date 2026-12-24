@@ -683,7 +683,7 @@ export const handleCreatorLinkClick = (deps, payload) => {
     .composedPath()
     .find((target) => target?.dataset?.url !== undefined);
   if (!link) return;
-  appService.openUrl(link.dataset.url);
+  return appService.openCreatorLink(link.dataset.url);
 };
 
 export const handlePackImport = (deps) => {

@@ -56,6 +56,8 @@ export const createAppService = (params) => {
   };
 
   const platformAdapter = {
+    openCreatorLink: (url) => invoke("open_creator_link", { url }),
+
     isDuplicateProjectEntry: ({ entries, entry }) => {
       return entries.some(
         (project) => project.projectPath === entry.projectPath,

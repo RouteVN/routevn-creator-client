@@ -1775,6 +1775,11 @@ describe("resource-import-dialog rendering", () => {
     expect(cards[1].textContent).toContain("Pack Two");
     expect(cards[1].textContent).toContain("Creator One");
     expect(dialog.shadowRoot.querySelector("#creatorLinks")).not.toBeNull();
+    appService.openCreatorLink = vi.fn();
+    clickAt(dialog.shadowRoot.querySelector("#creatorLinks rtgl-button"));
+    expect(appService.openCreatorLink).toHaveBeenCalledExactlyOnceWith(
+      "https://x.example/creator",
+    );
     // Room under the packs, so the page scrolls them clear of the bottom.
     expectBottomSpacer(dialog.shadowRoot.querySelector("#creatorBottomSpacer"));
 

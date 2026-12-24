@@ -147,6 +147,20 @@ const dirEntry = (name, kind) => ({
 });
 const file = (name) => dirEntry(name, "file");
 
+it("routes only creator profile links to the desktop creator link command", async () => {
+  const params = createParams({
+    db: createDb(),
+    projectService: createProjectService(),
+  });
+  const app = createDesktopAppService(params);
+  const url = "https://portfolio.example/art";
+  await app.openCreatorLink(url);
+  expect(mocked.invoke).toHaveBeenCalledWith("open_creator_link", { url });
+  expect(params.openUrl).not.toHaveBeenCalled();
+  await app.openUrl("https://routevn.com/");
+  expect(params.openUrl).toHaveBeenCalledWith("https://routevn.com/");
+});
+
 describe("desktop project import adapters", () => {
   const mockProjectFolder = (files, filesKind = "directory") => {
     const directories = {

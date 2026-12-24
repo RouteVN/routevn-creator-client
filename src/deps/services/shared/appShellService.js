@@ -97,6 +97,7 @@ export const createAppShellService = ({
   globalUI,
   filePicker,
   openUrl: openExternalUrl,
+  openCreatorLink = openExternalUrl,
   appVersion,
   platform,
   distribution = "direct",
@@ -185,6 +186,19 @@ export const createAppShellService = ({
       historyMode,
       historyState,
     });
+  };
+
+  const openLink = async (open, url) => {
+    try {
+      await open(url);
+    } catch {
+      const copy = getAppCopy();
+      globalUI.showToast({
+        title: copy.errorTitle ?? "Error",
+        message: copy.failedOpenLink ?? "Failed to open link.",
+        status: "error",
+      });
+    }
   };
 
   return {
@@ -283,18 +297,8 @@ export const createAppShellService = ({
       return router.canGoBack?.() ?? true;
     },
 
-    async openUrl(url) {
-      try {
-        await openExternalUrl(url);
-      } catch {
-        const copy = getAppCopy();
-        globalUI.showToast({
-          title: copy.errorTitle ?? "Error",
-          message: copy.failedOpenLink ?? "Failed to open link.",
-          status: "error",
-        });
-      }
-    },
+    openUrl: (url) => openLink(openExternalUrl, url),
+    openCreatorLink: (url) => openLink(openCreatorLink, url),
 
     showDialog(options) {
       return globalUI.showConfirm(options);
