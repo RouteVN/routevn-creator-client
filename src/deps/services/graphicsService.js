@@ -25,6 +25,10 @@ import {
   loadGraphicsEnginePlugins,
 } from "../../internal/runtime/graphicsEngineRuntime.js";
 import { requireProjectResolution } from "../../internal/projectResolution.js";
+import {
+  applyShownTextReveals,
+  createShownTextReveals,
+} from "../../internal/shownTextReveals.js";
 import { normalizeRouteEngineActions } from "../../internal/routeEngineActions.js";
 import {
   isGraphicsContextCreationError,
@@ -723,6 +727,12 @@ export const createGraphicsService = async ({
   // The state drawn last, kept so it can be drawn again once the pictures
   // are back after a lost graphics context.
   let lastGraphicsRender;
+  // The state Route Graphics last drew without failing: what was on the
+  // stage when a graphics context is lost.
+  let drawnGraphicsState;
+  // Dialogue lines that were on the stage when the graphics context was
+  // lost, drawn whole while they stay unchanged.
+  let shownTextReveals = new Map();
   // Pending while the pictures are loaded anew after a lost graphics context.
   let pictureRestore;
   let pictureRestoreRequested = false;
@@ -1810,6 +1820,8 @@ export const createGraphicsService = async ({
     actionQueue = Promise.resolve();
     assetLoadQueue = Promise.resolve();
     lastGraphicsRender = undefined;
+    drawnGraphicsState = undefined;
+    shownTextReveals = new Map();
     pictureRestore = undefined;
     pictureRestoreRequested = false;
     releasedPicturesReloaded = false;
@@ -1856,15 +1868,18 @@ export const createGraphicsService = async ({
     if (pictureRestore) {
       return pictureRestore;
     }
+    const drawn = applyShownTextReveals(renderState, shownTextReveals);
+    shownTextReveals = drawn.shown;
     let rendered;
     try {
       rendered =
         options === undefined
-          ? routeGraphics.render(renderState)
-          : routeGraphics.render(renderState, options);
+          ? routeGraphics.render(drawn.renderState)
+          : routeGraphics.render(drawn.renderState, options);
     } catch (error) {
       return reloadReleasedPictures(error);
     }
+    drawnGraphicsState = drawn.renderState;
     releasedPicturesReloaded = false;
     return rendered;
   };
@@ -1940,7 +1955,9 @@ export const createGraphicsService = async ({
   // the canvas shows only what is drawn from then on, over black. So the
   // pictures are read again from where they were loaded, and the last state
   // is drawn again from an empty stage, which makes its texts anew too. A
-  // picture released under the canvas is brought back the same way.
+  // dialogue line that was on the stage is drawn whole, not typed out again
+  // from its first letter. A picture released under the canvas is brought
+  // back the same way.
   const restoreLostPictures = () => {
     pictureRestoreRequested = true;
     if (pictureRestore) {
@@ -1949,6 +1966,9 @@ export const createGraphicsService = async ({
 
     const activeRouteGraphics = routeGraphics;
     const runtimeVersion = assetLoadRuntimeVersion;
+    // The lines on the stage now were already shown, so they come back whole
+    // rather than typing themselves out again.
+    const lostState = drawnGraphicsState;
     const isCurrent = () =>
       routeGraphics === activeRouteGraphics &&
       runtimeVersion === assetLoadRuntimeVersion;
@@ -1969,6 +1989,7 @@ export const createGraphicsService = async ({
         }
         const last = lastGraphicsRender;
         if (last && isCurrent()) {
+          shownTextReveals = createShownTextReveals(lostState);
           return drawGraphicsState(last.renderState, last.options);
         }
       })
@@ -2701,6 +2722,8 @@ export const createGraphicsService = async ({
         runtimeInteractionsEnabled = true;
         loadedAssetTypes = new Map();
         lastGraphicsRender = undefined;
+        drawnGraphicsState = undefined;
+        shownTextReveals = new Map();
         pictureRestore = undefined;
         pictureRestoreRequested = false;
         releasedPicturesReloaded = false;

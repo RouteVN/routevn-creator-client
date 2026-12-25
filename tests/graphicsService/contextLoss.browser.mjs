@@ -17,6 +17,9 @@
 // A second run frees both pictures while the canvas still draws them, which
 // fails the next frame, and checks that the canvas draws them again.
 //
+// A dialogue line types itself out slowly. Once it has, it must come back
+// whole with the pictures, not type itself out again from its first letter.
+//
 //   bun run test:graphics-context-loss
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -39,6 +42,7 @@ const PICTURE_COLOR = [20, 160, 60];
 const ADDRESS_PICTURE_COLOR = [200, 40, 160];
 const ADDRESS_PICTURE_URL = "https://fixture.test/pictures/lower-half.png";
 const TEXT_COLOR = [250, 240, 40];
+const LINE_COLOR = [40, 220, 240];
 const RESTORE_TIMEOUT_MS = 20_000;
 
 const graphicsProcessIds = () => {
@@ -72,6 +76,7 @@ const drawScene = async ({
   pictureColor,
   addressPictureUrl,
   textColor,
+  lineColor,
 }) => {
   window.decodedPictures = [];
   const createImageBitmap = window.createImageBitmap;
@@ -121,6 +126,25 @@ const drawScene = async ({
         height: height / 2,
       },
       {
+        id: "line",
+        type: "text-revealing",
+        x: 0,
+        y: 120,
+        width,
+        // The slowest speed, so the line takes a while to type itself out.
+        speed: 0,
+        content: [
+          {
+            text: "MMMMMMMMMM",
+            textStyle: {
+              fontSize: 24,
+              fontWeight: "900",
+              fill: `rgb(${lineColor.join(", ")})`,
+            },
+          },
+        ],
+      },
+      {
         id: "text",
         type: "text",
         content: "MMMMMMMM",
@@ -140,8 +164,13 @@ const drawScene = async ({
 };
 
 // Runs in the page. What the canvas shows: whether the colours of both
-// pictures and of the text are there.
-const readScene = async ({ pictureColor, addressPictureColor, textColor }) => {
+// pictures and of the text are there, and how much of the line.
+const readScene = async ({
+  pictureColor,
+  addressPictureColor,
+  textColor,
+  lineColor,
+}) => {
   const frame = await window.graphicsService.extractCanvas();
   const probe = document.createElement("canvas");
   probe.width = frame.width;
@@ -156,16 +185,19 @@ const readScene = async ({ pictureColor, addressPictureColor, textColor }) => {
   let picturePixels = 0;
   let addressPicturePixels = 0;
   let textPixels = 0;
+  let linePixels = 0;
   for (let offset = 0; offset < data.length; offset += 4) {
     if (isNear(offset, pictureColor)) picturePixels += 1;
     if (isNear(offset, addressPictureColor)) addressPicturePixels += 1;
     if (isNear(offset, textColor)) textPixels += 1;
+    if (isNear(offset, lineColor)) linePixels += 1;
   }
   const pixelCount = probe.width * probe.height;
   return {
     picture: picturePixels > pixelCount / 8,
     addressPicture: addressPicturePixels > pixelCount / 4,
     text: textPixels > 200,
+    linePixels,
     decodedPictures: window.decodedPictures.length,
     renderErrors: window.renderErrors,
   };
@@ -259,6 +291,30 @@ const COLORS = {
   pictureColor: PICTURE_COLOR,
   addressPictureColor: ADDRESS_PICTURE_COLOR,
   textColor: TEXT_COLOR,
+  lineColor: LINE_COLOR,
+};
+
+// The line once it has typed itself out: when it has stopped growing.
+const waitForWholeLine = async (page, description) => {
+  const deadline = Date.now() + RESTORE_TIMEOUT_MS;
+  let previous = -1;
+  let unchanged = 0;
+  while (Date.now() < deadline) {
+    const { linePixels } = await page.evaluate(readScene, COLORS);
+    unchanged = linePixels > 0 && linePixels === previous ? unchanged + 1 : 0;
+    if (unchanged >= 4) return linePixels;
+    previous = linePixels;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  assert.fail(`${description}: the line did not finish typing itself out`);
+};
+
+// The line came back whole, not typing itself out again.
+const assertWholeLine = (scene, wholeLine, description) => {
+  assert.ok(
+    scene.linePixels >= wholeLine * 0.9,
+    `${description}: the line types itself out again (${scene.linePixels} of ${wholeLine} pixels)`,
+  );
 };
 
 // A page that has drawn the scene, with what it logged and threw.
@@ -324,6 +380,7 @@ const runReleasedPictures = async ({ browser, fixture, name }) => {
     name,
   });
 
+  const wholeLine = await waitForWholeLine(page, name);
   await page.evaluate(releasePicturesAndDraw);
 
   const after = await waitForScene(
@@ -332,6 +389,7 @@ const runReleasedPictures = async ({ browser, fixture, name }) => {
     `${name}: the freed pictures were not drawn again`,
     messages,
   );
+  assertWholeLine(after, wholeLine, `${name}: freed pictures`);
   assert.ok(
     after.decodedPictures > before.decodedPictures,
     `${name}: the freed picture was not read again`,
@@ -344,7 +402,9 @@ const runReleasedPictures = async ({ browser, fixture, name }) => {
   );
   assert.deepEqual(after.renderErrors, [], `${name} render errors`);
   assert.deepEqual(pageErrors, [], `${name} page errors`);
-  console.log(`ok   ${name}: pictures freed under the canvas are drawn again`);
+  console.log(
+    `ok   ${name}: pictures freed under the canvas are drawn again, with the whole line`,
+  );
   await page.close();
 };
 
@@ -360,6 +420,7 @@ const runInBrowser = async ({ browserType, fixture }) => {
       name,
     });
 
+    const wholeLine = await waitForWholeLine(page, name);
     const ownGraphicsProcessIds = graphicsProcessIds().filter(
       (id) => !otherGraphicsProcessIds.has(id),
     );
@@ -386,10 +447,11 @@ const runInBrowser = async ({ browserType, fixture }) => {
       after.decodedPictures > before.decodedPictures,
       `${name}: the picture was not read again`,
     );
+    assertWholeLine(after, wholeLine, name);
     assert.deepEqual(after.renderErrors, [], `${name} render errors`);
     assert.deepEqual(pageErrors, [], `${name} page errors`);
     console.log(
-      `ok   ${name}: pictures and text are back after ${
+      `ok   ${name}: pictures, text and the whole line are back after ${
         killsGraphicsProcess
           ? "the graphics process was killed"
           : "the context was lost and restored"
