@@ -553,14 +553,34 @@ export const createProjectAssetService = ({
       return { files: accepted, rejected, limit };
     },
 
-    async validateResourceImportFile({ file, validationKind } = {}) {
+    async getAvailableImportBytes({ projectId }) {
+      // A missing estimate (including an older native host) must not
+      // prevent an import. Writes still report actual storage failures.
+      try {
+        return await fileAdapter.getAvailableImportBytes?.({
+          projectId,
+          projectPath: getCurrentReference?.()?.projectPath,
+        });
+      } catch {
+        return undefined;
+      }
+    },
+
+    async validateResourceImportFile({ file, validationKind, bytes } = {}) {
       if (validationKind === "image") {
         const dimensions = await getImageDimensions(file);
         assertImageTextureDimensions(dimensions, getMaxTextureSize());
         return;
       }
       if (validationKind === "audio") {
-        await extractWaveformDataFromArrayBuffer(await file.arrayBuffer());
+        // Packages carry their own waveforms, so a sound is not decoded:
+        // a long recording decodes to many times its file size. Its first
+        // bytes must still be a supported audio container.
+        const header =
+          bytes ?? new Uint8Array(await file.slice(0, 16).arrayBuffer());
+        if (!detectAudioMimeTypeFromBytes(header)) {
+          throw new Error("Unsupported package audio.");
+        }
         return;
       }
       if (validationKind === "video") {
@@ -651,6 +671,7 @@ export const createProjectAssetService = ({
       planId,
       projectId: targetProjectId,
       file,
+      bytes,
       fileId,
       thumbnailFileId,
       processImage = false,
@@ -695,6 +716,12 @@ export const createProjectAssetService = ({
 
       const stored = await storeFileWithRecord({
         file,
+        // Native adapters expect an exact ArrayBuffer, never a view into
+        // the surrounding archive. Fall back to the file for partial views.
+        bytes:
+          bytes && bytes.byteLength === bytes.buffer.byteLength
+            ? bytes.buffer
+            : undefined,
         projectId,
         projectPath,
         targetFileId: fileId,

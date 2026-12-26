@@ -14,12 +14,16 @@ const DEFAULT_LIMITS = Object.freeze({
   projectTemplateManifestBytes: 8 * 1024 * 1024,
   directoryBytes: 4 * 1024 * 1024,
   fileBytes: 50 * 1024 * 1024,
+  // The selection is staged one file at a time. Whole responses, previews
+  // and template downloads still use the smaller in-memory limit.
+  selectionBytes: 512 * 1024 ** 2,
   totalBytes: 200 * 1024 * 1024,
   manifestTimeoutMs: 15_000,
   fileTimeoutMs: 30_000,
   // A package ZIP downloaded whole, from a server without byte ranges.
   packageTimeoutMs: 5 * 60_000,
   downloadConcurrency: 3,
+  prefetchBytes: 4 * 1024 * 1024,
 });
 
 const JSON_CONTENT_TYPES = Object.freeze([
@@ -138,7 +142,13 @@ const parseContentLength = (response) => {
   return Number.isFinite(value) && value >= 0 ? value : undefined;
 };
 
-const readBoundedBytes = async ({ response, maxBytes, signal, limitCode }) => {
+const readBoundedBytes = async ({
+  response,
+  maxBytes,
+  signal,
+  limitCode,
+  exactLength = false,
+}) => {
   const declaredLength = parseContentLength(response);
   if (declaredLength !== undefined && declaredLength > maxBytes) {
     throw createClientError(limitCode, "Import data exceeds the allowed size.");
@@ -156,6 +166,9 @@ const readBoundedBytes = async ({ response, maxBytes, signal, limitCode }) => {
     return bytes;
   }
 
+  // A requested byte range has an exact length. Fill it directly so
+  // concatenating the network chunks never doubles the working set.
+  const target = exactLength ? new Uint8Array(maxBytes) : undefined;
   const chunks = [];
   let byteLength = 0;
   try {
@@ -173,12 +186,14 @@ const readBoundedBytes = async ({ response, maxBytes, signal, limitCode }) => {
           "Import data exceeds the allowed size.",
         );
       }
-      chunks.push(value);
+      if (target) target.set(value, byteLength - value.byteLength);
+      else chunks.push(value);
     }
   } finally {
     reader.releaseLock?.();
   }
 
+  if (target) return target.subarray(0, byteLength);
   const bytes = new Uint8Array(byteLength);
   let offset = 0;
   for (const chunk of chunks) {
@@ -497,6 +512,7 @@ export const createImportPackageClient = ({
       const bytes = await readBoundedBytes({
         response,
         maxBytes: length,
+        exactLength: true,
         signal: requestResult.signal,
         limitCode: "package_invalid",
       });
@@ -857,12 +873,21 @@ export const createImportPackageClient = ({
             "A package file has an unexpected content type.",
           );
         }
+        // Remote manifest files may be downloaded together based on their
+        // declared sizes. Enforce each reservation as the response arrives.
+        const declared = isByteCount(descriptor?.size);
         const bytes = await readBoundedBytes({
           response,
-          maxBytes: resolvedLimits.fileBytes,
+          maxBytes: declared ? descriptor.size : resolvedLimits.fileBytes,
           signal: requestResult.signal,
-          limitCode: "file_too_large",
+          limitCode: declared ? "integrity_mismatch" : "file_too_large",
         });
+        if (declared && bytes.byteLength !== descriptor.size) {
+          throw createClientError(
+            "integrity_mismatch",
+            "A package file failed integrity validation.",
+          );
+        }
         await verifySha256({
           bytes,
           expectedSha256: descriptor?.sha256,
@@ -920,6 +945,7 @@ export const createImportPackageClient = ({
         return createZipPackageSource({
           client,
           cryptoImpl,
+          local: true,
           manifestUrl: localPackageUrl(zip.file),
           locate: (options) => locateZipDirectory({ reader, ...options }),
         });
@@ -1025,12 +1051,14 @@ const createZipPackageSource = ({
   cryptoImpl,
   manifestUrl,
   locate,
+  local = false,
   manifestEntry = MANIFEST_ENTRY,
   manifestBytes = client.limits.manifestBytes,
 }) => {
   let opened;
 
   return {
+    local,
     async readManifest({ signal } = {}) {
       const { reader, directoryOffset, directorySize } = await locate({
         signal,

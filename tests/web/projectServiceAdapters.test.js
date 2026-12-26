@@ -124,6 +124,21 @@ describe("web project service adapters", () => {
     });
   });
 
+  it("estimates remaining project storage from the browser quota", async () => {
+    const { fileAdapter } = createWebProjectServiceAdapters({
+      collabLog: vi.fn(),
+      creatorVersion: 1,
+    });
+    vi.stubGlobal("navigator", {
+      storage: { estimate: async () => ({ quota: 1000, usage: 250 }) },
+    });
+    try {
+      expect(await fileAdapter.getAvailableImportBytes()).toBe(750);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("replays repository history from the project store adapter without forcing repository history load", async () => {
     const repositoryEvent = createProjectCreateRepositoryEvent({
       projectId: "project-1",

@@ -10,6 +10,11 @@ mod discord_presence {
         Err("Discord presence is unavailable on this platform.".to_string())
     }
 }
+#[tauri::command]
+fn project_available_bytes(project_path: std::path::PathBuf) -> Option<u64> {
+    routevn_android_export::space::available_space(&project_path)
+}
+
 mod client_update;
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod download;
@@ -207,6 +212,7 @@ pub fn run() {
             linux_desktop_integration::install_linux_appimage_desktop_integration,
             linux_desktop_integration::restart_linux_appimage_from_desktop_integration,
             download::download_file,
+            project_available_bytes,
             project_import::list_archive,
             project_import::extract_archive,
             project_media_server::get_project_media_server_origin,

@@ -79,6 +79,29 @@ describe("android file picker", () => {
     expect(document.getElementById("routevnAndroidFilePickerInput")).toBeNull();
   });
 
+  it("returns the original document for in-place ZIP reads without copying it", async () => {
+    const file = new File(["zip"], "pack.zip", { type: "application/zip" });
+    let accept;
+    vi.spyOn(window.HTMLInputElement.prototype, "click").mockImplementation(
+      function selectFile() {
+        ({ accept } = this);
+        Object.defineProperty(this, "files", { value: [file] });
+        this.onchange({ target: this });
+      },
+    );
+
+    const result = await createAndroidFilePicker().openFilePicker({
+      accept: "application/zip,.zip",
+      readInPlace: true,
+    });
+
+    expect(result).toBe(file);
+    // WebView builds the picker's type filter from this list, in order.
+    expect(accept).toBe("application/zip,.zip");
+    expect(mocked.callAndroidBridge).not.toHaveBeenCalled();
+    expect(document.getElementById("routevnAndroidFilePickerInput")).toBeNull();
+  });
+
   it("cleans native picker request files after reading descriptors", async () => {
     const fetchedUrls = [];
     const deletedRequests = [];

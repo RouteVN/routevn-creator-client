@@ -155,8 +155,10 @@ export const handleThemeCardClick = (deps, payload) => {
 };
 
 // A package ZIP file. Both forms are named, as a platform's picker may know
-// a file by its extension or by its type.
-const ZIP_FILE_ACCEPT = ".zip,application/zip";
+// a file by its extension or by its type. The type comes first: older
+// Android WebView versions filter the picker by the first entry alone, and
+// a filter of ".zip" greys out every file.
+const ZIP_FILE_ACCEPT = "application/zip,.zip";
 
 // A ZIP file is picked first, and the import dialog opens on it once one is
 // chosen.
@@ -166,6 +168,7 @@ export const handleImportPackageZipClick = async (deps) => {
   try {
     file = await appService.pickFiles({
       accept: ZIP_FILE_ACCEPT,
+      readInPlace: true,
       multiple: false,
     });
   } catch {

@@ -247,6 +247,22 @@ describe("tauri project service adapters preflight reads", () => {
     vi.unstubAllGlobals();
   });
 
+  it("checks the project volume before importing a pack", async () => {
+    const { fileAdapter } = createTauriProjectServiceAdapters({
+      collabLog: vi.fn(),
+      creatorVersion: 1,
+    });
+    mocked.invoke.mockResolvedValueOnce(12345);
+    expect(
+      await fileAdapter.getAvailableImportBytes({
+        projectPath: "/projects/one",
+      }),
+    ).toBe(12345);
+    expect(mocked.invoke).toHaveBeenCalledWith("project_available_bytes", {
+      projectPath: "/projects/one",
+    });
+  });
+
   it("rejects invalid project file ids before resolving tauri file paths", async () => {
     const { fileAdapter } = createTauriProjectServiceAdapters({
       collabLog: () => {},

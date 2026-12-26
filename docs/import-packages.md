@@ -331,8 +331,8 @@ are JPEG, PNG, WebP, MP4, and WebM.
 Preview files are fetched lazily through the same bounded client as imported
 files. Preview-only fields and files are not persisted in the destination
 project unless another retained resource field references the file. The
-previews read for an open pack are capped together at the total download
-limit, counted apart from the import: an import counts only the files it
+previews read for an open pack are capped together at 200 MiB, counted
+apart from the import: an import counts only the files it
 brings in, and uses a file already read for its preview without reading it
 again. Leaving a pack without importing it, with Back, by opening another pack
 or by closing the store, frees its previews.
@@ -732,15 +732,34 @@ Current limits are:
 - 4 MiB per package central directory
 - 2,000 package files
 - 50 MiB per file
-- 200 MiB total per import, counting the files it brings in
+- 512 MiB per selection, counting each required file once, including dependencies
 - 200 MiB for a package ZIP downloaded whole from a link whose server does not
   serve byte ranges, within five minutes
 - 200 MiB of previews per open pack
 - 500 resources per type, picks and dependencies together
 - 32 folder-tree levels
-- three parallel downloads
+- up to three concurrent remote file reads totaling at most 4 MiB
+- one file validated and staged at a time, in manifest order
 - 15-second manifest timeout
 - 30-second file timeout
+
+Each small file counts toward the 4 MiB budget until staging finishes.
+Creator starts another read as soon as both limits permit. A file over
+4 MiB or with no known size is read alone. Local ZIP reads stay sequential.
+Creator checks declared file sizes against ZIP entries or HTTP response
+bodies. Cancellation or a failed read stops the other pending requests.
+
+Opening a pack does not reserve space for every file in it. Before reading
+the selection, Creator checks known sizes against the selection limit and
+the project volume's available space (browser quota on the web), when
+available. It also checks actual byte counts as files arrive. On failure or
+cancellation before commit, Creator discards staged files. It submits one
+project change after staging everything.
+
+Imported sounds are not decoded: a long recording decodes to many times its
+file size, and the waveform files travel with the sounds. A sound's first
+bytes must be an MP3, WAV or Ogg container. A damaged sound that passes this
+check is imported and fails when it is played.
 
 The creator validates the final manifest against importer limits before writing
 the ZIP.

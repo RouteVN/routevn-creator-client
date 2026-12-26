@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createUrlPackageSource,
+  createImportPackageClient,
   ImportPackageClientError,
 } from "../../src/deps/clients/importPackageClient.js";
 import { createResourcePackageImportService } from "../../src/deps/services/shared/resourcePackageImportService.js";
@@ -160,7 +161,11 @@ const createService = ({
   let currentProjectId = "project-one";
   const currentRepositoryState = structuredClone(repositoryState);
   const importClient = {
-    limits: { totalBytes: 1_000_000, downloadConcurrency: 2 },
+    limits: {
+      totalBytes: 1_000_000,
+      downloadConcurrency: 2,
+      prefetchBytes: 4 * 1024 ** 2,
+    },
     fetchManifest: vi.fn(async () => ({
       manifest: assetManifest(),
       manifestUrl: "http://localhost:4179/manifests/assets.json",
@@ -405,6 +410,310 @@ describe("resourcePackageImportService", () => {
       valid: false,
       error: { code: "invalid_package_kind" },
     });
+  });
+
+  it("keeps large selections separate from whole-response and preview limits", async () => {
+    const { service, importClient, assetService } = createService();
+    importClient.limits = createImportPackageClient().limits;
+    expect(importClient.limits.selectionBytes).toBe(512 * 1024 ** 2);
+    expect(importClient.limits.totalBytes).toBe(200 * 1024 ** 2);
+    expect(importClient.limits.fileBytes).toBe(50 * 1024 ** 2);
+    expect(importClient.limits.prefetchBytes).toBe(4 * 1024 ** 2);
+    expect(importClient.limits.downloadConcurrency).toBe(3);
+    // Scale the in-memory budget down below this selection's 12 bytes.
+    importClient.limits.totalBytes = 9;
+    const planned = await service.createResourceImportPlan({
+      url: "https://example.org/assets.json",
+    });
+    const result = await service.executeResourceImportPlan({
+      planId: planned.plan.planId,
+    });
+    expect(result.valid).toBe(true);
+    const reads = importClient.downloadFile.mock.invocationCallOrder;
+    const writes =
+      assetService.stageResourceImportFile.mock.invocationCallOrder;
+    expect(writes).toHaveLength(4);
+    expect(reads[2]).toBeLessThan(writes[0]);
+    expect(writes[0]).toBeLessThan(reads[3]);
+    expect(reads[3]).toBeLessThan(writes[1]);
+  });
+
+  it("accepts 512 MiB and rejects one extra byte before downloading", async () => {
+    const { service, importClient, commandApi } = createService();
+    importClient.limits = createImportPackageClient().limits;
+    const manifest = assetManifest();
+    const { files, images } = manifest.repository;
+    // Ten 50 MiB images plus 12 MiB. A one-byte sound puts the selection over.
+    const mib = 1024 ** 2;
+    files.items["file.image"].size = 12 * mib;
+    for (let i = 0; i < 10; i++) {
+      const fileId = "file.extra" + i;
+      const id = "image.extra" + i;
+      files.items[fileId] = {
+        id: fileId,
+        size: 50 * mib,
+        mimeType: "image/png",
+        source: { url: "./" + fileId + ".png" },
+      };
+      images.items[id] = { id, type: "image", name: id, fileId };
+      images.tree.push({ id });
+    }
+    files.items["file.sound"].size = 1;
+    const url = "https://example.org/assets.json";
+    importClient.fetchManifest.mockResolvedValue({
+      manifest,
+      manifestUrl: url,
+    });
+    const { plan } = await service.createResourceImportPlan({ url });
+    const run = (...types) =>
+      service.executeResourceImportPlan({
+        planId: plan.planId,
+        selectedResourceIds: plan.resources
+          .filter(({ type }) => types.includes(type))
+          .map(({ sourceId }) => sourceId),
+      });
+    expect(await run("image", "sound")).toMatchObject({
+      valid: false,
+      error: { code: "download_too_large" },
+    });
+    expect(importClient.downloadFile).not.toHaveBeenCalled();
+    expect(commandApi.commitAssetImportPackage).not.toHaveBeenCalled();
+    expect(await run("image")).toMatchObject({
+      valid: true,
+      importedCount: 11,
+    });
+  });
+
+  it.each([
+    [
+      "at the budget",
+      [3, 3, 4, 2],
+      ["read", "read", "write", "write", "read", "read", "write", "write"],
+    ],
+    [
+      "above the budget",
+      [3, 7, 3, 3],
+      ["read", "write", "read", "write", "read", "read", "write", "write"],
+    ],
+    [
+      "without sizes",
+      [3, undefined, 3, 3],
+      ["read", "write", "read", "write", "read", "read", "write", "write"],
+    ],
+  ])("bounds the working set %s", async (_, sizes, expected) => {
+    const { service, importClient, assetService } = createService();
+    importClient.limits.prefetchBytes = 6;
+    importClient.limits.downloadConcurrency = 3;
+    const manifest = assetManifest();
+    Object.values(manifest.repository.files.items).forEach((file, i) => {
+      if (sizes[i] === undefined) delete file.size;
+      else file.size = sizes[i];
+    });
+    importClient.fetchManifest.mockResolvedValue({
+      manifest,
+      manifestUrl: "https://example.org/assets.json",
+    });
+    const events = [];
+    importClient.downloadFile.mockImplementation(async ({ descriptor }) => {
+      events.push("read");
+      const bytes = new Uint8Array(descriptor.size ?? 2);
+      return {
+        bytes,
+        byteLength: bytes.length,
+        contentType: descriptor.mimeType,
+      };
+    });
+    assetService.stageResourceImportFile.mockImplementation(
+      async ({ fileId }) => {
+        events.push("write");
+        return { fileId, fileRecords: [{ id: fileId }] };
+      },
+    );
+    const { plan } = await service.createResourceImportPlan({
+      url: "https://example.org/assets.json",
+    });
+    expect(
+      await service.executeResourceImportPlan({ planId: plan.planId }),
+    ).toMatchObject({ valid: true });
+    expect(events).toEqual(expected);
+  });
+
+  it.each(["cancel", "failure"])(
+    "aborts outstanding reads and rolls back staged files on %s",
+    async (mode) => {
+      const { service, importClient, assetService, commandApi } =
+        createService();
+      importClient.limits.prefetchBytes = 6;
+      const { plan } = await service.createResourceImportPlan({
+        url: "https://example.org/assets.json",
+      });
+      let aborted = 0;
+      const blocked = ({ signal }) =>
+        new Promise((resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              aborted++;
+              reject(new ImportPackageClientError("cancelled", "Cancelled"));
+            },
+            { once: true },
+          );
+        });
+      const normal = importClient.downloadFile.getMockImplementation();
+      importClient.downloadFile
+        .mockImplementationOnce(normal)
+        .mockImplementationOnce(normal)
+        .mockImplementationOnce(blocked)
+        .mockImplementationOnce((options) => {
+          if (mode === "failure")
+            throw new ImportPackageClientError("file_not_found", "Missing");
+          const pending = blocked(options);
+          service.cancelResourceImport({ operationId: "batch" });
+          return pending;
+        });
+      const result = await service.executeResourceImportPlan({
+        planId: plan.planId,
+        operationId: "batch",
+      });
+      expect(result).toMatchObject({
+        valid: false,
+        error: { code: mode === "failure" ? "file_not_found" : "cancelled" },
+      });
+      expect(aborted).toBe(mode === "failure" ? 1 : 2);
+      expect(assetService.stageResourceImportFile).toHaveBeenCalledTimes(2);
+      expect(assetService.discardResourceImportFiles).toHaveBeenCalledOnce();
+      expect(commandApi.commitAssetImportPackage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("cancels reads ahead of a failed validation and never starts a fourth file", async () => {
+    const { service, importClient, assetService, commandApi } = createService();
+    importClient.limits.downloadConcurrency = 3;
+    const { plan } = await service.createResourceImportPlan({
+      url: "https://example.org/assets.json",
+    });
+    const aborted = [];
+    importClient.downloadFile
+      .mockImplementationOnce(importClient.downloadFile.getMockImplementation())
+      .mockImplementation(
+        ({ signal, descriptor }) =>
+          new Promise((_, reject) => {
+            signal.addEventListener(
+              "abort",
+              () => {
+                aborted.push(descriptor.id);
+                reject(new ImportPackageClientError("cancelled", "Cancelled"));
+              },
+              { once: true },
+            );
+          }),
+      );
+    assetService.validateResourceImportFile.mockRejectedValueOnce(
+      new Error("bad file"),
+    );
+    expect(
+      await service.executeResourceImportPlan({ planId: plan.planId }),
+    ).toMatchObject({ valid: false, error: { code: "file_type_unsupported" } });
+    expect(importClient.downloadFile).toHaveBeenCalledTimes(3);
+    expect(aborted).toHaveLength(2);
+    expect(commandApi.commitAssetImportPackage).not.toHaveBeenCalled();
+  });
+
+  it("keeps local ZIP reads sequential even for small files", async () => {
+    const { service, assetService, importClient } = createService();
+    const source = {
+      local: true,
+      readManifest: importClient.fetchManifest,
+      readFile: importClient.downloadFile,
+    };
+    importClient.openPackage.mockReturnValue(source);
+    const { plan } = await service.createResourceImportPlan({
+      zip: { file: new Blob() },
+    });
+    expect(
+      await service.executeResourceImportPlan({ planId: plan.planId }),
+    ).toMatchObject({ valid: true });
+    const reads = source.readFile.mock.invocationCallOrder;
+    const writes =
+      assetService.stageResourceImportFile.mock.invocationCallOrder;
+    for (let i = 1; i < reads.length; i++)
+      expect(writes[i - 1]).toBeLessThan(reads[i]);
+  });
+
+  it("checks only the chosen files before downloading and permits a smaller retry", async () => {
+    const { service, importClient, commandApi, assetService } = createService();
+    importClient.limits.selectionBytes = 7;
+    assetService.getAvailableImportBytes = vi.fn(async () => 5);
+    const { plan } = await service.createResourceImportPlan({
+      url: "https://example.org/assets.json",
+    });
+    const run = (resource) =>
+      service.executeResourceImportPlan({
+        planId: plan.planId,
+        selectedResourceIds: resource && [resource.sourceId],
+      });
+    expect(await run()).toMatchObject({
+      valid: false,
+      error: { code: "download_too_large" },
+    });
+    expect(await run(plan.resources[2])).toMatchObject({
+      valid: false,
+      error: { code: "storageFull" },
+    });
+    expect(importClient.downloadFile).not.toHaveBeenCalled();
+    expect(commandApi.commitAssetImportPackage).not.toHaveBeenCalled();
+    expect(await run(plan.resources[0])).toMatchObject({
+      valid: true,
+      importedCount: 1,
+    });
+  });
+
+  it("rolls back earlier writes when storage fills during staging", async () => {
+    const { service, assetService, commandApi, importClient } = createService();
+    assetService.stageResourceImportFile
+      .mockResolvedValueOnce({
+        fileId: "first",
+        fileRecords: [{ id: "first" }],
+      })
+      .mockRejectedValueOnce(
+        new DOMException("No space", "QuotaExceededError"),
+      );
+    const { plan } = await service.createResourceImportPlan({
+      url: "https://example.org/assets.json",
+    });
+    expect(
+      await service.executeResourceImportPlan({ planId: plan.planId }),
+    ).toMatchObject({
+      valid: false,
+      error: { code: "storageFull", retryable: true },
+    });
+    expect(importClient.downloadFile).toHaveBeenCalledTimes(3);
+    expect(assetService.discardResourceImportFiles).toHaveBeenCalledWith({
+      planId: plan.planId,
+      fileIds: ["first"],
+    });
+    expect(commandApi.commitAssetImportPackage).not.toHaveBeenCalled();
+  });
+
+  it("discards staged files when cancelled during the last write", async () => {
+    const { service, assetService, commandApi } = createService();
+    const { plan } = await service.createResourceImportPlan({
+      url: "https://example.org/assets.json",
+    });
+    const result = await service.executeResourceImportPlan({
+      planId: plan.planId,
+      operationId: "cancel-last",
+      onProgress({ phase, completed, total }) {
+        if (phase === "processing" && completed === total)
+          service.cancelResourceImport({ operationId: "cancel-last" });
+      },
+    });
+    expect(result).toMatchObject({
+      valid: false,
+      error: { code: "cancelled" },
+    });
+    expect(commandApi.commitAssetImportPackage).not.toHaveBeenCalled();
+    expect(assetService.discardResourceImportFiles).toHaveBeenCalledOnce();
   });
 
   it("imports nested image, sound, and video assets from one package", async () => {
@@ -1201,7 +1510,7 @@ describe("resourcePackageImportService", () => {
   });
 
   it("still refuses an import whose files exceed the download limit", async () => {
-    const { service, commandApi } = createSizedService();
+    const { service, commandApi, assetService } = createSizedService();
     const planned = await service.createResourceImportPlan({
       url: "http://localhost:4179/manifests/assets.json",
     });
@@ -1217,6 +1526,7 @@ describe("resourcePackageImportService", () => {
       valid: false,
       error: { code: "download_too_large" },
     });
+    expect(assetService.discardResourceImportFiles).toHaveBeenCalledOnce();
     expect(commandApi.commitAssetImportPackage).not.toHaveBeenCalled();
   });
 
