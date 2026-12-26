@@ -28,7 +28,7 @@ const isMediaPickerRequest = (options) => {
       return (
         type.startsWith("image/") ||
         type.startsWith("video/") ||
-        [".jpg", ".jpeg", ".png", ".webp", ".mp4"].includes(type)
+        [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4"].includes(type)
       );
     })
   );

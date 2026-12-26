@@ -175,19 +175,22 @@ same time.
 | Fonts page             | `.ttf`, `.otf`, `.woff2`                           | format + weight metadata      | picker, center drag-drop, edit/replace                         |
 
 For iOS Photo Library selections, the native picker preserves supported JPEG,
-PNG, and WebP representations. Photos in other formats, such as HEIC, are
-converted to JPEG or PNG when that format is allowed by the requesting surface.
-The returned files still pass the same page and upload-service validations.
+PNG, and WebP representations, and GIF ones where the requesting surface
+accepts GIF, so an animated GIF keeps its frames. Photos in other formats, such
+as HEIC, are converted to JPEG or PNG when that format is allowed by the
+requesting surface. The returned files still pass the same page and
+upload-service validations.
 
 ### Dialog / Special Upload Surfaces
 
-| Surface                             | Allowed file types       | Extra validation                      | Notes                                      |
-| ----------------------------------- | ------------------------ | ------------------------------------- | ------------------------------------------ |
-| Character avatar upload             | `image/*`                | `image-min-size` + square crop dialog | create dialog, edit dialog, avatar replace |
-| Project icon upload (create dialog) | `image/*`                | `image-min-size` + square crop dialog | projects page create dialog                |
-| Project icon upload (settings)      | `image/*`                | `square`                              | project settings dialog                    |
-| Text style editor add-font dialog   | `.ttf`, `.otf`, `.woff2` | format + weight metadata              | matches the Fonts page                     |
-| Scene editor voice upload           | `.mp3`, `.wav`, `.ogg`   | invalid-format alert + bytes          | see audio validation; matches Sounds page  |
+| Surface                             | Allowed file types                       | Extra validation                      | Notes                                                                            |
+| ----------------------------------- | ---------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------- |
+| Character avatar upload             | `image/*`                                | `image-min-size` + square crop dialog | create dialog, edit dialog, avatar replace                                       |
+| Project icon upload (create dialog) | `image/*`                                | `image-min-size` + square crop dialog | projects page create dialog                                                      |
+| Project icon upload (settings)      | `image/*`                                | `square`                              | project settings dialog                                                          |
+| Text style editor add-font dialog   | `.ttf`, `.otf`, `.woff2`                 | format + weight metadata              | matches the Fonts page                                                           |
+| Scene editor voice upload           | `.mp3`, `.wav`, `.ogg`                   | invalid-format alert + bytes          | see audio validation; matches Sounds page                                        |
+| Spritesheet editor Add Pictures     | `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` | unsupported-format toast              | an animated GIF adds one frame per GIF frame, with holds and FPS from its delays |
 
 ### Import Packages
 

@@ -51,6 +51,101 @@ export const normalizeFrameHold = (value) => {
   return Math.min(hold, MAX_SPRITESHEET_FRAME_HOLD);
 };
 
+// The hold that shows a frame closest to `delay` milliseconds at `fps`.
+export const holdForFrameDelay = ({ delay, fps }) =>
+  normalizeFrameHold((delay * fps) / 1000);
+
+// GIF delays are whole hundredths of a second, so a whole number of them is
+// a tick that fits every delay exactly.
+const FRAME_DELAY_STEP_MS = 10;
+const MAX_FRAME_DELAY_FPS = 60;
+// The most an exact tick may be, for delays no slower rate fits.
+const MAX_EXACT_FRAME_DELAY_FPS = 100;
+// How far a frame may play from its delay: 10 ms, or a tenth of a shorter
+// delay. A whole loop may drift by 10 ms or 1%, whichever is more.
+const MAX_FRAME_DELAY_ERROR_MS = 10;
+const MAX_FRAME_DELAY_ERROR_SHARE = 0.1;
+const MAX_LOOP_DELAY_ERROR_SHARE = 0.01;
+
+const greatestCommonDivisor = (left, right) =>
+  right === 0 ? left : greatestCommonDivisor(right, left % right);
+
+// Whether every frame and the whole loop play close enough to their delays at
+// `rate` FPS, and how far the loop is off.
+const measureFrameDelayError = ({ delays, rate }) => {
+  let framesFit = true;
+  let loopError = 0;
+  for (const delay of delays) {
+    const error =
+      (holdForFrameDelay({ delay, fps: rate }) * 1000) / rate - delay;
+    loopError += error;
+    framesFit &&=
+      Math.abs(error) <=
+      Math.min(MAX_FRAME_DELAY_ERROR_MS, delay * MAX_FRAME_DELAY_ERROR_SHARE) +
+        1e-6;
+  }
+
+  const loop = delays.reduce((total, delay) => total + delay, 0);
+  const loopFits =
+    Math.abs(loopError) <=
+    Math.max(MAX_FRAME_DELAY_ERROR_MS, loop * MAX_LOOP_DELAY_ERROR_SHARE) +
+      1e-6;
+  return { fits: framesFit && loopFits, loopError: Math.abs(loopError) };
+};
+
+// The FPS whose holds play frames of these delays, in milliseconds, as a GIF
+// plays them. The rate of a tick that fits every delay comes first when it
+// is 60 FPS or less, such as 25 FPS for 40 ms frames. Otherwise it is the
+// slowest whole FPS up to 60 that keeps every frame and the loop close, so a
+// GIF of 330, 250 and 90 ms frames plays at 12 FPS rather than 100, then
+// that tick's rate up to 100 FPS. Failing all those, it is the rate that
+// keeps the whole loop closest. A tick's rate is shown to two decimals.
+export const resolveFpsForFrameDelays = (delays = []) => {
+  if (delays.length === 0) {
+    return undefined;
+  }
+
+  const steps = delays.map((delay) =>
+    Math.max(1, Math.round(delay / FRAME_DELAY_STEP_MS)),
+  );
+  const tickRate =
+    1000 /
+    (steps.reduce((result, step) => greatestCommonDivisor(result, step)) *
+      FRAME_DELAY_STEP_MS);
+  const tickCandidate = {
+    fps: Math.round(tickRate * 100) / 100,
+    rate: tickRate,
+  };
+  const candidates = Array.from(
+    { length: MAX_FRAME_DELAY_FPS },
+    (_, index) => ({
+      fps: index + 1,
+      rate: index + 1,
+    }),
+  );
+  if (tickRate <= MAX_FRAME_DELAY_FPS) {
+    candidates.unshift(tickCandidate);
+  } else if (tickRate <= MAX_EXACT_FRAME_DELAY_FPS) {
+    candidates.push(tickCandidate);
+  }
+
+  let closest;
+  for (const candidate of candidates) {
+    const { fits, loopError } = measureFrameDelayError({
+      delays,
+      rate: candidate.rate,
+    });
+    if (fits) {
+      return candidate.fps;
+    }
+    if (!closest || loopError < closest.loopError - 1e-6) {
+      closest = { fps: candidate.fps, loopError };
+    }
+  }
+
+  return closest.fps;
+};
+
 export const getUsedFrameKeys = (clips = []) =>
   new Set(
     clips.flatMap((clip) =>

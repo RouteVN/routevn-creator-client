@@ -1979,7 +1979,11 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         contentTypes: [UTType],
         index: Int
     ) async throws -> PickedPhoto {
-        let supportedTypes: [UTType] = [.jpeg, .png, .webP]
+        // A GIF is kept as it is where GIFs are asked for, so an animated one
+        // keeps its frames. Elsewhere it is converted like other formats.
+        let supportedTypes: [UTType] = contentTypes.contains(.gif)
+            ? [.jpeg, .png, .webP, .gif]
+            : [.jpeg, .png, .webP]
         let availableType = provider.registeredTypeIdentifiers.compactMap { UTType($0) }.first { type in
             supportedTypes.contains(type) && contentTypes.contains { type.conforms(to: $0) }
         }

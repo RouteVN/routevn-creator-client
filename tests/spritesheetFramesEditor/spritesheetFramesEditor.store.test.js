@@ -66,6 +66,49 @@ describe("spritesheetFramesEditor store", () => {
     expect(store.selectDraft().hasChanges).toBe(true);
   });
 
+  it("plays a GIF's frames at their delays in a new clip", () => {
+    const store = createStore();
+    store.loadDraft({ frames: [], sourceKind: "pictures", defaultFps: 12 });
+
+    edit(store, "addFrames", {
+      frames: [
+        { ...frame("walk_1"), delay: 100 },
+        { ...frame("walk_2"), delay: 200 },
+        { ...frame("walk_3"), delay: 50 },
+      ],
+    });
+
+    expect(getClip(store.state).fps).toBe(20);
+    expect(getClip(store.state).entries.map((entry) => entry.hold)).toEqual([
+      2, 4, 1,
+    ]);
+    // The delay only sets the timing; it is not kept with the frame.
+    expect(store.state.frames.some((item) => "delay" in item)).toBe(false);
+
+    // One undo takes back the frames and the speed they set.
+    store.applyEditHistoryStep({ direction: "undo" });
+    expect(store.state.clips).toEqual([]);
+  });
+
+  it("fits a GIF's delays to the FPS of a clip that has frames", () => {
+    const store = createStore();
+    store.loadDraft({ frames: [], sourceKind: "pictures", defaultFps: 12 });
+    edit(store, "addFrames", { frames: [frame("still")] });
+
+    edit(store, "addFrames", {
+      frames: [
+        { ...frame("blink_1"), delay: 250 },
+        { ...frame("blink_2"), delay: 40 },
+        frame("after"),
+      ],
+    });
+
+    expect(getClip(store.state).fps).toBe(12);
+    expect(getClip(store.state).entries.map((entry) => entry.hold)).toEqual([
+      1, 3, 1, 1,
+    ]);
+  });
+
   it("starts new clips at 12 fps and keeps saved clips without fps at 24", () => {
     const store = createStore();
     store.loadDraft({ frames: [] });
