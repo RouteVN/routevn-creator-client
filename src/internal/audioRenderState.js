@@ -33,9 +33,28 @@ export const prepareRenderStateAudioChannelsForGraphics = ({
     }
 
     changed = true;
+    const loop = channelLoopByRenderId.get(element.id);
+    const sound = element.children?.[0];
+    // A channel restart waits for an ended event. Loop a plain BGM source
+    // on the audio clock instead, preserving any authored timeline behavior.
+    if (
+      element.id === "channel:bgm" &&
+      loop &&
+      presentationState.bgm.sounds.length === 1 &&
+      element.children?.length === 1 &&
+      sound?.type === "sound" &&
+      !sound.playback &&
+      !sound.startDelayMs &&
+      !sound.startAt &&
+      sound.endAt == null &&
+      !sound.beginEffect &&
+      !sound.endEffect
+    ) {
+      return { ...element, loop: false, children: [{ ...sound, loop: true }] };
+    }
     return {
       ...element,
-      loop: channelLoopByRenderId.get(element.id),
+      loop,
     };
   });
 
