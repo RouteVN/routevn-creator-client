@@ -61,7 +61,7 @@ export const handleClickChatSupportButton = (deps, payload) => {
   appService.openUrl(chat.href);
 };
 
-export const handleClickVisualNovelIcon = (deps, payload) => {
+export const handleClickVisualNovelCard = (deps, payload) => {
   const { appService, store, render } = deps;
   const { currentTarget } = payload._event;
   const rect = currentTarget.getBoundingClientRect();

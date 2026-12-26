@@ -64,20 +64,27 @@ describe("About visual novels", () => {
   it.each([
     ["pointer", pointer],
     ["touch", touch],
-  ])("shows the app icons after everything else, for %s", (_, uiConfig) => {
-    const [before, section] = render({ uiConfig }).split(
-      "Visual Novels by RouteVN",
-    );
+  ])(
+    "shows a card for each visual novel after everything else, for %s",
+    (_, uiConfig) => {
+      const [before, section] = render({ uiConfig }).split(
+        "Visual Novels by RouteVN",
+      );
 
-    expect(before).toContain("Contact Us");
-    expect(before).toContain("Telegram");
-    expect(
-      [...section.matchAll(/ data-id="([^"]+)"/g)].map(([, id]) => id),
-    ).toEqual(["makkuro", "masshiro"]);
-    // The icons show no text, so each button is named after its game.
-    expect(section).toContain('aria-label="Makkuro&#39;s Guide to RouteVN"');
-    expect(section).toContain('aria-label="Masshiro&#39;s Guide to RouteVN"');
-  });
+      expect(before).toContain("Contact Us");
+      expect(before).toContain("Telegram");
+      expect(
+        [...section.matchAll(/ data-id="([^"]+)"/g)].map(([, id]) => id),
+      ).toEqual(["makkuro", "masshiro"]);
+      // Each card shows the icon, then the title, which also names the button.
+      expect(section).toMatch(
+        /<button[^>]*data-id="makkuro"[^>]*><img[^>]*makkuros-guide-to-routevn-icon[^>]*><rtgl-text[^>]*>Makkuro&#39;s Guide to RouteVN<\/rtgl-text><\/button>/,
+      );
+      expect(section).toMatch(
+        /<button[^>]*data-id="masshiro"[^>]*><img[^>]*masshiros-guide-to-routevn-icon[^>]*><rtgl-text[^>]*>Masshiro&#39;s Guide to RouteVN<\/rtgl-text><\/button>/,
+      );
+    },
+  );
 
   it("offers the destinations only after a click", () => {
     const html = render({ uiConfig: pointer });

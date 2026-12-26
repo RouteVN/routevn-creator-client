@@ -1,6 +1,6 @@
 ---
 title: Project About Page
-description: Covers the about page route and layout from the project shell, with the RouteVN visual novels at the bottom and the menu their icons open.
+description: Covers the about page route and layout from the project shell, with the RouteVN visual novels at the bottom and the menu their cards open.
 url: /projects
 skipInitialScreenshot: true
 viewport:

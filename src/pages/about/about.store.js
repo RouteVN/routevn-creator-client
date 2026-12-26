@@ -104,7 +104,6 @@ const visualNovels = [
 // other mobile platforms.
 const createVisualNovelMenuItems = (visualNovel, platform) => {
   const items = [
-    { type: "label", label: visualNovel.title },
     {
       type: "item",
       label: "RouteVN Reader",

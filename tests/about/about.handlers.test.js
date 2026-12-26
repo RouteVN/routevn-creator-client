@@ -5,7 +5,7 @@ import { ROUTEVN_CONTACT_URL } from "../../src/internal/routevnUrls.js";
 import {
   handleClickChatSupportButton,
   handleClickContactButton,
-  handleClickVisualNovelIcon,
+  handleClickVisualNovelCard,
   handleVisualNovelMenuClose,
   handleVisualNovelMenuItemClick,
   handleCheckForUpdates,
@@ -133,7 +133,7 @@ describe("about handlers", () => {
   });
 });
 
-describe("about visual novel icons", () => {
+describe("about visual novel cards", () => {
   const createPage = ({ platform = "web", direction = "ltr" } = {}) => {
     const state = createInitialState();
     aboutStore.setPlatform({ state }, { platform });
@@ -155,8 +155,8 @@ describe("about visual novel icons", () => {
     return {
       deps,
       menu: () => store.selectViewData().visualNovelMenu,
-      clickIcon: (id) =>
-        handleClickVisualNovelIcon(deps, {
+      clickCard: (id) =>
+        handleClickVisualNovelCard(deps, {
           _event: {
             currentTarget: {
               dataset: { id },
@@ -182,16 +182,12 @@ describe("about visual novel icons", () => {
     const page = createPage({ platform });
     expect(page.menu()).toMatchObject({ isOpen: false, items: [] });
 
-    page.clickIcon("makkuro");
+    page.clickCard("makkuro");
 
-    const [title, ...options] = page.menu().items;
-    expect(page.menu().isOpen).toBe(true);
-    expect(title).toEqual({
-      type: "label",
-      label: "Makkuro's Guide to RouteVN",
-    });
-    expect(options.map(({ type }) => type)).toEqual(labels.map(() => "item"));
-    expect(options.map(({ label }) => label)).toEqual(labels);
+    const { isOpen, items } = page.menu();
+    expect(isOpen).toBe(true);
+    expect(items.map(({ type }) => type)).toEqual(labels.map(() => "item"));
+    expect(items.map(({ label }) => label)).toEqual(labels);
     expect(page.deps.render).toHaveBeenCalledOnce();
     expect(page.deps.appService.openUrl).not.toHaveBeenCalled();
   });
@@ -221,7 +217,7 @@ describe("about visual novel icons", () => {
     ["masshiro", "App Store", "https://apps.apple.com/app/id6839591679"],
   ])("opens %s in %s and closes the menu", (id, label, href) => {
     const page = createPage();
-    page.clickIcon(id);
+    page.clickCard(id);
 
     handleVisualNovelMenuItemClick(page.deps, {
       _event: {
@@ -237,7 +233,7 @@ describe("about visual novel icons", () => {
 
   it("closes the menu without opening anything", () => {
     const page = createPage();
-    page.clickIcon("masshiro");
+    page.clickCard("masshiro");
 
     handleVisualNovelMenuClose(page.deps);
 
@@ -248,9 +244,9 @@ describe("about visual novel icons", () => {
   it.each([
     ["ltr", 24],
     ["rtl", 88],
-  ])("opens the menu below the icon's inline start in %s", (direction, x) => {
+  ])("opens the menu below the card's inline start in %s", (direction, x) => {
     const page = createPage({ direction });
-    page.clickIcon("masshiro");
+    page.clickCard("masshiro");
 
     expect(page.menu()).toMatchObject({ x, y: 564 });
   });
