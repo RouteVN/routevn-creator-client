@@ -3993,6 +3993,436 @@ describe("graphicsService", () => {
     );
   });
 
+  describe("when an editor frees the pictures it does not need", () => {
+    const addressOf = (key) => `https://files.test/${key}.png`;
+    const stateOf = (...keys) => ({
+      elements: keys.map((key) => ({ id: `${key}-sprite`, src: key })),
+      animations: [],
+    });
+    // Two pictures of these sizes fit.
+    const pictureMemoryLimitBytes = 2 * 100 * 100 * 4;
+
+    const startEditor = async (initOptions = { freeUnusedPictures: true }) => {
+      const files = new Map();
+      createAssetBufferManagerMock.mockReturnValue({
+        has: vi.fn((key) => files.has(key)),
+        load: vi.fn(async (assets) => {
+          for (const [key, { url, type }] of Object.entries(assets)) {
+            files.set(key, { url, type, source: "url" });
+          }
+        }),
+        getBufferMap: vi.fn(() => Object.fromEntries(files)),
+        clear: vi.fn(),
+      });
+      routeGraphicsInstance.loadAssets.mockImplementation(async (assets) => {
+        for (const key of Object.keys(assets)) {
+          assetsCache.set(key, {
+            source: { pixelWidth: 100, pixelHeight: 100 },
+          });
+        }
+      });
+      routeGraphicsInstance.unloadAssets.mockImplementation(async (keys) => {
+        keys.forEach((key) => assetsCache.delete(key));
+        return keys;
+      });
+      const { createGraphicsService } = await import(
+        "../../src/deps/services/graphicsService.js"
+      );
+      const service = await createGraphicsService({
+        subject: { dispatch: vi.fn() },
+        pictureMemoryLimitBytes,
+      });
+      await service.init({
+        canvas: { children: [], appendChild: vi.fn(), removeChild: vi.fn() },
+        width: 1920,
+        height: 1080,
+        ...initOptions,
+      });
+      const load = (...keys) =>
+        service.loadAssets(
+          Object.fromEntries(
+            keys.map((key) => [
+              key,
+              { url: addressOf(key), type: "image/png" },
+            ]),
+          ),
+        );
+      // Another load runs after everything asked for before it.
+      const settle = async () => {
+        await service.loadAssets({});
+        await Promise.resolve();
+      };
+      // As the editors do: say what is needed, load it, and draw it.
+      const show = async (...keys) => {
+        service.setNeededAssets({ owner: "editor", fileIds: keys });
+        await load(...keys.filter((key) => !service.hasLoadedAsset(key)));
+        await service.render(stateOf(...keys));
+        routeGraphicsInitOptions.eventHandler("renderComplete", {});
+        await settle();
+      };
+      return { service, load, settle, show };
+    };
+
+    afterEach(() => {
+      routeGraphicsInstance.unloadAssets.mockReset();
+      routeGraphicsInstance.unloadAssets.mockImplementation(
+        async (keys) => keys,
+      );
+      routeGraphicsInstance.loadAssets.mockReset();
+      routeGraphicsInstance.loadAssets.mockImplementation(async () => {});
+    });
+
+    it("keeps the loaded pictures under the limit however many are shown", async () => {
+      const { service, show } = await startEditor();
+      try {
+        for (let index = 0; index < 12; index += 1) {
+          await show(`picture-${index}`);
+        }
+        expect([...assetsCache.keys()]).toEqual(["picture-10", "picture-11"]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("loads a freed picture again when it is needed again", async () => {
+      const { service, show } = await startEditor();
+      try {
+        await show("picture-1");
+        await show("picture-2");
+        await show("picture-3");
+        expect(service.hasLoadedAsset("picture-1")).toBe(false);
+        routeGraphicsInstance.loadAssets.mockClear();
+
+        await show("picture-1");
+
+        expect(routeGraphicsInstance.loadAssets).toHaveBeenCalledWith({
+          "picture-1": {
+            url: addressOf("picture-1"),
+            type: "image/png",
+            source: "url",
+          },
+        });
+        expect(service.hasLoadedAsset("picture-1")).toBe(true);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("keeps a picture asked for again while others load", async () => {
+      const { service, load, settle, show } = await startEditor();
+      try {
+        await show("picture-1", "shared");
+        const loading = load("picture-2", "picture-3");
+        service.setNeededAssets({
+          owner: "next scene",
+          fileIds: ["shared", "picture-2", "picture-3"],
+        });
+        service.setNeededAssets({ owner: "editor", fileIds: [] });
+        await service.render(stateOf("shared"));
+        routeGraphicsInitOptions.eventHandler("renderComplete", {});
+        await loading;
+        await settle();
+        expect([...assetsCache.keys()].sort()).toEqual([
+          "picture-2",
+          "picture-3",
+          "shared",
+        ]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("keeps the picture a running transition leaves until it is over", async () => {
+      const { service, load, settle } = await startEditor();
+      try {
+        await load("picture-1");
+        await service.render(stateOf("picture-1"));
+        routeGraphicsInitOptions.eventHandler("renderComplete", {});
+        service.setNeededAssets({
+          owner: "editor",
+          fileIds: ["picture-2", "picture-3"],
+        });
+        await load("picture-2", "picture-3");
+        await service.render(stateOf("picture-2"));
+        routeGraphicsInitOptions.eventHandler("renderComplete", {
+          aborted: true,
+        });
+        await settle();
+        expect(service.hasLoadedAsset("picture-1")).toBe(true);
+
+        routeGraphicsInitOptions.eventHandler("renderComplete", {});
+        await settle();
+        expect(service.hasLoadedAsset("picture-1")).toBe(false);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("does not load the freed pictures anew after a lost graphics context", async () => {
+      const { service, show } = await startEditor();
+      try {
+        await show("picture-1");
+        await show("picture-2");
+        await show("picture-3");
+        routeGraphicsInstance.loadAssets.mockClear();
+
+        routeGraphicsInitOptions.eventHandler("rendererContextRestored", {});
+
+        await vi.waitFor(() =>
+          expect(routeGraphicsInstance.loadAssets).toHaveBeenCalledOnce(),
+        );
+        expect(
+          Object.keys(routeGraphicsInstance.loadAssets.mock.calls[0][0]),
+        ).toEqual(["picture-2", "picture-3"]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    const blobAsset = () => ({
+      url: URL.createObjectURL(
+        new Blob([new Uint8Array(4)], { type: "image/png" }),
+      ),
+      type: "image/png",
+    });
+    // As the editors do when a group fails: each file on its own.
+    const loadEach = (service, assets) =>
+      Promise.allSettled(
+        Object.entries(assets).map(([key, asset]) =>
+          service.loadAssets({ [key]: asset }),
+        ),
+      );
+
+    it("frees what was loaded behind a freeing that already waited", async () => {
+      const { service, load, settle } = await startEditor();
+      const finishLoads = [];
+      routeGraphicsInstance.loadAssets.mockImplementation(
+        (assets) =>
+          new Promise((resolve) =>
+            finishLoads.push(() => {
+              for (const key of Object.keys(assets)) {
+                assetsCache.set(key, {
+                  source: { pixelWidth: 100, pixelHeight: 100 },
+                });
+              }
+              resolve();
+            }),
+          ),
+      );
+      try {
+        const keys = [1, 2, 3, 4, 5, 6].map((index) => `picture-${index}`);
+        const loads = keys.map((key) => load(key));
+        service.setNeededAssets({ owner: "editor", fileIds: ["picture-6"] });
+        for (const index of keys.keys()) {
+          await vi.waitFor(() => expect(finishLoads).toHaveLength(index + 1));
+          finishLoads[index]();
+        }
+        await Promise.all(loads);
+        await vi.waitFor(() =>
+          expect([...assetsCache.keys()]).toEqual(["picture-5", "picture-6"]),
+        );
+        await settle();
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it.each(["check", "decode"])(
+      "retries and names only the picture that fails to %s",
+      async (step) => {
+        const { validateImageTextureSource } = await import(
+          "../../src/deps/clients/web/imageTexture.js"
+        );
+        const { service } = await startEditor();
+        const fetchSpy = vi.spyOn(globalThis, "fetch");
+        const keys = ["picture-1", "damaged", "picture-2"];
+        const assets = Object.fromEntries(
+          keys.map((key) => [key, blobAsset()]),
+        );
+        const damagedUrl = assets.damaged.url;
+        const decodeError = new Error("The source image cannot be decoded.");
+        if (step === "check") {
+          validateImageTextureSource.mockImplementation(async ({ url }) => {
+            if (url === damagedUrl) throw decodeError;
+          });
+        } else {
+          routeGraphicsInstance.loadAssets.mockImplementation(
+            async (sources) => {
+              for (const key of Object.keys(sources)) {
+                if (key !== "damaged") {
+                  assetsCache.set(key, {
+                    source: { pixelWidth: 100, pixelHeight: 100 },
+                  });
+                }
+              }
+              if (sources.damaged) throw decodeError;
+            },
+          );
+        }
+        try {
+          service.setNeededAssets({ owner: "editor", fileIds: keys });
+          await expect(service.loadAssets(assets)).rejects.toThrow();
+          expect(keys.map((key) => service.hasLoadedAsset(key))).toEqual([
+            true,
+            false,
+            true,
+          ]);
+          fetchSpy.mockClear();
+          validateImageTextureSource.mockClear();
+          routeGraphicsInstance.loadAssets.mockClear();
+
+          const retries = await loadEach(service, assets);
+
+          expect(retries.map(({ status }) => status)).toEqual([
+            "fulfilled",
+            "rejected",
+            "fulfilled",
+          ]);
+          const readAgain = [
+            ...fetchSpy.mock.calls.map(([url]) => url),
+            ...validateImageTextureSource.mock.calls.map(([{ url }]) => url),
+          ];
+          expect(readAgain).toEqual([damagedUrl]);
+          expect(routeGraphicsInstance.loadAssets).not.toHaveBeenCalled();
+        } finally {
+          validateImageTextureSource.mockImplementation(async () => {});
+          fetchSpy.mockRestore();
+          await service.destroy();
+        }
+      },
+    );
+
+    it("checks a picture once, however often it is freed and loaded again", async () => {
+      const { validateImageTextureSource } = await import(
+        "../../src/deps/clients/web/imageTexture.js"
+      );
+      const { service, show } = await startEditor();
+      try {
+        validateImageTextureSource.mockClear();
+        for (const index of [1, 2, 3, 1, 2, 3]) {
+          await show(`picture-${index}`);
+        }
+        expect(
+          validateImageTextureSource.mock.calls.map(([{ url }]) => url),
+        ).toEqual([1, 2, 3].map((index) => addressOf(`picture-${index}`)));
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("skips a picture that was replaced before its turn, when asked to", async () => {
+      const revokeObjectUrl = vi.spyOn(URL, "revokeObjectURL");
+      const { service, load } = await startEditor();
+      try {
+        const loading = load("picture-1");
+        const replaced = blobAsset();
+        const pick = (key, asset) => {
+          service.setNeededAssets({ owner: "editor", fileIds: [key] });
+          return service.loadAssets(
+            { [key]: asset },
+            { onlyWhileNeeded: true },
+          );
+        };
+        const picks = [
+          pick("replaced", replaced),
+          pick("picture-2", {
+            url: addressOf("picture-2"),
+            type: "image/png",
+          }),
+        ];
+        await Promise.all([loading, ...picks]);
+
+        expect(
+          routeGraphicsInstance.loadAssets.mock.calls.flatMap(([assets]) =>
+            Object.keys(assets),
+          ),
+        ).toEqual(["picture-1", "picture-2"]);
+        expect(service.hasLoadedAsset("replaced")).toBe(false);
+        expect(revokeObjectUrl).toHaveBeenCalledWith(replaced.url);
+      } finally {
+        await service.destroy();
+        revokeObjectUrl.mockRestore();
+      }
+    });
+
+    it("hands back the file of a picture it freed", async () => {
+      const { service, settle, show } = await startEditor();
+      try {
+        await service.loadAssets({ "picture-1": blobAsset() });
+        expect(service.getFreedAssetSource("picture-1")).toBeUndefined();
+        await show("picture-2");
+        await show("picture-3");
+        expect(service.hasLoadedAsset("picture-1")).toBe(false);
+
+        const source = service.getFreedAssetSource("picture-1");
+        expect(source).toEqual({
+          buffer: expect.any(ArrayBuffer),
+          type: "image/png",
+        });
+        service.setNeededAssets({ owner: "editor", fileIds: ["picture-1"] });
+        await service.loadAssets({ "picture-1": source });
+        expect(service.hasLoadedAsset("picture-1")).toBe(true);
+
+        // One that was loaded from an address has no bytes to hand back.
+        await settle();
+        expect(service.hasLoadedAsset("picture-2")).toBe(false);
+        expect(service.getFreedAssetSource("picture-2")).toBeUndefined();
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("keeps the bytes of a blob picture out of the buffer manager", async () => {
+      const revokeObjectUrl = vi.spyOn(URL, "revokeObjectURL");
+      const { service, settle, show } = await startEditor();
+      try {
+        const loadBlob = () =>
+          service.loadAssets({
+            "picture-1": {
+              url: URL.createObjectURL(
+                new Blob([new Uint8Array(4)], { type: "image/png" }),
+              ),
+              type: "image/png",
+            },
+          });
+        await loadBlob();
+        await show("picture-2");
+        await show("picture-3");
+        await settle();
+        expect(service.hasLoadedAsset("picture-1")).toBe(false);
+
+        await loadBlob();
+
+        expect(routeGraphicsInstance.loadAssets).toHaveBeenLastCalledWith({
+          "picture-1": { buffer: expect.any(ArrayBuffer), type: "image/png" },
+        });
+        expect(
+          createAssetBufferManagerMock.mock.results[0].value.load.mock.calls.flatMap(
+            ([assets]) => Object.keys(assets),
+          ),
+        ).toEqual(["picture-2", "picture-3"]);
+        expect(revokeObjectUrl).toHaveBeenCalledTimes(2);
+      } finally {
+        await service.destroy();
+        revokeObjectUrl.mockRestore();
+      }
+    });
+
+    it("keeps everything for an owner that did not ask for it", async () => {
+      const { service, show } = await startEditor({});
+      try {
+        await show("picture-1");
+        await show("picture-2");
+        await show("picture-3");
+        await show("picture-4");
+        expect(routeGraphicsInstance.unloadAssets).not.toHaveBeenCalled();
+        expect(assetsCache.size).toBe(4);
+      } finally {
+        await service.destroy();
+      }
+    });
+  });
+
   describe("when a lost graphics context comes back", () => {
     const backgroundUrl = "https://files.test/background-1.png";
     const pictureSources = {
@@ -4514,10 +4944,7 @@ describe("graphicsService", () => {
           handleActions,
         });
         const onPlaybackError = vi.fn();
-        const { service, calls } = await startService(
-          {},
-          { onPlaybackError },
-        );
+        const { service, calls } = await startService({}, { onPlaybackError });
         try {
           service.initRouteEngine({
             screen: { width: 1920, height: 1080 },
@@ -4535,10 +4962,12 @@ describe("graphicsService", () => {
               throw releasedPictureError();
             }
           });
-          routeGraphicsInstance.loadAssets.mockImplementation(async (assets) => {
-            calls.push(["load", assets]);
-            picturesReleased = false;
-          });
+          routeGraphicsInstance.loadAssets.mockImplementation(
+            async (assets) => {
+              calls.push(["load", assets]);
+              picturesReleased = false;
+            },
+          );
           calls.length = 0;
 
           service.engineRenderCurrentState();
@@ -4546,7 +4975,10 @@ describe("graphicsService", () => {
           await vi.waitFor(() =>
             expect(calls.at(-1)).toEqual([
               "render",
-              expect.objectContaining({ id: "line-1", elements: lineOne.elements }),
+              expect.objectContaining({
+                id: "line-1",
+                elements: lineOne.elements,
+              }),
             ]),
           );
           await new Promise((resolve) => setTimeout(resolve, 0));

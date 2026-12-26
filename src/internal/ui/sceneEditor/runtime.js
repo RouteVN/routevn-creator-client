@@ -372,12 +372,79 @@ const createAssetLoadCache = () => ({
   pendingSceneIds: new Set(),
   fileIds: new Set(),
   pendingFileLoads: new Map(),
+  // What the engine's current scene needs, and what clicks in the canvas
+  // since then need on top. See addNeededFiles.
+  canvasAssetUse: undefined,
+  playedAssetUses: [],
 });
 
 let assetLoadCache = createAssetLoadCache();
 
 const resetAssetLoadCache = () => {
   assetLoadCache = createAssetLoadCache();
+};
+
+// Graphics free the pictures and videos nobody needs once too many are loaded.
+// So whatever loads files, or is about to draw them, says so in a use of its
+// own before it looks whether they are loaded, and ends the use when they may
+// go. The canvas can then show another scene while files still load for the
+// scene before it.
+const addNeededFiles = (deps, use, fileIds) => {
+  if (use.ended || fileIds.length === 0) {
+    return;
+  }
+  fileIds.forEach((fileId) => use.fileIds.add(fileId));
+  deps.graphicsService?.setNeededAssets?.({
+    owner: use,
+    fileIds: [...use.fileIds],
+  });
+};
+
+const startAssetUse = (deps, fileIds = []) => {
+  const use = { fileIds: new Set(), ended: false };
+  addNeededFiles(deps, use, [...fileIds]);
+  return use;
+};
+
+const endAssetUse = (deps, use) => {
+  if (use.ended) {
+    return;
+  }
+  use.ended = true;
+  if (use.fileIds.size > 0) {
+    deps.graphicsService?.setNeededAssets?.({ owner: use, fileIds: [] });
+  }
+};
+
+// Runs a canvas render with a use for what it needs. The use lasts until the
+// next render has drawn, or ends here when this one did not get that far.
+const runWithCanvasAssetUse = async (deps, runRender, fileIds) => {
+  const cache = assetLoadCache;
+  const use = startAssetUse(deps, fileIds);
+  try {
+    return await runRender(use);
+  } finally {
+    if (cache.canvasAssetUse !== use) {
+      endAssetUse(deps, use);
+    }
+  }
+};
+
+// The engine is on the line this render drew, so what it played before, and
+// the scene it was in, is no longer needed.
+const keepCanvasAssetUse = (deps, use, playedAssetUses) => {
+  const cache = assetLoadCache;
+  const replacedUses = [...playedAssetUses];
+  if (!use.ended && cache.canvasAssetUse !== use) {
+    if (cache.canvasAssetUse) {
+      replacedUses.push(cache.canvasAssetUse);
+    }
+    cache.canvasAssetUse = use;
+  }
+  cache.playedAssetUses = cache.playedAssetUses.filter(
+    (playedUse) => !playedAssetUses.includes(playedUse),
+  );
+  replacedUses.forEach((replacedUse) => endAssetUse(deps, replacedUse));
 };
 
 const getErrorMessage = (error) => {
@@ -580,7 +647,7 @@ const createAssetLoadingProgress = (deps, resources, total) => {
 
 async function createAssetsFromFileIds(
   fileReferences,
-  projectService,
+  { graphicsService, projectService },
   resources,
   onProgress,
 ) {
@@ -596,6 +663,14 @@ async function createAssetsFromFileIds(
     const { url: fileId } = fileObj;
     const foundItem = resourceItemsByFileId.get(fileId);
     onProgress?.({ stage: "reading", completed, fileId });
+
+    // A picture that graphics freed not long ago need not be read again.
+    const freedSource = graphicsService.getFreedAssetSource?.(fileId);
+    if (freedSource) {
+      assets[fileId] = freedSource;
+      onProgress?.({ stage: "reading", completed: ++completed });
+      continue;
+    }
 
     try {
       const result = await projectService.getFileContent(fileId, {
@@ -819,7 +894,7 @@ const loadMissingAssetReferences = async (
     : undefined;
   const { assets, failedFileLoads } = await createAssetsFromFileIds(
     missingFileReferences,
-    projectService,
+    deps,
     resources,
     onProgress,
   );
@@ -869,10 +944,41 @@ const loadMissingAssetReferences = async (
   return result.loadedAssetIds;
 };
 
+// Loads files that nobody loads yet, and lets others wait for them meanwhile.
+// They stay needed until the others can see that they are loaded.
+const startMissingFileLoad = (
+  deps,
+  missingFileReferences,
+  resources,
+  context,
+  reportProgress,
+) => {
+  const cache = assetLoadCache;
+  const fileIds = getUniqueFileIdsFromReferences(missingFileReferences);
+  const use = startAssetUse(deps, fileIds);
+  const load = loadMissingAssetReferences(
+    deps,
+    missingFileReferences,
+    resources,
+    context,
+    reportProgress,
+  ).finally(() => {
+    fileIds.forEach((fileId) => {
+      cache.pendingFileLoads.delete(fileId);
+    });
+    endAssetUse(deps, use);
+  });
+  fileIds.forEach((fileId) => {
+    cache.pendingFileLoads.set(fileId, load);
+  });
+  return load;
+};
+
 async function loadAssetsForSceneIds(
   deps,
   projectData,
   sceneIds,
+  assetUse,
   { showLoading = true, reportProgress = showLoading } = {},
 ) {
   const cache = assetLoadCache;
@@ -891,6 +997,11 @@ async function loadAssetsForSceneIds(
   }
 
   const fileReferences = extractFileIdsForScenes(projectData, uniqueSceneIds);
+  addNeededFiles(
+    deps,
+    assetUse,
+    getUniqueFileIdsFromReferences(fileReferences),
+  );
   const { missingFileReferences } = selectFileReferencesForAssetLoad(
     deps,
     fileReferences,
@@ -916,7 +1027,6 @@ async function loadAssetsForSceneIds(
   const pendingLoadPromises = pendingFileIds
     .map((fileId) => cache.pendingFileLoads.get(fileId))
     .filter(Boolean);
-  const newFileIds = getUniqueFileIdsFromReferences(missingFileReferences);
 
   try {
     uniqueSceneIds.forEach((sceneId) => {
@@ -928,28 +1038,16 @@ async function loadAssetsForSceneIds(
     }
 
     if (missingFileReferences.length > 0) {
-      const nextLoadPromise = (async () => {
-        return await loadMissingAssetReferences(
-          deps,
-          missingFileReferences,
-          projectData.resources,
-          {
-            source: "scene",
-            sceneIds: uniqueSceneIds,
-          },
-          reportProgress,
-        );
-      })();
-
-      newFileIds.forEach((fileId) => {
-        cache.pendingFileLoads.set(fileId, nextLoadPromise);
-      });
-
-      await nextLoadPromise.finally(() => {
-        newFileIds.forEach((fileId) => {
-          cache.pendingFileLoads.delete(fileId);
-        });
-      });
+      await startMissingFileLoad(
+        deps,
+        missingFileReferences,
+        projectData.resources,
+        {
+          source: "scene",
+          sceneIds: uniqueSceneIds,
+        },
+        reportProgress,
+      );
     }
 
     if (pendingLoadPromises.length > 0) {
@@ -982,6 +1080,7 @@ async function loadAssetsForSceneIds(
 async function preloadFileReferences(
   deps,
   fileReferences,
+  assetUse,
   { resources = {}, showLoading = false, reportProgress = showLoading } = {},
 ) {
   if (!Array.isArray(fileReferences) || fileReferences.length === 0) {
@@ -994,6 +1093,11 @@ async function preloadFileReferences(
     isCacheCurrent: () => cache === assetLoadCache,
   });
   const { appService } = deps;
+  addNeededFiles(
+    deps,
+    assetUse,
+    getUniqueFileIdsFromReferences(fileReferences),
+  );
   const { missingFileReferences } = selectFileReferencesForAssetLoad(
     deps,
     fileReferences,
@@ -1011,7 +1115,6 @@ async function preloadFileReferences(
   const pendingLoadPromises = pendingFileIds
     .map((fileId) => cache.pendingFileLoads.get(fileId))
     .filter(Boolean);
-  const newFileIds = getUniqueFileIdsFromReferences(missingFileReferences);
 
   try {
     if (shouldShowLoading) {
@@ -1019,27 +1122,15 @@ async function preloadFileReferences(
     }
 
     if (missingFileReferences.length > 0) {
-      const nextLoadPromise = (async () => {
-        return await loadMissingAssetReferences(
-          deps,
-          missingFileReferences,
-          resources,
-          {
-            source: "file-references",
-          },
-          reportProgress,
-        );
-      })();
-
-      newFileIds.forEach((fileId) => {
-        cache.pendingFileLoads.set(fileId, nextLoadPromise);
-      });
-
-      await nextLoadPromise.finally(() => {
-        newFileIds.forEach((fileId) => {
-          cache.pendingFileLoads.delete(fileId);
-        });
-      });
+      await startMissingFileLoad(
+        deps,
+        missingFileReferences,
+        resources,
+        {
+          source: "file-references",
+        },
+        reportProgress,
+      );
     }
 
     if (pendingLoadPromises.length > 0) {
@@ -1063,7 +1154,12 @@ async function preloadFileReferences(
   }
 }
 
-async function preloadDirectTransitionScenes(deps, projectData, sceneIds) {
+async function preloadDirectTransitionScenes(
+  deps,
+  projectData,
+  sceneIds,
+  assetUse,
+) {
   const directTargets = Array.from(
     new Set(
       (sceneIds || []).flatMap((sceneId) =>
@@ -1076,12 +1172,17 @@ async function preloadDirectTransitionScenes(deps, projectData, sceneIds) {
     return;
   }
 
-  await loadAssetsForSceneIds(deps, projectData, directTargets, {
+  await loadAssetsForSceneIds(deps, projectData, directTargets, assetUse, {
     showLoading: false,
   });
 }
 
-async function preloadLayoutAssetsByIds(deps, projectData, layoutIds) {
+async function preloadLayoutAssetsByIds(
+  deps,
+  projectData,
+  layoutIds,
+  assetUse,
+) {
   const cache = assetLoadCache;
   const uniqueLayoutIds = Array.from(new Set(layoutIds || [])).filter(
     (layoutId) => Boolean(projectData?.resources?.layouts?.[layoutId]),
@@ -1092,6 +1193,11 @@ async function preloadLayoutAssetsByIds(deps, projectData, layoutIds) {
   }
 
   const fileReferences = extractFileIdsForLayouts(projectData, uniqueLayoutIds);
+  addNeededFiles(
+    deps,
+    assetUse,
+    getUniqueFileIdsFromReferences(fileReferences),
+  );
   const { missingFileReferences } = selectFileReferencesForAssetLoad(
     deps,
     fileReferences,
@@ -1108,29 +1214,16 @@ async function preloadLayoutAssetsByIds(deps, projectData, layoutIds) {
   const pendingLoadPromises = pendingFileIds
     .map((fileId) => cache.pendingFileLoads.get(fileId))
     .filter(Boolean);
-  const newFileIds = getUniqueFileIdsFromReferences(missingFileReferences);
   if (missingFileReferences.length > 0) {
-    const nextLoadPromise = (async () => {
-      return await loadMissingAssetReferences(
-        deps,
-        missingFileReferences,
-        projectData.resources,
-        {
-          source: "layout",
-          layoutIds: uniqueLayoutIds,
-        },
-      );
-    })();
-
-    newFileIds.forEach((fileId) => {
-      cache.pendingFileLoads.set(fileId, nextLoadPromise);
-    });
-
-    await nextLoadPromise.finally(() => {
-      newFileIds.forEach((fileId) => {
-        cache.pendingFileLoads.delete(fileId);
-      });
-    });
+    await startMissingFileLoad(
+      deps,
+      missingFileReferences,
+      projectData.resources,
+      {
+        source: "layout",
+        layoutIds: uniqueLayoutIds,
+      },
+    );
   }
 
   if (pendingLoadPromises.length > 0) {
@@ -1139,7 +1232,7 @@ async function preloadLayoutAssetsByIds(deps, projectData, layoutIds) {
 }
 
 const createBeforeHandleActionsHook = (deps) => {
-  return async (actions, eventContext) => {
+  const prepareActions = async (actions, eventContext, assetUse) => {
     const projectData = selectProjectDataWithCurrentAudioEffects(deps);
     const { eventData, preparedActions, resolvedActions } =
       await prepareRuntimeInteractionExecution({
@@ -1157,7 +1250,7 @@ const createBeforeHandleActionsHook = (deps) => {
     );
 
     if (layoutIds.length > 0) {
-      await preloadLayoutAssetsByIds(deps, projectData, layoutIds);
+      await preloadLayoutAssetsByIds(deps, projectData, layoutIds, assetUse);
     }
 
     const transitionSceneIds = Array.from(
@@ -1176,11 +1269,35 @@ const createBeforeHandleActionsHook = (deps) => {
       return preparedActions;
     }
 
-    await loadAssetsForSceneIds(deps, projectData, transitionSceneIds, {
-      showLoading: false,
-    });
-    await preloadDirectTransitionScenes(deps, projectData, transitionSceneIds);
+    await loadAssetsForSceneIds(
+      deps,
+      projectData,
+      transitionSceneIds,
+      assetUse,
+      {
+        showLoading: false,
+      },
+    );
+    await preloadDirectTransitionScenes(
+      deps,
+      projectData,
+      transitionSceneIds,
+      assetUse,
+    );
     return preparedActions;
+  };
+
+  return async (actions, eventContext) => {
+    const cache = assetLoadCache;
+    const assetUse = startAssetUse(deps);
+    try {
+      return await prepareActions(actions, eventContext, assetUse);
+    } finally {
+      // Only now, so a render that is under way does not end it.
+      if (assetUse.fileIds.size > 0) {
+        cache.playedAssetUses.push(assetUse);
+      }
+    }
   };
 };
 
@@ -1418,6 +1535,7 @@ const prepareTemporaryPresentationProjectData = async (
   projectData,
   selection,
   temporaryState,
+  assetUse,
 ) => {
   if (!hasTemporaryPresentationState(temporaryState)) {
     return projectData;
@@ -1426,6 +1544,7 @@ const prepareTemporaryPresentationProjectData = async (
   await preloadFileReferences(
     deps,
     extractFileIdsForValue(projectData, temporaryState.presentationState),
+    assetUse,
     {
       resources: projectData?.resources,
       showLoading: false,
@@ -1442,9 +1561,18 @@ const prepareTemporaryPresentationProjectData = async (
   );
 };
 
-export const renderSceneEditorState = async (deps, payload = {}) => {
+// `assetUse` belongs to a caller that loaded the scene's files. Without it the
+// scene is the one already loaded, and what that needs stays needed.
+export const renderSceneEditorState = async (deps, payload = {}, assetUse) => {
   const { store, graphicsService, refs } = deps;
   const cache = assetLoadCache;
+  if (!assetUse) {
+    return await runWithCanvasAssetUse(
+      deps,
+      (ownAssetUse) => renderSceneEditorState(deps, payload, ownAssetUse),
+      cache.canvasAssetUse?.fileIds,
+    );
+  }
   const isCurrent = createAssetLoadSessionGuard({
     projectService: deps.projectService,
     canvas: getCurrentCanvasRoot(refs),
@@ -1557,6 +1685,7 @@ export const renderSceneEditorState = async (deps, payload = {}) => {
     }
   };
   const engineInitStartedAt = shouldMeasure ? getDebugNow() : 0;
+  const playedAssetUses = [...cache.playedAssetUses];
   initializeSelectedLineEngine(projectData);
   const engineInitDurationMs = shouldMeasure
     ? getDebugDurationMs(engineInitStartedAt)
@@ -1579,6 +1708,7 @@ export const renderSceneEditorState = async (deps, payload = {}) => {
     projectData,
     selection,
     temporaryPresentationState,
+    assetUse,
   );
   renderProjectData = createProjectDataWithBackgroundTransformEditor(
     renderProjectData,
@@ -1648,6 +1778,7 @@ export const renderSceneEditorState = async (deps, payload = {}) => {
   await preloadFileReferences(
     deps,
     extractFileIdsFromRenderState(currentRenderState),
+    assetUse,
     {
       resources: renderProjectData?.resources,
       showLoading: false,
@@ -1742,6 +1873,7 @@ export const renderSceneEditorState = async (deps, payload = {}) => {
       drawnRenderState = currentRenderState;
     }
   }
+  if (isCurrent()) keepCanvasAssetUse(deps, assetUse, playedAssetUses);
 
   const nextLineConfigStartedAt = shouldMeasure ? getDebugNow() : 0;
   graphicsService.engineHandleActions(
@@ -2072,6 +2204,8 @@ export const initializeSceneEditorPage = async (deps) => {
     projectService: deps.projectService,
     isCacheCurrent: () => cache === assetLoadCache,
   });
+  const assetUse = startAssetUse(deps);
+  cache.canvasAssetUse = assetUse;
   setSceneAssetLoading(deps, false);
 
   const projectData = selectProjectDataWithCurrentAudioEffects(deps);
@@ -2102,23 +2236,33 @@ export const initializeSceneEditorPage = async (deps) => {
     canvas: mountedCanvasRoot,
     beforeHandleActions: createBeforeHandleActionsHook(deps),
     onPlaybackError: createCanvasPlaybackErrorHandler(deps),
+    freeUnusedPictures: true,
     width: previewWidth,
     height: previewHeight,
   });
   store.setCanvasAudioPreviewKey?.({ previewKey: undefined });
 
-  await loadAssetsForSceneIds(deps, projectData, initialSceneIds, {
+  await loadAssetsForSceneIds(deps, projectData, initialSceneIds, assetUse, {
     showLoading: false,
     reportProgress: true,
   });
 
   if (!isCurrent() || !mountedCanvasRoot.isConnected) return;
-  void preloadDirectTransitionScenes(deps, initialProjectData, initialSceneIds);
+  void preloadDirectTransitionScenes(
+    deps,
+    initialProjectData,
+    initialSceneIds,
+    assetUse,
+  );
 
-  await renderSceneEditorState(deps, {
-    skipAnimations: true,
-    reportProgress: true,
-  });
+  await renderSceneEditorState(
+    deps,
+    {
+      skipAnimations: true,
+      reportProgress: true,
+    },
+    assetUse,
+  );
   setSceneLoadingProgress(deps, { stage: "scenes" });
   await updateSceneEditorSectionChanges(deps);
   if (!isSceneReplaced()) {
@@ -2151,6 +2295,8 @@ const restoreSceneEditorCanvas = async (deps) => {
     projectService: deps.projectService,
     isCacheCurrent: () => cache === assetLoadCache,
   });
+  const assetUse = startAssetUse(deps);
+  cache.canvasAssetUse = assetUse;
   setSceneAssetLoading(deps, false);
 
   const projectData = selectProjectDataWithCurrentAudioEffects(deps);
@@ -2167,6 +2313,7 @@ const restoreSceneEditorCanvas = async (deps) => {
     canvas: mountedCanvasRoot,
     beforeHandleActions: createBeforeHandleActionsHook(deps),
     onPlaybackError: createCanvasPlaybackErrorHandler(deps),
+    freeUnusedPictures: true,
     width: previewWidth,
     height: previewHeight,
   });
@@ -2174,24 +2321,22 @@ const restoreSceneEditorCanvas = async (deps) => {
 
   const initialSceneIds = extractInitialHybridSceneIds(projectData, sceneId);
 
-  await loadAssetsForSceneIds(deps, projectData, initialSceneIds, {
+  await loadAssetsForSceneIds(deps, projectData, initialSceneIds, assetUse, {
     showLoading: false,
   });
   if (!isCurrent() || !mountedCanvasRoot.isConnected) return;
-  void preloadDirectTransitionScenes(deps, projectData, initialSceneIds);
-  await preloadLayoutAssetsByIds(
+  void preloadDirectTransitionScenes(
     deps,
     projectData,
-    Object.keys(projectData?.resources?.layouts || {}),
+    initialSceneIds,
+    assetUse,
   );
-
-  if (!isCurrent() || !mountedCanvasRoot.isConnected) return;
 
   // The editor's render starts the engine for the current selection. A render
   // queued while the assets loaded may already have painted that line's audio,
   // so the restore starts no engine of its own: a strict one would send the
   // audio's transition as an enter on a node that exists, and fail.
-  await renderSceneEditorState(deps);
+  await renderSceneEditorState(deps, {}, assetUse);
   // The line's presentation state may have changed while the canvas was
   // away, as when a visual's layout was edited. The panels show it.
   render();
@@ -2208,7 +2353,12 @@ export const restoreSceneEditorFromPreview = async (deps) => {
   }
 };
 
-export const renderSceneEditorCanvas = async (deps, payload) => {
+export const renderSceneEditorCanvas = (deps, payload) =>
+  runWithCanvasAssetUse(deps, (assetUse) =>
+    loadAndRenderSceneEditorCanvas(deps, payload, assetUse),
+  );
+
+const loadAndRenderSceneEditorCanvas = async (deps, payload, assetUse) => {
   const { store, render } = deps;
   const timingEnabled = shouldMeasureSceneEditorTiming();
   const canvasStartedAt = timingEnabled ? getDebugNow() : 0;
@@ -2292,7 +2442,7 @@ export const renderSceneEditorCanvas = async (deps, payload) => {
     : undefined;
 
   const sceneAssetLoadStartedAt = shouldMeasure ? getDebugNow() : 0;
-  await loadAssetsForSceneIds(deps, projectData, sceneIdsToLoad, {
+  await loadAssetsForSceneIds(deps, projectData, sceneIdsToLoad, assetUse, {
     showLoading: false,
   });
   // Leaving the page, or the project, while the assets load removes the
@@ -2310,13 +2460,22 @@ export const renderSceneEditorCanvas = async (deps, payload) => {
   const sceneAssetLoadDurationMs = shouldMeasure
     ? getDebugDurationMs(sceneAssetLoadStartedAt)
     : undefined;
-  void preloadDirectTransitionScenes(deps, projectData, sceneIdsToLoad);
+  void preloadDirectTransitionScenes(
+    deps,
+    projectData,
+    sceneIdsToLoad,
+    assetUse,
+  );
 
   const renderSceneStateStartedAt = shouldMeasure ? getDebugNow() : 0;
-  await renderSceneEditorState(deps, {
-    ...payload,
-    syncCommittedSectionChanges: true,
-  });
+  await renderSceneEditorState(
+    deps,
+    {
+      ...payload,
+      syncCommittedSectionChanges: true,
+    },
+    assetUse,
+  );
   const renderSceneStateDurationMs = shouldMeasure
     ? getDebugDurationMs(renderSceneStateStartedAt)
     : undefined;

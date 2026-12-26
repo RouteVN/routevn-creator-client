@@ -657,6 +657,7 @@ export const loadLayoutEditorAssets = async ({
   clearCachedFileContent,
   cacheFileContent,
   hasLoadedAsset,
+  getFreedAssetSource,
   fileReferences,
   fontsItems,
 } = {}) => {
@@ -685,6 +686,11 @@ export const loadLayoutEditorAssets = async ({
           fontWeightDescriptor: fontAssetMetadata?.fontWeightDescriptor,
           url: undefined,
         };
+      }
+
+      const freedSource = getFreedAssetSource?.(fileId);
+      if (freedSource) {
+        return { fileId, freedSource };
       }
 
       const cachedUrl = selectCachedFileContent?.({ fileId: cacheKey });
@@ -726,6 +732,10 @@ export const loadLayoutEditorAssets = async ({
     }
     const assetEntry = result.value;
     if (assetEntry.alreadyLoaded) {
+      continue;
+    }
+    if (assetEntry.freedSource) {
+      assets[assetEntry.fileId] = assetEntry.freedSource;
       continue;
     }
 

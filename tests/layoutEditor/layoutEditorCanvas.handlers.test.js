@@ -248,6 +248,7 @@ const createDeps = ({ selectedItemId } = {}) => {
       waitUntilReady: vi.fn(),
       hasLoadedAsset: vi.fn(() => true),
       loadAssets: vi.fn(),
+      setNeededAssets: vi.fn(),
     },
     projectService: {
       ensureRepository: vi.fn(),
@@ -1205,6 +1206,60 @@ describe("layoutEditorCanvas pointer selection", () => {
     expect(deps.store.selectHoveredSelection()).toMatchObject({
       itemId: "parent",
       occurrenceId: "parent",
+    });
+  });
+
+  it("says which pictures the canvas needs before it loads and draws them", async () => {
+    const deps = createDeps();
+    const calls = [];
+    deps.graphicsService.setNeededAssets.mockImplementation((payload) =>
+      calls.push(["needed", payload]),
+    );
+    deps.graphicsService.loadAssets.mockImplementation(async () =>
+      calls.push(["load"]),
+    );
+    deps.graphicsService.render.mockImplementation(() => calls.push(["draw"]));
+    deps.store.setGraphicsReady({ value: true });
+    deps.projectService.getRepositoryState.mockReturnValue({
+      layouts: { items: {} },
+      images: {
+        items: {
+          "image-1": { id: "image-1", type: "image", fileId: "file-1" },
+        },
+      },
+      textStyles: { items: {} },
+      colors: { items: {} },
+      fonts: { items: {} },
+    });
+    const layoutState = {
+      id: "layout-1",
+      layoutType: "general",
+      elements: {
+        items: {
+          picture: {
+            id: "picture",
+            type: "sprite",
+            name: "Picture",
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+            imageId: "image-1",
+          },
+        },
+        tree: [{ id: "picture" }],
+      },
+    };
+
+    await handleOnUpdate(deps, {
+      oldProps: deps.props,
+      newProps: { ...deps.props, layoutState },
+    });
+
+    expect(calls.map(([name]) => name)).toEqual(["needed", "load", "draw"]);
+    expect(calls[0][1]).toEqual({
+      owner: "layout-editor-render",
+      fileIds: ["file-1"],
     });
   });
 

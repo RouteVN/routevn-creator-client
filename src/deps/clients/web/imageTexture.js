@@ -1,6 +1,7 @@
 import { runAsyncOperation } from "../../../internal/asyncOperation.js";
 
 let uploadTextureLimit;
+let rendererTextureLimit;
 
 // Upload pages may not have a renderer yet. Probe once, release the temporary
 // context immediately, and never persist a device capability in project data.
@@ -8,6 +9,9 @@ export const getMaxTextureSize = (canvas) => {
   if (!canvas && uploadTextureLimit) return uploadTextureLimit;
   const target = canvas ?? document.createElement("canvas");
   const gl = target.getContext("webgl2") ?? target.getContext("webgl");
+  // A context that is lost for the moment cannot tell, but the device's limit
+  // is still the one read before. The renderer draws again once it is back.
+  if (gl?.isContextLost() && rendererTextureLimit) return rendererTextureLimit;
   if (!gl || gl.isContextLost()) {
     throw new Error("Unable to determine the device image size limit.");
   }
@@ -16,7 +20,8 @@ export const getMaxTextureSize = (canvas) => {
   if (!Number.isInteger(limit) || limit <= 0) {
     throw new Error("Unable to determine the device image size limit.");
   }
-  if (!canvas) uploadTextureLimit = limit;
+  if (canvas) rendererTextureLimit = limit;
+  else uploadTextureLimit = limit;
   return limit;
 };
 

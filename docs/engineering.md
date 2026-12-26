@@ -2319,6 +2319,61 @@ to check files changed externally during an editing session.
 `node tests/assetLoadFeedback/imageIntegrity.browser.mjs` verifies that a valid,
 decodable image with a mismatched saved hash is omitted in both preview surfaces.
 
+### Freeing Pictures in the Editors
+
+A loaded picture takes its pixels twice: decoded in the web view's memory and as
+a texture on the graphics chip. A 3840x2160 picture takes 32 MB each time. The
+scene editor and the layout editor stay open while an author goes through many
+scenes and pictures, so they start graphics with `freeUnusedPictures: true`. The
+graphics service then frees pictures and videos with
+`RouteGraphics.unloadAssets()` once everything loaded takes more than 128 MB of
+pixels, those used longest ago first. Up to that limit they stay, so going back
+to a scene is quick. A freed one counts as not loaded and is loaded again when
+it is needed. It is not checked against the device's image size limit again.
+
+Freeing takes its turn in the asset load queue, and one turn always follows the
+last load, so what quick changes queued is counted too.
+
+A picture is never freed, even past the limit, while
+
+- an owner needs it: `setNeededAssets({ owner, fileIds })`
+- the canvas shows it, or an animation may still draw it: everything in the
+  states drawn since the last one that completed. A transition that carries on
+  over several states or loops reports no end, so what it leaves stays until a
+  state without such a transition completes.
+
+`setNeededAssets` comes before the question whether a file is loaded. Asked the
+other way round, the file can be freed between the answer and the drawing.
+
+- The scene editor gives each canvas render its own owner, for the current scene
+  and the scenes linked ahead. It ends when the next render has drawn, so both
+  scenes stay while one replaces the other. A load has an owner until those
+  waiting for it can see that it is done, and a click in the canvas has one for
+  the scenes and layouts it opens, until the canvas is rendered again.
+- The layout editor's canvas names the files of its latest render, and loads
+  with `onlyWhileNeeded: true`: a picture that was replaced before its turn came
+  is left out, so it does not hold up the one that replaced it. For a picture
+  that came as a blob, as in the web app, it first asks
+  `getFreedAssetSource(fileId)` instead of reading the file from storage and
+  checking it again. The files of the pictures freed last stay for this, up to
+  32 MB.
+- After the full-screen preview the scene editor loads what it loads when it
+  opens. It does not load every layout of the project. A click that opens a
+  layout loads that layout first.
+
+Graphics started without the option free nothing until they end. The other pages
+and the full-screen preview load files ahead without saying so.
+
+The limit counts loaded pictures. It does not split up one scene: a scene that
+needs more than the limit is loaded whole. When one file of a group fails, the
+others of the group still count as loaded, so trying each file again names only
+the damaged ones.
+
+`bun run test:graphics-picture-memory` shows many pictures through the real Route
+Graphics and checks how many stay loaded, that each is drawn, and that a running
+transition and a second canvas keep theirs. It also queues many changes at once
+and checks that only the last picture is loaded and drawn.
+
 ### Fullscreen Preview Scene Loading
 
 Fullscreen preview starts with the lines and pictures of the scene it opens on
@@ -2573,6 +2628,10 @@ asked for later. A state asked for meanwhile is kept and only the last one is
 drawn afterwards. `renderComplete` is ignored meanwhile, so the empty stage does
 not count as a finished line. A failure goes to `onRenderError`.
 
+A picture can also be asked for while the context is lost. A lost context cannot
+tell the device's image size limit, so the one it told before is used, the
+picture is loaded and drawn as usual, and the recovery then shows it.
+
 `bun run test:graphics-context-loss` draws two pictures and a text through the
 real service, loses the context, and checks that all three are back. In
 Chromium it uses `WEBGL_lose_context` and closes the decoded pictures. In
@@ -2587,4 +2646,5 @@ like this, the graphics service empties the stage at once and then recovers
 as above. It does so once: a state that still fails after the pictures were
 loaded again goes to `onRenderError`, and the next failing draw is thrown to
 its caller. A successful draw allows the recovery again. The same test frees
-both pictures under the canvas and checks that they are drawn again.
+both pictures under the canvas and checks that they are drawn again, and loads a
+picture while the context is lost and checks that it shows afterwards.
