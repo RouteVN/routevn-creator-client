@@ -122,10 +122,10 @@ describe("android file picker", () => {
     });
 
     expect(file.name).toBe("hello.txt");
+    expect(deletedRequests).toEqual([expect.stringMatching(/^picker-.+/)]);
     expect(fetchedUrls).toEqual([
-      "https://appassets.androidplatform.net/android-files/picker/picker-1/files/file-0",
+      `https://appassets.androidplatform.net/android-files/picker/${deletedRequests[0]}/files/file-0`,
     ]);
-    expect(deletedRequests).toEqual(["picker-1"]);
   });
 
   it("opens the native save picker when no bytes are supplied", async () => {
@@ -152,9 +152,10 @@ describe("android file picker", () => {
 
     expect(selectedUri).toBe("content://exports/project_version.zip");
     expect(savePayload).toEqual({
-      requestId: "save-1",
+      requestId: expect.stringMatching(/^save-.+/),
       filename: "project_version.zip",
       mimeType: "application/zip",
+      context: JSON.stringify({ kind: "save" }),
     });
   });
 
@@ -188,10 +189,11 @@ describe("android file picker", () => {
       name: "Exports",
     });
     expect(folderPayload).toEqual({
-      requestId: "folder-1",
+      requestId: expect.stringMatching(/^folder-.+/),
       title: "Select Export Folder",
       writable: true,
       startInDocuments: false,
+      context: JSON.stringify({ kind: "folder" }),
     });
   });
 
@@ -252,7 +254,11 @@ describe("android file picker", () => {
       }),
     ).resolves.toEqual(archive);
     expect(payloads).toEqual([
-      { requestId: "archive-1", title: "Select Project Zip File" },
+      {
+        requestId: expect.stringMatching(/^archive-.+/),
+        title: "Select Project Zip File",
+        context: JSON.stringify({ kind: "archive" }),
+      },
     ]);
   });
 

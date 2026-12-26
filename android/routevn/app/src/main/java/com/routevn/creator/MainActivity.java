@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.provider.MediaStore;
@@ -204,6 +205,7 @@ public class MainActivity extends Activity {
     private String pendingAndroidSaveFilePickerRequestId;
     private String pendingAndroidFolderPickerRequestId;
     private String pendingAndroidArchivePickerRequestId;
+    private final PickerRequests pickerRequests = new PickerRequests();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService bridgeExecutor =
         Executors.newSingleThreadExecutor();
@@ -239,6 +241,9 @@ public class MainActivity extends Activity {
         splashScreen.setKeepOnScreenCondition(() -> !splashReady);
 
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            restorePickerRequests(savedInstanceState);
+        }
         applyPhonePortraitLock();
         publisherBuilds = new PublisherBuilds(new File(getCacheDir(), "publisher-builds"));
 
@@ -905,6 +910,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         appResumed = true;
+        pickerRequests.activityInFront();
         if (webViewRecoveryPending) {
             webViewRecoveryPending = false;
             configureWebView();
@@ -936,6 +942,29 @@ public class MainActivity extends Activity {
                 null
             );
         }
+    }
+
+    // Android can destroy this activity, or end the whole process, while a
+    // picker is in front, and still delivers the picker's result to the
+    // activity that replaces this one. That activity needs to know the request.
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        pickerRequests.save(outState);
+        outState.putString("filePickerRequestId", pendingAndroidFilePickerRequestId);
+        outState.putBoolean("filePickerMultiple", pendingAndroidFilePickerMultiple);
+        outState.putString("saveFilePickerRequestId", pendingAndroidSaveFilePickerRequestId);
+        outState.putString("folderPickerRequestId", pendingAndroidFolderPickerRequestId);
+        outState.putString("archivePickerRequestId", pendingAndroidArchivePickerRequestId);
+    }
+
+    private void restorePickerRequests(Bundle savedInstanceState) {
+        pickerRequests.restore(savedInstanceState);
+        pendingAndroidFilePickerRequestId = savedInstanceState.getString("filePickerRequestId");
+        pendingAndroidFilePickerMultiple = savedInstanceState.getBoolean("filePickerMultiple");
+        pendingAndroidSaveFilePickerRequestId = savedInstanceState.getString("saveFilePickerRequestId");
+        pendingAndroidFolderPickerRequestId = savedInstanceState.getString("folderPickerRequestId");
+        pendingAndroidArchivePickerRequestId = savedInstanceState.getString("archivePickerRequestId");
     }
 
     @Override
@@ -1019,6 +1048,7 @@ public class MainActivity extends Activity {
         deadView.destroy();
         webView = null;
         fileChooserCallback = null;
+        pickerRequests.pageLost();
 
         RuntimeException loss = didCrash
             ? new WebViewRendererCrashedException()
@@ -1541,6 +1571,8 @@ public class MainActivity extends Activity {
                 return bridge.exportProjectZip(payloadJson);
             case "deletePickerRequest":
                 return bridge.deletePickerRequest(payloadJson);
+            case "takeInterruptedPick":
+                return bridgeSuccess(takeInterruptedPick());
             default:
                 throw new IllegalArgumentException(
                     "Unsupported Android bridge method."
@@ -1920,7 +1952,10 @@ public class MainActivity extends Activity {
             try {
                 JSONObject payload = new JSONObject(payloadJson);
                 return bridgeSuccess(
-                    discardPendingSaveDocumentUri(payload.getString("uri"))
+                    discardPendingSaveDocumentUri(
+                        payload.getString("uri"),
+                        payload.optBoolean("onlyIfEmpty", false)
+                    )
                 );
             } catch (Exception error) {
                 return bridgeFailure(error);
@@ -1945,9 +1980,10 @@ public class MainActivity extends Activity {
                 boolean multiple = payload.optBoolean("multiple", false);
                 String accept = payload.optString("accept", "");
 
-                runOnUiThread(() ->
-                    launchAndroidFilePicker(requestId, multiple, accept, payload.optString("source", "files"))
-                );
+                runOnUiThread(() -> {
+                    pickerRequests.opened(requestId, payload.optString("context"));
+                    launchAndroidFilePicker(requestId, multiple, accept, payload.optString("source", "files"));
+                });
                 return bridgeSuccess(true);
             } catch (Exception error) {
                 return bridgeFailure(error);
@@ -1964,9 +2000,10 @@ public class MainActivity extends Activity {
                     "application/octet-stream"
                 );
 
-                runOnUiThread(() ->
-                    launchAndroidSaveFilePicker(requestId, filename, mimeType)
-                );
+                runOnUiThread(() -> {
+                    pickerRequests.opened(requestId, payload.optString("context"));
+                    launchAndroidSaveFilePicker(requestId, filename, mimeType);
+                });
                 return bridgeSuccess(true);
             } catch (Exception error) {
                 return bridgeFailure(error);
@@ -1980,7 +2017,10 @@ public class MainActivity extends Activity {
                 boolean writable = payload.optBoolean("writable", false);
                 boolean startInDocuments = payload.optBoolean("startInDocuments", false);
 
-                runOnUiThread(() -> launchAndroidFolderPicker(requestId, writable, startInDocuments));
+                runOnUiThread(() -> {
+                    pickerRequests.opened(requestId, payload.optString("context"));
+                    launchAndroidFolderPicker(requestId, writable, startInDocuments);
+                });
                 return bridgeSuccess(true);
             } catch (Exception error) {
                 return bridgeFailure(error);
@@ -1992,7 +2032,10 @@ public class MainActivity extends Activity {
                 JSONObject payload = new JSONObject(payloadJson);
                 String requestId = safePathSegment(payload.getString("requestId"));
 
-                runOnUiThread(() -> launchAndroidArchivePicker(requestId));
+                runOnUiThread(() -> {
+                    pickerRequests.opened(requestId, payload.optString("context"));
+                    launchAndroidArchivePicker(requestId);
+                });
                 return bridgeSuccess(true);
             } catch (Exception error) {
                 return bridgeFailure(error);
@@ -4015,7 +4058,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    private boolean discardPendingSaveDocumentUri(String uriString) {
+    // `onlyIfEmpty` is for an export that never started: the user may have
+    // picked an existing file, which must then stay as it is.
+    private boolean discardPendingSaveDocumentUri(String uriString, boolean onlyIfEmpty) {
         String normalizedUri = uriString == null ? "" : uriString.trim();
         if (normalizedUri.isEmpty()) {
             throw new IllegalArgumentException("Save location is required.");
@@ -4025,6 +4070,9 @@ public class MainActivity extends Activity {
         if (!claimPendingSaveDocument(uri)) {
             return false;
         }
+        if (onlyIfEmpty && !isEmptyDocument(uri)) {
+            return false;
+        }
         if (!deletePublishedUri(uri)) {
             throw new IllegalStateException(
                 "The unused save file could not be removed. " +
@@ -4032,6 +4080,16 @@ public class MainActivity extends Activity {
             );
         }
         return true;
+    }
+
+    // False when the size is unknown.
+    private boolean isEmptyDocument(Uri uri) {
+        try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r")) {
+            return file != null && file.getStatSize() == 0;
+        } catch (Exception error) {
+            Log.w(TAG, "Failed to read the size of a save file.", error);
+            return false;
+        }
     }
 
     private void cleanupPendingSaveDocuments() {
@@ -5178,13 +5236,41 @@ public class MainActivity extends Activity {
         return normalizedPath;
     }
 
+    // A picker opened by a page that is gone has closed by the time another page
+    // can ask for one, so it does not count, even if its answer never came.
+    private boolean isPickerOpen(String pendingRequestId) {
+        return pendingRequestId != null && !pickerRequests.hasOutlivedPage(pendingRequestId);
+    }
+
+    // The picker that was in front when Android ended the previous page, with
+    // its answer once there is one, or null. Each page asks once as it starts,
+    // before it can open a picker, so any other copied picks are left over from
+    // pages that never read them.
+    private JSONObject takeInterruptedPick() {
+        JSONObject pick = pickerRequests.take();
+        File[] copiedPicks = new File(getFilesDir(), "picker").listFiles();
+        if (copiedPicks != null) {
+            for (File copiedPick : copiedPicks) {
+                if (pick != null && copiedPick.getName().equals(pick.optString("requestId"))) {
+                    continue;
+                }
+                try {
+                    deleteRecursively(copiedPick);
+                } catch (Exception error) {
+                    Log.w(TAG, "Failed to clean up copied picker files.", error);
+                }
+            }
+        }
+        return pick;
+    }
+
     private void launchAndroidFilePicker(
         String requestId,
         boolean multiple,
         String accept,
         String source
     ) {
-        if (pendingAndroidFilePickerRequestId != null) {
+        if (isPickerOpen(pendingAndroidFilePickerRequestId)) {
             sendAndroidFilePickerError(
                 requestId,
                 "Another file picker is already open."
@@ -5298,7 +5384,7 @@ public class MainActivity extends Activity {
         String filename,
         String mimeType
     ) {
-        if (pendingAndroidSaveFilePickerRequestId != null) {
+        if (isPickerOpen(pendingAndroidSaveFilePickerRequestId)) {
             sendAndroidSaveFilePickerError(
                 requestId,
                 "Another save dialog is already open."
@@ -5388,7 +5474,7 @@ public class MainActivity extends Activity {
     }
 
     private void launchAndroidFolderPicker(String requestId, boolean writable, boolean startInDocuments) {
-        if (pendingAndroidFolderPickerRequestId != null) {
+        if (isPickerOpen(pendingAndroidFolderPickerRequestId)) {
             sendAndroidFolderPickerError(
                 requestId,
                 "Another folder picker is already open."
@@ -5459,7 +5545,7 @@ public class MainActivity extends Activity {
     }
 
     private void launchAndroidArchivePicker(String requestId) {
-        if (pendingAndroidArchivePickerRequestId != null) {
+        if (isPickerOpen(pendingAndroidArchivePickerRequestId)) {
             sendAndroidArchivePickerError(
                 requestId,
                 "Another archive picker is already open."
@@ -6224,15 +6310,27 @@ public class MainActivity extends Activity {
     }
 
     private void sendAndroidFilePickerResult(JSONObject result) {
-        if (webView == null) {
+        sendPickerResult("__routeVNAndroidFilePickerResult", result);
+    }
+
+    // Sends a picker's answer to the page that asked, or keeps it for the next
+    // page if that one is gone. The script does not run if the renderer has died
+    // and Android has not said so yet, so only its reply counts as delivered.
+    private void sendPickerResult(String callback, JSONObject result) {
+        if (pickerRequests.answered(result) || webView == null) {
             return;
         }
 
         webView.evaluateJavascript(
-            "(function(result){if(window.__routeVNAndroidFilePickerResult){window.__routeVNAndroidFilePickerResult(result);}})(" +
+            "(function(result){if(!window." + callback + "){return false;}" +
+            "window." + callback + "(result);return true;})(" +
             result.toString() +
             ");",
-            null
+            reply -> {
+                if ("true".equals(reply)) {
+                    pickerRequests.delivered(result.optString("requestId"));
+                }
+            }
         );
     }
 
@@ -6250,16 +6348,7 @@ public class MainActivity extends Activity {
     }
 
     private void sendAndroidSaveFilePickerResult(JSONObject result) {
-        if (webView == null) {
-            return;
-        }
-
-        webView.evaluateJavascript(
-            "(function(result){if(window.__routeVNAndroidSaveFileResult){window.__routeVNAndroidSaveFileResult(result);}})(" +
-            result.toString() +
-            ");",
-            null
-        );
+        sendPickerResult("__routeVNAndroidSaveFileResult", result);
     }
 
     private void sendAndroidFolderPickerError(String requestId, String message) {
@@ -6276,16 +6365,7 @@ public class MainActivity extends Activity {
     }
 
     private void sendAndroidFolderPickerResult(JSONObject result) {
-        if (webView == null) {
-            return;
-        }
-
-        webView.evaluateJavascript(
-            "(function(result){if(window.__routeVNAndroidFolderPickerResult){window.__routeVNAndroidFolderPickerResult(result);}})(" +
-            result.toString() +
-            ");",
-            null
-        );
+        sendPickerResult("__routeVNAndroidFolderPickerResult", result);
     }
 
     private void sendAndroidArchivePickerError(String requestId, String message) {
@@ -6302,16 +6382,7 @@ public class MainActivity extends Activity {
     }
 
     private void sendAndroidArchivePickerResult(JSONObject result) {
-        if (webView == null) {
-            return;
-        }
-
-        webView.evaluateJavascript(
-            "(function(result){if(window.__routeVNAndroidArchivePickerResult){window.__routeVNAndroidArchivePickerResult(result);}})(" +
-            result.toString() +
-            ");",
-            null
-        );
+        sendPickerResult("__routeVNAndroidArchivePickerResult", result);
     }
 
     private void sendAndroidProjectExportError(

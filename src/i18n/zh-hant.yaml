@@ -367,6 +367,7 @@ appPage:
   filePickerSourceTitle: "選擇來源"
   filePickerGallery: "相簿"
   filePickerFiles: "檔案"
+  pickInterrupted: "選擇時 RouteVN Creator 重新啟動，因此遺失了你選擇的內容。請再試一次。"
   pressEscapeAgainFullscreen: "快速按兩次 Esc 鍵即可離開全螢幕"
   failedExitFullscreen: "無法離開全螢幕。請使用視窗控制按鈕。"
   audioUnavailable: "此裝置目前無法使用音訊。"

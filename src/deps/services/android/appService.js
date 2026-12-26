@@ -315,7 +315,7 @@ export const createAppService = (params) => {
 
     selectFiles: async ({ options, multiple, filePicker }) => {
       let source = "files";
-      if (isMediaPickerRequest(options)) {
+      if (!options.interruptedPick && isMediaPickerRequest(options)) {
         const copy = appService.getAppCopy();
         const result = await globalUI.showFormDialog({
           size: "sm",
@@ -432,8 +432,36 @@ export const createAppService = (params) => {
     }
   };
 
+  // The picker that was open when Android ended the previous page.
+  let { interruptedPick } = params;
+
   return {
     ...appService,
+
+    // Hands the interrupted pick, once, to the page that can carry on with it:
+    // one that made a pick of this type at the route that is open now, so the
+    // pick cannot reach another project or character.
+    takeInterruptedPick(type) {
+      const pick = interruptedPick;
+      if (
+        pick?.resume?.type !== type ||
+        pick.routeStack?.at(-1) !== params.router.stack.at(-1)
+      ) {
+        return undefined;
+      }
+
+      interruptedPick = undefined;
+      return pick;
+    },
+
+    // Drops the interrupted pick if no page carried on with it. Resolves to
+    // whether that lost something the user had chosen.
+    async discardInterruptedPick() {
+      const pick = interruptedPick;
+      interruptedPick = undefined;
+      return pick ? pick.discard() : false;
+    },
+
     initializeBackup: backup.initialize,
     getBackupStatus: backup.getStatus,
     subscribeBackup: backup.subscribe,

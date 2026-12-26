@@ -54,6 +54,8 @@ import {
   importProjectFromUrl,
   pickImportDestinationFolder,
   pickProjectArchive,
+  PROJECT_IMPORT_PICK_TYPE,
+  resumeProjectImport,
 } from "./support/projectImportFlows.js";
 import {
   getInlineStartX,
@@ -115,6 +117,10 @@ const loadCloudProjects = async ({
 
 export const handleAfterMount = async (deps) => {
   const { appService, apiService, store, render, locale } = deps;
+  // Taken while the page mounts: the app drops a pick no page has taken by then.
+  const interruptedImportPick = appService.takeInterruptedPick?.(
+    PROJECT_IMPORT_PICK_TYPE,
+  );
   const activeLocale = await activateAppLocale({
     appService,
     localeService: locale,
@@ -159,6 +165,9 @@ export const handleAfterMount = async (deps) => {
   }
   await cloudProjectsPromise;
   render();
+  if (interruptedImportPick) {
+    await resumeProjectImport(deps, interruptedImportPick);
+  }
   await reconnectProjectFolder(deps);
 };
 

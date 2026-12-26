@@ -363,6 +363,7 @@ appPage:
   filePickerSourceTitle: "اختيار المصدر"
   filePickerGallery: "معرض الصور"
   filePickerFiles: "أداة اختيار الملفات"
+  pickInterrupted: "اضطر RouteVN Creator إلى إعادة التشغيل أثناء الاختيار، ففُقد ما اخترته. يُرجى المحاولة مرة أخرى."
   pressEscapeAgainFullscreen: "اضغط على Esc مرتين بسرعة للخروج من وضع ملء الشاشة"
   failedExitFullscreen: "تعذّر الخروج من وضع ملء الشاشة. يُرجى استخدام أزرار التحكم في النافذة."
   audioUnavailable: "الصوت غير متاح على هذا الجهاز حاليًا."

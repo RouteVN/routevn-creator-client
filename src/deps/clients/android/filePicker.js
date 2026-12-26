@@ -1,4 +1,5 @@
 import { callAndroidBridge, uint8ArrayToBase64 } from "./bridge.js";
+import { generatePrefixedId } from "../../../internal/id.js";
 
 const ANDROID_FILE_PICKER_INPUT_ID = "routevnAndroidFilePickerInput";
 const ANDROID_FILE_PICKER_CALLBACK = "__routeVNAndroidFilePickerResult";
@@ -6,10 +7,6 @@ const ANDROID_SAVE_FILE_PICKER_CALLBACK = "__routeVNAndroidSaveFileResult";
 const ANDROID_FOLDER_PICKER_CALLBACK = "__routeVNAndroidFolderPickerResult";
 const ANDROID_ARCHIVE_PICKER_CALLBACK = "__routeVNAndroidArchivePickerResult";
 
-let nextAndroidFilePickerRequestId = 1;
-let nextAndroidSaveFilePickerRequestId = 1;
-let nextAndroidFolderPickerRequestId = 1;
-let nextAndroidArchivePickerRequestId = 1;
 const pendingAndroidFilePickers = new Map();
 const pendingAndroidSaveFilePickers = new Map();
 const pendingAndroidFolderPickers = new Map();
@@ -151,30 +148,6 @@ const clonePickedFiles = async (files) => {
   return clonedFiles;
 };
 
-const createAndroidFilePickerRequestId = () => {
-  const requestId = `picker-${nextAndroidFilePickerRequestId}`;
-  nextAndroidFilePickerRequestId += 1;
-  return requestId;
-};
-
-const createAndroidSaveFilePickerRequestId = () => {
-  const requestId = `save-${nextAndroidSaveFilePickerRequestId}`;
-  nextAndroidSaveFilePickerRequestId += 1;
-  return requestId;
-};
-
-const createAndroidFolderPickerRequestId = () => {
-  const requestId = `folder-${nextAndroidFolderPickerRequestId}`;
-  nextAndroidFolderPickerRequestId += 1;
-  return requestId;
-};
-
-const createAndroidArchivePickerRequestId = () => {
-  const requestId = `archive-${nextAndroidArchivePickerRequestId}`;
-  nextAndroidArchivePickerRequestId += 1;
-  return requestId;
-};
-
 const resolveSaveFilename = (options = {}) => {
   return options.defaultPath || options.filename || "download";
 };
@@ -263,8 +236,9 @@ const ensureAndroidArchivePickerCallback = () => {
   };
 };
 
-const requestNativeAndroidFilePicker = (options = {}) => {
-  const requestId = createAndroidFilePickerRequestId();
+const requestNativeAndroidFilePicker = (options, context) => {
+  // A request can outlive its page, so its ID must not repeat on the next one.
+  const requestId = generatePrefixedId("picker-");
   ensureAndroidFilePickerCallback();
 
   return new Promise((resolve, reject) => {
@@ -276,6 +250,7 @@ const requestNativeAndroidFilePicker = (options = {}) => {
         multiple: options.multiple ?? false,
         accept: resolveAccept(options),
         source: options.source ?? "files",
+        context,
       }),
     ).catch((error) => {
       pendingAndroidFilePickers.delete(requestId);
@@ -284,12 +259,12 @@ const requestNativeAndroidFilePicker = (options = {}) => {
   });
 };
 
-const requestNativeAndroidFolderPicker = (options = {}) => {
+const requestNativeAndroidFolderPicker = (options, context) => {
   if (isVtMode()) {
     return Promise.resolve(null);
   }
 
-  const requestId = createAndroidFolderPickerRequestId();
+  const requestId = generatePrefixedId("folder-");
   ensureAndroidFolderPickerCallback();
 
   return new Promise((resolve, reject) => {
@@ -301,6 +276,7 @@ const requestNativeAndroidFolderPicker = (options = {}) => {
         title: options.title || "Select Folder",
         writable: options.writable === true,
         startInDocuments: options.startInDocuments === true,
+        context,
       }),
     ).catch((error) => {
       pendingAndroidFolderPickers.delete(requestId);
@@ -309,12 +285,12 @@ const requestNativeAndroidFolderPicker = (options = {}) => {
   });
 };
 
-const requestNativeAndroidArchivePicker = (options = {}) => {
+const requestNativeAndroidArchivePicker = (options, context) => {
   if (isVtMode()) {
     return Promise.resolve(null);
   }
 
-  const requestId = createAndroidArchivePickerRequestId();
+  const requestId = generatePrefixedId("archive-");
   ensureAndroidArchivePickerCallback();
 
   return new Promise((resolve, reject) => {
@@ -324,6 +300,7 @@ const requestNativeAndroidArchivePicker = (options = {}) => {
       callAndroidBridge("openArchivePicker", {
         requestId,
         title: options.title || "Select Zip File",
+        context,
       }),
     ).catch((error) => {
       pendingAndroidArchivePickers.delete(requestId);
@@ -332,12 +309,12 @@ const requestNativeAndroidArchivePicker = (options = {}) => {
   });
 };
 
-const requestNativeAndroidSaveFilePicker = (options = {}) => {
+const requestNativeAndroidSaveFilePicker = (options, context) => {
   if (isVtMode()) {
     return Promise.resolve(resolveSaveFilename(options));
   }
 
-  const requestId = createAndroidSaveFilePickerRequestId();
+  const requestId = generatePrefixedId("save-");
   ensureAndroidSaveFilePickerCallback();
 
   return new Promise((resolve, reject) => {
@@ -348,6 +325,7 @@ const requestNativeAndroidSaveFilePicker = (options = {}) => {
         requestId,
         filename: resolveSaveFilename(options),
         mimeType: resolveSaveMimeType(options),
+        context,
       }),
     ).catch((error) => {
       pendingAndroidSaveFilePickers.delete(requestId);
@@ -410,10 +388,116 @@ const readNativePickedFiles = async (descriptors) => {
   return files;
 };
 
-const openNativeFilePicker = async (options = {}) => {
-  const descriptors = await requestNativeAndroidFilePicker(options);
+const readFileSelection = async (descriptors, multiple) => {
   const files = await readNativePickedFiles(descriptors);
-  return options.multiple ? files : files[0] || null;
+  return multiple ? files : files[0] || null;
+};
+
+const openNativeFilePicker = async (options, context) => {
+  const descriptors = await requestNativeAndroidFilePicker(options, context);
+  return readFileSelection(descriptors, options.multiple);
+};
+
+const NATIVE_PICKERS = {
+  file: {
+    ensureCallback: ensureAndroidFilePickerCallback,
+    callback: ANDROID_FILE_PICKER_CALLBACK,
+    pending: pendingAndroidFilePickers,
+  },
+  folder: {
+    ensureCallback: ensureAndroidFolderPickerCallback,
+    callback: ANDROID_FOLDER_PICKER_CALLBACK,
+    pending: pendingAndroidFolderPickers,
+  },
+  archive: {
+    ensureCallback: ensureAndroidArchivePickerCallback,
+    callback: ANDROID_ARCHIVE_PICKER_CALLBACK,
+    pending: pendingAndroidArchivePickers,
+  },
+  save: {
+    ensureCallback: ensureAndroidSaveFilePickerCallback,
+    callback: ANDROID_SAVE_FILE_PICKER_CALLBACK,
+    pending: pendingAndroidSaveFilePickers,
+  },
+};
+
+const parsePickerContext = (context) => {
+  try {
+    return JSON.parse(context);
+  } catch {
+    return undefined;
+  }
+};
+
+// Asks for the picker that was open when Android ended the previous page.
+const takeInterruptedPick = async () => {
+  let taken;
+  try {
+    taken = await callAndroidBridge("takeInterruptedPick");
+  } catch {
+    // The bridge is absent in browser-only smoke checks.
+    return undefined;
+  }
+
+  const { kind, multiple, routeStack, resume } =
+    parsePickerContext(taken?.context) ?? {};
+  const picker = NATIVE_PICKERS[kind];
+  if (!picker) {
+    return undefined;
+  }
+
+  // The answer arrives as it would have for the page that is gone: now if the
+  // picker has already closed, otherwise when it does.
+  picker.ensureCallback();
+  const answer = new Promise((resolve, reject) => {
+    picker.pending.set(taken.requestId, { resolve, reject });
+  });
+  // Read later, by whichever page carries on, which handles a failure.
+  answer.catch(() => {});
+  if (taken.result) {
+    window[picker.callback](taken.result);
+  }
+
+  return {
+    routeStack,
+    resume,
+
+    // What the picker returns to the page that opened it.
+    async readSelection() {
+      const selection = await answer;
+      return kind === "file"
+        ? readFileSelection(selection, multiple)
+        : selection;
+    },
+
+    // Drops the answer. Resolves to whether the user had chosen something.
+    async discard() {
+      let selection;
+      try {
+        selection = await answer;
+      } catch {
+        return true;
+      }
+
+      if (kind === "file") {
+        await cleanupNativePickedFiles(selection);
+        return selection.length > 0;
+      }
+      if (kind === "save" && selection) {
+        // The picker has already created the file the export was to fill,
+        // unless the user chose to replace an existing one.
+        await callAndroidBridge("discardPendingSaveDocument", {
+          uri: selection,
+          onlyIfEmpty: true,
+        }).catch((error) => {
+          console.warn("[android.filePicker] Failed to remove unused file", {
+            error: error?.message || "unknown",
+          });
+        });
+      }
+      return Boolean(selection);
+    },
+  };
 };
 
 const openInputFilePicker = async (options = {}) => {
@@ -461,22 +545,51 @@ const openInputFilePicker = async (options = {}) => {
   });
 };
 
-export const createAndroidFilePicker = () => {
+// Android can end the page while a picker is in front. Each request carries what
+// the next page needs to carry on: the open routes and the caller's `resume`
+// data. That page gets it from `takeInterruptedPick`, and passes the pick as
+// `interruptedPick` to read its answer instead of opening the picker again.
+export const createAndroidFilePicker = ({
+  getRouteStack = () => undefined,
+} = {}) => {
+  const createContext = (kind, { multiple, resume } = {}) =>
+    JSON.stringify({ kind, multiple, routeStack: getRouteStack(), resume });
+
   return {
+    takeInterruptedPick,
+
     async openFolderPicker(options = {}) {
-      return requestNativeAndroidFolderPicker(options);
+      if (options.interruptedPick) {
+        return options.interruptedPick.readSelection();
+      }
+
+      return requestNativeAndroidFolderPicker(
+        options,
+        createContext("folder", options),
+      );
     },
 
     async openArchivePicker(options = {}) {
-      return requestNativeAndroidArchivePicker(options);
+      if (options.interruptedPick) {
+        return options.interruptedPick.readSelection();
+      }
+
+      return requestNativeAndroidArchivePicker(
+        options,
+        createContext("archive", options),
+      );
     },
 
     async openFilePicker(options = {}) {
+      if (options.interruptedPick) {
+        return options.interruptedPick.readSelection();
+      }
+
       if (isVtMode()) {
         return openInputFilePicker(options);
       }
 
-      return openNativeFilePicker(options);
+      return openNativeFilePicker(options, createContext("file", options));
     },
 
     async saveFilePicker(blobOrOptions, maybeFilename) {
@@ -492,7 +605,10 @@ export const createAndroidFilePicker = () => {
       const filename = resolveSaveFilename(blobOrOptions);
       const bytes = toUint8Array(blobOrOptions?.bytes);
       if (!bytes) {
-        return requestNativeAndroidSaveFilePicker(blobOrOptions);
+        return requestNativeAndroidSaveFilePicker(
+          blobOrOptions,
+          createContext("save"),
+        );
       }
 
       if (blobOrOptions?.uri) {

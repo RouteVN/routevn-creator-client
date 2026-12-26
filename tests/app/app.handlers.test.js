@@ -297,6 +297,94 @@ describe("app route transitions", () => {
     expect(deps.appService.redirect).toHaveBeenCalledWith("/projects");
   });
 
+  // Mounts the app, which opens the route it starts at. `onRender` runs where
+  // the page of that route mounts, and `navigate` right after the app mounts.
+  const startApp = async ({ discardInterruptedPick, onRender, navigate }) => {
+    const dom = new JSDOM("<!doctype html><body></body>");
+    vi.stubGlobal("window", dom.window);
+    vi.stubGlobal("document", dom.window.document);
+    vi.stubGlobal("Element", dom.window.Element);
+    const deps = createProjectRouteDeps({
+      platform: "android",
+      ensuredProjectId: "project-1",
+    });
+    Object.assign(deps.appService, {
+      getPath: vi.fn(() => "/project/images"),
+      getPayload: vi.fn(() => ({ p: "project-1" })),
+      getUserConfig: vi.fn(() => undefined),
+      setAppCopyProvider: vi.fn(),
+      showAlertWhenIdle: vi.fn(),
+      discardInterruptedPick,
+    });
+    Object.assign(deps.store, {
+      setPlatform: vi.fn(),
+      setUiConfig: vi.fn(),
+      setHelpButtonVisible: vi.fn(),
+    });
+    deps.projectService.subscribeSkippedDrafts = vi.fn(() => () => {});
+    deps.locale = { subscribe: vi.fn(() => () => {}) };
+    deps.uiConfig = {};
+    deps.subject = new Subject();
+    deps.render.mockImplementation(() => onRender?.());
+    const cleanup = handleBeforeMount(deps);
+    navigate?.(deps);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    cleanup();
+    dom.window.close();
+    return deps;
+  };
+
+  it("asks the user to choose again when no page carried on with an interrupted pick", async () => {
+    const steps = [];
+    const { appService } = await startApp({
+      onRender: () => steps.push("render"),
+      discardInterruptedPick: vi.fn(async () => {
+        steps.push("discard");
+        return true;
+      }),
+    });
+
+    // The page has had its chance to take the pick first.
+    expect(steps[0]).toBe("render");
+    expect(steps.filter((step) => step === "discard")).toHaveLength(1);
+    expect(steps.at(-1)).toBe("discard");
+    expect(appService.showAlertWhenIdle.mock.calls).toEqual([
+      [{ message: EN_I18N.appPage.pickInterrupted }],
+    ]);
+  });
+
+  it("leaves an interrupted pick alone until the newest navigation settles", async () => {
+    let finishNewest;
+    const discardInterruptedPick = vi.fn(async () => true);
+    const { appService } = await startApp({
+      discardInterruptedPick,
+      navigate: (deps) => {
+        deps.appService.prepareNavigation.mockImplementation(
+          () => new Promise((resolve) => (finishNewest = resolve)),
+        );
+        deps.subject.dispatch("app.route.request", {
+          path: "/project/images",
+          payload: { p: "project-1" },
+        });
+      },
+    });
+
+    expect(discardInterruptedPick).not.toHaveBeenCalled();
+    finishNewest();
+    await vi.waitFor(() =>
+      expect(appService.showAlertWhenIdle).toHaveBeenCalledOnce(),
+    );
+  });
+
+  it.each([
+    ["the page took the pick or it was cancelled", vi.fn(async () => false)],
+    ["the platform has no interrupted picks", undefined],
+  ])("says nothing about a lost pick when %s", async (_label, discard) => {
+    const { appService } = await startApp({ discardInterruptedPick: discard });
+
+    expect(appService.showAlertWhenIdle).not.toHaveBeenCalled();
+  });
+
   it("mounts fullscreen Escape protection with localized feedback and cleanup", () => {
     const dom = new JSDOM("<!doctype html><body></body>");
     vi.stubGlobal("window", dom.window);

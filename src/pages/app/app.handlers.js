@@ -65,6 +65,18 @@ const formatCopy = (template, values = {}) => {
   );
 };
 
+// Android can end the page while a picker is open. The app opens again at the
+// same route, and the page takes the pick as it mounts if it can carry on with
+// it. Otherwise the choice is lost, for example with the dialog it was for, so
+// ask the user to choose again. A picker they had cancelled needs no message.
+const reportLostPick = async ({ appService, i18n }) => {
+  if (await appService.discardInterruptedPick?.()) {
+    await appService.showAlertWhenIdle({
+      message: selectAppCopy(i18n).pickInterrupted,
+    });
+  }
+};
+
 const isDifferentPath = (left, right) => {
   return Boolean(left && right && left !== right);
 };
@@ -1047,7 +1059,7 @@ const subscriptions = (deps) => {
         ({ action }) => action === "redirect" || action === "app.route.request",
       ),
       tap(({ action, payload }) => {
-        navigationRequestSequence += 1;
+        const requestSequence = ++navigationRequestSequence;
         const shouldUpdateHistory = action === "redirect";
         const path = shouldUpdateHistory ? payload.path : payload?.path;
         const nextPayload = shouldUpdateHistory
@@ -1079,12 +1091,19 @@ const subscriptions = (deps) => {
           historyState: payload?.historyState,
           navigationPrepared: payload?.navigationPrepared === true,
           timing,
-        }).catch((error) => {
-          markNavigationTiming(timing, "route.subscription.error", {
-            message: error?.message,
+        })
+          .catch((error) => {
+            markNavigationTiming(timing, "route.subscription.error", {
+              message: error?.message,
+            });
+            console.error("Failed to navigate:", error);
+          })
+          .then(() => {
+            // An overtaken request settles before the newer one mounts its page.
+            if (requestSequence === navigationRequestSequence) {
+              return reportLostPick(deps);
+            }
           });
-          console.error("Failed to navigate:", error);
-        });
       }),
     ),
     projectKeyDown$.pipe(

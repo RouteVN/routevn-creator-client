@@ -5,6 +5,10 @@ import {
   getMediaPageData,
   resolveResourceParentId,
 } from "../../internal/ui/resourcePages/media/mediaPageShared.js";
+import {
+  createUploadResume,
+  resumeInterruptedUpload,
+} from "../../internal/ui/resourcePages/interruptedUpload.js";
 import { processPendingUploads } from "../../internal/ui/resourcePages/media/processPendingUploads.js";
 import { appendTagIdToForm } from "../../internal/ui/resourcePages/tags.js";
 import {
@@ -286,6 +290,7 @@ const {
 export const handleAfterMount = (deps) => {
   handleMediaAfterMount(deps);
   prepareResourceUsage(deps);
+  resumeInterruptedUpload(deps, handleUploadClick);
 };
 
 export {
@@ -443,13 +448,15 @@ export const handleMobileDetailDeleteClick = async (deps, payload) => {
 export const handleUploadClick = async (deps, payload) => {
   const { appService } = deps;
   const copy = selectCopy(deps);
-  const { groupId } = payload._event.detail;
+  const { groupId, interruptedPick } = payload._event.detail;
   let files;
 
   try {
     files = await appService.pickFiles({
       accept: ".mp4",
       multiple: true,
+      resume: createUploadResume(groupId),
+      interruptedPick,
     });
   } catch (error) {
     showResourcePageError({

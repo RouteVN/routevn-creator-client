@@ -1839,6 +1839,8 @@ describe("projects From local source dialog", () => {
 
     expect(deps.appService.openFolderPicker).toHaveBeenCalledWith({
       title: "Select Existing Project Folder",
+      resume: { type: "project-import", source: "folder" },
+      interruptedPick: undefined,
     });
     expect(deps.appService.openArchivePicker).not.toHaveBeenCalled();
     expect(deps.appService.openExistingProject).toHaveBeenCalledWith(
@@ -1879,6 +1881,8 @@ describe("projects zip import", () => {
     expect(deps.appService.openArchivePicker).toHaveBeenCalledWith({
       title: "Select Project Zip File",
       fileTypeName: EN_I18N.projectsPage.zipFileTypeName,
+      resume: { type: "project-import", source: "zip" },
+      interruptedPick: undefined,
     });
     expect(deps.appService.openFolderPicker).not.toHaveBeenCalled();
     expect(deps.appService.importProjectFromArchive).toHaveBeenCalledWith({
@@ -2028,6 +2032,59 @@ describe("projects URL import destination folder", () => {
   });
 });
 
+describe("projects import interrupted while its picker was open", () => {
+  // The page that opened the picker is gone; this one is handed its pick.
+  const mountWithPick = async (source, selection) => {
+    const deps = createDeps({ platform: "android" });
+    const interruptedPick = { resume: { type: "project-import", source } };
+    deps.appService.takeInterruptedPick = vi.fn((type) =>
+      type === "project-import" ? interruptedPick : undefined,
+    );
+    for (const method of ["openFolderPicker", "openArchivePicker"]) {
+      deps.appService[method].mockImplementation(async (options) =>
+        options.interruptedPick === interruptedPick ? selection : undefined,
+      );
+    }
+    mockImportedProject(deps, "openExistingProject");
+    mockImportedProject(deps, "importProjectFromArchive");
+    const mounted = handleAfterMount(deps);
+    // The app drops a pick that was not taken while the page mounted.
+    expect(deps.appService.takeInterruptedPick).toHaveBeenCalledOnce();
+    await mounted;
+    return deps;
+  };
+
+  it("imports the picked folder", async () => {
+    const folder = { uri: "content://projects/one", name: "Project One" };
+    const deps = await mountWithPick("folder", folder);
+
+    expect(deps.appService.openExistingProject).toHaveBeenCalledWith(folder);
+    expect(deps.appService.openArchivePicker).not.toHaveBeenCalled();
+    expect(deps.appService.showToast).toHaveBeenCalledWith(IMPORTED_TOAST);
+  });
+
+  it("imports the picked zip", async () => {
+    const deps = await mountWithPick("zip", {
+      uri: "content://archives/project-one.zip",
+      name: "project-one.zip",
+    });
+
+    expect(deps.appService.importProjectFromArchive).toHaveBeenCalledWith({
+      uri: "content://archives/project-one.zip",
+      onProgress: expect.any(Function),
+    });
+    expect(deps.appService.openFolderPicker).not.toHaveBeenCalled();
+    expect(deps.appService.showToast).toHaveBeenCalledWith(IMPORTED_TOAST);
+  });
+
+  it("imports nothing when the picker was cancelled", async () => {
+    const deps = await mountWithPick("zip", null);
+
+    expect(deps.appService.importProjectFromArchive).not.toHaveBeenCalled();
+    expect(deps.appService.showAlert).not.toHaveBeenCalled();
+  });
+});
+
 describe("projects desktop zip import", () => {
   const ZIP_ARCHIVE = {
     uri: "/Users/me/Downloads/Project One.zip",
@@ -2061,6 +2118,8 @@ describe("projects desktop zip import", () => {
     expect(deps.appService.openArchivePicker).toHaveBeenCalledWith({
       title: "Select Project Zip File",
       fileTypeName: EN_I18N.projectsPage.zipFileTypeName,
+      resume: { type: "project-import", source: "zip" },
+      interruptedPick: undefined,
     });
     expect(deps.store.setZipImportArchive).toHaveBeenCalledWith({
       archive: ZIP_ARCHIVE,
