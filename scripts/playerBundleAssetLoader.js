@@ -3,6 +3,7 @@
 import { fileTypeFromBuffer } from "file-type";
 import { createRuntimeAssetFromDicedImage } from "../src/internal/bundleRuntimeDicedImages.js";
 import { resolveBundleAssetMimeType } from "../src/internal/bundleRuntimeAssets.js";
+import { isPackageConnectionError } from "./playerPackageFetch.js";
 
 export const createRuntimeError = (message, cause, details) => {
   const error = new Error(message);
@@ -268,11 +269,13 @@ export const createBundleAssetLoader = ({
         uniqueAssetIds.map(async (assetId) => {
           // A load already under way was started in the background. If it
           // fails, the screen that needs the asset gets a load of its own.
+          // A lost connection was already tried several times, and the player
+          // should not wait twice as long to hear about it.
           const joinsLoad = assetLoadPromises.has(assetId);
           try {
             await loadAsset(assetId);
           } catch (error) {
-            if (!joinsLoad) {
+            if (!joinsLoad || isPackageConnectionError(error)) {
               throw error;
             }
             await loadAsset(assetId);

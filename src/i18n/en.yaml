@@ -3672,6 +3672,12 @@ androidBackupSetup:
   lowSpaceError: Not enough free space. At least 1 GB must remain free after the backup.
   unknownSpaceError: Free space could not be checked. Choose another local folder.
 
+exportedPlayer:
+  connectionLostTitle: "Connection lost"
+  connectionLostMessage: "The game couldn't finish loading. Check your connection, then try again."
+  retryButton: "Try Again"
+  progressNotKeptMessage: "Your progress can't be saved right now. New progress will be lost when you close the game."
+
 imageUploadValidation:
   title: "Failed to upload image"
   checkFailed: "Could not check image size. Try again."

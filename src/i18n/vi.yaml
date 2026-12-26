@@ -3672,6 +3672,12 @@ androidBackupSetup:
   lowSpaceError: "Không đủ dung lượng trống. Sau khi sao lưu, cần còn trống ít nhất 1 GB."
   unknownSpaceError: "Không kiểm tra được dung lượng trống. Hãy chọn thư mục cục bộ khác."
 
+exportedPlayer:
+  connectionLostTitle: "Mất kết nối"
+  connectionLostMessage: "Không tải xong được trò chơi. Hãy kiểm tra kết nối rồi thử lại."
+  retryButton: "Thử lại"
+  progressNotKeptMessage: "Hiện không lưu được tiến trình của bạn. Tiến trình mới sẽ mất khi bạn đóng trò chơi."
+
 imageUploadValidation:
   title: "Không thêm được hình ảnh"
   checkFailed: "Không kiểm tra được kích thước hình ảnh. Hãy thử lại."

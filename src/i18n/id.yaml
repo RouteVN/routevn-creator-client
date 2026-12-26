@@ -3672,6 +3672,12 @@ androidBackupSetup:
   lowSpaceError: "Sisa ruang penyimpanan tidak cukup. Minimal 1 GB ruang kosong harus tetap tersedia setelah pencadangan."
   unknownSpaceError: "Gagal memeriksa sisa ruang penyimpanan. Pilih folder lokal lain."
 
+exportedPlayer:
+  connectionLostTitle: "Koneksi terputus"
+  connectionLostMessage: "Gagal menyelesaikan pemuatan game. Periksa koneksi internet, lalu coba lagi."
+  retryButton: "Coba lagi"
+  progressNotKeptMessage: "Progres Anda tidak dapat disimpan saat ini. Progres baru akan hilang saat game ditutup."
+
 imageUploadValidation:
   title: "Gagal menambahkan gambar"
   checkFailed: "Gagal memeriksa ukuran gambar. Coba lagi."

@@ -255,7 +255,7 @@ const BUNDLE_PLAYER_INDEX_HTML_TEMPLATE = `<!doctype html>
 
       #loading.error {
         cursor: default;
-        text-align: left;
+        text-align: start;
         user-select: text;
       }
 
@@ -313,6 +313,81 @@ const BUNDLE_PLAYER_INDEX_HTML_TEMPLATE = `<!doctype html>
         color: #e2e8f0;
         font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
         white-space: pre-wrap;
+      }
+
+      #loading .loading-error-retry {
+        min-height: 44px;
+        margin: 0 0 16px;
+        padding: 10px 22px;
+        border: 0;
+        border-radius: 6px;
+        background: #f1f5f9;
+        color: #0f172a;
+        font: 600 16px/1.4 sans-serif;
+        cursor: pointer;
+      }
+
+      #loading .loading-error-retry:focus-visible {
+        outline: 2px solid #f1f5f9;
+        outline-offset: 3px;
+      }
+
+      /* While a try is running, a ring turns inside the button. */
+      #loading .loading-error-retry[aria-disabled="true"] {
+        background: #94a3b8;
+        cursor: default;
+      }
+
+      #loading .loading-error-retry[aria-disabled="true"]::before {
+        content: "";
+        display: inline-block;
+        box-sizing: border-box;
+        width: 16px;
+        height: 16px;
+        margin-inline-end: 10px;
+        border: 2px solid currentColor;
+        border-top-color: transparent;
+        border-radius: 50%;
+        vertical-align: -2px;
+        animation: loading-retry-turn 900ms linear infinite;
+      }
+
+      @keyframes loading-retry-turn {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+
+      @keyframes loading-retry-fade {
+        50% {
+          opacity: 0.3;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #loading .loading-error-retry[aria-disabled="true"]::before {
+          animation: loading-retry-fade 2s ease-in-out infinite;
+        }
+      }
+
+      /* Never takes a tap from the game. */
+      .player-notice {
+        position: fixed;
+        z-index: 20;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        box-sizing: border-box;
+        width: max-content;
+        max-width: min(480px, calc(100vw - 32px));
+        padding: 10px 16px;
+        border-radius: 8px;
+        background: rgba(16, 16, 16, 0.9);
+        color: #f2f2f2;
+        font: 400 15px/1.4 sans-serif;
+        text-align: center;
+        user-select: none;
+        pointer-events: none;
       }
     </style>
     __ROUTEVN_WEB_SCREEN_BACKGROUND_STYLE__
@@ -1264,7 +1339,13 @@ export const createBundleRangeReader = async ({
       // Bypass the browser's partial-response cache and omit Range. Share
       // this recovery download between concurrent asset reads.
       fullBundleRequest = (async () => {
-        const response = await fetchFn(url, { cache: "no-store" });
+        const response = await fetchFn(url, { cache: "no-store" }).catch(
+          (error) => {
+            // A later read starts the download again.
+            fullBundleRequest = undefined;
+            throw error;
+          },
+        );
         if (response.status !== 200) {
           throw new Error(
             `Full bundle request failed: expected 200, received ${response.status}`,

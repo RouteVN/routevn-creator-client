@@ -1,8 +1,9 @@
 import { defineConfig } from "vitest/config";
 import { putyPlugin } from "puty/vitest";
+import { playerMessagesPlugin } from "./scripts/playerMessagesPlugin.js";
 
 export default defineConfig({
-  plugins: [putyPlugin()],
+  plugins: [putyPlugin(), playerMessagesPlugin()],
   test: {
     environment: "node",
     // Many tests import modules inside the test, and the first import in a

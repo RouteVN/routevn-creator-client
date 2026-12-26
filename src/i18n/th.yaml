@@ -3672,6 +3672,12 @@ androidBackupSetup:
   lowSpaceError: พื้นที่ว่างไม่เพียงพอ ต้องมีพื้นที่ว่างเหลืออย่างน้อย 1 GB หลังการสำรองข้อมูล
   unknownSpaceError: ไม่สามารถตรวจสอบพื้นที่ว่างได้ เลือกโฟลเดอร์อื่นในเครื่อง
 
+exportedPlayer:
+  connectionLostTitle: "การเชื่อมต่อขาดหาย"
+  connectionLostMessage: "โหลดเกมไม่ครบ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+  retryButton: "ลองอีกครั้ง"
+  progressNotKeptMessage: "ขณะนี้บันทึกความคืบหน้าไม่ได้ ความคืบหน้าใหม่จะหายไปเมื่อปิดเกม"
+
 imageUploadValidation:
   title: "อัปโหลดรูปภาพไม่สำเร็จ"
   checkFailed: "ไม่สามารถตรวจสอบขนาดรูปภาพได้ ลองอีกครั้ง"

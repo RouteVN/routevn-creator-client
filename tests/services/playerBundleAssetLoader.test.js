@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBundleAssetLoader } from "../../scripts/playerBundleAssetLoader.js";
+import { createPlayerPackageFetch } from "../../scripts/playerPackageFetch.js";
 
 // The first byte of a test asset stands for the type found in its bytes.
 vi.mock("file-type", () => ({
@@ -276,6 +277,24 @@ describe("createBundleAssetLoader", () => {
     );
     await background;
     expect(bundleReader.readAsset).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not wait again for a connection the load under way found lost", async () => {
+    const { loader, bundleReader } = createLoader();
+    const connectionError = await createPlayerPackageFetch({
+      fetchFn: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      retryDelaysMs: [],
+    })("./package.bin").catch((error) => error);
+    bundleReader.readAsset.mockRejectedValue(connectionError);
+    const background = loader.loadAsset("picture-1").catch((error) => error);
+
+    await expect(loader.ensureAssetsLoaded(["picture-1"])).rejects.toThrow(
+      'Failed to read bundle asset "picture-1".',
+    );
+    await background;
+    expect(bundleReader.readAsset).toHaveBeenCalledTimes(1);
   });
 
   it("does not load an asset twice when the screen's own load fails", async () => {

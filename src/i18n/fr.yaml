@@ -3672,6 +3672,12 @@ androidBackupSetup:
   lowSpaceError: "Espace libre insuffisant. Au moins 1 Go doit rester libre après la sauvegarde."
   unknownSpaceError: "Impossible de vérifier l’espace libre. Choisissez un autre dossier local."
 
+exportedPlayer:
+  connectionLostTitle: "Connexion perdue"
+  connectionLostMessage: "Impossible de terminer le chargement du jeu. Vérifiez la connexion, puis réessayez."
+  retryButton: "Réessayer"
+  progressNotKeptMessage: "Impossible d’enregistrer votre progression pour le moment. La nouvelle progression sera perdue à la fermeture du jeu."
+
 imageUploadValidation:
   title: "Impossible d’importer l’image"
   checkFailed: "Impossible de vérifier la taille de l’image. Réessayez."

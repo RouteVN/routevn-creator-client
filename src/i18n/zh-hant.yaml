@@ -3672,6 +3672,12 @@ androidBackupSetup:
   lowSpaceError: "可用空間不足。備份完成後，至少須保留 1 GB 的可用空間。"
   unknownSpaceError: "無法檢查可用空間。請選擇其他本機資料夾。"
 
+exportedPlayer:
+  connectionLostTitle: "網路連線已中斷"
+  connectionLostMessage: "無法完成遊戲載入。請檢查網路連線，然後再試一次。"
+  retryButton: "再試一次"
+  progressNotKeptMessage: "目前無法儲存進度。關閉遊戲後，新的進度將會遺失。"
+
 imageUploadValidation:
   title: "無法上傳圖片"
   checkFailed: "無法檢查圖片尺寸。請再試一次。"
