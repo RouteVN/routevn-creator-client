@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SHOWN_TEXT_REVEAL_CHARACTERS } from "../../src/internal/shownTextReveals.js";
 
 vi.mock("../../src/deps/clients/web/imageTexture.js", () => ({
   getMaxTextureSize: () => 4096,
@@ -4019,6 +4020,34 @@ describe("graphicsService", () => {
       animations: [],
       audio: [],
     };
+    // A line with dialogue text that types itself out.
+    const createDialogueLine = (text) => ({
+      id: `line-${text}`,
+      elements: [
+        { id: "background", type: "sprite", src: "background-1" },
+        {
+          id: "dialogue-box",
+          type: "container",
+          children: [
+            {
+              id: "dialogue-text",
+              type: "text-revealing",
+              speed: 50,
+              content: [{ text }],
+            },
+          ],
+        },
+      ],
+      animations: [],
+      audio: [],
+    });
+    // The same line with its text drawn whole from the start.
+    const createShownDialogueLine = (text) => {
+      const line = createDialogueLine(text);
+      line.elements[1].children[0].initialRevealedCharacters =
+        SHOWN_TEXT_REVEAL_CHARACTERS;
+      return line;
+    };
 
     // A service that has loaded two pictures and a sound, with its calls to
     // Route Graphics recorded in order.
@@ -4230,6 +4259,93 @@ describe("graphicsService", () => {
         await vi.waitFor(() => expect(calls).toHaveLength(1));
         routeGraphicsInitOptions.eventHandler("renderComplete", {});
         expect(handleActions).toHaveBeenCalledWith({ markLineCompleted: {} });
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("draws a dialogue line that was on the stage whole, not typed out again", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.render(createDialogueLine("Hello there."));
+        calls.length = 0;
+
+        restoreContext();
+
+        await vi.waitFor(() => expect(calls).toHaveLength(4));
+        expect(calls[3]).toEqual([
+          "render",
+          createShownDialogueLine("Hello there."),
+        ]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("keeps the line whole while later states draw it unchanged, and types out the next line", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.render(createDialogueLine("Hello there."));
+        restoreContext();
+        await vi.waitFor(() => expect(countCalls(calls, "render")).toBe(3));
+        calls.length = 0;
+
+        await service.render(createDialogueLine("Hello there."));
+        await service.render(createDialogueLine("The next line."));
+        await service.render(createDialogueLine("Hello there."));
+
+        expect(calls).toEqual([
+          ["render", createShownDialogueLine("Hello there.")],
+          ["render", createDialogueLine("The next line.")],
+          ["render", createDialogueLine("Hello there.")],
+        ]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("keeps the line whole when a later state only moves it to another layer, and types it out when its text style changes", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.render(createDialogueLine("Hello there."));
+        restoreContext();
+        await vi.waitFor(() => expect(countCalls(calls, "render")).toBe(3));
+        calls.length = 0;
+
+        const raised = createDialogueLine("Hello there.");
+        raised.elements[1].children[0].zIndex = 4;
+        const raisedShown = createShownDialogueLine("Hello there.");
+        raisedShown.elements[1].children[0].zIndex = 4;
+        await service.render(raised);
+        const restyled = createDialogueLine("Hello there.");
+        restyled.elements[1].children[0].textStyle = { fontSize: 40 };
+        await service.render(restyled);
+
+        expect(calls).toEqual([
+          ["render", raisedShown],
+          ["render", restyled],
+        ]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
+    it("types out a line asked for while the pictures load", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.render(createDialogueLine("Hello there."));
+        const releasePictures = holdPictureLoads(calls);
+        restoreContext();
+        await vi.waitFor(() => expect(countCalls(calls, "load")).toBe(1));
+        calls.length = 0;
+
+        const drawn = service.render(createDialogueLine("The next line."));
+        releasePictures();
+        await drawn;
+
+        expect(calls).toEqual([
+          ["render", createDialogueLine("The next line.")],
+        ]);
       } finally {
         await service.destroy();
       }
@@ -4490,6 +4606,36 @@ describe("graphicsService", () => {
 
           expect(countCalls(calls, "load")).toBe(2);
           expect(calls.at(-1)).toEqual(["render", lineTwo]);
+        } finally {
+          await service.destroy();
+        }
+      });
+
+      it("draws whole a line that was on the stage before the frame failed, and types out a new one", async () => {
+        const { service, calls } = await startService();
+        try {
+          await service.render(createDialogueLine("Hello there."));
+          const withCharacter = createDialogueLine("Hello there.");
+          withCharacter.elements.push({
+            id: "character",
+            type: "sprite",
+            src: "sprite-1",
+          });
+          const withCharacterShown = createShownDialogueLine("Hello there.");
+          withCharacterShown.elements.push(withCharacter.elements[2]);
+          calls.length = 0;
+          failDrawing(calls, 1);
+
+          await service.render(withCharacter);
+          expect(calls.at(-1)).toEqual(["render", withCharacterShown]);
+
+          calls.length = 0;
+          failDrawing(calls, 1);
+          await service.render(createDialogueLine("The next line."));
+          expect(calls.at(-1)).toEqual([
+            "render",
+            createDialogueLine("The next line."),
+          ]);
         } finally {
           await service.destroy();
         }
