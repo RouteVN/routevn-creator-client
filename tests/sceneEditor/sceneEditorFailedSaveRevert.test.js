@@ -134,6 +134,7 @@ describe("scene editor: a draft that cannot be saved", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const state = storeModule.createInitialState();
     store = bindStore(state);
+    store.setScenePageLoading({ isLoading: false });
     repositoryState = createRepositoryState();
     store.setSceneId({ sceneId: "scene-1" });
     store.setRepositoryState({ repository: repositoryState });

@@ -2398,6 +2398,21 @@ and decoded counts include only successful assets. Editor failures retain the
 existing warning-and-continue behavior. `node tests/sceneEditor/loadingProgress.browser.mjs`
 checks graphics initialization and named file/decode progress in Chromium and WebKit.
 
+The scene asked for last is the one the scene editor shows, whichever finishes
+loading first. Each request for a scene advances `sceneRequestCount` in the
+page's store, and one that has been replaced stops without ending the loading
+state or changing the route. Asking for the scene still open ends a switch that
+is loading, and a scene that cannot be loaded leaves the open one in place.
+`setActiveSceneId` follows the same rule, so the project always has the lines of
+the scene shown. They are never older than the events already added: a scene
+loads from the events the main state includes (`appliedEventCount`), and those
+added meanwhile are applied from memory just before it becomes active. It loads
+a second time only when the first of them also loaded the project's history.
+While a scene loads, the store keeps the open scene's lines and the full-screen
+preview does not open. With the web watch server running,
+`node tests/sceneEditor/sceneReturn.browser.mjs` checks this with the browser's
+Back and Forward (`SCENE_EDITOR_TEST_ORIGIN` sets another address).
+
 Fullscreen preview uses the same five-second reveal delay, displaying “Loading
 preview…” initially. Successful loading or closing cancels its timer; reopening
 and later asset-loading periods start a fresh delay. Timeout diagnostics always

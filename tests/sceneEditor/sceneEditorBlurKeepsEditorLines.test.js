@@ -103,6 +103,7 @@ describe("scene editor: text that reaches the editor after it lost focus", () =>
     vi.useFakeTimers();
     const state = storeModule.createInitialState();
     store = bindStore(state);
+    store.setScenePageLoading({ isLoading: false });
     store.setSceneId({ sceneId: "scene-1" });
     store.setRepositoryState({ repository: createRepositoryState() });
     store.setRepositoryRevision({ revision: 5 });

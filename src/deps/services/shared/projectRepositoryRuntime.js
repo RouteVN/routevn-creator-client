@@ -571,6 +571,10 @@ export const createProjectRepositoryRuntime = async ({
   let activeSceneId = null;
   let activeSceneState = null;
   let hasExplicitActiveScene = false;
+  let activeSceneRequestCount = 0;
+  // How many of `events` the main state includes. Those after it are still
+  // being added.
+  let appliedEventCount = events.length;
   let currentRevision = Number.isFinite(Number(initialRevision))
     ? Math.max(0, Math.floor(Number(initialRevision)))
     : events.length;
@@ -685,6 +689,7 @@ export const createProjectRepositoryRuntime = async ({
           ? loadedEvents.map((event) => structuredClone(event))
           : [];
         eventRevisions = createEventRevisions(events);
+        appliedEventCount = events.length;
         hasLoadedEvents = true;
         historySkippedDrafts = skippedDrafts;
         currentRevision = Math.max(
@@ -1267,16 +1272,27 @@ export const createProjectRepositoryRuntime = async ({
       sceneId,
     });
 
-  const loadSceneProjection = async (sceneId) => {
+  // Loads a scene from the events the main state includes when the load starts,
+  // and returns their number with it. Events added while storage is read are
+  // left out: the main state given to the load can lack their sections, and the
+  // checkpoint it saves would then count lines it does not have. The number is
+  // undefined when the history was paged instead.
+  const loadSceneProjectionWithEventCount = async (sceneId) => {
     if (!hasLoadedEvents && !hasDraftHistory) {
-      return loadSceneProjectionFromEvents(sceneId);
+      return { sceneState: await loadSceneProjectionFromEvents(sceneId) };
     }
 
-    return loadSceneProjectionFromEvents(
+    await ensureEventHistoryReady();
+    const eventCount = appliedEventCount;
+    const sceneState = await loadSceneProjectionFromEvents(
       sceneId,
-      await ensureEventHistoryReady(),
+      events.slice(0, eventCount),
     );
+    return { sceneState, eventCount };
   };
+
+  const loadSceneProjection = async (sceneId) =>
+    (await loadSceneProjectionWithEventCount(sceneId)).sceneState;
 
   const sceneBundleRuntime = createSceneBundleRuntime({
     store: checkpointStore,
@@ -1335,20 +1351,97 @@ export const createProjectRepositoryRuntime = async ({
     }
   };
 
+  // Applies the scene's own events among `committedEvents`, which the main state
+  // already includes. Returns `sceneState` itself when none is the scene's.
+  const applyEventsToSceneState = ({
+    sceneId,
+    sceneState,
+    committedEvents,
+  }) => {
+    const scopedEvents = [];
+    for (const committedEvent of committedEvents) {
+      const partition = committedEvent?.partition;
+      if (
+        !isNonEmptyString(partition) ||
+        (!partition.startsWith("s:") && !partition.startsWith("m:s:"))
+      ) {
+        continue;
+      }
+
+      if (resolveSceneIdForPartition(currentMainState, partition) !== sceneId) {
+        continue;
+      }
+
+      scopedEvents.push(committedEvent);
+    }
+
+    if (scopedEvents.length === 0) {
+      return sceneState;
+    }
+
+    // Main-scene section lifecycle is already reflected in currentMainState,
+    // so rebuild the scene's snapshot from that base and replay only scene
+    // line events on top. Pass the previous snapshot, which still has sections
+    // these events delete, so lines moved out of them before the delete are
+    // kept.
+    const lineScopedEvents = scopedEvents.filter((committedEvent) => {
+      const type = committedEvent?.type;
+      return typeof type === "string" && type.startsWith("line.");
+    });
+
+    return applySceneEventsToLoadedProjection({
+      mainState: currentMainState,
+      sceneState,
+      sceneId,
+      sourceEvents: lineScopedEvents,
+      reduceEventsToState,
+    });
+  };
+
   const ensureActiveSceneProjectionLoaded = async (
     sceneId,
-    { explicit = false } = {},
+    { explicit = false, isReplaced = () => false } = {},
   ) => {
     if (!isNonEmptyString(sceneId)) {
       clearActiveSceneProjection({ explicit });
       return;
     }
 
-    setActiveSceneProjection({
-      sceneId,
-      sceneState: await loadSceneProjection(sceneId),
-      explicit,
-    });
+    let { sceneState, eventCount } =
+      await loadSceneProjectionWithEventCount(sceneId);
+    if (isReplaced()) {
+      return;
+    }
+
+    // Adding an event loads a history that was paged until then. That happens
+    // once, so the scene is loaded at most twice.
+    if (eventCount === undefined && hasLoadedEvents) {
+      ({ sceneState, eventCount } =
+        await loadSceneProjectionWithEventCount(sceneId));
+      if (isReplaced()) {
+        return;
+      }
+    }
+
+    // The events added while the scene loaded were only applied to the scene
+    // active then. This waits for nothing, so adding more cannot hold it up.
+    if (eventCount !== undefined) {
+      const addedEvents = events
+        .slice(eventCount, appliedEventCount)
+        .map((event, index) =>
+          toCommittedProjectEvent({
+            event,
+            committedId: eventRevisions[eventCount + index],
+            projectId,
+          }),
+        );
+      sceneState = applyEventsToSceneState({
+        sceneId,
+        sceneState,
+        committedEvents: addedEvents,
+      });
+    }
+    setActiveSceneProjection({ sceneId, sceneState, explicit });
   };
 
   const pruneRemovedActiveScene = async () => {
@@ -1646,6 +1739,7 @@ export const createProjectRepositoryRuntime = async ({
           eventRevisions.splice(index, 1);
         }
       }
+      appliedEventCount = events.length;
       currentRevision = Math.max(
         revisionBeforeLoad,
         eventRevisions.at(-1) ?? 0,
@@ -1688,45 +1782,16 @@ export const createProjectRepositoryRuntime = async ({
       return;
     }
 
-    const scopedEvents = [];
-    for (const committedEvent of committedEvents) {
-      const partition = committedEvent?.partition;
-      if (
-        !isNonEmptyString(partition) ||
-        (!partition.startsWith("s:") && !partition.startsWith("m:s:"))
-      ) {
-        continue;
-      }
-
-      const sceneId = resolveSceneIdForPartition(currentMainState, partition);
-      if (sceneId !== activeSceneId) {
-        continue;
-      }
-
-      scopedEvents.push(committedEvent);
-    }
-
-    if (scopedEvents.length === 0) {
+    const nextSceneState = applyEventsToSceneState({
+      sceneId: activeSceneId,
+      sceneState: activeSceneState,
+      committedEvents,
+    });
+    if (nextSceneState === activeSceneState) {
       return;
     }
 
-    // Main-scene section lifecycle is already reflected in currentMainState
-    // after refreshMainState(), so rebuild the active snapshot from that base
-    // and replay only scene line events on top. Pass the previous snapshot,
-    // which still has sections these events delete, so lines moved out of
-    // them before the delete are kept.
-    const lineScopedEvents = scopedEvents.filter((committedEvent) => {
-      const type = committedEvent?.type;
-      return typeof type === "string" && type.startsWith("line.");
-    });
-
-    activeSceneState = applySceneEventsToLoadedProjection({
-      mainState: currentMainState,
-      sceneState: activeSceneState,
-      sceneId: activeSceneId,
-      sourceEvents: lineScopedEvents,
-      reduceEventsToState,
-    });
+    activeSceneState = nextSceneState;
 
     await saveSceneProjectionCheckpoint({
       store: checkpointStore,
@@ -1741,10 +1806,6 @@ export const createProjectRepositoryRuntime = async ({
   };
 
   const autoAdoptSceneProjection = async (committedEvents = []) => {
-    if (hasExplicitActiveScene || activeSceneId) {
-      return false;
-    }
-
     for (const committedEvent of committedEvents) {
       const partition = committedEvent?.partition;
       if (
@@ -1759,11 +1820,34 @@ export const createProjectRepositoryRuntime = async ({
         continue;
       }
 
-      await ensureActiveSceneProjectionLoaded(sceneId);
-      return true;
+      // A scene opened while this one loads stays the active one.
+      await ensureActiveSceneProjectionLoaded(sceneId, {
+        isReplaced: () => hasExplicitActiveScene || activeSceneId !== null,
+      });
+      return;
     }
+  };
 
-    return false;
+  // The main state, `appliedEventCount` and the active scene change in one step,
+  // so that a scene loading meanwhile gets each event once.
+  const applyAddedEvents = async (sourceEvents) => {
+    const committedEvents = [];
+    try {
+      for (const event of sourceEvents) {
+        committedEvents.push(await commitAddedEvent(event));
+      }
+      currentMainState = await loadCurrentMainState();
+    } finally {
+      appliedEventCount = events.length;
+    }
+    assertState(currentMainState);
+
+    if (hasExplicitActiveScene || activeSceneId) {
+      await updateActiveSceneProjection(committedEvents);
+    } else {
+      await autoAdoptSceneProjection(committedEvents);
+    }
+    return committedEvents;
   };
 
   const getContextState = async ({
@@ -1929,7 +2013,12 @@ export const createProjectRepositoryRuntime = async ({
       };
     },
 
+    // The scene asked for last becomes the active one, also when one asked for
+    // before it takes longer to load.
     async setActiveSceneId(sceneId) {
+      activeSceneRequestCount += 1;
+      const requestCount = activeSceneRequestCount;
+      const isReplaced = () => requestCount !== activeSceneRequestCount;
       const nextSceneId = isNonEmptyString(sceneId) ? sceneId : null;
       if (activeSceneId === nextSceneId && (!nextSceneId || activeSceneState)) {
         hasExplicitActiveScene = nextSceneId !== null;
@@ -1939,7 +2028,11 @@ export const createProjectRepositoryRuntime = async ({
       if (nextSceneId) {
         await ensureActiveSceneProjectionLoaded(nextSceneId, {
           explicit: true,
+          isReplaced,
         });
+        if (isReplaced()) {
+          return;
+        }
         await sceneBundleRuntime.ensureSceneBundle(nextSceneId);
       } else {
         clearActiveSceneProjection({ explicit: true });
@@ -1988,16 +2081,9 @@ export const createProjectRepositoryRuntime = async ({
         await prepareEventHistoryForAdd([event]);
       }
 
-      const committedEvent = await commitAddedEvent(event);
-      await refreshMainState();
-      const adoptedActiveScene = await autoAdoptSceneProjection([
-        committedEvent,
-      ]);
-      if (!adoptedActiveScene) {
-        await updateActiveSceneProjection([committedEvent]);
-      }
+      const committedEvents = await applyAddedEvents([event]);
       await pruneRemovedActiveScene();
-      await sceneBundleRuntime.handleCommittedEvents([committedEvent]);
+      await sceneBundleRuntime.handleCommittedEvents(committedEvents);
       notifyStateListeners();
     },
 
@@ -2013,17 +2099,7 @@ export const createProjectRepositoryRuntime = async ({
         await prepareEventHistoryForAdd(nextEvents);
       }
 
-      const committedEvents = [];
-      for (const event of nextEvents) {
-        committedEvents.push(await commitAddedEvent(event));
-      }
-
-      await refreshMainState();
-      const adoptedActiveScene =
-        await autoAdoptSceneProjection(committedEvents);
-      if (!adoptedActiveScene) {
-        await updateActiveSceneProjection(committedEvents);
-      }
+      const committedEvents = await applyAddedEvents(nextEvents);
       await pruneRemovedActiveScene();
       await sceneBundleRuntime.handleCommittedEvents(committedEvents);
       notifyStateListeners();

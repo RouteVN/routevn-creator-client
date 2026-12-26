@@ -1996,6 +1996,9 @@ export const initializeSceneEditorPage = async (deps) => {
     render,
     subject,
     syncProjectState,
+    // Whether another scene was asked for since. That request then puts its
+    // scene in the store, and the page starts with the scene it finds there.
+    isSceneReplaced = () => false,
   } = deps;
   setSceneLoadingProgress(deps, { stage: "repository" });
   await projectService.ensureRepository();
@@ -2005,16 +2008,27 @@ export const initializeSceneEditorPage = async (deps) => {
     sectionId: payloadSectionId,
     entryLineId,
   } = appService.getPayload();
-  const sceneId = s;
+  let sceneId = s;
 
   setSceneLoadingProgress(deps, { stage: "scenes" });
-  await projectService.setActiveSceneId(sceneId);
+  try {
+    await projectService.setActiveSceneId(sceneId);
+  } catch (error) {
+    if (!isSceneReplaced()) {
+      throw error;
+    }
+  }
 
   syncProjectState(store, projectService);
 
-  store.setSceneId({ sceneId });
+  const isReplaced = isSceneReplaced();
+  if (isReplaced) {
+    sceneId = store.selectSceneId();
+  } else {
+    store.setSceneId({ sceneId });
+  }
 
-  const scene = store.selectScene();
+  const scene = isReplaced ? undefined : store.selectScene();
   if (scene?.sections?.length > 0) {
     const entrySelection = resolveSceneEditorEntrySelection(scene, {
       sectionId: payloadSectionId,
@@ -2107,7 +2121,9 @@ export const initializeSceneEditorPage = async (deps) => {
   });
   setSceneLoadingProgress(deps, { stage: "scenes" });
   await updateSceneEditorSectionChanges(deps);
-  setSceneEditorPageLoading(deps, false);
+  if (!isSceneReplaced()) {
+    setSceneEditorPageLoading(deps, false);
+  }
   render();
 
   setTimeout(() => {

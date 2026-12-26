@@ -35,7 +35,7 @@ import {
 } from "../../internal/ui/editHistory.js";
 import {
   findCharacterIdByShortcut,
-  syncSceneEditorProjectState as syncStoreProjectState,
+  syncSceneEditorProjectState,
 } from "../../internal/ui/sceneEditor/lineOperations.js";
 import {
   emitSceneEditorTiming,
@@ -771,11 +771,24 @@ const isMissingProjectResolutionError = (error) => {
   );
 };
 
+// Takes the project state into the store. While a scene switch loads the next
+// scene, the project state can hold that scene's lines and none of the scene
+// still in the store: see syncSceneEditorProjectPayload. The switch takes it
+// once the project has the lines of the scene it shows.
+const syncStoreProjectState = (store, projectService) => {
+  if (store.selectIsNextSceneLoading?.() && store.selectSceneId()) {
+    return;
+  }
+  syncSceneEditorProjectState(store, projectService);
+};
+
 const reconcileCurrentEditorSession = (deps) => {
-  return reconcileDraftSectionForSection(
-    deps,
-    deps.store.selectSelectedSectionId?.(),
-  );
+  // The store's committed lines are out of date until the switch ends, so a
+  // saved draft keeps its own.
+  if (deps.store.selectIsNextSceneLoading?.()) {
+    return;
+  }
+  reconcileDraftSectionForSection(deps, deps.store.selectSelectedSectionId?.());
 };
 
 // Keeps the open scene's undo history for coming back to it, as the page or
@@ -1286,21 +1299,110 @@ export const prepareSceneEditorNavigation = async (
   await cacheCurrentSceneTextStats(deps);
 };
 
-export const syncSceneEditorRoutePayload = async (
+// Loads a scene and shows it, unless `isReplaced` says that another scene was
+// asked for meanwhile. That request then ends the load and the loading state.
+const showScene = async (
   deps,
-  routePayload = {},
-  { shouldContinue } = {},
+  { sceneId, sectionId, entryLineId, routePayload },
+  { isReplaced },
 ) => {
   const { store, projectService, appService, render, subject } = deps;
-  const canContinue = () => !shouldContinue || shouldContinue();
-  const nextSceneId = routePayload.s || routePayload.sceneId;
+  const isOpenScene = sceneId === store.selectSceneId();
 
-  if (!nextSceneId || nextSceneId === store.selectSceneId?.()) {
+  // Loading the next scene notifies the project state before the store has
+  // the next scene, see syncSceneEditorProjectPayload.
+  store.startNextSceneLoad();
+  await projectService.setActiveSceneId(sceneId);
+  if (isReplaced()) {
     return;
   }
 
+  const repositoryState = syncSceneEditorProjectState(store, projectService);
+  if (!repositoryState.scenes?.items?.[sceneId]) {
+    throw new Error("Scene not found");
+  }
+  if (!isOpenScene) {
+    retainSceneEditorHistory(deps);
+    store.setSceneId({ sceneId });
+    resumeSceneEditorHistory(deps);
+  }
+  store.finishNextSceneLoad();
+
+  const entrySelection = resolveSceneEditorEntrySelection(store.selectScene(), {
+    sectionId,
+    entryLineId,
+  });
+  store.setSelectedSectionId({
+    selectedSectionId: entrySelection.sectionId,
+  });
+  store.setSelectedLineId({ selectedLineId: entrySelection.lineId });
+
+  const nextPayload = {
+    ...appService.getPayload(),
+    ...routePayload,
+    s: sceneId,
+  };
+  delete nextPayload.sceneId;
+  delete nextPayload.entryLineId;
+  if (entrySelection.sectionId) {
+    nextPayload.sectionId = entrySelection.sectionId;
+  } else {
+    delete nextPayload.sectionId;
+  }
+  if (entrySelection.lineId) {
+    nextPayload.lineId = entrySelection.lineId;
+  } else {
+    delete nextPayload.lineId;
+  }
+  appService.setPayload?.(nextPayload);
+
+  reconcileCurrentEditorSession(deps);
+  await updateSceneEditorSectionChanges(deps);
+  refreshSceneTextStatsNow(deps, { render: false });
+  await cacheCurrentSceneTextStats(deps);
+  if (isReplaced()) {
+    return;
+  }
+
+  setSceneEditorPageLoading(deps, false);
+  render();
+  if (!isOpenScene) {
+    scrollEntrySelectionIntoView(deps);
+  }
+  subject.dispatch("sceneEditor.renderCanvas", {
+    skipAnimations: true,
+  });
+};
+
+// The scene still in the store, at the line selected in it.
+const selectOpenSceneEntry = (store) => ({
+  sceneId: store.selectSceneId(),
+  sectionId: store.selectSelectedSectionId(),
+  entryLineId: store.selectSelectedLineId(),
+});
+
+export const syncSceneEditorRoutePayload = async (deps, routePayload = {}) => {
+  const { store, appService, render } = deps;
+  const nextSceneId = routePayload.s || routePayload.sceneId;
+  const isOpenScene = nextSceneId === store.selectSceneId();
+
+  // The open scene is already shown, unless this request replaces one for
+  // another scene that is still loading. That one then stops, and this one
+  // ends the loading state and loads the open scene in the project again.
+  if (!nextSceneId || (isOpenScene && !store.selectIsScenePageLoading())) {
+    return;
+  }
+
+  store.advanceSceneRequest();
+  const requestCount = store.selectSceneRequestCount();
+  const isReplaced = () => requestCount !== store.selectSceneRequestCount();
+
   setSceneEditorPageLoading(deps, true);
-  store.hidePreviewScene?.();
+  if (store.selectPreviewScene?.().previewVisible) {
+    // The preview has the graphics. This closes it, and gives them back to
+    // the page's canvas.
+    void restoreSceneEditorFromPreview(deps);
+  }
   store.closeSectionsOverviewPanel?.();
   store.hideDropdownMenu?.();
   store.hidePopover?.();
@@ -1316,78 +1418,38 @@ export const syncSceneEditorRoutePayload = async (
     await flushSceneEditorDrafts(deps, { force: true });
     refreshSceneTextStatsNow(deps, { render: false });
     await cacheCurrentSceneTextStats(deps);
-    if (!canContinue()) {
+    if (isReplaced()) {
       return;
     }
 
-    // Loading the next scene notifies the project state before the store has
-    // the next scene, see syncSceneEditorProjectPayload.
-    store.startNextSceneLoad();
-    try {
-      await projectService.setActiveSceneId(nextSceneId);
-      if (!canContinue()) {
-        return;
-      }
-
-      syncStoreProjectState(store, projectService);
-      retainSceneEditorHistory(deps);
-      store.setSceneId({ sceneId: nextSceneId });
-      resumeSceneEditorHistory(deps);
-    } finally {
-      store.finishNextSceneLoad();
-    }
-
-    const scene = store.selectScene();
-    if (!scene) {
-      throw new Error("Scene not found");
-    }
-
-    const entrySelection = resolveSceneEditorEntrySelection(scene, {
-      sectionId: routePayload.sectionId,
-      entryLineId: routePayload.entryLineId,
-    });
-    store.setSelectedSectionId({
-      selectedSectionId: entrySelection.sectionId,
-    });
-    store.setSelectedLineId({ selectedLineId: entrySelection.lineId });
-
-    const nextPayload = {
-      ...appService.getPayload(),
-      ...routePayload,
-      s: nextSceneId,
-    };
-    delete nextPayload.sceneId;
-    delete nextPayload.entryLineId;
-    if (entrySelection.sectionId) {
-      nextPayload.sectionId = entrySelection.sectionId;
-    } else {
-      delete nextPayload.sectionId;
-    }
-    if (entrySelection.lineId) {
-      nextPayload.lineId = entrySelection.lineId;
-    } else {
-      delete nextPayload.lineId;
-    }
-    appService.setPayload?.(nextPayload);
-
-    reconcileCurrentEditorSession(deps);
-    await updateSceneEditorSectionChanges(deps);
-    refreshSceneTextStatsNow(deps, { render: false });
-    await cacheCurrentSceneTextStats(deps);
-    if (!canContinue()) {
-      return;
-    }
-
-    setSceneEditorPageLoading(deps, false);
-    render();
-    scrollEntrySelectionIntoView(deps);
-    subject.dispatch("sceneEditor.renderCanvas", {
-      skipAnimations: true,
-    });
+    const entry = isOpenScene
+      ? selectOpenSceneEntry(store)
+      : {
+          sceneId: nextSceneId,
+          sectionId: routePayload.sectionId,
+          entryLineId: routePayload.entryLineId,
+        };
+    await showScene(deps, { ...entry, routePayload }, { isReplaced });
   } catch (error) {
-    if (canContinue()) {
+    if (isReplaced()) {
+      console.warn("[sceneEditor] Replaced scene switch failed", error);
+      return;
+    }
+
+    if (!store.selectIsNextSceneLoading()) {
       setSceneEditorPageLoading(deps, false);
       render();
+      throw error;
+    }
+
+    // The next scene could not be loaded, so the open one stays.
+    try {
+      await showScene(deps, selectOpenSceneEntry(store), { isReplaced });
+    } catch (openSceneError) {
+      console.error("[sceneEditor] Failed to keep scene open", openSceneError);
+      if (!isReplaced()) {
+        leaveToScenes(appService);
+      }
     }
     throw error;
   }
@@ -2064,7 +2126,6 @@ export const handleBeforeMount = (deps) => {
     uiConfig,
   } = deps;
   store.advanceMountVersion();
-  let routeSyncSequence = 0;
   setSceneEditorPageLoading(deps, true);
   store.setUiConfig({ uiConfig });
   const cleanupWindowLayout = mountSceneEditorWindowLayout(deps);
@@ -2110,10 +2171,7 @@ export const handleBeforeMount = (deps) => {
       filter(({ payload }) => !!getSceneEditorRoutePayload(payload)),
       tap(({ payload }) => {
         const routePayload = getSceneEditorRoutePayload(payload);
-        const routeSyncId = ++routeSyncSequence;
-        void syncSceneEditorRoutePayload(deps, routePayload, {
-          shouldContinue: () => routeSyncId === routeSyncSequence,
-        }).catch((error) => {
+        void syncSceneEditorRoutePayload(deps, routePayload).catch((error) => {
           const copy = selectCopy(deps);
           console.error("[sceneEditor] Failed to switch scene", error);
           appService?.showToast?.({
@@ -2129,6 +2187,8 @@ export const handleBeforeMount = (deps) => {
     // Before the save below can let the next page open.
     retainSceneEditorHistory(deps);
     store.advanceMountVersion();
+    // A scene still loading must not change the next page's route.
+    store.advanceSceneRequest();
     cleanupWindowLayout?.();
     unregisterBeforeNavigation();
     projectSubscription.unsubscribe();
@@ -2152,10 +2212,14 @@ const leaveToScenes = (appService) => {
 export const handleAfterMount = async (deps) => {
   const { projectService, appService, store, render, i18n } = deps;
   const mountVersion = store.selectMountVersion();
+  const requestCount = store.selectSceneRequestCount();
+  const isSceneReplaced = () =>
+    requestCount !== store.selectSceneRequestCount();
   try {
     await initializeSceneEditorPage({
       ...deps,
       syncProjectState: syncStoreProjectState,
+      isSceneReplaced,
     }).catch((error) => {
       if (!isGraphicsUnavailableError(error)) {
         throw error;
@@ -2164,9 +2228,13 @@ export const handleAfterMount = async (deps) => {
       // has told the user. Lines and their actions need no canvas, so the
       // editor stays open without it.
       store.markCanvasUnavailable();
-      setSceneEditorPageLoading(deps, false);
+      if (!isSceneReplaced()) {
+        setSceneEditorPageLoading(deps, false);
+      }
     });
-    resumeSceneEditorHistory(deps);
+    if (!isSceneReplaced()) {
+      resumeSceneEditorHistory(deps);
+    }
     const projectInfo = await projectService.getCurrentProjectInfo();
     store.setProjectLanguage({ language: projectInfo.language });
     reconcileCurrentEditorSession(deps);
@@ -4126,9 +4194,11 @@ export const handleDownloadCanvasClick = async (deps) => {
 
 export const handlePreviewClick = (deps) => {
   const { store, render, appService, projectService } = deps;
-  // The preview needs graphics too, which this device could not start.
+  // The preview needs graphics too, which this device could not start. A
+  // scene that is loading takes the place of the one a preview would show.
   if (
     store.selectIsCanvasUnavailable() ||
+    store.selectIsScenePageLoading() ||
     !store.selectScene()?.sections?.length
   ) {
     return;
@@ -4148,6 +4218,12 @@ export const handlePreviewClick = (deps) => {
         showErrorAlert: false,
         force: true,
       });
+      if (
+        store.selectIsScenePageLoading() ||
+        store.selectSceneId() !== sceneId
+      ) {
+        return;
+      }
       syncStoreProjectState(store, projectService);
       didPersistDraft = true;
       store.setSkipNextEditorBlurDraftFlush({ value: true });
