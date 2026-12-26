@@ -565,6 +565,7 @@ describe("sceneEditorLexical.handlers editor changes", () => {
       };
       const store = {
         ...editHistoryStore(),
+        selectShouldReadOtherScenes: () => false,
         selectIsSectionsOverviewOpen: vi.fn(() => false),
         selectDraftSection: vi.fn(() => state.draftSection),
         selectDraftSectionBySectionId: vi.fn(() => state.draftSection),
@@ -2830,6 +2831,7 @@ describe("sceneEditorLexical.handlers actions dialog", () => {
     };
     const store = {
       ...editHistoryStore(),
+      selectShouldReadOtherScenes: () => false,
       selectIsSectionsOverviewOpen: vi.fn(() => false),
       selectDraftSaveTimerId: vi.fn(() => state.draftSaveTimerId),
       clearDraftSaveTimer: vi.fn(() => {
@@ -2922,6 +2924,7 @@ describe("sceneEditorLexical.handlers actions dialog", () => {
       };
       const store = {
         ...editHistoryStore(),
+        selectShouldReadOtherScenes: () => false,
         selectIsSectionsOverviewOpen: vi.fn(() => false),
         selectDraftSaveTimerId: vi.fn(() => state.draftSaveTimerId),
         clearDraftSaveTimer: vi.fn(() => {
