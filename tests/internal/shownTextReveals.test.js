@@ -102,15 +102,49 @@ describe("shown text reveals", () => {
     expect(back.renderState).toBe(onStage);
   });
 
-  it("lets a line that changed in any other way type itself out", () => {
-    const onStage = createState(createLine("Hello there."));
-    const shown = createShownTextReveals(onStage);
-    const fasterState = createState(createLine("Hello there.", { speed: 80 }));
+  it.each([
+    ["speed", { speed: 80 }],
+    ["text style", { textStyle: { fontSize: 40 } }],
+    ["width", { width: 600 }],
+    ["position", { y: 760 }],
+    ["anchor", { anchorX: 0.5 }],
+    ["indicator", { indicator: { revealing: { src: "arrow" } } }],
+  ])(
+    "lets a line whose %s changed type itself out, as Route Graphics would",
+    (_, change) => {
+      const onStage = createState(createLine("Hello there."));
+      const shown = createShownTextReveals(onStage);
+      const changedState = createState(createLine("Hello there.", change));
 
-    expect(applyShownTextReveals(fasterState, shown).renderState).toBe(
-      fasterState,
-    );
-  });
+      const drawn = applyShownTextReveals(changedState, shown);
+
+      expect(drawn.renderState).toBe(changedState);
+      expect(drawn.shown.size).toBe(0);
+    },
+  );
+
+  it.each([
+    ["layer", { zIndex: 4 }],
+    ["click action", { click: { payload: { actions: { nextLine: {} } } } }],
+    ["its own starting characters", { initialRevealedCharacters: 3 }],
+  ])(
+    "keeps a line whole when only its %s changed, as Route Graphics would",
+    (_, change) => {
+      const onStage = createState(createLine("Hello there."));
+      const shown = createShownTextReveals(onStage);
+
+      const drawn = applyShownTextReveals(
+        createState(createLine("Hello there.", change)),
+        shown,
+      );
+
+      expect(getLine(drawn.renderState)).toEqual({
+        ...createLine("Hello there.", change),
+        initialRevealedCharacters: SHOWN_TEXT_REVEAL_CHARACTERS,
+      });
+      expect(drawn.shown.size).toBe(1);
+    },
+  );
 
   it("forgets a line that is not in the state", () => {
     const onStage = createState(createLine("Hello there."));

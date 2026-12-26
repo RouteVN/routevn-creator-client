@@ -4304,6 +4304,32 @@ describe("graphicsService", () => {
       }
     });
 
+    it("keeps the line whole when a later state only moves it to another layer, and types it out when its text style changes", async () => {
+      const { service, calls } = await startService();
+      try {
+        await service.render(createDialogueLine("Hello there."));
+        restoreContext();
+        await vi.waitFor(() => expect(countCalls(calls, "render")).toBe(3));
+        calls.length = 0;
+
+        const raised = createDialogueLine("Hello there.");
+        raised.elements[1].children[0].zIndex = 4;
+        const raisedShown = createShownDialogueLine("Hello there.");
+        raisedShown.elements[1].children[0].zIndex = 4;
+        await service.render(raised);
+        const restyled = createDialogueLine("Hello there.");
+        restyled.elements[1].children[0].textStyle = { fontSize: 40 };
+        await service.render(restyled);
+
+        expect(calls).toEqual([
+          ["render", raisedShown],
+          ["render", restyled],
+        ]);
+      } finally {
+        await service.destroy();
+      }
+    });
+
     it("types out a line asked for while the pictures load", async () => {
       const { service, calls } = await startService();
       try {

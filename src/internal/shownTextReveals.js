@@ -7,12 +7,34 @@
 // Characters a line starts with already shown: more than any line has.
 export const SHOWN_TEXT_REVEAL_CHARACTERS = Number.MAX_SAFE_INTEGER;
 
+// What Route Graphics types a line out again for when it changes: the text
+// and how it is laid out, where it is, and how it reveals. A line drawn whole
+// stays whole while these stay the same, whatever else about it changes, as
+// it would without a lost graphics context.
+const TEXT_REVEAL_FIELDS = [
+  "content",
+  "textStyle",
+  "writingMode",
+  "direction",
+  "width",
+  "height",
+  "x",
+  "y",
+  "anchorX",
+  "anchorY",
+  "scaleX",
+  "scaleY",
+  "alpha",
+  "revealEffect",
+  "softWipe",
+  "speed",
+  "indicator",
+  "revealSound",
+];
+
 // What makes a line the same line, whatever it starts with already shown.
-const getTextRevealKey = (element) => {
-  const line = { ...element };
-  delete line.initialRevealedCharacters;
-  return JSON.stringify(line);
-};
+const getTextRevealKey = (element) =>
+  JSON.stringify(TEXT_REVEAL_FIELDS.map((field) => element[field]));
 
 const collectTextReveals = (elements, shown) => {
   for (const element of elements ?? []) {
