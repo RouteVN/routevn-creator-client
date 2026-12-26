@@ -96,6 +96,7 @@ it.each([
       },
       store: {
         selectMountVersion: () => 1,
+        selectSceneRequestCount: () => 0,
         setScenePageLoading: vi.fn(({ isLoading: value }) => {
           isLoading = value;
         }),
@@ -142,6 +143,7 @@ it("ignores a startup error from an editor that has been unmounted", async () =>
   const deps = {
     store: {
       selectMountVersion: () => mountVersion,
+      selectSceneRequestCount: () => 0,
       setScenePageLoading: vi.fn(),
       selectIsScenePageLoading: () => false,
       selectIsSceneAssetLoading: () => false,

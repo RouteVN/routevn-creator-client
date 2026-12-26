@@ -2296,6 +2296,98 @@ describe("projectRepositoryRuntime replay diagnostics", () => {
     });
   });
 
+  it.each([
+    { reason: "another scene", lastSceneId: "scene-3" },
+    { reason: "the scene already active", lastSceneId: "scene-1" },
+  ])(
+    "keeps $reason active when it was asked for while a scene still loaded",
+    async ({ lastSceneId }) => {
+      const sceneIds = ["scene-1", "scene-2", "scene-3"];
+      const states = sceneIds.map((sceneId, index) =>
+        createSceneRepositoryState({
+          sceneId,
+          sectionId: `section-${index + 1}`,
+          lineId: `line-${index + 1}`,
+        }),
+      );
+      const [fullRepositoryState] = states;
+      fullRepositoryState.scenes = {
+        items: Object.assign({}, ...states.map(({ scenes }) => scenes.items)),
+        tree: sceneIds.map((id) => ({ id })),
+      };
+      const committedEvents = [
+        {
+          ...createProjectCreateRepositoryEvent({
+            projectId: "project-1",
+            state: fullRepositoryState,
+          }),
+          committedId: 1,
+        },
+      ];
+      let finishSceneTwoLoad;
+      const sceneTwoLoad = new Promise((resolve) => {
+        finishSceneTwoLoad = resolve;
+      });
+      const reduceEventToState = ({ repositoryState, event }) =>
+        event?.payload?.state
+          ? structuredClone(event.payload.state)
+          : repositoryState;
+      const repository = await createProjectRepositoryRuntime({
+        projectId: "project-1",
+        store: {
+          listCommittedAfter: async ({ sinceCommittedId = 0 } = {}) =>
+            structuredClone(committedEvents.slice(sinceCommittedId)),
+          loadMaterializedViewCheckpoint: async ({ viewName, partition }) => {
+            if (partition === scenePartitionFor("scene-2")) {
+              await sceneTwoLoad;
+            }
+            if (viewName === MAIN_VIEW_NAME && partition === "m") {
+              return {
+                viewName,
+                viewVersion: "1",
+                partition,
+                lastCommittedId: 1,
+                value: createMainProjectionState(fullRepositoryState),
+              };
+            }
+            return undefined;
+          },
+          saveMaterializedViewCheckpoint: async () => {},
+          deleteMaterializedViewCheckpoint: async () => {},
+        },
+        initialRevision: 1,
+        historyStats: {
+          committedCount: 1,
+          latestCommittedId: 1,
+          draftCount: 0,
+          latestDraftClock: 0,
+        },
+        loadEvents: async () => structuredClone(committedEvents),
+        createInitialState: () => ({ scenes: { items: {}, tree: [] } }),
+        reduceEventToState,
+        reduceEventsToState: createBatchedReducer(reduceEventToState),
+      });
+      // Only the active scene has its lines.
+      const getSceneIdsWithLines = () =>
+        Object.values(repository.getState().scenes.items)
+          .filter((scene) =>
+            Object.values(scene.sections.items).some(
+              (section) => Object.keys(section.lines?.items ?? {}).length > 0,
+            ),
+          )
+          .map(({ id }) => id);
+
+      await repository.setActiveSceneId("scene-1");
+      const replacedLoad = repository.setActiveSceneId("scene-2");
+      await repository.setActiveSceneId(lastSceneId);
+      expect(getSceneIdsWithLines()).toEqual([lastSceneId]);
+
+      finishSceneTwoLoad();
+      await replacedLoad;
+      expect(getSceneIdsWithLines()).toEqual([lastSceneId]);
+    },
+  );
+
   it("normalizes polluted main checkpoints before loading a scene projection", async () => {
     const sceneId = "scene-1";
     const sectionId = "section-1";

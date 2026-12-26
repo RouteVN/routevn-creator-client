@@ -762,7 +762,7 @@ export const createInitialState = () => ({
   projectLanguage: DEFAULT_PROJECT_LANGUAGE,
   draftSection: undefined,
   draftSections: {},
-  nextSceneLoads: 0,
+  isNextSceneLoading: false,
   draftSaveTimerId: undefined,
   sceneTextStats: createEmptySceneTextStats(),
   sceneTextStatsRefreshHandle: undefined,
@@ -817,6 +817,9 @@ export const createInitialState = () => ({
   // canvas.
   isCanvasUnavailable: false,
   mountVersion: 0,
+  // Counts the scenes asked for while the page is open. Only the last one
+  // asked for is shown.
+  sceneRequestCount: 0,
   isSceneAssetLoading: false,
   warnedAssetFileIds: [],
   lockingLineId: null, // Lock to prevent duplicate split/merge operations
@@ -861,18 +864,18 @@ export const setSceneId = ({ state }, { sceneId } = {}) => {
   state.sceneId = sceneId;
 };
 
-// Counts the scene switches still loading their scene. A switch that is
-// replaced by a later one ends while the later one still loads.
+// From when a scene switch loads the next scene until the store has the scene
+// it shows. A switch replaced by a later one leaves this for that one to end.
 export const startNextSceneLoad = ({ state }) => {
-  state.nextSceneLoads += 1;
+  state.isNextSceneLoading = true;
 };
 
 export const finishNextSceneLoad = ({ state }) => {
-  state.nextSceneLoads -= 1;
+  state.isNextSceneLoading = false;
 };
 
 export const selectIsNextSceneLoading = ({ state }) => {
-  return state.nextSceneLoads > 0;
+  return state.isNextSceneLoading;
 };
 
 // Each section's lines as of its last recorded edit: its baseline, or its
@@ -1479,6 +1482,12 @@ export const advanceMountVersion = ({ state }) => {
 };
 
 export const selectMountVersion = ({ state }) => state.mountVersion;
+
+export const advanceSceneRequest = ({ state }) => {
+  state.sceneRequestCount += 1;
+};
+
+export const selectSceneRequestCount = ({ state }) => state.sceneRequestCount;
 
 export const selectIsScenePageLoading = ({ state }) => {
   return state.isScenePageLoading;

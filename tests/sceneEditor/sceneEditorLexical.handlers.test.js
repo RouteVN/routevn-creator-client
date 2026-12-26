@@ -319,6 +319,7 @@ describe("sceneEditorLexical.handlers preview", () => {
       setDraftSavePendingSinceAt: vi.fn(),
       setSkipNextEditorBlurDraftFlush: vi.fn(),
       selectIsCanvasUnavailable: () => false,
+      selectIsScenePageLoading: () => false,
       showPreviewSceneId: vi.fn(() => calls.push("show-preview")),
       selectScene: vi.fn(() => ({
         sections: [{ id: "section-1", lines: [line] }],
@@ -722,6 +723,8 @@ describe("sceneEditorLexical.handlers route payload sync", () => {
       setScenePageLoading: vi.fn(),
       startNextSceneLoad: vi.fn(),
       finishNextSceneLoad: vi.fn(),
+      advanceSceneRequest: vi.fn(),
+      selectSceneRequestCount: () => 1,
       selectIsScenePageLoading: () => false,
       selectIsSceneAssetLoading: () => false,
       hidePreviewScene: vi.fn(),
