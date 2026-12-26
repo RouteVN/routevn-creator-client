@@ -79,6 +79,8 @@ describe("tutorials page", () => {
       "ohnQGGLFBwQ",
       "P8hoSc3TWjY",
       "YJGxVcbbq8Q",
+      "Mt-E-3YR-W8",
+      "4jl43TW5-0w",
     ];
     const page = createPage({ uiConfig: { id: "touch", inputMode: "touch" } });
     const mobileGroup = page
@@ -102,6 +104,10 @@ describe("tutorials page", () => {
       "How to Connect Scenes and Sections using Section Transitions on Mobile",
     );
     expect(html).toContain("How to Add Choices on Mobile");
+    expect(html).toContain(
+      "How to Change Image Size and Position using Transforms on Mobile",
+    );
+    expect(html).toContain("How to Create Particle Effects on Mobile");
   });
 
   it("shows folders and video cards with YouTube thumbnails", () => {
