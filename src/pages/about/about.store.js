@@ -102,35 +102,35 @@ const visualNovels = [
 // The Android and iOS apps offer only their own store: the other store's app
 // does not run on the device, and App Store review rejects apps that point to
 // other mobile platforms.
-const createVisualNovelMenuItems = (visualNovel, platform) => {
-  const items = [
+const createVisualNovelDestinations = (visualNovel, platform) => {
+  const destinations = [
     {
-      type: "item",
+      id: "reader",
       label: "RouteVN Reader",
       icon: "book",
-      value: visualNovel.readerUrl,
+      href: visualNovel.readerUrl,
     },
   ];
 
   if (platform !== "ios") {
-    items.push({
-      type: "item",
+    destinations.push({
+      id: "google-play",
       label: "Google Play",
       icon: "android",
-      value: visualNovel.googlePlayUrl,
+      href: visualNovel.googlePlayUrl,
     });
   }
 
   if (platform !== "android") {
-    items.push({
-      type: "item",
+    destinations.push({
+      id: "app-store",
       label: "App Store",
       icon: "apple",
-      value: visualNovel.appStoreUrl,
+      href: visualNovel.appStoreUrl,
     });
   }
 
-  return items;
+  return destinations;
 };
 
 // Brand names stay as they are; only generic labels are translated.
@@ -165,6 +165,16 @@ export const selectSocial = (_, payload) => {
 export const selectChatSupport = (_, payload) => {
   const { id } = payload;
   return chatSupport.find((chat) => chat.id === id);
+};
+
+export const selectIsTouchMode = ({ state }) => state.isTouchMode;
+
+export const selectVisualNovel = ({ state }, { id } = {}) => {
+  const visualNovel = visualNovels.find((item) => item.id === id);
+  return {
+    title: visualNovel.title,
+    destinations: createVisualNovelDestinations(visualNovel, state.platform),
+  };
 };
 
 export const selectViewData = ({ state, i18n }) => {
@@ -237,14 +247,16 @@ export const setAppWindowMetrics = ({ state }, { width, height } = {}) => {
 };
 
 export const openVisualNovelMenu = ({ state }, { id, x, y } = {}) => {
-  const visualNovel = visualNovels.find((item) => item.id === id);
+  const { destinations } = selectVisualNovel({ state }, { id });
   state.visualNovelMenu.isOpen = true;
   state.visualNovelMenu.x = x;
   state.visualNovelMenu.y = y;
-  state.visualNovelMenu.items = createVisualNovelMenuItems(
-    visualNovel,
-    state.platform,
-  );
+  state.visualNovelMenu.items = destinations.map(({ label, icon, href }) => ({
+    type: "item",
+    label,
+    icon,
+    value: href,
+  }));
 };
 
 export const closeVisualNovelMenu = ({ state }) => {

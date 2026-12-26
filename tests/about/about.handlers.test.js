@@ -134,9 +134,18 @@ describe("about handlers", () => {
 });
 
 describe("about visual novel cards", () => {
-  const createPage = ({ platform = "web", direction = "ltr" } = {}) => {
+  const createPage = ({
+    platform = "web",
+    direction = "ltr",
+    isTouch = false,
+    dialogResult,
+  } = {}) => {
     const state = createInitialState();
     aboutStore.setPlatform({ state }, { platform });
+    aboutStore.setUiConfig(
+      { state },
+      { uiConfig: { inputMode: isTouch ? "touch" : "pointer" } },
+    );
     const store = {};
     Object.entries(aboutStore).forEach(([name, fn]) => {
       if (name !== "createInitialState") {
@@ -149,6 +158,7 @@ describe("about visual novel cards", () => {
       appService: {
         openUrl: vi.fn(),
         getDocumentDirection: () => direction,
+        showFormDialog: vi.fn(async () => dialogResult),
       },
     };
 
@@ -172,12 +182,9 @@ describe("about visual novel cards", () => {
     };
   };
 
-  // The phone apps offer their own store only.
   it.each([
     ["web", ["RouteVN Reader", "Google Play", "App Store"]],
     ["tauri", ["RouteVN Reader", "Google Play", "App Store"]],
-    ["android", ["RouteVN Reader", "Google Play"]],
-    ["ios", ["RouteVN Reader", "App Store"]],
   ])("opens a menu with the options for %s", (platform, labels) => {
     const page = createPage({ platform });
     expect(page.menu()).toMatchObject({ isOpen: false, items: [] });
@@ -190,6 +197,7 @@ describe("about visual novel cards", () => {
     expect(items.map(({ label }) => label)).toEqual(labels);
     expect(page.deps.render).toHaveBeenCalledOnce();
     expect(page.deps.appService.openUrl).not.toHaveBeenCalled();
+    expect(page.deps.appService.showFormDialog).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -249,5 +257,57 @@ describe("about visual novel cards", () => {
     page.clickCard("masshiro");
 
     expect(page.menu()).toMatchObject({ x, y: 564 });
+  });
+
+  const READER = { id: "reader", label: "RouteVN Reader", pre: "book" };
+  const GOOGLE_PLAY = {
+    id: "google-play",
+    label: "Google Play",
+    pre: "android",
+  };
+  const APP_STORE = { id: "app-store", label: "App Store", pre: "apple" };
+
+  // The phone apps offer their own store only.
+  it.each([
+    ["web", [READER, GOOGLE_PLAY, APP_STORE]],
+    ["android", [READER, GOOGLE_PLAY]],
+    ["ios", [READER, APP_STORE]],
+  ])("asks in a dialog on touch layouts, for %s", async (platform, options) => {
+    const page = createPage({ platform, isTouch: true });
+
+    await page.clickCard("makkuro");
+
+    expect(page.deps.appService.showFormDialog).toHaveBeenCalledExactlyOnceWith(
+      {
+        size: "sm",
+        form: {
+          title: "Makkuro's Guide to RouteVN",
+          fields: [],
+          actions: {
+            layout: "vertical",
+            buttons: options.map((option) => ({ ...option, variant: "se" })),
+          },
+        },
+      },
+    );
+    expect(page.menu().isOpen).toBe(false);
+    // The dialog was dismissed.
+    expect(page.deps.appService.openUrl).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["makkuro", "reader", "https://reader.routevn.com/p/OArHavpbFXDV03PR"],
+    [
+      "makkuro",
+      "google-play",
+      "https://play.google.com/store/apps/details?id=com.routevn.makkurovn",
+    ],
+    ["masshiro", "app-store", "https://apps.apple.com/app/id6839591679"],
+  ])("opens %s from the dialog's %s button", async (id, actionId, href) => {
+    const page = createPage({ isTouch: true, dialogResult: { actionId } });
+
+    await page.clickCard(id);
+
+    expect(page.deps.appService.openUrl).toHaveBeenCalledExactlyOnceWith(href);
   });
 });

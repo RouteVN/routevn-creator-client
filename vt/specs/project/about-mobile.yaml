@@ -1,6 +1,6 @@
 ---
 title: Project About Page Mobile
-description: Covers the two-column Community grid and All social media action on mobile, then the RouteVN visual novels at the bottom and the menu their cards open.
+description: Covers the two-column Community grid and All social media action on mobile, then the RouteVN visual novels at the bottom and the dialog their cards open.
 url: /projects?vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:
@@ -100,15 +100,15 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "rvn-about rtgl-dropdown-menu#visualNovelMenu [role='menuitem']:has-text('RouteVN Reader')"
+    selector: "rtgl-global-ui rtgl-form#formDialog rtgl-button[data-action-id='reader']"
     state: visible
     timeoutMs: 5000
   - action: assert
     type: visible
-    selector: "rvn-about rtgl-dropdown-menu#visualNovelMenu [role='menuitem']:has-text('Google Play')"
+    selector: "rtgl-global-ui rtgl-form#formDialog rtgl-button[data-action-id='google-play']"
   - action: assert
     type: visible
-    selector: "rvn-about rtgl-dropdown-menu#visualNovelMenu [role='menuitem']:has-text('App Store')"
+    selector: "rtgl-global-ui rtgl-form#formDialog rtgl-button[data-action-id='app-store']"
   - action: wait
     ms: 300
   - action: screenshot

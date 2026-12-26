@@ -61,12 +61,45 @@ export const handleClickChatSupportButton = (deps, payload) => {
   appService.openUrl(chat.href);
 };
 
-export const handleClickVisualNovelCard = (deps, payload) => {
+// Touch layouts ask in a dialog, like the choice between Gallery and File
+// picker on Android. Desktop opens a menu under the card.
+const openVisualNovelDialog = async ({ appService, store }, { id }) => {
+  const { title, destinations } = store.selectVisualNovel({ id });
+  const result = await appService.showFormDialog({
+    size: "sm",
+    form: {
+      title,
+      fields: [],
+      actions: {
+        layout: "vertical",
+        buttons: destinations.map((destination) => ({
+          id: destination.id,
+          label: destination.label,
+          pre: destination.icon,
+          variant: "se",
+        })),
+      },
+    },
+  });
+  const destination = destinations.find((item) => item.id === result?.actionId);
+  if (destination) {
+    appService.openUrl(destination.href);
+  }
+};
+
+export const handleClickVisualNovelCard = async (deps, payload) => {
   const { appService, store, render } = deps;
   const { currentTarget } = payload._event;
+  const { id } = currentTarget.dataset;
+
+  if (store.selectIsTouchMode()) {
+    await openVisualNovelDialog({ appService, store }, { id });
+    return;
+  }
+
   const rect = currentTarget.getBoundingClientRect();
   store.openVisualNovelMenu({
-    id: currentTarget.dataset.id,
+    id,
     x: getInlineStartX(rect, appService.getDocumentDirection()),
     y: rect.bottom,
   });
