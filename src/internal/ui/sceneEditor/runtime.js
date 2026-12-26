@@ -1402,9 +1402,11 @@ const createProjectDataWithTemporaryPresentationState = (
     return projectData;
   }
 
+  // The committed lines were normalized when the project data was built. The
+  // preview is normalized the same way, so it draws what saving would draw.
   selectedLine.actions = {
     ...toPlainObject(selectedLine.actions),
-    ...temporaryPresentationState,
+    ...normalizeLineActions(temporaryPresentationState),
   };
   Object.assign(nextProjectData.resources.textStyles, textStyles);
 

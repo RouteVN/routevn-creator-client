@@ -26,7 +26,10 @@ import {
   toHierarchyStructure,
   updateTreeItem,
 } from "./tree.js";
-import { normalizeEngineActions } from "./engineActions.js";
+import {
+  normalizeEngineActions,
+  raiseBlurToRendererMinimums,
+} from "./engineActions.js";
 import {
   getInteractionActions,
   getInteractionPayload,
@@ -1993,19 +1996,8 @@ const applyTextNode = ({ element, node, context }) => {
   return nextElement;
 };
 
-const clampSpriteBlur = (blur) => {
-  const result = structuredClone(blur);
-  for (const [key, min] of [
-    ["x", 0],
-    ["y", 0],
-    ["quality", 1],
-  ]) {
-    if (Number.isFinite(result[key])) {
-      result[key] = Math.max(min, result[key]);
-    }
-  }
-  return result;
-};
+const clampSpriteBlur = (blur) =>
+  raiseBlurToRendererMinimums(structuredClone(blur));
 
 const applySpriteNode = ({ element, node }) => {
   if (node.type !== "sprite" && !SPRITE_IMAGE_BY_TYPE[node.type]) {
