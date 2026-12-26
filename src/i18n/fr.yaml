@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "Vertical, de droite à gauche"
   verticalLeftToRightOption: "Vertical, de gauche à droite"
   readingDirectionLabel: "Sens de lecture"
+  scrollHint: "Pour activer le défilement, utilisez la direction Verticale avec une Hauteur fixe, ou Horizontale avec une Largeur fixe."
   leftToRightOption: "De gauche à droite"
   rightToLeftOption: "De droite à gauche"
   topOption: "Haut"

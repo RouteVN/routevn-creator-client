@@ -417,6 +417,8 @@ template:
                               - rtgl-text s=xs w=65: ${item.label}
                               - 'rtgl-view style="width: calc(100% - 65px);"':
                                   - rtgl-segmented-control#selectItem${i}x${j} data-name=${item.name} w=f s=sm no-clear :selectedValue=${item.value} :options=${item.options}: null
+                    $elif item.type == 'hint':
+                      - rtgl-text s=xs c=mu: ${item.label}
                     $elif item.type == 'segmented-control-group':
                       - rtgl-view d=h w=f g=md:
                           - $for field, k in item.fields:

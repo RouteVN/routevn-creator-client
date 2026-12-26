@@ -2475,6 +2475,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "По вертикалі, справа наліво"
   verticalLeftToRightOption: "По вертикалі, зліва направо"
   readingDirectionLabel: "Напрямок читання"
+  scrollHint: "Щоб прокручування працювало, виберіть напрямок «По вертикалі» з фіксованою висотою або «По горизонталі» з фіксованою шириною."
   leftToRightOption: "Зліва направо"
   rightToLeftOption: "Справа наліво"
   topOption: "Вгорі"

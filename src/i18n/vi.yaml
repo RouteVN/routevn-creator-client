@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "Dọc, từ phải sang trái"
   verticalLeftToRightOption: "Dọc, từ trái sang phải"
   readingDirectionLabel: "Hướng đọc"
+  scrollHint: "Để cuộn được, hãy dùng hướng Dọc với Chiều cao cố định, hoặc hướng Ngang với Chiều rộng cố định."
   leftToRightOption: "Từ trái sang phải"
   rightToLeftOption: "Từ phải sang trái"
   topOption: "Trên"

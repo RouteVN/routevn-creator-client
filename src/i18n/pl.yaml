@@ -2475,6 +2475,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "Pionowo, od prawej do lewej"
   verticalLeftToRightOption: "Pionowo, od lewej do prawej"
   readingDirectionLabel: "Kierunek czytania"
+  scrollHint: "Aby przewijanie działało, ustaw kierunek Pionowo ze stałą wysokością albo Poziomo ze stałą szerokością."
   leftToRightOption: "Od lewej do prawej"
   rightToLeftOption: "Od prawej do lewej"
   topOption: "Do góry"

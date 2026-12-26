@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "Vertical, Right to Left"
   verticalLeftToRightOption: "Vertical, Left to Right"
   readingDirectionLabel: "Reading Direction"
+  scrollHint: "To scroll, use the Vertical direction with a fixed Height, or Horizontal with a fixed Width."
   leftToRightOption: "Left to Right"
   rightToLeftOption: "Right to Left"
   topOption: "Top"

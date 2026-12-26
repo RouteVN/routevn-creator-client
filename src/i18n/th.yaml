@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "แนวตั้ง จากขวาไปซ้าย"
   verticalLeftToRightOption: "แนวตั้ง จากซ้ายไปขวา"
   readingDirectionLabel: "ทิศทางการอ่าน"
+  scrollHint: "หากต้องการให้เลื่อนได้ ให้ใช้ทิศทางแนวตั้งพร้อมความสูงคงที่ หรือแนวนอนพร้อมความกว้างคงที่"
   leftToRightOption: "จากซ้ายไปขวา"
   rightToLeftOption: "จากขวาไปซ้าย"
   topOption: "บน"

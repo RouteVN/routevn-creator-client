@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "縦書き（右から左）"
   verticalLeftToRightOption: "縦書き（左から右）"
   readingDirectionLabel: "読む方向"
+  scrollHint: "スクロールさせるには、方向を「縦」にして高さを固定するか、「横」にして幅を固定してください。"
   leftToRightOption: "左から右"
   rightToLeftOption: "右から左"
   topOption: "上"
