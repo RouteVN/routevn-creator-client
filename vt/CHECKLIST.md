@@ -15,6 +15,7 @@ Current target: one broader spec per page, with responsive coverage folded into 
 - Scene editor Random action: empty Submit warning, outcome weights and chances, submit, and reopen.
 - Scene editor Set to random operation: a number range from 1 to 6, the List rows, saving, and the action summary.
 - Scene editor first line: the line menu's Delete on a first line that has a Control action, the warning on wide and phone layouts, and deleting the line once the Control action is removed.
+- Scene editor Characters: the remove button beside each character, on a line that shows characters from an earlier line, with Submit and Undo on wide and phone layouts, and cancel on the wide layout.
 
 ## Asset Pack Import
 

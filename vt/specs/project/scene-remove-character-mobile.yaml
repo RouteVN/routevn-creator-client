@@ -1,0 +1,332 @@
+---
+title: Scene Remove Character Mobile
+description: Covers the visible remove button beside a character in the Characters editor, on a line that shows a character from an earlier line, in the touch layout on a phone.
+url: /projects?vt-input-mode=touch
+skipInitialScreenshot: true
+viewport:
+  id: mobile
+  width: 390
+  height: 844
+steps:
+  - action: waitFor
+    selector: "#mobileCreateMenuButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileCreateMenuButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input"
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input"
+    steps:
+      - action: clear
+      - action: write
+        value: Removing a character on a phone.
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/characters
+  - action: waitFor
+    selector: "#addBtnHeaderRef0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#addBtnHeaderRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#addCharacterDialog[open]"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "#addCharacterDialog rtgl-input#field0 input"
+    steps:
+      - action: clear
+      - action: write
+        value: Character One
+  - action: select
+    selector: "#addCharacterDialog rtgl-button[data-action-id='submit']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#charactersView #itemRef0x0"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#charactersView #itemRef0x0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileDetailSpritesButton"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#mobileDetailSpritesButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#uploadBtnHeaderRef0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#uploadBtnHeaderRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Image')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Image')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#rtglVtFilePickerInput"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "#rtglVtFilePickerInput"
+    steps:
+      - action: upload
+        files:
+          - vt/fixtures/spritesheet.png
+  - action: waitFor
+    selector: "rvn-character-sprites #itemRef0x0"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 500
+  - action: waitFor
+    selector: "#mobileTabItem1"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileTabItem1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-mobile-sidebar [data-item-id='scene-map']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-mobile-sidebar [data-item-id='scene-map']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-scenes
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#whiteboard [id^='itemRef']:has-text('Prologue')"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#whiteboard [id^='itemRef']:has-text('Prologue')"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: "#mobileKeyboardToolbar [data-action-id='undo']"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(5)"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 1200
+  # The character has no sprite groups, and comes in on the first line.
+  - action: select
+    selector: "#mobileKeyboardToolbar [data-action-id='actions']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-actions [data-action-id='7']"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-actions [data-action-id='7']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters #addCharacterButton"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-characters#commandLineCharacters #addCharacterButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Bottom Left')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-command-line-characters#commandLineCharacters rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Bottom Left')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters #characterItem0x0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-characters#commandLineCharacters #characterItem0x0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters #spriteItem0x0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-characters#commandLineCharacters #spriteItem0x0"
+    steps:
+      - action: click
+  - action: select
+    selector: "rvn-command-line-characters#commandLineCharacters #buttonSelect"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters #characterSpriteBox0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-characters#commandLineCharacters #submitButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters #submitButton"
+    state: hidden
+    timeoutMs: 5000
+  - action: wait
+    ms: 1000
+  # The third line only carries it over.
+  - action: select
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(3)"
+    steps:
+      - action: click
+  - action: wait
+    ms: 700
+  - action: select
+    selector: "#mobileKeyboardToolbar [data-action-id='actions']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-actions [data-action-id='7']"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-actions [data-action-id='7']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters #removeCharacter0"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepAll = (root, selector, found = []) => { found.push(...(root.querySelectorAll?.(selector) ?? [])); for (const node of root.querySelectorAll?.('*') ?? []) { if (node.shadowRoot) deepAll(node.shadowRoot, selector, found); } return found; }; return deepAll(document, 'rtgl-button').filter((button) => /^removeCharacter[0-9]+$/.test(button.id)).map((button) => button.getAttribute('aria-label')).join(', '); })()"
+    value: "Remove: Character One"
+  - action: wait
+    ms: 400
+  - action: screenshot
+  - action: select
+    selector: "rvn-command-line-characters#commandLineCharacters #removeCharacter0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters #removeCharacter0"
+    state: detached
+    timeoutMs: 5000
+  - action: wait
+    ms: 400
+  - action: screenshot
+  - action: select
+    selector: "rvn-command-line-characters#commandLineCharacters #submitButton"
+    steps:
+      - action: click
+  # The line shows its own change once it is saved.
+  - action: waitFor
+    selector: "rvn-lexical-scene-document-editor .gutter-row[data-selected='true'] .preview-item"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 400
+  - action: screenshot
+  # Undo brings the character back.
+  - action: select
+    selector: "#mobileKeyboardToolbar [data-action-id='undo']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-lexical-scene-document-editor .gutter-row[data-selected='true'] .preview-item"
+    state: detached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(3)"
+    steps:
+      - action: click
+  - action: wait
+    ms: 700
+  - action: select
+    selector: "#mobileKeyboardToolbar [data-action-id='actions']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-actions [data-action-id='7']"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-actions [data-action-id='7']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-characters#commandLineCharacters #removeCharacter0"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepAll = (root, selector, found = []) => { found.push(...(root.querySelectorAll?.(selector) ?? [])); for (const node of root.querySelectorAll?.('*') ?? []) { if (node.shadowRoot) deepAll(node.shadowRoot, selector, found); } return found; }; return deepAll(document, 'rtgl-button').filter((button) => /^removeCharacter[0-9]+$/.test(button.id)).map((button) => button.getAttribute('aria-label')).join(', '); })()"
+    value: "Remove: Character One"
+---

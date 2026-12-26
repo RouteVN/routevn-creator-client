@@ -802,11 +802,15 @@ export const handleBreadcumbClick = (deps, payload) => {
 
 export const handleRemoveCharacterClick = (deps, payload) => {
   const { store, render } = deps;
-  const index = parseInt(
-    payload._event.currentTarget.id.replace("removeCharacter", ""),
-  );
+  const index = getCharacterIndexFromEvent(payload._event);
 
-  store.removeCharacter({ index: index });
+  // The next character's button takes the place of a removed one, so the
+  // second tap of a double tap would remove that character too.
+  if (index === undefined || payload._event.detail > 1) {
+    return;
+  }
+
+  store.removeCharacter({ index });
   render();
   dispatchTemporaryPresentationStateChange(deps);
 };
