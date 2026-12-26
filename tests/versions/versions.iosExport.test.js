@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import defaultCapability from "../../src-tauri/capabilities/default.json";
 import {
   handleDownloadIosApplicationClick,
   handleIosExportFormAction,
@@ -231,6 +232,12 @@ describe("iOS export", () => {
     expect(deps.appService.openUrl).toHaveBeenCalledWith(
       "https://apps.apple.com/app/xcode/id497799835",
     );
+    // The desktop app only opens the links its capability lists.
+    const [url] = deps.appService.openUrl.mock.calls[0];
+    const { allow } = defaultCapability.permissions.find(
+      (permission) => permission.identifier === "opener:allow-open-url",
+    );
+    expect(allow).toContainEqual({ url });
     expect(deps.store.openExportConfirmation).not.toHaveBeenCalled();
   });
 
