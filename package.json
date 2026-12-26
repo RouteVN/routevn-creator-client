@@ -23,7 +23,7 @@
     "@lexical/utils": "0.22.0",
     "@noble/hashes": "2.4.0",
     "@rettangoli/fe": "2.2.0",
-    "@rettangoli/ui": "2.2.1",
+    "@rettangoli/ui": "2.2.2",
     "@rettangoli/vt": "2.0.0",
     "@routevn/creator-model": "1.23.1",
     "@sentry/browser": "10.44.0",
@@ -143,7 +143,7 @@
     "oxlint": "1.65.0",
     "prettier": "3.6.2",
     "puty": "0.1.2",
-    "rtgl": "4.0.0",
+    "rtgl": "4.0.1",
     "vitest": "3.2.4"
   },
   "overrides": {

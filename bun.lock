@@ -12,7 +12,7 @@
         "@lexical/utils": "0.22.0",
         "@noble/hashes": "2.4.0",
         "@rettangoli/fe": "2.2.0",
-        "@rettangoli/ui": "2.2.1",
+        "@rettangoli/ui": "2.2.2",
         "@rettangoli/vt": "2.0.0",
         "@routevn/creator-model": "1.23.1",
         "@sentry/browser": "10.44.0",
@@ -51,7 +51,7 @@
         "oxlint": "1.65.0",
         "prettier": "3.6.2",
         "puty": "0.1.2",
-        "rtgl": "4.0.0",
+        "rtgl": "4.0.1",
         "vitest": "3.2.4",
       },
     },
@@ -293,13 +293,13 @@
 
     "@pixi/colord": ["@pixi/colord@2.9.6", "", {}, "sha512-nezytU2pw587fQstUu1AsJZDVEynjskwOL+kibwcdxsMBFqPsFFNA7xl0ii/gXuDi6M0xj3mfRJj8pBSc2jCfA=="],
 
-    "@rettangoli/check": ["@rettangoli/check@2.0.0", "", { "dependencies": { "@rettangoli/ui": "2.1.0", "jempl": "1.0.1", "js-yaml": "^4.1.0", "oxc-parser": "^0.112.0", "yahtml": "0.0.5" }, "bin": { "rtgl-check": "src/cli/bin.js" } }, "sha512-RSuwAb44KQaQUHPKVkGlcC6SBchaeCxBOKESw7t2z98CA78jj7fVmJNJtqCHeAFqXet03YkrW2hIGxgp1I7ktg=="],
+    "@rettangoli/check": ["@rettangoli/check@2.0.1", "", { "dependencies": { "@rettangoli/ui": "2.2.2", "jempl": "1.0.1", "js-yaml": "^4.1.0", "oxc-parser": "^0.112.0", "yahtml": "0.0.5" }, "bin": { "rtgl-check": "src/cli/bin.js" } }, "sha512-3ov7SsIBRQsth3im6B0n/wWKkj0PiLgCbpEbRNupYit+BLrfzg/FNUoeeGnmjqE7d1ABLoQz9nQhPjpML741Ng=="],
 
     "@rettangoli/fe": ["@rettangoli/fe@2.2.0", "", { "dependencies": { "immer": "^10.1.1", "jempl": "1.0.1", "js-yaml": "^4.1.0", "snabbdom": "^3.6.2", "vite": "^8.1.4" } }, "sha512-lHszSEXgL4OMtGpAReklZlRTC2rrP3XOZ6fnSM46E2SBUjwr5lbo4DP//xQ5vdlxkKLF9UBBKlEjJfkZOQUbVA=="],
 
     "@rettangoli/sites": ["@rettangoli/sites@2.0.0", "", { "dependencies": { "gray-matter": "^4.0.3", "jempl": "^0.3.1-rc1", "js-yaml": "^4.1.0", "markdown-it": "^14.1.0", "shiki": "^3.13.0", "ws": "^8.18.0", "yahtml": "0.0.4" } }, "sha512-ddpIXKTbV1dfnbr6UbNbeQOJ20uypDCjpD7Cg2waIwqXsc0OaWlR8EO0qg2ldcO9Odt8/gUIb/N2U/6TRyp80w=="],
 
-    "@rettangoli/ui": ["@rettangoli/ui@2.2.1", "", { "dependencies": { "@rettangoli/fe": "2.2.0", "jempl": "1.0.1" } }, "sha512-ZTtXLkwxYjgEqNm+ag6jNDNA1HB0eNKngYqPpGHrQ5gkbajro3GUP6PvF52DjjDlOs1VS+u8v2t96qpzXp12uw=="],
+    "@rettangoli/ui": ["@rettangoli/ui@2.2.2", "", { "dependencies": { "@rettangoli/fe": "2.2.0", "jempl": "1.0.1" } }, "sha512-Is7THjJH8pHzIUxjfOBCGczO/eoWGyuHyA4yt0hQ4ktbdPsFougUQe4+Isy6RS5QP2qn9/rKaVZK5Ubjarkm1w=="],
 
     "@rettangoli/vt": ["@rettangoli/vt@2.0.0", "", { "dependencies": { "js-yaml": "^4.1.0", "liquidjs": "^10.21.0", "parse5": "^7.3.0", "pixelmatch": "^7.1.0", "playwright": "1.57.0", "sharp": "^0.34.5", "shiki": "^3.3.0" } }, "sha512-JgLBoSDEivpxmKMkU8+mnJR6PVzH4oirUOFIi1osaENbB7eN34+rh0A2Bwcgy/kSSdbtUhklVYN8lucUkcfh9A=="],
 
@@ -865,7 +865,7 @@
 
     "rrweb-cssom": ["rrweb-cssom@0.8.0", "", {}, "sha512-guoltQEx+9aMf2gDZ0s62EcV8lsXR+0w8915TC3ITdn2YueuNjdAYh/levpU9nFaoChh9RUS5ZdQMrKfVEN9tw=="],
 
-    "rtgl": ["rtgl@4.0.0", "", { "dependencies": { "@rettangoli/check": "2.0.0", "@rettangoli/fe": "2.1.0", "@rettangoli/sites": "2.0.0", "@rettangoli/ui": "2.1.0", "@rettangoli/vt": "2.0.0", "commander": "^14.0.0", "js-yaml": "^4.1.0" }, "bin": { "rtgl": "cli.js" } }, "sha512-rV+k9NkfRH9PWcIh4UZA5ki+mUV87MtE97uau3OhDkuINI+44Zmv5cUXY1yW+Rk+cnGc1UpIggjrAQc71rEp/A=="],
+    "rtgl": ["rtgl@4.0.1", "", { "dependencies": { "@rettangoli/check": "2.0.1", "@rettangoli/fe": "2.2.0", "@rettangoli/sites": "2.0.0", "@rettangoli/ui": "2.2.2", "@rettangoli/vt": "2.0.0", "commander": "^14.0.0", "js-yaml": "^4.1.0" }, "bin": { "rtgl": "cli.js" } }, "sha512-IxwVNCFkH/t05worzFYagzu0jYyKzTF7TOxZ4XPDsZdq9aWHJxll2oFXs11Om/WW684v5/otBF6pggNGklpA/w=="],
 
     "rxjs": ["rxjs@7.8.2", "", { "dependencies": { "tslib": "^2.1.0" } }, "sha512-dhKf903U/PQZY6boNNtAGdWbG85WAbjT/1xYoZIC7FAY0yWapOBQVsVrDl58W86//e1VpMNBtRV4MaXfdMySFA=="],
 
@@ -1025,8 +1025,6 @@
 
     "zwitch": ["zwitch@2.0.4", "", {}, "sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A=="],
 
-    "@rettangoli/check/@rettangoli/ui": ["@rettangoli/ui@2.1.0", "", { "dependencies": { "@rettangoli/fe": "2.1.0", "jempl": "1.0.1" } }, "sha512-EevNP7qXHvd9g8iT5dHeG17mrQG9ug8BxCC54CZInE8EpxV5pbOfsoc7BjeW26uphgFoFR8phhX+QFJall17+A=="],
-
     "@rettangoli/check/jempl": ["jempl@1.0.1", "", {}, "sha512-aeOlPrZV1KVhwtMYidkH1vGLlLrCTZ8fk3LlDxLGyTFsZUMHDtvSuqmrCimJL0u2LZFg1rtoE4/1NzGjwmIoUw=="],
 
     "@rettangoli/fe/jempl": ["jempl@1.0.1", "", {}, "sha512-aeOlPrZV1KVhwtMYidkH1vGLlLrCTZ8fk3LlDxLGyTFsZUMHDtvSuqmrCimJL0u2LZFg1rtoE4/1NzGjwmIoUw=="],
@@ -1065,10 +1063,6 @@
 
     "route-engine-js/jempl": ["jempl@1.1.2", "", {}, "sha512-pUZIM4l2haZt4p0PSDAcSNsqEIBF/6NeNvf+PnYAExr+MwePTi84kIEkZKcoLwYjW2kxRWVOCvG3K2QNEEfiZg=="],
 
-    "rtgl/@rettangoli/fe": ["@rettangoli/fe@2.1.0", "", { "dependencies": { "immer": "^10.1.1", "jempl": "1.0.1", "js-yaml": "^4.1.0", "snabbdom": "^3.6.2", "vite": "^8.1.4" } }, "sha512-UEGA94tTH0Oxe3QEoJXF8nsxL0O1cVFm750sIpSyL1Uw4mBQ96juBUcsG3bLfA00XdjJOKxmLctCse+bkW2Y2w=="],
-
-    "rtgl/@rettangoli/ui": ["@rettangoli/ui@2.1.0", "", { "dependencies": { "@rettangoli/fe": "2.1.0", "jempl": "1.0.1" } }, "sha512-EevNP7qXHvd9g8iT5dHeG17mrQG9ug8BxCC54CZInE8EpxV5pbOfsoc7BjeW26uphgFoFR8phhX+QFJall17+A=="],
-
     "tar-stream/readable-stream": ["readable-stream@3.6.2", "", { "dependencies": { "inherits": "^2.0.3", "string_decoder": "^1.1.1", "util-deprecate": "^1.0.1" } }, "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA=="],
 
     "unicode-trie/pako": ["pako@0.2.9", "", {}, "sha512-NUcwaKxUxWrZLpDG+z/xZaCgQITkA/Dv4V/T6bw7VON6l1Xz/VnrBqrYjZQ12TamKHzITTfOEIYUj48y2KXImA=="],
@@ -1081,21 +1075,11 @@
 
     "wrap-ansi/string-width": ["string-width@7.2.0", "", { "dependencies": { "emoji-regex": "^10.3.0", "get-east-asian-width": "^1.0.0", "strip-ansi": "^7.1.0" } }, "sha512-tsaTIkKW9b4N+AEj+SVA+WhJzV7/zMhcSu78mLKWSk7cXMOSHsBKFWUs0fWwq8QyK3MgJBQRX6Gbi4kYbdvGkQ=="],
 
-    "@rettangoli/check/@rettangoli/ui/@rettangoli/fe": ["@rettangoli/fe@2.1.0", "", { "dependencies": { "immer": "^10.1.1", "jempl": "1.0.1", "js-yaml": "^4.1.0", "snabbdom": "^3.6.2", "vite": "^8.1.4" } }, "sha512-UEGA94tTH0Oxe3QEoJXF8nsxL0O1cVFm750sIpSyL1Uw4mBQ96juBUcsG3bLfA00XdjJOKxmLctCse+bkW2Y2w=="],
-
     "gray-matter/js-yaml/argparse": ["argparse@1.0.10", "", { "dependencies": { "sprintf-js": "~1.0.2" } }, "sha512-o5Roy6tNG4SL/FOkCAN6RzjiakZS25RLYFrcMttJqbdd8BWrnA+fGz57iN5Pb06pvBGvl5gQ0B48dJlslXvoTg=="],
-
-    "rtgl/@rettangoli/fe/jempl": ["jempl@1.0.1", "", {}, "sha512-aeOlPrZV1KVhwtMYidkH1vGLlLrCTZ8fk3LlDxLGyTFsZUMHDtvSuqmrCimJL0u2LZFg1rtoE4/1NzGjwmIoUw=="],
-
-    "rtgl/@rettangoli/fe/vite": ["vite@8.1.5", "", { "dependencies": { "lightningcss": "^1.32.0", "picomatch": "^4.0.5", "postcss": "^8.5.17", "rolldown": "~1.1.5", "tinyglobby": "^0.2.17" }, "optionalDependencies": { "fsevents": "~2.3.3" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "@vitejs/devtools": "^0.3.0", "esbuild": "^0.27.0 || ^0.28.0", "jiti": ">=1.21.0", "less": "^4.0.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@types/node", "@vitejs/devtools", "esbuild", "jiti", "less", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx", "yaml"], "bin": { "vite": "bin/vite.js" } }, "sha512-7ULLwsCdYx/nRyrpiEwvqb5TFHrMVZyBt+rg/OAXT7rgj/z+DtTDyKFeLAdDkubDVDKD8jOsndmy7m55XcfUsw=="],
-
-    "rtgl/@rettangoli/ui/jempl": ["jempl@1.0.1", "", {}, "sha512-aeOlPrZV1KVhwtMYidkH1vGLlLrCTZ8fk3LlDxLGyTFsZUMHDtvSuqmrCimJL0u2LZFg1rtoE4/1NzGjwmIoUw=="],
 
     "vite-node/vite/esbuild": ["esbuild@0.28.1", "", { "optionalDependencies": { "@esbuild/aix-ppc64": "0.28.1", "@esbuild/android-arm": "0.28.1", "@esbuild/android-arm64": "0.28.1", "@esbuild/android-x64": "0.28.1", "@esbuild/darwin-arm64": "0.28.1", "@esbuild/darwin-x64": "0.28.1", "@esbuild/freebsd-arm64": "0.28.1", "@esbuild/freebsd-x64": "0.28.1", "@esbuild/linux-arm": "0.28.1", "@esbuild/linux-arm64": "0.28.1", "@esbuild/linux-ia32": "0.28.1", "@esbuild/linux-loong64": "0.28.1", "@esbuild/linux-mips64el": "0.28.1", "@esbuild/linux-ppc64": "0.28.1", "@esbuild/linux-riscv64": "0.28.1", "@esbuild/linux-s390x": "0.28.1", "@esbuild/linux-x64": "0.28.1", "@esbuild/netbsd-arm64": "0.28.1", "@esbuild/netbsd-x64": "0.28.1", "@esbuild/openbsd-arm64": "0.28.1", "@esbuild/openbsd-x64": "0.28.1", "@esbuild/openharmony-arm64": "0.28.1", "@esbuild/sunos-x64": "0.28.1", "@esbuild/win32-arm64": "0.28.1", "@esbuild/win32-ia32": "0.28.1", "@esbuild/win32-x64": "0.28.1" }, "bin": { "esbuild": "bin/esbuild" } }, "sha512-HrJrvZv5ayxBzPfwphOoNzkzOIIlifzk0KJrGK2c8R4+LKpMtpYLQeUdjnwjWv/LZlkH2laZk+4w78pi99D4Vw=="],
 
     "vitest/vite/esbuild": ["esbuild@0.28.1", "", { "optionalDependencies": { "@esbuild/aix-ppc64": "0.28.1", "@esbuild/android-arm": "0.28.1", "@esbuild/android-arm64": "0.28.1", "@esbuild/android-x64": "0.28.1", "@esbuild/darwin-arm64": "0.28.1", "@esbuild/darwin-x64": "0.28.1", "@esbuild/freebsd-arm64": "0.28.1", "@esbuild/freebsd-x64": "0.28.1", "@esbuild/linux-arm": "0.28.1", "@esbuild/linux-arm64": "0.28.1", "@esbuild/linux-ia32": "0.28.1", "@esbuild/linux-loong64": "0.28.1", "@esbuild/linux-mips64el": "0.28.1", "@esbuild/linux-ppc64": "0.28.1", "@esbuild/linux-riscv64": "0.28.1", "@esbuild/linux-s390x": "0.28.1", "@esbuild/linux-x64": "0.28.1", "@esbuild/netbsd-arm64": "0.28.1", "@esbuild/netbsd-x64": "0.28.1", "@esbuild/openbsd-arm64": "0.28.1", "@esbuild/openbsd-x64": "0.28.1", "@esbuild/openharmony-arm64": "0.28.1", "@esbuild/sunos-x64": "0.28.1", "@esbuild/win32-arm64": "0.28.1", "@esbuild/win32-ia32": "0.28.1", "@esbuild/win32-x64": "0.28.1" }, "bin": { "esbuild": "bin/esbuild" } }, "sha512-HrJrvZv5ayxBzPfwphOoNzkzOIIlifzk0KJrGK2c8R4+LKpMtpYLQeUdjnwjWv/LZlkH2laZk+4w78pi99D4Vw=="],
-
-    "@rettangoli/check/@rettangoli/ui/@rettangoli/fe/vite": ["vite@8.1.5", "", { "dependencies": { "lightningcss": "^1.32.0", "picomatch": "^4.0.5", "postcss": "^8.5.17", "rolldown": "~1.1.5", "tinyglobby": "^0.2.17" }, "optionalDependencies": { "fsevents": "~2.3.3" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "@vitejs/devtools": "^0.3.0", "esbuild": "^0.27.0 || ^0.28.0", "jiti": ">=1.21.0", "less": "^4.0.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@types/node", "@vitejs/devtools", "esbuild", "jiti", "less", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx", "yaml"], "bin": { "vite": "bin/vite.js" } }, "sha512-7ULLwsCdYx/nRyrpiEwvqb5TFHrMVZyBt+rg/OAXT7rgj/z+DtTDyKFeLAdDkubDVDKD8jOsndmy7m55XcfUsw=="],
 
     "vite-node/vite/esbuild/@esbuild/aix-ppc64": ["@esbuild/aix-ppc64@0.28.1", "", { "os": "aix", "cpu": "ppc64" }, "sha512-Svl7tq8k/08+p6CXPpRjQ1fKX+1odH/BQbb48fV6fj3CWHhsoIOoY87w1oHXm0qEpkIK3ZfVgp0hed3XBXzXMQ=="],
 
