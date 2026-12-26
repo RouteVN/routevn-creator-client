@@ -415,7 +415,7 @@ describe("resourcePackageImportService", () => {
   it("keeps large selections separate from whole-response and preview limits", async () => {
     const { service, importClient, assetService } = createService();
     importClient.limits = createImportPackageClient().limits;
-    expect(importClient.limits.selectionBytes).toBe(1024 ** 3);
+    expect(importClient.limits.selectionBytes).toBe(512 * 1024 ** 2);
     expect(importClient.limits.totalBytes).toBe(200 * 1024 ** 2);
     expect(importClient.limits.fileBytes).toBe(50 * 1024 ** 2);
     expect(importClient.limits.prefetchBytes).toBe(4 * 1024 ** 2);
@@ -436,6 +436,52 @@ describe("resourcePackageImportService", () => {
     expect(reads[2]).toBeLessThan(writes[0]);
     expect(writes[0]).toBeLessThan(reads[3]);
     expect(reads[3]).toBeLessThan(writes[1]);
+  });
+
+  it("accepts 512 MiB and rejects one extra byte before downloading", async () => {
+    const { service, importClient, commandApi } = createService();
+    importClient.limits = createImportPackageClient().limits;
+    const manifest = assetManifest();
+    const { files, images } = manifest.repository;
+    // Ten 50 MiB images plus 12 MiB. A one-byte sound puts the selection over.
+    const mib = 1024 ** 2;
+    files.items["file.image"].size = 12 * mib;
+    for (let i = 0; i < 10; i++) {
+      const fileId = "file.extra" + i;
+      const id = "image.extra" + i;
+      files.items[fileId] = {
+        id: fileId,
+        size: 50 * mib,
+        mimeType: "image/png",
+        source: { url: "./" + fileId + ".png" },
+      };
+      images.items[id] = { id, type: "image", name: id, fileId };
+      images.tree.push({ id });
+    }
+    files.items["file.sound"].size = 1;
+    const url = "https://example.org/assets.json";
+    importClient.fetchManifest.mockResolvedValue({
+      manifest,
+      manifestUrl: url,
+    });
+    const { plan } = await service.createResourceImportPlan({ url });
+    const run = (...types) =>
+      service.executeResourceImportPlan({
+        planId: plan.planId,
+        selectedResourceIds: plan.resources
+          .filter(({ type }) => types.includes(type))
+          .map(({ sourceId }) => sourceId),
+      });
+    expect(await run("image", "sound")).toMatchObject({
+      valid: false,
+      error: { code: "download_too_large" },
+    });
+    expect(importClient.downloadFile).not.toHaveBeenCalled();
+    expect(commandApi.commitAssetImportPackage).not.toHaveBeenCalled();
+    expect(await run("image")).toMatchObject({
+      valid: true,
+      importedCount: 11,
+    });
   });
 
   it.each([

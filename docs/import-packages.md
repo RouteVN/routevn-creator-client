@@ -732,7 +732,7 @@ Current limits are:
 - 4 MiB per package central directory
 - 2,000 package files
 - 50 MiB per file
-- 1 GiB per selection, counting each required file once, including dependencies
+- 512 MiB per selection, counting each required file once, including dependencies
 - 200 MiB for a package ZIP downloaded whole from a link whose server does not
   serve byte ranges, within five minutes
 - 200 MiB of previews per open pack

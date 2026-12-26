@@ -16,7 +16,7 @@ const DEFAULT_LIMITS = Object.freeze({
   fileBytes: 50 * 1024 * 1024,
   // The selection is staged one file at a time. Whole responses, previews
   // and template downloads still use the smaller in-memory limit.
-  selectionBytes: 1024 ** 3,
+  selectionBytes: 512 * 1024 ** 2,
   totalBytes: 200 * 1024 * 1024,
   manifestTimeoutMs: 15_000,
   fileTimeoutMs: 30_000,
