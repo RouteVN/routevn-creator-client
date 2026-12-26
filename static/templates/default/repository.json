@@ -650,6 +650,27 @@
         "mimeType": "image/png",
         "size": 6109,
         "sha256": "0f52608dd021e7069ef19f9d8f46f6d651aaf5cbac5154465092de3574cf8514"
+      },
+      "7RQaXQivTFYu": {
+        "id": "7RQaXQivTFYu",
+        "type": "image",
+        "mimeType": "image/jpeg",
+        "size": 1320,
+        "sha256": "f77e6df4f56a9bd713c27c65460cb124438bd4cd4d9f482373350bbca47de6d3"
+      },
+      "uN5GrjqjPaqs": {
+        "id": "uN5GrjqjPaqs",
+        "type": "image",
+        "mimeType": "image/jpeg",
+        "size": 1320,
+        "sha256": "f77e6df4f56a9bd713c27c65460cb124438bd4cd4d9f482373350bbca47de6d3"
+      },
+      "suDzESAAtxMt": {
+        "id": "suDzESAAtxMt",
+        "type": "image",
+        "mimeType": "image/jpeg",
+        "size": 1320,
+        "sha256": "f77e6df4f56a9bd713c27c65460cb124438bd4cd4d9f482373350bbca47de6d3"
       }
     },
     "tree": [
@@ -799,6 +820,15 @@
       },
       {
         "id": "puPHE77op1tj"
+      },
+      {
+        "id": "7RQaXQivTFYu"
+      },
+      {
+        "id": "uN5GrjqjPaqs"
+      },
+      {
+        "id": "suDzESAAtxMt"
       }
     ]
   },
@@ -1598,6 +1628,40 @@
         "type": "folder",
         "name": "Default"
       },
+      "ZgyCeJuJpLsm": {
+        "id": "ZgyCeJuJpLsm",
+        "type": "transform",
+        "name": "Center Center",
+        "x": 960,
+        "y": 540,
+        "scaleX": 1,
+        "scaleY": 1,
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "rotation": 0,
+        "description": "",
+        "thumbnailFileId": "UbodjJ6LraNP",
+        "previewFileId": "y9X7P9JoVD6Z"
+      },
+      "T94KC5Xp3jFx": {
+        "id": "T94KC5Xp3jFx",
+        "type": "transform",
+        "name": "Avatar",
+        "description": "",
+        "x": 200,
+        "y": 620,
+        "scaleX": 1,
+        "scaleY": 1,
+        "anchorX": 0.5,
+        "anchorY": 0,
+        "rotation": 0,
+        "thumbnailFileId": "P9d4drEb8vhe"
+      },
+      "w9Hb9bSTZRvj": {
+        "id": "w9Hb9bSTZRvj",
+        "type": "folder",
+        "name": "Knee Up"
+      },
       "DMoS3u4CyfrH": {
         "id": "DMoS3u4CyfrH",
         "type": "transform",
@@ -1643,39 +1707,68 @@
         "thumbnailFileId": "GmB1Cn1w8RQk",
         "previewFileId": "zgQpB1s6QYLe"
       },
-      "ZgyCeJuJpLsm": {
-        "id": "ZgyCeJuJpLsm",
-        "type": "transform",
-        "name": "Center Center",
-        "x": 960,
-        "y": 540,
-        "scaleX": 1,
-        "scaleY": 1,
-        "anchorX": 0.5,
-        "anchorY": 0.5,
-        "rotation": 0,
-        "description": "",
-        "thumbnailFileId": "UbodjJ6LraNP",
-        "previewFileId": "y9X7P9JoVD6Z"
+      "ateqcR2L3eLd": {
+        "id": "ateqcR2L3eLd",
+        "type": "folder",
+        "name": "Full Body"
       },
-      "T94KC5Xp3jFx": {
-        "id": "T94KC5Xp3jFx",
+      "fTFLjjsdNBSt": {
+        "id": "fTFLjjsdNBSt",
         "type": "transform",
-        "name": "Avatar",
-        "description": "",
-        "x": 200,
-        "y": 620,
+        "name": "Full Body Left",
+        "x": 300,
+        "y": 1500,
         "scaleX": 1,
         "scaleY": 1,
         "anchorX": 0.5,
-        "anchorY": 0,
+        "anchorY": 1,
         "rotation": 0,
-        "thumbnailFileId": "P9d4drEb8vhe"
+        "description": "",
+        "thumbnailFileId": "uN5GrjqjPaqs"
+      },
+      "t7BN4biHfVPs": {
+        "id": "t7BN4biHfVPs",
+        "type": "transform",
+        "name": "Full Body Center",
+        "x": 960,
+        "y": 1500,
+        "scaleX": 1,
+        "scaleY": 1,
+        "anchorX": 0.5,
+        "anchorY": 1,
+        "rotation": 0,
+        "description": "",
+        "thumbnailFileId": "7RQaXQivTFYu"
+      },
+      "3RVoFhLAWJ75": {
+        "id": "3RVoFhLAWJ75",
+        "type": "transform",
+        "name": "Full Body Right",
+        "x": 1620,
+        "y": 1500,
+        "scaleX": 1,
+        "scaleY": 1,
+        "anchorX": 0.5,
+        "anchorY": 1,
+        "rotation": 0,
+        "description": "",
+        "thumbnailFileId": "suDzESAAtxMt"
       }
     },
     "tree": [
       {
         "id": "2ukqEWdKCuES",
+        "children": [
+          {
+            "id": "ZgyCeJuJpLsm"
+          },
+          {
+            "id": "T94KC5Xp3jFx"
+          }
+        ]
+      },
+      {
+        "id": "w9Hb9bSTZRvj",
         "children": [
           {
             "id": "DMoS3u4CyfrH"
@@ -1685,12 +1778,20 @@
           },
           {
             "id": "Pkpjt1DHJLEz"
+          }
+        ]
+      },
+      {
+        "id": "ateqcR2L3eLd",
+        "children": [
+          {
+            "id": "fTFLjjsdNBSt"
           },
           {
-            "id": "ZgyCeJuJpLsm"
+            "id": "t7BN4biHfVPs"
           },
           {
-            "id": "T94KC5Xp3jFx"
+            "id": "3RVoFhLAWJ75"
           }
         ]
       }
