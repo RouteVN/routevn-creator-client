@@ -56,6 +56,7 @@ import {
   normalizeBackgroundTransformEditorTransform,
   removeInlineTransformFields,
 } from "../../internal/ui/sceneEditor/backgroundTransformEditor.js";
+import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 import {
   localizeCommandLineBreadcrumb,
   localizeCommandLineDropdownMenu,
@@ -1195,7 +1196,6 @@ const createCharacterFormSlots = (characterIndex) => {
   return {
     formSectionId: prefix,
     spriteFormSlot: `${prefix}-sprite`,
-    spriteSpacerFormSlot: `${prefix}-sprite-spacer`,
     transformModeFormSlot: `${prefix}-transform-mode`,
     predefinedTransformFormSlot: `${prefix}-predefined-transform`,
     transformSpacerFormSlot: `${prefix}-transform-spacer`,
@@ -1219,19 +1219,11 @@ const createCharacterFormSlots = (characterIndex) => {
 const createCharactersForm = (characters = []) => ({
   fields: characters.map((character) => {
     const fields = [
+      // Not half of a row: a narrow column would cover the remove button.
       {
-        type: "row",
-        fields: [
-          {
-            type: "slot",
-            slot: character.spriteFormSlot,
-            label: "Sprite",
-          },
-          {
-            type: "slot",
-            slot: character.spriteSpacerFormSlot,
-          },
-        ],
+        type: "slot",
+        slot: character.spriteFormSlot,
+        label: "Sprite",
       },
       {
         type: "row",
@@ -1633,6 +1625,10 @@ export const selectViewData = ({ state, i18n }) => {
           ...item,
           label: localizeCommandLineText(item.label, copy),
         })),
+        removeLabel: formatI18nCopy(copy.labelValue ?? "{label}: {value}", {
+          label: localizeCommandLineText("Remove", copy),
+          value: char.displayName,
+        }),
         animationId: char.animations?.resourceId,
         animationPlaybackSpeed: normalizeAnimationPlaybackSpeed(
           char.animations?.playback?.speed,
@@ -1787,6 +1783,8 @@ export const selectViewData = ({ state, i18n }) => {
     noPreviewLabel: localizeCommandLineText("No preview", copy),
     noSpriteLabel: localizeCommandLineText("No Sprite", copy),
     opacityLabel: localizeCommandLineText("Opacity", copy),
+    // A larger target for a finger.
+    removeCharacterButtonSize: state.isTouchMode ? "lg" : "md",
     removeOpacityLabel: localizeCommandLineText("Remove Opacity", copy),
     selectAnimationPlaceholder: localizeCommandLineText(
       "Select animation",

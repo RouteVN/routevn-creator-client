@@ -188,15 +188,17 @@ template:
               - rtgl-view g=md w=f:
                   - 'rtgl-form#form key="${formKey}" :form=${form} :defaultValues=${defaultValues} ph=md pv=none':
                       - $for character, i in defaultValues.characters:
-                          - 'rtgl-view#characterSpriteBox${i}.characterRow slot=${character.spriteFormSlot} data-index=${character.characterIndex} data-character-id=${character.id} cur=pointer bw=xs bc=bo h-bc=ac br=sm style="align-self: flex-start; flex: 0 0 auto;"':
-                              - rtgl-view p=md g=md br=md:
-                                  - $if character.hasSpritePreview:
-                                      - 'div.commandLineCharacterThumbnailTransparencyGrid style="display: block; width: 200px; height: 120px; overflow: hidden; border-radius: 4px;"':
-                                          - rvn-stacked-file-images :layers=${character.spritePreviewLayers} w=f h=f br=sm spritesheetBr=none spritesheetCheckerCellSize=6 showSpritesheetCheckerboard=false lazy: null
-                                    $else:
-                                      - rtgl-view w=200 h=120 av=c ah=c bgc=mu-fg:
-                                          - rtgl-text s=sm c=mu-fg: ${noSpriteLabel}
-                                  - rtgl-text s=xs c=mu-fg ellipsis w=200: ${character.displayName}
+                          - 'rtgl-view slot=${character.spriteFormSlot} d=h av=s g=md':
+                              - 'rtgl-view#characterSpriteBox${i}.characterRow data-index=${character.characterIndex} data-character-id=${character.id} cur=pointer bw=xs bc=bo h-bc=ac br=sm style="align-self: flex-start; flex: 0 0 auto;"':
+                                  - rtgl-view p=md g=md br=md:
+                                      - $if character.hasSpritePreview:
+                                          - 'div.commandLineCharacterThumbnailTransparencyGrid style="display: block; width: 200px; height: 120px; overflow: hidden; border-radius: 4px;"':
+                                              - rvn-stacked-file-images :layers=${character.spritePreviewLayers} w=f h=f br=sm spritesheetBr=none spritesheetCheckerCellSize=6 showSpritesheetCheckerboard=false lazy: null
+                                        $else:
+                                          - rtgl-view w=200 h=120 av=c ah=c bgc=mu-fg:
+                                              - rtgl-text s=sm c=mu-fg: ${noSpriteLabel}
+                                      - rtgl-text s=xs c=mu-fg ellipsis w=200: ${character.displayName}
+                              - 'rtgl-button#removeCharacter${i} data-index=${character.characterIndex} sq s=${removeCharacterButtonSize} v=gh pre=x title="${character.removeLabel}" aria-label="${character.removeLabel}"': null
                           - 'rtgl-view.characterRow slot=${character.transformModeFormSlot} data-index=${character.characterIndex} data-character-id=${character.id} w=f':
                               - rtgl-segmented-control#customTransformMode${i} data-index=${character.characterIndex} w=f no-clear :selectedValue=${character.customTransform} :options=${defaultValues.transformModeOptions}: null
                           - $if !character.customTransform:
