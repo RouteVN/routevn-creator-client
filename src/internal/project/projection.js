@@ -2651,25 +2651,35 @@ const createExportUsageCollector = (state) => {
     scanNodeForResourceReferences(node, markReference);
   };
 
+  // A layout's or control's preview is sample data for its editor. The game
+  // never shows it.
+  const collectWithoutPreview = ({ preview: _preview, ...node }) => {
+    collectFromNode(node);
+  };
+
   const finalize = () => {
     const imageItems = getCollectionItems(state, "images");
 
-    while (layoutQueue.length > 0) {
-      const layoutId = layoutQueue.shift();
-      if (scannedLayouts.has(layoutId)) continue;
-      scannedLayouts.add(layoutId);
-      const layout = getCollectionItems(state, "layouts")[layoutId];
-      if (!layout || layout.type !== "layout") continue;
-      collectFromNode(layout);
-    }
+    // A control can open a layout that nothing else uses, so both queues are
+    // read until neither has anything left.
+    while (layoutQueue.length > 0 || controlQueue.length > 0) {
+      while (layoutQueue.length > 0) {
+        const layoutId = layoutQueue.shift();
+        if (scannedLayouts.has(layoutId)) continue;
+        scannedLayouts.add(layoutId);
+        const layout = getCollectionItems(state, "layouts")[layoutId];
+        if (!layout || layout.type !== "layout") continue;
+        collectWithoutPreview(layout);
+      }
 
-    while (controlQueue.length > 0) {
-      const controlId = controlQueue.shift();
-      if (scannedControls.has(controlId)) continue;
-      scannedControls.add(controlId);
-      const control = getCollectionItems(state, "controls")[controlId];
-      if (!control || control.type !== "control") continue;
-      collectFromNode(control);
+      while (controlQueue.length > 0) {
+        const controlId = controlQueue.shift();
+        if (scannedControls.has(controlId)) continue;
+        scannedControls.add(controlId);
+        const control = getCollectionItems(state, "controls")[controlId];
+        if (!control || control.type !== "control") continue;
+        collectWithoutPreview(control);
+      }
     }
 
     while (particleQueue.length > 0) {

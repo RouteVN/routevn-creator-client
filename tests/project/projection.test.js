@@ -2108,6 +2108,250 @@ describe("constructProjectData", () => {
     expect(usage.fileIds).toEqual(["file-target"]);
   });
 
+  it("keeps the assets of a layout that only a control opens", () => {
+    const repositoryState = createExportRepositoryState({
+      images: createTreeCollection(
+        {
+          "image-overlay": {
+            id: "image-overlay",
+            type: "image",
+            fileId: "file-overlay",
+            fileType: "image/png",
+            fileSize: 345,
+          },
+        },
+        [{ id: "image-overlay" }],
+      ),
+      layouts: createTreeCollection(
+        {
+          "layout-overlay": {
+            id: "layout-overlay",
+            type: "layout",
+            name: "Overlay Layout",
+            layoutType: "general",
+            elements: createTreeCollection(
+              {
+                picture: {
+                  id: "picture",
+                  type: "sprite",
+                  imageId: "image-overlay",
+                },
+              },
+              [{ id: "picture" }],
+            ),
+          },
+        },
+        [{ id: "layout-overlay" }],
+      ),
+      controls: createTreeCollection(
+        {
+          "control-1": {
+            id: "control-1",
+            type: "control",
+            name: "Control",
+            elements: createTreeCollection(
+              {
+                "tap-area": {
+                  id: "tap-area",
+                  type: "rect",
+                  click: {
+                    payload: {
+                      actions: {
+                        pushOverlay: { resourceId: "layout-overlay" },
+                      },
+                    },
+                  },
+                },
+              },
+              [{ id: "tap-area" }],
+            ),
+          },
+        },
+        [{ id: "control-1" }],
+      ),
+      scenes: createTreeCollection(
+        {
+          "scene-1": {
+            id: "scene-1",
+            type: "scene",
+            name: "Scene 1",
+            initialSectionId: "section-1",
+            sections: createTreeCollection(
+              {
+                "section-1": {
+                  id: "section-1",
+                  type: "section",
+                  name: "Section 1",
+                  lines: createTreeCollection(
+                    {
+                      "line-1": {
+                        id: "line-1",
+                        actions: {
+                          control: {
+                            resourceId: "control-1",
+                            resourceType: "control",
+                          },
+                        },
+                      },
+                    },
+                    [{ id: "line-1" }],
+                  ),
+                },
+              },
+              [{ id: "section-1" }],
+            ),
+          },
+        },
+        [{ id: "scene-1" }],
+      ),
+    });
+
+    const usage = collectUsedResourcesForExport(repositoryState);
+
+    expect(usage.usedIds.controls).toEqual(["control-1"]);
+    expect(usage.usedIds.layouts).toEqual(["layout-overlay"]);
+    expect(usage.usedIds.images).toEqual(["image-overlay"]);
+    expect(usage.fileIds).toEqual(["file-overlay"]);
+
+    const projectData = constructProjectData(
+      buildFilteredStateForExport(repositoryState, usage),
+    );
+
+    expect(projectData.resources.images["image-overlay"]).toMatchObject({
+      fileId: "file-overlay",
+    });
+  });
+
+  it("keeps a layout opened from a layout that only a control opens, without what only their previews use", () => {
+    const createImage = (id) => ({
+      id,
+      type: "image",
+      fileId: `file-${id}`,
+      fileType: "image/png",
+      fileSize: 1,
+    });
+    const createOpenerElements = (id, layoutId) =>
+      createTreeCollection(
+        {
+          [id]: {
+            id,
+            type: "rect",
+            click: {
+              payload: { actions: { pushOverlay: { resourceId: layoutId } } },
+            },
+          },
+        },
+        [{ id }],
+      );
+    const repositoryState = createExportRepositoryState({
+      images: createTreeCollection(
+        {
+          "image-inner": createImage("image-inner"),
+        },
+        [{ id: "image-inner" }],
+      ),
+      characters: createTreeCollection(
+        {
+          "character-preview": {
+            id: "character-preview",
+            type: "character",
+            name: "Preview",
+            sprites: createTreeCollection(
+              { "sprite-preview": createImage("sprite-preview") },
+              [{ id: "sprite-preview" }],
+            ),
+          },
+        },
+        [{ id: "character-preview" }],
+      ),
+      layouts: createTreeCollection(
+        {
+          "layout-outer": {
+            id: "layout-outer",
+            type: "layout",
+            name: "Outer",
+            layoutType: "general",
+            elements: createOpenerElements("open-inner", "layout-inner"),
+            preview: { dialogue: { characterId: "character-preview" } },
+          },
+          "layout-inner": {
+            id: "layout-inner",
+            type: "layout",
+            name: "Inner",
+            layoutType: "general",
+            elements: createTreeCollection(
+              {
+                picture: {
+                  id: "picture",
+                  type: "sprite",
+                  imageId: "image-inner",
+                },
+              },
+              [{ id: "picture" }],
+            ),
+          },
+        },
+        [{ id: "layout-outer" }, { id: "layout-inner" }],
+      ),
+      controls: createTreeCollection(
+        {
+          "control-1": {
+            id: "control-1",
+            type: "control",
+            name: "Control",
+            elements: createOpenerElements("open-outer", "layout-outer"),
+            preview: { dialogue: { characterId: "character-preview" } },
+          },
+        },
+        [{ id: "control-1" }],
+      ),
+      scenes: createTreeCollection(
+        {
+          "scene-1": {
+            id: "scene-1",
+            type: "scene",
+            name: "Scene 1",
+            initialSectionId: "section-1",
+            sections: createTreeCollection(
+              {
+                "section-1": {
+                  id: "section-1",
+                  type: "section",
+                  name: "Section 1",
+                  lines: createTreeCollection(
+                    {
+                      "line-1": {
+                        id: "line-1",
+                        actions: {
+                          control: {
+                            resourceId: "control-1",
+                            resourceType: "control",
+                          },
+                        },
+                      },
+                    },
+                    [{ id: "line-1" }],
+                  ),
+                },
+              },
+              [{ id: "section-1" }],
+            ),
+          },
+        },
+        [{ id: "scene-1" }],
+      ),
+    });
+
+    const usage = collectUsedResourcesForExport(repositoryState);
+
+    expect(usage.usedIds.layouts.toSorted()).toEqual([
+      "layout-inner",
+      "layout-outer",
+    ]);
+    expect(usage.usedIds.characters).toEqual([]);
+    expect(usage.fileIds).toEqual(["file-image-inner"]);
+  });
+
   it("drops unreachable sections inside a reachable scene", () => {
     const repositoryState = createExportRepositoryState({
       images: createTreeCollection(
