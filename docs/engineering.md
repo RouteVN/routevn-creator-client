@@ -1728,6 +1728,11 @@ how it opened, is saved after it. Comparisons sort keys (`stableStringify`),
 since saved data can come back in another order. The preview component does
 not hydrate data it already shows: hydrating remounts its forms, and would
 take the focus from a field being typed in when the page's save comes back.
+The saved dialogue says whether its speaker's name was typed
+(`customCharacterName`); if not, the Preview and the thumbnail show the
+speaker's current name. Data saved before that holds only the name: a sample
+name, in any language of the app, or the speaker's own is not a typed one, and
+any other name is kept as typed.
 
 Layout thumbnails are drawn in the background as transforms' are
 (`projectService.requestLayoutThumbnails`, `createLayoutThumbnailSource` and

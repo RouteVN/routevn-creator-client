@@ -89,12 +89,16 @@ describe("layoutEditor preview persistence", () => {
       { state, i18n: EN_I18N },
       {
         previewData: persistedPreviewData,
+        charactersData: {
+          items: { "character-1": { id: "character-1", name: "Aki" } },
+          tree: [{ id: "character-1" }],
+        },
       },
     );
 
     expect(state.dialogueDefaultValues).toMatchObject({
       "dialogue-character-id": "character-1",
-      "dialogue-custom-character-name": true,
+      "dialogue-custom-character-name": false,
       "dialogue-character-name": "Aki",
       "dialogue-content": "Saved dialogue preview",
     });

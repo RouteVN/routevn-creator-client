@@ -146,6 +146,9 @@ export const createDialoguePreviewData = ({
     dialogue: {
       characterId,
       character,
+      // Saved to tell a name the user typed from the speaker's own.
+      customCharacterName:
+        dialogueDefaultValues?.["dialogue-custom-character-name"] === true,
       content: [{ text: dialogueContent }],
       lines: dialogueLines,
     },

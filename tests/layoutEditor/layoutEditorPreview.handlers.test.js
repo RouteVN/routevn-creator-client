@@ -62,6 +62,7 @@ const createDeps = () => {
     state,
     deps: {
       props: {},
+      refs: { dialogueForm: { setValues: () => {} } },
       store: {
         selectDialogueDefaultValues: () => state.dialogueDefaultValues,
         selectRepositoryState: () => state.repositoryState,
@@ -244,6 +245,11 @@ describe("layoutEditorPreview.handleOnUpdate", () => {
 
   it("hydrates preview data that differs from what it shows", async () => {
     const deps = createUpdateDeps();
+    const charactersData = {
+      items: { "character-1": { id: "character-1", name: "Aki" } },
+      tree: [{ id: "character-1" }],
+    };
+    deps.props = { charactersData };
     const previewData = {
       ...deps.store.selectPreviewData(),
       backgroundImageId: "image-two",
@@ -256,6 +262,7 @@ describe("layoutEditorPreview.handleOnUpdate", () => {
 
     expect(deps.store.hydratePreviewState).toHaveBeenCalledWith({
       previewData,
+      charactersData,
     });
     expect(deps.store.selectPreviewData().backgroundImageId).toBe("image-two");
   });
