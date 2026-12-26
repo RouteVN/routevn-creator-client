@@ -3,6 +3,7 @@ import {
   ROUTEVN_CONTACT_URL,
   ROUTEVN_CREATOR_APP_STORE_URL,
 } from "../../internal/routevnUrls.js";
+import { getInlineStartX } from "../../internal/textDirection.js";
 import { resolveUpdatesEnabled } from "../../internal/updates.js";
 
 export const handleBeforeMount = (deps) => {
@@ -60,11 +61,30 @@ export const handleClickChatSupportButton = (deps, payload) => {
   appService.openUrl(chat.href);
 };
 
-export const handleClickVisualNovelLink = (deps, payload) => {
-  const { appService, store } = deps;
-  const { id } = payload._event.currentTarget.dataset;
-  const link = store.selectVisualNovelLink({ id });
-  appService.openUrl(link.href);
+export const handleClickVisualNovelIcon = (deps, payload) => {
+  const { appService, store, render } = deps;
+  const { currentTarget } = payload._event;
+  const rect = currentTarget.getBoundingClientRect();
+  store.openVisualNovelMenu({
+    id: currentTarget.dataset.id,
+    x: getInlineStartX(rect, appService.getDocumentDirection()),
+    y: rect.bottom,
+  });
+  render();
+};
+
+export const handleVisualNovelMenuClose = (deps) => {
+  const { store, render } = deps;
+  store.closeVisualNovelMenu();
+  render();
+};
+
+export const handleVisualNovelMenuItemClick = (deps, payload) => {
+  const { appService, store, render } = deps;
+  const { item } = payload._event.detail;
+  store.closeVisualNovelMenu();
+  render();
+  appService.openUrl(item.value);
 };
 
 export const handleClickContactButton = (deps) => {

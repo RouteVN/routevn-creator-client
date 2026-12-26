@@ -5,7 +5,6 @@ import { parseAndRender } from "jempl";
 import {
   createInitialState,
   selectViewData,
-  setPlatform,
   setUiConfig,
 } from "../../src/pages/about/about.store.js";
 import { resolveUpdatesEnabled } from "../../src/internal/updates.js";
@@ -51,67 +50,61 @@ describe("About update capability", () => {
 });
 
 describe("About visual novels", () => {
-  const render = ({ platform, uiConfig, i18n = EN_I18N }) => {
+  const render = ({ uiConfig, i18n = EN_I18N }) => {
     const state = createInitialState();
-    setPlatform({ state }, { platform });
     setUiConfig({ state }, { uiConfig });
-    const viewData = selectViewData({ state, i18n });
-    return {
-      viewData,
-      html: renderViewYaml("src/pages/about/about.view.yaml", viewData),
-    };
-  };
-  const linkIds = (html) =>
-    [...html.matchAll(/data-id="((?:makkuro|masshiro)-[^"]+)"/g)].map(
-      ([, id]) => id,
+    return renderViewYaml(
+      "src/pages/about/about.view.yaml",
+      selectViewData({ state, i18n }),
     );
+  };
   const pointer = { id: "normal", inputMode: "pointer" };
   const touch = { id: "touch", inputMode: "touch" };
 
-  // The phone apps link to their own store only.
   it.each([
-    ["web", pointer, ["reader", "google-play", "app-store"]],
-    ["web", touch, ["reader", "google-play", "app-store"]],
-    ["tauri", pointer, ["reader", "google-play", "app-store"]],
-    ["android", touch, ["reader", "google-play"]],
-    ["ios", touch, ["reader", "app-store"]],
-  ])("offers the links for %s", (platform, uiConfig, destinations) => {
-    const { html } = render({ platform, uiConfig });
-
-    expect(linkIds(html)).toEqual([
-      ...destinations.map((destination) => `makkuro-${destination}`),
-      ...destinations.map((destination) => `masshiro-${destination}`),
-    ]);
-    expect(html.includes("Google Play")).toBe(
-      destinations.includes("google-play"),
+    ["pointer", pointer],
+    ["touch", touch],
+  ])("shows the app icons after everything else, for %s", (_, uiConfig) => {
+    const [before, section] = render({ uiConfig }).split(
+      "Visual Novels by RouteVN",
     );
-    expect(html.includes("App Store")).toBe(destinations.includes("app-store"));
+
+    expect(before).toContain("Contact Us");
+    expect(before).toContain("Telegram");
+    expect(
+      [...section.matchAll(/ data-id="([^"]+)"/g)].map(([, id]) => id),
+    ).toEqual(["makkuro", "masshiro"]);
+    // The icons show no text, so each button is named after its game.
+    expect(section).toContain('aria-label="Makkuro&#39;s Guide to RouteVN"');
+    expect(section).toContain('aria-label="Masshiro&#39;s Guide to RouteVN"');
   });
 
-  it("shows each visual novel's title and a cover that ships with the app", () => {
-    const { viewData, html } = render({ platform: "web", uiConfig: pointer });
+  it("offers the destinations only after a click", () => {
+    const html = render({ uiConfig: pointer });
 
-    expect(html).toContain("Visual Novels by RouteVN");
-    expect(viewData.visualNovels.map(({ title }) => title)).toEqual([
-      "Makkuro's Guide to RouteVN",
-      "Masshiro's Guide to RouteVN",
-    ]);
-    viewData.visualNovels.forEach(({ coverUrl }) => {
-      expect(html).toContain(`src="${coverUrl}"`);
+    expect(html).not.toContain("RouteVN Reader");
+    expect(html).not.toContain("Google Play");
+    expect(html).not.toContain("App Store");
+  });
+
+  it("uses icons that ship with the app", () => {
+    const html = render({ uiConfig: pointer });
+    const { visualNovels } = selectViewData({
+      state: createInitialState(),
+      i18n: EN_I18N,
+    });
+
+    visualNovels.forEach(({ iconUrl }) => {
+      expect(html).toContain(`src="${iconUrl}"`);
       expect(
-        existsSync(new URL(`../../static${coverUrl}`, import.meta.url)),
+        existsSync(new URL(`../../static${iconUrl}`, import.meta.url)),
       ).toBe(true);
     });
   });
 
-  it("translates the section title and keeps the brand names", () => {
-    const { html } = render({
-      platform: "web",
-      uiConfig: touch,
-      i18n: AR_I18N,
-    });
-
-    expect(html).toContain(AR_I18N.aboutPage.visualNovelsTitle);
-    expect(html).toContain("RouteVN Reader");
+  it("translates the section title", () => {
+    expect(render({ uiConfig: touch, i18n: AR_I18N })).toContain(
+      AR_I18N.aboutPage.visualNovelsTitle,
+    );
   });
 });

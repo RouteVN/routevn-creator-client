@@ -76,13 +76,13 @@ const chatSupport = [
   },
 ];
 
-// RouteVN's own visual novels. The covers ship with the app, so they also show
-// without a connection.
+// RouteVN's own visual novels. The icons are their app icons; they ship with
+// the app, so they also show without a connection.
 const visualNovels = [
   {
     id: "makkuro",
     title: "Makkuro's Guide to RouteVN",
-    coverUrl: "/public/makkuros-guide-to-routevn.webp",
+    iconUrl: "/public/makkuros-guide-to-routevn-icon.webp",
     readerUrl: "https://reader.routevn.com/p/OArHavpbFXDV03PR",
     googlePlayUrl:
       "https://play.google.com/store/apps/details?id=com.routevn.makkurovn",
@@ -91,7 +91,7 @@ const visualNovels = [
   {
     id: "masshiro",
     title: "Masshiro's Guide to RouteVN",
-    coverUrl: "/public/masshiros-guide-to-routevn.webp",
+    iconUrl: "/public/masshiros-guide-to-routevn-icon.webp",
     readerUrl: "https://reader.routevn.com/p/60wjznCcld1Jt7yy",
     googlePlayUrl:
       "https://play.google.com/store/apps/details?id=com.routevn.masshirovn",
@@ -102,35 +102,36 @@ const visualNovels = [
 // The Android and iOS apps offer only their own store: the other store's app
 // does not run on the device, and App Store review rejects apps that point to
 // other mobile platforms.
-const selectVisualNovelLinks = (visualNovel, platform) => {
-  const links = [
+const createVisualNovelMenuItems = (visualNovel, platform) => {
+  const items = [
+    { type: "label", label: visualNovel.title },
     {
-      id: `${visualNovel.id}-reader`,
+      type: "item",
       label: "RouteVN Reader",
-      svg: "book",
-      href: visualNovel.readerUrl,
+      icon: "book",
+      value: visualNovel.readerUrl,
     },
   ];
 
   if (platform !== "ios") {
-    links.push({
-      id: `${visualNovel.id}-google-play`,
+    items.push({
+      type: "item",
       label: "Google Play",
-      svg: "android",
-      href: visualNovel.googlePlayUrl,
+      icon: "android",
+      value: visualNovel.googlePlayUrl,
     });
   }
 
   if (platform !== "android") {
-    links.push({
-      id: `${visualNovel.id}-app-store`,
+    items.push({
+      type: "item",
       label: "App Store",
-      svg: "apple",
-      href: visualNovel.appStoreUrl,
+      icon: "apple",
+      value: visualNovel.appStoreUrl,
     });
   }
 
-  return links;
+  return items;
 };
 
 // Brand names stay as they are; only generic labels are translated.
@@ -149,6 +150,12 @@ export const createInitialState = () => ({
   updatesEnabled: false,
   isTouchMode: false,
   appWindowMetrics: { width: 0, height: 0 },
+  visualNovelMenu: {
+    isOpen: false,
+    x: 0,
+    y: 0,
+    items: [],
+  },
 });
 
 export const selectSocial = (_, payload) => {
@@ -160,13 +167,6 @@ export const selectChatSupport = (_, payload) => {
   const { id } = payload;
   return chatSupport.find((chat) => chat.id === id);
 };
-
-export const selectVisualNovelLink = ({ state }, { id } = {}) =>
-  visualNovels
-    .flatMap((visualNovel) =>
-      selectVisualNovelLinks(visualNovel, state.platform),
-    )
-    .find((link) => link.id === id);
 
 export const selectViewData = ({ state, i18n }) => {
   const copy = selectAboutPageCopy(i18n);
@@ -196,15 +196,10 @@ export const selectViewData = ({ state, i18n }) => {
     ),
     checkForUpdatesButton: copy.checkForUpdatesButton ?? "Check for Updates",
     visualNovelsTitle: copy.visualNovelsTitle ?? "Visual Novels by RouteVN",
-    visualNovels: visualNovels.map((visualNovel, visualNovelIndex) => ({
-      title: visualNovel.title,
-      coverUrl: visualNovel.coverUrl,
-      links: selectVisualNovelLinks(visualNovel, state.platform).map(
-        (link, linkIndex) => ({
-          ...link,
-          refKey: `${visualNovelIndex}x${linkIndex}`,
-        }),
-      ),
+    visualNovels: visualNovels.map(({ id, title, iconUrl }) => ({
+      id,
+      title,
+      iconUrl,
     })),
     communityTitle: copy.communityTitle ?? "Community",
     contactTitle: copy.contactTitle ?? "Contact Us",
@@ -240,4 +235,22 @@ export const setUiConfig = ({ state }, { uiConfig } = {}) => {
 
 export const setAppWindowMetrics = ({ state }, { width, height } = {}) => {
   setMobileResourcePageWindowMetricsState(state, { width, height });
+};
+
+export const openVisualNovelMenu = ({ state }, { id, x, y } = {}) => {
+  const visualNovel = visualNovels.find((item) => item.id === id);
+  state.visualNovelMenu.isOpen = true;
+  state.visualNovelMenu.x = x;
+  state.visualNovelMenu.y = y;
+  state.visualNovelMenu.items = createVisualNovelMenuItems(
+    visualNovel,
+    state.platform,
+  );
+};
+
+export const closeVisualNovelMenu = ({ state }) => {
+  state.visualNovelMenu.isOpen = false;
+  state.visualNovelMenu.x = 0;
+  state.visualNovelMenu.y = 0;
+  state.visualNovelMenu.items = [];
 };
