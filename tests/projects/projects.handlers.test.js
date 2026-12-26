@@ -38,6 +38,7 @@ import {
 import { createProjectFolderNotEmptyError } from "../../src/internal/projectInitialization.js";
 import { createBundledProjectTemplate } from "../../src/internal/projectTemplates.js";
 import { ProjectTemplateDownloadError } from "../../src/deps/services/shared/projectTemplateDownloadService.js";
+import Subject from "../../src/deps/subject.js";
 import { PT_I18N } from "../support/i18n.js";
 
 const EN_I18N_URL = new URL("../../src/i18n/en.yaml", import.meta.url);
@@ -102,6 +103,7 @@ const createDeps = ({
     setTheme: vi.fn((theme) => theme),
     navigate: vi.fn(),
     openUrl: vi.fn(),
+    hasNewsAnnouncement: vi.fn(() => false),
   };
 
   return {
@@ -128,6 +130,7 @@ const createDeps = ({
       setAuthUser: vi.fn(),
       setCloudProjects: vi.fn(),
       selectShowCloudProjects: vi.fn(() => false),
+      setOpeningProject: vi.fn(),
       selectProjects: vi.fn(() => [
         {
           id: "project-1",
@@ -192,6 +195,7 @@ const createDeps = ({
       current: vi.fn(() => "en"),
       set: vi.fn(async () => {}),
     },
+    subject: new Subject(),
     render: vi.fn(),
   };
 };

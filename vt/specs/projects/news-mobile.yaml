@@ -1,0 +1,135 @@
+---
+title: News Mobile
+description: RouteVN News in the touch layout on a phone - the card on Projects, the list as rows, the tag filter under the header, a post with its links, going back, and closing the card.
+url: /projects?vt-news=1&vt-input-mode=touch
+skipInitialScreenshot: true
+viewport:
+  id: mobile
+  width: 390
+  height: 844
+steps:
+  - action: waitFor
+    selector: "rvn-news-card #postButton"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#newsButton"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#newsButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser #newsItem0"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  # Only posts with the tag stay, and the button shows that a filter is on.
+  - action: select
+    selector: "rvn-news-browser #filterButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser [data-tag-id='event']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-news-browser [data-tag-id='event']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser [data-post-id='post-1']"
+    state: detached
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-news-browser #clearFilterButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser button[data-post-id='post-1']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-news-browser #filterButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser [data-tag-id='event']"
+    state: detached
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-news-browser button[data-post-id='post-1']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser .link[data-post-id='post-4']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  # A link to another post opens it in the app, and Back returns to this one.
+  - action: select
+    selector: "rvn-news-browser .link[data-post-id='post-4']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser h1:has-text('How to plan the branches')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-news-browser #backButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser h1:has-text('Project templates are here')"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-news-browser .link[data-post-id='post-4']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-news-browser #backButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser h1"
+    state: detached
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-news-browser #closeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser"
+    state: detached
+    timeoutMs: 5000
+  # Closing the card is for good.
+  - action: select
+    selector: "rvn-news-card #closeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-card #postButton"
+    state: detached
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+---

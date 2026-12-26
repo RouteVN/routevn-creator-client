@@ -1,0 +1,20 @@
+componentName: rvn-news-browser
+propsSchema:
+  type: object
+  properties:
+    surface:
+      type: string
+      enum: ["dialog", "page"]
+      description: Where the news shows. A dialog has a close button
+    postId:
+      type: string
+      description: The post to open first, instead of the list
+events:
+  close:
+    type: object
+methods:
+  type: object
+  properties:
+    goBack:
+      type: function
+      description: Leaves the open post, and answers whether one was open

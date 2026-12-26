@@ -94,6 +94,8 @@ template:
                   - rvn-about: []
                 $elif currentRoutePattern == "/project/config":
                   - rvn-config: []
+                $elif currentRoutePattern == "/project/news":
+                  - rvn-news: []
                 $elif currentRoutePattern == "/project/tutorials":
                   - rvn-tutorials: []
                 $elif currentRoutePattern == "/project/asset-packs":

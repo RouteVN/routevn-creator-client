@@ -250,3 +250,6 @@ scene opens.
 ### Settings / About
 
 - Used for settings, application information, and product information.
+- Has a News page with posts from RouteVN. News never interrupts work in a
+  project: a promoted post is a card on Projects, and only a big announcement
+  opens as a dialog, once, on Projects. See [RouteVN News](news.md).

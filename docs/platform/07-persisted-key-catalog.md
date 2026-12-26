@@ -49,6 +49,13 @@ Current keys:
   - the app's random device ID, 24 Base58 characters, made on first use
   - independent of accounts, projects and hardware; sent with update checks
     and asset store pack views and downloads
+- `newsFeedCache`
+  - the last loaded [RouteVN News](../news.md): `{feed, source, refreshedAt}`
+  - `source` is the platform, version and language it was made for
+  - a cache: losing it only means loading the news again
+- `newsPostCache`
+  - the last 10 opened news posts with their bodies, for reading offline
+  - a cache, like `newsFeedCache`
 - `userConfig`
   - global app-level user/session/UI config object
   - current nested keys:
@@ -121,6 +128,14 @@ Current keys:
     - `app.localeSuggestionDismissed`
       - purpose: `true` once the "also available in" box on the Projects
         page was closed; it does not show again
+      - scope: global
+    - `news.closedCards.<postId>`
+      - purpose: when the news card for this post was closed on Projects; it
+        does not show again. Removed after 120 days, longer than a card runs
+      - scope: global
+    - `news.seenAnnouncements.<postId>`
+      - purpose: when this post's big announcement was closed; it does not
+        show again. Removed after 60 days, longer than one runs
       - scope: global
 
 Naming rules:
@@ -413,7 +428,7 @@ These values are intentionally not persisted in any DB.
 
 Use this split:
 
-- global app DB: project discovery/list cache plus `userConfig`
+- global app DB: project discovery/list cache, saved news, plus `userConfig`
 - project-specific DB `app` store: canonical project metadata plus project-local
   app-owned state
 - exported Windows player DB: one game's native Route Engine runtime state

@@ -1,0 +1,111 @@
+refs:
+  postButton:
+    eventListeners:
+      click:
+        handler: handlePostClick
+  cover:
+    eventListeners:
+      error:
+        handler: handleCoverError
+  closeButton:
+    eventListeners:
+      click:
+        handler: handleCloseClick
+styles:
+  .card:
+    display: flex
+    align-items: flex-start
+    gap: 4px
+    box-sizing: border-box
+    width: 100%
+    padding: 8px
+    border: 1px solid var(--border)
+    border-radius: 8px
+    background: var(--surface)
+  "@media (hover: hover)":
+    ".card:hover":
+      border-color: var(--muted-foreground)
+  "#postButton":
+    display: flex
+    flex: 1
+    align-items: center
+    align-self: stretch
+    gap: 12px
+    min-width: "0"
+    padding: "0"
+    border: "0"
+    background: transparent
+    font: inherit
+    color: inherit
+    text-align: start
+    cursor: pointer
+    touch-action: manipulation
+  "#postButton:focus-visible":
+    outline: 2px solid var(--ring)
+    outline-offset: 2px
+  "#cover":
+    display: block
+    flex-shrink: "0"
+    width: 176px
+    aspect-ratio: 40 / 21
+    border-radius: 4px
+    background: "#000"
+    object-fit: cover
+    pointer-events: none
+    user-select: none
+    "-webkit-user-select": none
+  .text:
+    display: flex
+    flex: 1
+    flex-direction: column
+    gap: 6px
+    min-width: "0"
+  .meta:
+    display: flex
+    align-items: center
+    gap: 8px
+    font-size: 12px
+    line-height: 16px
+    color: var(--muted-foreground)
+  .date:
+    flex-shrink: "0"
+  .tag:
+    min-width: "0"
+    padding: 2px 8px
+    border-radius: 6px
+    background: var(--muted)
+    font-weight: "500"
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+  .title:
+    display: -webkit-box
+    "-webkit-box-orient": vertical
+    "-webkit-line-clamp": "3"
+    overflow: hidden
+    overflow-wrap: anywhere
+    font-size: 18px
+    line-height: 24px
+    font-weight: "600"
+  "@media only screen and (max-width: 640px)":
+    "#cover":
+      width: 112px
+    .text:
+      gap: 4px
+    .title:
+      font-size: 14px
+      line-height: 20px
+template:
+  - $if post:
+      - 'rtgl-view w=f pt=md role=region aria-label="${label}"':
+          - div.card:
+              - button#postButton type=button:
+                  - 'img#cover src=${post.coverUrl} alt="" draggable=false': null
+                  - span.text:
+                      - span.meta:
+                          - span.date: ${post.date}
+                          - $if post.tagName:
+                              - span.tag: ${post.tagName}
+                      - 'span.title lang=${post.language}':
+                          - bdi: ${post.title}
+              - 'rtgl-button#closeButton sq v=gh pre=x aria-label="${closeLabel}" title="${closeLabel}"': null

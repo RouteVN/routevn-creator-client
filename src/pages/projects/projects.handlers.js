@@ -45,6 +45,8 @@ import {
   ensureProjectFolder,
   reconnectProjectFolder,
 } from "./support/projectFolderSetupFlow.js";
+import { openNewsPost } from "../../internal/ui/newsPosts.js";
+import { mountNewsAnnouncement } from "./support/newsAnnouncement.js";
 import { selectProjectsPageCopy } from "./support/projectsPageCopy.js";
 import {
   getImportDestinationError,
@@ -171,6 +173,25 @@ export const handleAfterMount = async (deps) => {
   await reconnectProjectFolder(deps);
 };
 
+const openNews = ({ store, render }, { postId } = {}) => {
+  store.openNewsDialog({ postId });
+  render();
+};
+
+export const handleNewsButtonClick = (deps) => {
+  openNews(deps);
+};
+
+export const handleNewsCardOpenPost = (deps, payload) => {
+  const { postId } = payload._event.detail;
+  openNews(deps, { postId });
+};
+
+export const handleNewsDialogClose = ({ store, render }) => {
+  store.closeNewsDialog();
+  render();
+};
+
 export const handleBeforeMount = (deps) => {
   const { appService, store, uiConfig } = deps;
   store.setUiConfig({ uiConfig });
@@ -182,6 +203,15 @@ export const handleBeforeMount = (deps) => {
   if (cachedProjects !== undefined) {
     store.setProjects({ projects: cachedProjects });
   }
+
+  return mountNewsAnnouncement(deps, {
+    isBusy: () => store.selectIsBusy(),
+    openPost: ({ postId }) =>
+      openNewsPost(
+        { appService, openReader: (options) => openNews(deps, options) },
+        { postId },
+      ),
+  });
 };
 
 const getProjectIdFromEvent = (event) => {
@@ -210,6 +240,7 @@ const navigateToProjectRoute = async (
     ? projects.find((entry) => entry?.projectPath === projectPath)
     : projects.find((entry) => entry?.id === projectId);
 
+  store.setOpeningProject({ isOpening: true });
   try {
     if (projectPath) {
       await projectService.ensureProjectCompatibleByPath(
@@ -220,6 +251,7 @@ const navigateToProjectRoute = async (
       await projectService.ensureProjectCompatibleById(projectId);
     }
   } catch (error) {
+    store.setOpeningProject({ isOpening: false });
     if (isIncompatibleProjectOpenError(error)) {
       await appService.showAlert({
         title: copy.incompatibleProjectTitle,

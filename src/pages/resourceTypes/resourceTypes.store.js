@@ -97,6 +97,11 @@ const settingsItems = [
     path: "/project/config",
   },
   {
+    id: "news",
+    name: "News",
+    path: "/project/news",
+  },
+  {
     id: "tutorials",
     name: "Tutorials",
     path: "/project/tutorials",

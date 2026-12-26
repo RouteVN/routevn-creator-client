@@ -82,19 +82,23 @@ describe("app.store repository loading progress", () => {
     );
   });
 
-  it("resolves Config and selects the mobile Settings tab", () => {
-    const state = createInitialState();
-    state.currentRoute = "/project/config";
-    setUiConfig({ state }, { uiConfig: { id: "touch" } });
-    expect(selectViewData({ state }).currentRoutePattern).toBe(
-      "/project/config",
-    );
-    expect(selectMobileTab({ state, tabId: "settings" }).color).toBe("white");
-  });
+  it.each(["/project/config", "/project/news"])(
+    "resolves %s and selects the mobile Settings tab",
+    (route) => {
+      const state = createInitialState();
+      state.currentRoute = route;
+      setUiConfig({ state }, { uiConfig: { id: "touch" } });
+      expect(selectViewData({ state }).currentRoutePattern).toBe(route);
+      expect(selectMobileTab({ state, tabId: "settings" }).color).toBe("white");
+    },
+  );
 
   it("resolves the asset pack release routes", () => {
     const state = createInitialState();
-    for (const route of ["/project/asset-packs", "/project/asset-pack-editor"]) {
+    for (const route of [
+      "/project/asset-packs",
+      "/project/asset-pack-editor",
+    ]) {
       state.currentRoute = route;
       expect(selectViewData({ state }).currentRoutePattern).toBe(route);
     }
@@ -236,7 +240,10 @@ describe("app.store mobile tab active state", () => {
 
   it("highlights the release tab on the asset pack routes", () => {
     const state = createInitialState();
-    for (const route of ["/project/asset-packs", "/project/asset-pack-editor"]) {
+    for (const route of [
+      "/project/asset-packs",
+      "/project/asset-pack-editor",
+    ]) {
       state.currentRoute = route;
       expect(selectMobileTab({ state, tabId: "release" }).color).toBe("white");
       expect(selectMobileTab({ state, tabId: "assets" }).color).toBe("mu-fg");

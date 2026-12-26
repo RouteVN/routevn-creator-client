@@ -1,0 +1,50 @@
+refs:
+  cover:
+    eventListeners:
+      error:
+        handler: handleCoverError
+styles:
+  "#cover":
+    display: block
+    width: 100%
+    aspect-ratio: 40 / 21
+    border-radius: 4px
+    background: "#000"
+    object-fit: cover
+    pointer-events: none
+    user-select: none
+    "-webkit-user-select": none
+  .text:
+    display: flex
+    flex-direction: column
+    gap: 12px
+    margin-top: 16px
+    overflow-wrap: anywhere
+  h2:
+    margin: "0"
+    font-size: 18px
+    line-height: 28px
+    font-weight: "600"
+  p:
+    margin: "0"
+    font-size: 14px
+    line-height: 20px
+    color: var(--muted-foreground)
+    white-space: pre-line
+  .bold:
+    font-weight: "600"
+  .italic:
+    font-style: italic
+  .code:
+    padding: 2px 4px
+    border-radius: 4px
+    background: var(--muted)
+    font-family: monospace
+template:
+  - $if item:
+      - 'img#cover src=${item.coverUrl} alt="${item.coverAlt}" draggable=false': null
+      - 'div.text lang=${item.language} dir=${item.direction}':
+          - h2: ${item.title}
+          - p:
+              - $for run in runs:
+                  - 'span class="${run.className}"': ${run.text}
