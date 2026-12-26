@@ -20,11 +20,13 @@ vi.mock("@tauri-apps/plugin-process", () => ({
   relaunch: relaunchMock,
 }));
 
+import { createGlobalUIClient } from "../../src/deps/clients/globalUI.js";
 import createUpdater from "../../src/deps/clients/tauri/updater.js";
 
 const createGlobalUI = () => ({
   showAlert: vi.fn(() => Promise.resolve()),
   showConfirm: vi.fn(() => Promise.resolve(true)),
+  runWhenIdle: vi.fn(async (showUI) => showUI()),
 });
 
 const createUpdate = ({
@@ -251,6 +253,30 @@ describe("tauri updater", () => {
     });
     expect(relaunchMock).toHaveBeenCalled();
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("waits until an open dialog, such as an announcement, is closed", async () => {
+    let closeAnnouncement;
+    const showConfirm = vi.fn(async () => false);
+    const globalUI = createGlobalUIClient({
+      globalUI: {
+        showConfirm,
+        showFormDialog: () =>
+          new Promise((resolve) => {
+            closeAnnouncement = resolve;
+          }),
+      },
+    });
+    const { updater } = createUpdaterClient({ globalUI });
+    globalUI.showFormDialog({});
+
+    const check = updater.checkForUpdates(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(showConfirm).not.toHaveBeenCalled();
+
+    closeAnnouncement();
+    await check;
+    expect(showConfirm).toHaveBeenCalledOnce();
   });
 
   it("releases the checked update when installation is postponed", async () => {

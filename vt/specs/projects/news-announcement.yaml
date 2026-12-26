@@ -1,0 +1,52 @@
+---
+title: News Announcement
+description: A big announcement over Projects shows once. Its first button opens the post in RouteVN News, and only the card is left after that.
+url: /projects?vt-news=announcement
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1280
+  height: 800
+steps:
+  - action: waitFor
+    selector: "rvn-news-announcement h2"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 300
+  # The dialog is in the middle, also when its content came after it opened.
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - >-
+        (() => { const find = root => { for (const node of root.querySelectorAll('*')) { if (node.localName === 'dialog' && node.open) return node; const inner = node.shadowRoot && find(node.shadowRoot); if (inner) return inner; } }; const box = find(document).querySelector('slot[name=content]').getBoundingClientRect(); return Math.abs(box.top - (innerHeight - box.bottom)) <= 2; })()
+    value: true
+  - action: screenshot
+  - action: select
+    selector: "rtgl-button[data-action-id='read']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser h1:has-text('Uploads pause on June 25')"
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-news-browser .link[data-post-id='post-4']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-news-browser #closeButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser"
+    state: detached
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+---

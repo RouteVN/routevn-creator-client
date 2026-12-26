@@ -28,6 +28,27 @@ try {
         page.on("console", (message) => {
           if (message.type() === "error") errors.push(message.text());
         });
+        // The app reads the news at launch. Nothing else here needs a network.
+        let newsRequests = 0;
+        await page.route(
+          (url) => url.pathname === "/news/rpc",
+          async (route) => {
+            newsRequests++;
+            await route.fulfill({
+              headers: { "Access-Control-Allow-Origin": "*" },
+              json: {
+                jsonrpc: "2.0",
+                id: 1,
+                result: {
+                  status: "CHANGED",
+                  feedHash: "empty",
+                  tags: [],
+                  posts: [],
+                },
+              },
+            });
+          },
+        );
         await page.addInitScript(
           ({ legacy, appVersion }) => {
             if (legacy) {
@@ -197,6 +218,7 @@ try {
           .locator("#createProjectDialog")
           .waitFor({ state: "detached" });
         await createButton.waitFor({ state: "visible" });
+        assert.equal(newsRequests, 1, `${label}: news requests`);
         assert.deepEqual(errors, [], label);
         console.log(`${label}: PASS`);
         await page.close();

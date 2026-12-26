@@ -45,12 +45,20 @@ export const createInitialState = () => ({
   userAvatar: "",
   avatarInitial: "U",
   isProjectsLoading: true,
+  // While a chosen project is checked, just before the page leaves for it.
+  isOpeningProject: false,
   projects: [],
   cloudProjects: [],
   platform: "tauri",
   appVersion: "",
   currentLocale: "en",
   currentTheme: DEFAULT_APP_THEME,
+
+  newsDialog: {
+    isOpen: false,
+    // The post it opens on, or undefined for the list.
+    postId: undefined,
+  },
 
   profileMenu: {
     isOpen: false,
@@ -212,6 +220,24 @@ export const addProject = ({ state }, { project } = {}) => {
 export const setCloudProjects = ({ state }, { projects } = {}) => {
   state.cloudProjects = Array.isArray(projects) ? projects : [];
 };
+
+export const openNewsDialog = ({ state }, { postId } = {}) => {
+  state.newsDialog.isOpen = true;
+  state.newsDialog.postId = postId;
+};
+
+export const closeNewsDialog = ({ state }) => {
+  state.newsDialog.isOpen = false;
+};
+
+export const setOpeningProject = ({ state }, { isOpening } = {}) => {
+  state.isOpeningProject = isOpening;
+};
+
+// Whether the page shows a dialog or menu, or is about to leave for a project.
+export const selectIsBusy = ({ state }) =>
+  state.isOpeningProject ||
+  Object.values(state).some((value) => value?.isOpen === true);
 
 export const setUiConfig = ({ state }, { uiConfig } = {}) => {
   state.isTouchMode =

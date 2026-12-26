@@ -123,14 +123,14 @@ export const maybePromptLinuxAppImageDesktopIntegration = async (deps) => {
     };
   }
 
-  const shouldInstall = await appService.showDialog({
+  const shouldInstall = await appService.showDialogWhenIdle(() => ({
     title: copy.linuxDesktopIntegrationTitle ?? "Add to Applications?",
     message:
       copy.linuxDesktopIntegrationMessage ??
       "Copy RouteVN Creator to ~/Applications, add the launcher icon, and reopen it from there.",
     confirmText: copy.linuxDesktopIntegrationConfirm ?? "Add to Applications",
     cancelText: copy.linuxDesktopIntegrationCancel ?? "Not Now",
-  });
+  }));
 
   if (!shouldInstall) {
     return { skipAutomaticUpdateChecks: false };
@@ -685,9 +685,13 @@ export const handleBeforeMount = (deps) => {
     localeService: deps.locale,
     locale: resolveAppLocale({ appService, localeService: deps.locale }),
     persist: false,
-  }).catch((error) => {
-    console.warn("Failed to apply the saved app language:", error);
-  });
+  })
+    .catch((error) => {
+      console.warn("Failed to apply the saved app language:", error);
+    })
+    // The news comes in the app's language, and an announcement shows once, so
+    // it waits until the saved language is applied.
+    .then(() => appService.startNews());
   appService.setAppCopyProvider?.(() => selectAppCopy(deps.i18n));
   appService.setAppLocaleUsageProvider?.(() =>
     readAppLocaleUsage({ appService, localeService: deps.locale }),

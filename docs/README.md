@@ -25,6 +25,7 @@
 21. [Project Templates](./project-templates.md)
 22. [Uploading to RouteVN Publisher](./publisher-uploads.md)
 23. [Tutorial Videos](./tutorial-videos.md)
+24. [RouteVN News](./news.md)
 
 ## Runbooks
 

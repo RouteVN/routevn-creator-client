@@ -1,0 +1,10 @@
+componentName: rvn-news-dialog
+propsSchema:
+  type: object
+  properties:
+    postId:
+      type: string
+      description: The post to open first, instead of the list
+events:
+  close:
+    type: object

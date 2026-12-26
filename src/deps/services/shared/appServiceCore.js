@@ -11,6 +11,10 @@ import { createAssetStoreClient } from "../../clients/assetStoreClient.js";
 import { createCreatorUploadClient } from "../../clients/creatorUploadClient.js";
 import { createProjectTemplateDownloadService } from "./projectTemplateDownloadService.js";
 import { createDeviceFactsClient } from "../../clients/deviceFacts.js";
+import { createNewsClient } from "../../clients/newsClient.js";
+import { createNewsService } from "./newsService.js";
+import { getNewsPlatform } from "../../../internal/news.js";
+import { isUpdateVersion } from "../../../internal/updateVersion.js";
 
 export const createAppServiceCore = ({
   db,
@@ -34,6 +38,7 @@ export const createAppServiceCore = ({
   uiConfig,
   assetStoreClient,
   creatorUploadClient = createCreatorUploadClient(),
+  newsClient,
 }) => {
   const getCurrentProjectId = () => {
     return router.getPayload()?.p ?? "";
@@ -121,6 +126,22 @@ export const createAppServiceCore = ({
     assetStore,
   });
 
+  // News is chosen by the app's platform and version. A build without a release
+  // version, such as a test build, gets the news meant for every version.
+  const newsApp = {
+    platform: getNewsPlatform({ platform, navigator: globalThis.navigator }),
+    version: isUpdateVersion(appVersion)
+      ? appVersion.replace(/^v/, "")
+      : "0.0.0",
+  };
+  const newsService = createNewsService({
+    db,
+    newsClient: newsClient ?? createNewsClient({ getClient: () => newsApp }),
+    subject,
+    userConfig: userConfigService,
+    getSource: () => ({ ...newsApp, language: getUiLanguage() ?? "en" }),
+  });
+
   const touchLayoutService = createTouchLayoutService({
     windowMetricsClient,
     uiConfig,
@@ -148,6 +169,7 @@ export const createAppServiceCore = ({
     ...userConfigService,
     ...touchLayoutService,
     ...retainedEditHistoryService,
+    ...newsService,
 
     async initUserConfig() {
       const userConfig = await userConfigService.initUserConfig();

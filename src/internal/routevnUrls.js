@@ -52,6 +52,7 @@ const creatorDocsPathByRoutePattern = {
   "/project/releases/platform-details": "/platform-details/",
   "/project/about": "/settings/#about",
   "/project/config": "/settings/#config",
+  "/project/news": "/settings/",
   "/project/tutorials": "/video-tutorials/",
   "/project/appearance": "/settings/#config",
   "/project/language": "/settings/#config",

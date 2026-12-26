@@ -1,0 +1,25 @@
+refs:
+  dialog:
+    eventListeners:
+      close:
+        handler: handleDialogClose
+  newsBrowser:
+    eventListeners:
+      close:
+        handler: handleNewsClose
+styles:
+  # Up to 768 px wide, the dialog fills the window.
+  "#dialogContent":
+    width: 754px
+    height: min(720px, calc(100vh - 64px))
+  "@supports (height: 100dvh)":
+    "#dialogContent":
+      height: min(720px, calc(100dvh - 64px))
+  "@media only screen and (max-width: 768px)":
+    "#dialogContent":
+      width: 100%
+      height: 100%
+template:
+  - 'rtgl-dialog#dialog open sm-layout=fixed md-layout=fixed p=none aria-label="${title}"':
+      - rtgl-view#dialogContent slot=content d=v bgc=bg br=md overflow=hidden:
+          - rvn-news-browser#newsBrowser surface=dialog :postId=${postId}: null

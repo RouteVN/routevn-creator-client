@@ -141,13 +141,14 @@ describe("resource type navigation", () => {
     expect(desktopViewData.items.map((item) => item.id)).toEqual([
       "about",
       "config",
+      "news",
       "tutorials",
     ]);
     expect(
       mobileSidebarViewData.sections.flatMap((section) =>
         section.items.map((item) => item.id),
       ),
-    ).toEqual(["project", "about", "config", "tutorials"]);
+    ).toEqual(["project", "about", "config", "news", "tutorials"]);
     expect(
       mobileSidebarViewData.sections
         .flatMap((section) => section.items)
