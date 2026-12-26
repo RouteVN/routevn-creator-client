@@ -427,8 +427,10 @@ describe("config asset package import", () => {
 
     await handleImportPackageZipClick(deps);
 
+    // Older Android WebView versions filter by the first entry only, so the
+    // MIME type must come before the extension.
     expect(deps.appService.pickFiles).toHaveBeenCalledWith({
-      accept: ".zip,application/zip",
+      accept: "application/zip,.zip",
       readInPlace: true,
       multiple: false,
     });
