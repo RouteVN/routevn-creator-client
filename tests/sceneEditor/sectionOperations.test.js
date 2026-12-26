@@ -191,6 +191,23 @@ describe("scene editor section operations", () => {
     expect(actions).toEqual({ ...defaultFirstLineActions, background });
   });
 
+  it.each([
+    ["has no Control", undefined],
+    ["has its Control removed", {}],
+    ["has a Control that was deleted", { resourceId: "deleted-control" }],
+  ])(
+    "adds the default Control when the selected line %s",
+    async (_name, selectedLineControl) => {
+      const background = { resourceId: "title", resourceType: "layout" };
+      const actions = await createFirstLineActions({
+        presentationState: { background, control: selectedLineControl },
+        inheritPresentationFromSelectedLine: true,
+      });
+
+      expect(actions).toEqual({ background, control });
+    },
+  );
+
   it("falls back to the default first line when only a choice was inheritable", async () => {
     const actions = await createFirstLineActions({
       presentationState: { choice },

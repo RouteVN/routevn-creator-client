@@ -144,6 +144,7 @@ describe("sceneEditorLexical.handlers navigation preparation", () => {
         setDraftSavePendingSinceAt: vi.fn(),
         selectSceneTextStatsRefreshHandle: vi.fn(() => undefined),
         refreshSceneTextStats: vi.fn(),
+        selectShouldReadOtherScenes: () => false,
         selectSceneTextStats: vi.fn(() => ({
           lineCount: 3,
           wordCount: 12,
@@ -213,6 +214,7 @@ describe("sceneEditorLexical.handlers navigation preparation", () => {
         setDraftSavePendingSinceAt: vi.fn(),
         selectSceneTextStatsRefreshHandle: vi.fn(() => undefined),
         refreshSceneTextStats: vi.fn(),
+        selectShouldReadOtherScenes: () => false,
         selectSceneTextStats: vi.fn(() => ({
           lineCount: 3,
           wordCount: 12,
@@ -564,6 +566,7 @@ describe("sceneEditorLexical.handlers editor changes", () => {
       };
       const store = {
         ...editHistoryStore(),
+        selectShouldReadOtherScenes: () => false,
         selectIsSectionsOverviewOpen: vi.fn(() => false),
         selectDraftSection: vi.fn(() => state.draftSection),
         selectDraftSectionBySectionId: vi.fn(() => state.draftSection),
@@ -709,6 +712,7 @@ describe("sceneEditorLexical.handlers route payload sync", () => {
       clearDraftSection: vi.fn(),
       setDraftSavePendingSinceAt: vi.fn(),
       refreshSceneTextStats: vi.fn(),
+      selectShouldReadOtherScenes: () => false,
       selectSceneTextStats: vi.fn(() => ({
         lineCount: 1,
         wordCount: 4,
@@ -2830,6 +2834,7 @@ describe("sceneEditorLexical.handlers actions dialog", () => {
     };
     const store = {
       ...editHistoryStore(),
+      selectShouldReadOtherScenes: () => false,
       selectIsSectionsOverviewOpen: vi.fn(() => false),
       selectDraftSaveTimerId: vi.fn(() => state.draftSaveTimerId),
       clearDraftSaveTimer: vi.fn(() => {
@@ -2922,6 +2927,7 @@ describe("sceneEditorLexical.handlers actions dialog", () => {
       };
       const store = {
         ...editHistoryStore(),
+        selectShouldReadOtherScenes: () => false,
         selectIsSectionsOverviewOpen: vi.fn(() => false),
         selectDraftSaveTimerId: vi.fn(() => state.draftSaveTimerId),
         clearDraftSaveTimer: vi.fn(() => {
@@ -4198,6 +4204,7 @@ describe("sceneEditorLexical.handlers refused section commands", () => {
             setRepositoryRevision: vi.fn(),
             clearDraftSection: vi.fn(),
             setSectionLineChanges: vi.fn(),
+            selectShouldReadOtherScenes: () => false,
           });
           Object.assign(deps.projectService, {
             getDomainState: vi.fn(),

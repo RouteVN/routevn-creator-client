@@ -440,3 +440,58 @@ describe("commandLineInput.store", () => {
     expect(placeholderOf(FR_I18N)).toBe("Choisissez une mise en page…");
   });
 });
+
+describe("commandLineInput on a section's last line", () => {
+  const viewDataFor = (props, i18n = EN_I18N) => {
+    const state = createInitialState();
+    hydrateForm(
+      { state },
+      { form: { resourceId: inputLayout.id }, layouts, layoutsData },
+    );
+    return selectViewData({
+      state,
+      props: { layouts, layoutsData, ...props },
+      i18n,
+    });
+  };
+  const isWarningRendered = (viewData) =>
+    viewElements(
+      renderViewTree(
+        "src/components/commandLineInput/commandLineInput.view.yaml",
+        viewData,
+      ),
+    ).some((node) => node.data?.attrs?.id === "lastLineWarning");
+
+  it("warns that players can't continue after they submit", () => {
+    const viewData = viewDataFor({ isLastStop: true });
+    expect(viewData.lastLineWarning).toBe(
+      "This is the section's last line, so players can't continue after they submit. Add a line after it.",
+    );
+    expect(isWarningRendered(viewData)).toBe(true);
+    expect(viewDataFor({ isLastStop: true }, FR_I18N).lastLineWarning).toBe(
+      FR_I18N.commandLinePage.inputOnLastLineWarning,
+    );
+  });
+
+  it("does not warn when a line follows, or the Input layout leads on", () => {
+    expect(isWarningRendered(viewDataFor({ isLastStop: false }))).toBe(false);
+    expect(isWarningRendered(viewDataFor({}))).toBe(false);
+
+    const layoutWithExit = structuredClone(inputLayout);
+    layoutWithExit.elements.items.exit = {
+      id: "exit",
+      type: "rect",
+      click: {
+        payload: { actions: { sectionTransition: { sectionId: "x" } } },
+      },
+    };
+    expect(
+      isWarningRendered(
+        viewDataFor({
+          isLastStop: true,
+          layoutsData: { items: { [inputLayout.id]: layoutWithExit } },
+        }),
+      ),
+    ).toBe(false);
+  });
+});

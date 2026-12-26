@@ -193,6 +193,10 @@ dialogs, and overlays, are not part of the scene and are never copied. With
 **Don't Inherit**, the first line starts with the default dialogue box and
 controls.
 
+When the selected line has no Control, such as on a title screen, the new
+section's first line gets the default one: the project's first Control that
+goes to the next line, or else its first Control.
+
 #### First Line
 
 A section's first line usually holds the Control action that the lines after
@@ -200,9 +204,44 @@ it rely on. While it has one, the line can't be deleted: Delete in the line
 menu and the delete-line shortcut show a warning instead. To delete the line,
 remove its Control action first. A section's only line is never deleted.
 
+The Control action stays on the first line when another line takes that place,
+by adding a line before it or moving lines up or down. A line that already has
+a Control action keeps its own.
+
 Deleting text never removes the first line. Backspace at its start does
 nothing, and Delete in a first line with no text brings the next line's text
 into it.
+
+#### Lines the Player Can't Get Past
+
+Without a Control that goes to the next line, a click or tap does nothing and
+the game stays at the line. The author is told in three places:
+
+- **The scene editor** shows a notice under the section's name, with a button
+  that adds the default Control to the first line. When a later line removed
+  the Control, or set one that never goes to the next line, the button gives
+  that line a Control that does. If the project has none, the notice says to
+  create one.
+- **The preview** says why nothing happens when the player clicks, taps, or
+  presses Enter on such a line. It also does so after an Input is submitted on
+  a section's last line.
+- **The Input action** warns while its line is the section's last one and
+  nothing on the line leads to another section.
+
+There is no notice where the story moves on in another way, or where that
+can't be told: lines with automatic advance, a choice, an Input, or a
+transition; lines with manual advance turned off; dialogue boxes with a button
+that goes on; Controls that start Auto or Skip mode when clicked or tapped;
+title screens and other menus; and the lines after Auto mode, an overlay, a
+condition that may change the Control or lead elsewhere, or a choice whose
+options all do. A section's last line never gets one by itself, since a story
+may end there.
+
+Automatic advance, Auto mode, and overlays stay on from one section to the
+next, also into another scene. While another section of the project may leave
+one on, the scene editor shows no notice. It reads the other scenes for this
+only when a section would get a notice, which then appears a moment after the
+scene opens.
 
 ### Release Page
 

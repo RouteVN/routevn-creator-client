@@ -316,6 +316,7 @@ export const selectViewData = ({ state, props, props: attrs, i18n }) => {
       repositoryState.project?.defaultDialogueAvatarTransformId,
     animations: repositoryState.animations || { items: {}, tree: [] },
     selectedLine: props.selectedLine,
+    isLastStop: props.isLastStop,
     previousPresentationState: props.previousPresentationState ?? {},
     hasPreviousPresentationStateContext:
       props.hasPreviousPresentationStateContext === true,

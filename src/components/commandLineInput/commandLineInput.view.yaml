@@ -38,6 +38,11 @@ template:
               - rtgl-view w=f h=24 av=c ph=md mb=md:
                   - rtgl-breadcrumb#breadcumb :items=${breadcrumb}: null
               - 'rtgl-view h=1fg sv w=f style="min-height: 0;"':
+                  - $if lastLineWarning:
+                      - rtgl-view w=f ph=md pb=md:
+                          - 'rtgl-view#lastLineWarning w=f d=h av=c g=sm p=md bw=xs bc=bo br=md role=status style="box-sizing: border-box;"':
+                              - 'rtgl-svg svg=warning-dead-end wh=16 aria-hidden=true style="flex-shrink: 0; color: #f59e0b;"': null
+                              - 'rtgl-text s=sm w=1fg style="min-width: 0;"': ${lastLineWarning}
                   - rtgl-form#form key=${formKey} :form=${form} :defaultValues=${defaultValues} :context=${context} w=f ph=md pv=none:
                       - rtgl-view slot=${inputFieldsSlot} g=md w=f:
                           - $if hasFields:

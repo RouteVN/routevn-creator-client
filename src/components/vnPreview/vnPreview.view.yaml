@@ -1,5 +1,10 @@
 refs:
-  previewSurface: {}
+  previewSurface:
+    eventListeners:
+      click:
+        handler: handlePreviewSurfaceClick
+      keydown:
+        handler: handlePreviewSurfaceKeyDown
   canvas: {}
   rotatePreviewButton:
     eventListeners:
@@ -40,3 +45,7 @@ template:
           - $if showRotatePreviewButton:
               - 'rtgl-button#rotatePreviewButton sq pre=rotate v=se aria-label="${rotatePreviewLabel}" title="${rotatePreviewLabel}" aria-pressed=${isRotated}': null
           - 'rtgl-button#closePreviewButton sq pre=x v=se aria-label="${closePreviewLabel}" title="${closePreviewLabel}"': null
+      - $if holdNotice:
+          - 'rtgl-view#holdNotice pos=abs z=3 d=h av=c g=md bgc=bg ph=lg pv=md br=sm role=status style="top: calc(max(env(safe-area-inset-top, 0px), var(--rvn-window-content-offset, 0px)) + 60px); left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(480px, calc(100vw - 32px)); box-sizing: border-box; pointer-events: none;"':
+              - 'rtgl-svg svg=warning-dead-end wh=16 aria-hidden=true style="flex-shrink: 0; color: #f59e0b;"': null
+              - 'rtgl-text s=sm c=fg style="min-width: 0;"': ${holdNotice}

@@ -151,6 +151,9 @@ describe("scene editor: text that reaches the editor after it lost focus", () =>
       projectService: {
         syncSectionLinesSnapshot,
         getRepositoryState: () => repositoryState,
+        ensureRepository: async () => ({
+          getContextState: async () => repositoryState,
+        }),
         getDomainState: () => ({}),
         getRepositoryRevision: () => revision,
         cacheSceneTextStats: vi.fn(async () => {}),

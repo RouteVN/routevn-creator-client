@@ -125,6 +125,16 @@ export const createInitialState = () => ({
   isRotated: false,
   isTouchMode: false,
   assetLoadCache: createEmptyAssetLoadCache(),
+  playback: {
+    lineKey: undefined,
+    // Nothing the player can press leads to the next line.
+    isHeld: false,
+    interactionCount: 0,
+    // The Input whose submission the engine has yet to take.
+    submittedFormKey: undefined,
+    // Why the player can't go on, once they have tried: "control" or "input".
+    notice: undefined,
+  },
   projectResolution: DEFAULT_PROJECT_RESOLUTION,
   // The mount handler replaces this with the window size.
   viewportSize: {
@@ -164,6 +174,42 @@ export const setAssetLoading = ({ state }, { isLoading } = {}) => {
 export const setPreviewReady = ({ state }, { isPreviewReady } = {}) => {
   state.isPreviewReady = isPreviewReady === true;
 };
+
+export const setPlaybackPosition = (
+  { state },
+  { lineKey, isHeld, isInputEnd },
+) => {
+  const { playback } = state;
+  const isSameLine = playback.lineKey === lineKey;
+  if (!isSameLine || (playback.notice === "control" && !isHeld)) {
+    playback.notice = undefined;
+  }
+  if (isSameLine && isInputEnd) {
+    playback.notice = "input";
+  }
+  playback.lineKey = lineKey;
+  playback.isHeld = isHeld;
+  playback.submittedFormKey = undefined;
+};
+
+export const notePlaybackInteraction = ({ state }, { submittedFormKey }) => {
+  state.playback.interactionCount += 1;
+  state.playback.submittedFormKey = submittedFormKey;
+};
+
+export const showControlNotice = ({ state }, _payload = {}) => {
+  state.playback.notice = "control";
+};
+
+export const selectIsPlayerHeld = ({ state }) => state.playback.isHeld;
+
+export const selectInteractionCount = ({ state }) =>
+  state.playback.interactionCount;
+
+export const selectSubmittedFormKey = ({ state }) =>
+  state.playback.submittedFormKey;
+
+export const selectHoldNotice = ({ state }) => state.playback.notice;
 
 export const resetAssetLoadCache = ({ state }, _payload = {}) => {
   state.assetLoadCache = createEmptyAssetLoadCache();
@@ -215,6 +261,22 @@ export const markAssetSceneIdsLoaded = ({ state }, { sceneIds } = {}) => {
   }
 };
 
+const getHoldNoticeText = (notice, copy) => {
+  if (notice === "control") {
+    return (
+      copy.noControlNotice ??
+      "The story can't continue here because this line has no Control that goes to the next line. Close the preview to add one."
+    );
+  }
+  if (notice === "input") {
+    return (
+      copy.noLineAfterInputNotice ??
+      "The story can't continue here because no line follows this Input. Close the preview to add one."
+    );
+  }
+  return undefined;
+};
+
 export const selectViewData = ({ props: attrs, state, i18n }) => {
   const copy = i18n?.vnPreview ?? {};
   const previewLayout = createPreviewLayout({
@@ -245,6 +307,7 @@ export const selectViewData = ({ props: attrs, state, i18n }) => {
     loadingPreviewAssetLabel: state.loadingDetailsVisible
       ? state.loadingProgress.assetName
       : undefined,
+    holdNotice: getHoldNoticeText(state.playback.notice, copy),
     ...previewLayout,
   };
 };

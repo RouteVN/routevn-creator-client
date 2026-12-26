@@ -16,6 +16,7 @@ Current target: one broader spec per page, with responsive coverage folded into 
 - Scene editor Set to random operation: a number range from 1 to 6, the List rows, saving, and the action summary.
 - Scene editor first line: the line menu's Delete on a first line that has a Control action, the warning on wide and phone layouts, and deleting the line once the Control action is removed.
 - Scene editor Characters: the remove button beside each character, on a line that shows characters from an earlier line, with Submit and Undo on wide and phone layouts, and cancel on the wide layout.
+- Scene editor section without a Control action: a line added before the first one, the notice above the lines, what the preview says, and adding the default Control, plus the Input action's warning on the section's last line, on wide and in Arabic on a phone.
 
 ## Asset Pack Import
 

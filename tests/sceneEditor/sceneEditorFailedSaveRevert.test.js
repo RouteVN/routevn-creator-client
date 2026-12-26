@@ -162,6 +162,9 @@ describe("scene editor: a draft that cannot be saved", () => {
       projectService: {
         syncSectionLinesSnapshot,
         getRepositoryState: () => repositoryState,
+        ensureRepository: async () => ({
+          getContextState: async () => repositoryState,
+        }),
         getDomainState: () => ({}),
         getRepositoryRevision: () => 5,
         cacheSceneTextStats: vi.fn(async () => {}),

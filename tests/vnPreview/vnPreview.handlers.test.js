@@ -53,6 +53,7 @@ vi.mock(
     resolveSceneIdForSectionId: resolveSceneIdForSectionIdMock,
     selectPreviewEntryLines: vi.fn(() => []),
     selectPreviewNextLine: vi.fn(() => undefined),
+    selectPreviewSection: vi.fn(() => undefined),
     withPreviewEntryPoint: withPreviewEntryPointMock,
   }),
 );
@@ -767,6 +768,9 @@ describe("vnPreview.handlers", () => {
         selectIsPreviewLoading: vi.fn(() => false),
         setLoadingDetailsVisible: vi.fn(),
         selectLoadingDescription: vi.fn(() => "Opening project..."),
+        selectSubmittedFormKey: vi.fn(() => undefined),
+        selectHoldNotice: vi.fn(() => undefined),
+        setPlaybackPosition: vi.fn(),
         setPreviewReady: vi.fn(),
         resetAssetLoadCache: vi.fn(),
         selectHasLoadedAssetFileId: vi.fn(() => false),

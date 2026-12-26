@@ -1,3 +1,8 @@
+import {
+  canChangeLaterSections,
+  findSectionsWithoutControl,
+  isLastStop,
+} from "../../internal/sectionAdvance.js";
 import { wouldRemoveAllSections } from "../../internal/sectionRemoval.js";
 import { formatLoadingProgress } from "../../internal/ui/assetLoadingProgress.js";
 import {
@@ -835,6 +840,9 @@ export const createInitialState = () => ({
   editHistory: createEditHistory(),
   editHistoryBaselines: {},
   runningLineCommandCount: 0,
+  // Whether another scene may leave automatic advance or Auto mode on for this
+  // one: undefined until asked, "reading" its lines, then "changes" or "none".
+  otherScenesAdvance: undefined,
   deadEndTooltip: {
     open: false,
     x: 0,
@@ -860,6 +868,7 @@ export const setSceneId = ({ state }, { sceneId } = {}) => {
     if (!state.draftSection?.dirty) {
       state.draftSection = undefined;
     }
+    state.otherScenesAdvance = undefined;
   }
   state.sceneId = sceneId;
 };
@@ -1741,23 +1750,15 @@ const buildSceneFromDomainState = ({ state }) => {
   };
 };
 
-const buildSceneFromRepositoryState = ({ state }) => {
-  if (!state.sceneId) {
-    return null;
-  }
-
-  const repositoryScene = state.repositoryState?.scenes?.items?.[state.sceneId];
-  if (!repositoryScene || repositoryScene.type !== "scene") {
-    return null;
-  }
-
+// The sections of a scene as the project saves it, with their lines, in order.
+const readRepositorySections = (repositoryScene) => {
   const sectionItems = repositoryScene.sections?.items || {};
   const orderedSectionIds = getOrderedIdsFromHierarchy(
     repositoryScene.sections?.tree,
     Object.keys(sectionItems),
   );
 
-  const sections = orderedSectionIds
+  return orderedSectionIds
     .map((sectionId) => ({
       id: sectionId,
       ...sectionItems[sectionId],
@@ -1780,11 +1781,22 @@ const buildSceneFromRepositoryState = ({ state }) => {
           .filter((line) => !!line?.id),
       };
     });
+};
+
+const buildSceneFromRepositoryState = ({ state }) => {
+  if (!state.sceneId) {
+    return null;
+  }
+
+  const repositoryScene = state.repositoryState?.scenes?.items?.[state.sceneId];
+  if (!repositoryScene || repositoryScene.type !== "scene") {
+    return null;
+  }
 
   return {
     id: state.sceneId,
     ...repositoryScene,
-    sections,
+    sections: readRepositorySections(repositoryScene),
   };
 };
 
@@ -2350,6 +2362,94 @@ const selectSystemActionsDialogPanelWidth = ({ state }) => {
     ? "calc(100vw - 64px)"
     : "calc((100vw - 64px) / 2)";
 };
+
+const readControlProblems = (state, scene) => {
+  const { controls, layouts } = selectRepositoryState({ state });
+  return findSectionsWithoutControl({
+    sections: scene?.sections,
+    controls: controls?.items,
+    layouts: layouts?.items,
+  });
+};
+
+export const selectOtherSceneIds = ({ state }) =>
+  toFlatItems(selectRepositoryState({ state }).scenes)
+    .filter(({ id, type }) => type === "scene" && id !== state.sceneId)
+    .map(({ id }) => id);
+
+// The scene's sections without a Control to continue with. None while another
+// scene may have made their lines advance by themselves.
+const findControlProblems = (state, scene) => {
+  const problems = readControlProblems(state, scene);
+  return Object.keys(problems).length === 0 ||
+    state.otherScenesAdvance === "none" ||
+    selectOtherSceneIds({ state }).length === 0
+    ? problems
+    : {};
+};
+
+// Whether a notice waits for the other scenes' lines, which are not in the
+// page's project state.
+export const selectShouldReadOtherScenes = ({ state }) =>
+  state.otherScenesAdvance === undefined &&
+  Object.keys(readControlProblems(state, selectScene({ state }))).length > 0 &&
+  selectOtherSceneIds({ state }).length > 0;
+
+export const startReadingOtherScenes = ({ state }) => {
+  state.otherScenesAdvance = "reading";
+};
+
+// Another scene got lines from this one.
+export const forgetOtherScenes = ({ state }) => {
+  state.otherScenesAdvance = undefined;
+};
+
+// Takes a project state that has the other scenes' lines.
+export const setOtherScenes = ({ state }, { repositoryState }) => {
+  const { controls, layouts, scenes } = repositoryState;
+  const changesAdvance = canChangeLaterSections({
+    sections: selectOtherSceneIds({ state }).flatMap((sceneId) =>
+      readRepositorySections(scenes.items[sceneId]),
+    ),
+    controls: controls?.items,
+    layouts: layouts?.items,
+  });
+  state.otherScenesAdvance = changesAdvance ? "changes" : "none";
+};
+
+export const selectControlProblem = ({ state }, { sectionId } = {}) =>
+  findControlProblems(state, selectScene({ state }))[sectionId];
+
+const createControlNotice = (problem, copy) => {
+  if (!problem) {
+    return undefined;
+  }
+
+  const messages = {
+    missing:
+      copy.sectionControlMissing ??
+      "This section has no Control, so players can't click or tap to continue.",
+    removed: (
+      copy.sectionControlRemoved ??
+      "There is no Control from line {line} on, so players can't click or tap to continue."
+    ).replaceAll("{line}", String(problem.lineNumber)),
+    unusable:
+      copy.sectionControlUnusable ??
+      "This section's Control never goes to the next line, so players can't click or tap to continue.",
+  };
+  return {
+    message: messages[problem.reason],
+    canAddControl: problem.controlId !== undefined,
+    addControlLabel:
+      problem.reason === "unusable"
+        ? (copy.replaceControlButton ?? "Replace Control")
+        : (copy.addControlButton ?? "Add Control"),
+    noControlHint:
+      copy.noControlToAddHint ??
+      "First create a Control that goes to the next line. You can do this in Controls.",
+  };
+};
+
 const selectBackgroundTransformEditorViewData = ({ state }) => {
   const editor = state.backgroundTransformEditor;
   const transform = normalizeBackgroundTransformEditorTransform(
@@ -2416,6 +2516,7 @@ export const selectViewData = ({ state, i18n }) => {
       form: { fields: [], actions: { buttons: [] } },
       selectedLine: null,
       selectedLineActions: {},
+      isLastStop: false,
       sectionsGraph: JSON.stringify(
         { nodes: [], edges: [], adjacencyList: {} },
         null,
@@ -2519,6 +2620,7 @@ export const selectViewData = ({ state, i18n }) => {
       }),
     ]),
   );
+  const controlProblems = findControlProblems(state, scene);
   const sectionPresentationDurationMs = getSceneEditorTimingDurationMs(
     sectionPresentationStartedAt,
   );
@@ -2641,6 +2743,7 @@ export const selectViewData = ({ state, i18n }) => {
         .some((item) => item.lines?.[0]?.id),
       blockId: toSectionBlockId(section.id),
       editorKey: `document-${section.id}-${state.sceneSettings.showLineNumbers ? "line-numbers-show" : "line-numbers-hide"}`,
+      controlNotice: createControlNotice(controlProblems[section.id], copy),
       documentEditorLines: sectionLines,
       documentLineDecorations: buildSceneDocumentLineDecorations({
         i18n,
@@ -2833,6 +2936,12 @@ export const selectViewData = ({ state, i18n }) => {
     selectedLineId: state.selectedLineId,
     selectedLine,
     selectedLineActions: toPlainObject(selectedLine?.actions),
+    isLastStop: isLastStop({
+      lines: currentSection?.lines,
+      lineId: state.selectedLineId,
+      controls: controls.items,
+      layouts: layouts.items,
+    }),
     sectionsGraphView: state.sectionsGraphView,
     layouts: layoutsViewData,
     allCharacters,

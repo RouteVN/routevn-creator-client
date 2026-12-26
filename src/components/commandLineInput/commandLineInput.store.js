@@ -1,6 +1,7 @@
 import { generateId } from "../../internal/id.js";
 import { getLayoutInputFieldItems } from "../../internal/project/layout.js";
 import { getVariableOptions } from "../../internal/project/projection.js";
+import { canLayoutLeaveSection } from "../../internal/sectionAdvance.js";
 import {
   isSectionOption,
   toFolderSectionOptions,
@@ -631,6 +632,10 @@ export const selectViewData = ({ state, props, i18n }) => {
     copy,
   );
   const editFieldForm = selectEditFieldForm({ state });
+  const layoutItems = props?.layoutsData?.items;
+  const isStoryEnd =
+    props?.isLastStop === true &&
+    !canLayoutLeaveSection(layoutItems?.[selectedResourceId], layoutItems);
 
   return {
     mode: selectMode({ state }),
@@ -656,6 +661,10 @@ export const selectViewData = ({ state, props, i18n }) => {
     saveFieldEditDisabled: !selectCanSaveEditField({ state }),
     submitDisabled: !selectCanSubmit({ state }),
     noInputFieldsLabel: localizeCommandLineText("No input fields found.", copy),
+    lastLineWarning: isStoryEnd
+      ? (copy.inputOnLastLineWarning ??
+        "This is the section's last line, so players can't continue after they submit. Add a line after it.")
+      : undefined,
     submitButtonLabel: localizeCommandLineText("Submit", copy),
     variableLabel: localizeCommandLineText("Variable", copy),
     chooseStringVariablePlaceholder: localizeCommandLineText(

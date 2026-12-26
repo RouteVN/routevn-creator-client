@@ -281,7 +281,7 @@ template:
                     $elif mode == "choice":
                       - rvn-command-line-choices#commandLineChoices :layouts=${choiceLayouts} :choice=${actions.choice}: null
                     $elif mode == "input":
-                      - rvn-command-line-input#commandLineInput :layouts=${inputLayouts} :layoutsData=${repositoryState.layouts} :form=${actions.form}: null
+                      - rvn-command-line-input#commandLineInput :layouts=${inputLayouts} :layoutsData=${repositoryState.layouts} :form=${actions.form} :isLastStop=${isLastStop}: null
                     $elif mode == "background":
                       - rvn-command-line-background#commandLineBackground data-mode="background" :background=${actions.background}: null
                     $elif mode == "screen":

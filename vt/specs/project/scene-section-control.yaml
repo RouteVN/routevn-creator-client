@@ -1,0 +1,232 @@
+---
+title: Scene Section Control
+description: Covers a section without a Control action - the notice above its lines, what the preview says when a click can't continue, adding the default Control from the notice, a line added before the first one, and the Input action's warning on the section's last line.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Section control coverage.
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] #option1"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] #option1"
+    steps:
+      - action: click
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#sidebar [data-item-id='scenes']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-scenes
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#whiteboard #itemRef0"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#mapAddHintClose"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mapAddHintClose"
+    steps:
+      - action: click
+  # The Prologue scene, whose first line has the Control action.
+  - action: select
+    selector: "#whiteboard [id^='itemRef']:has-text('Prologue')"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: rvn-scene-editor-lexical
+    state: attached
+    timeoutMs: 20000
+  - action: waitFor
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph[data-selected="true"][data-mode="block"]'
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-system-actions#systemActions #actionItemControl"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepAll = (root, selector, found = []) => { found.push(...(root.querySelectorAll?.(selector) ?? [])); for (const node of root.querySelectorAll?.('*') ?? []) { if (node.shadowRoot) deepAll(node.shadowRoot, selector, found); } return found; }; return deepAll(document, 'rvn-lexical-scene-document-editor .editor-paragraph').length; })()"
+    value: 5
+  - action: waitFor
+    selector: "#scenePageLoading"
+    state: hidden
+    timeoutMs: 30000
+  - action: assert
+    type: hidden
+    selector: "#sectionControlNotice0"
+  # A line added before the first one takes over its Control.
+  - action: keypress
+    key: "Shift+O"
+  - action: waitFor
+    selector: "#sceneTextStats:has-text('6 lines')"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(1)[data-selected="true"]'
+    state: visible
+    timeoutMs: 5000
+  - action: waitFor
+    selector: "rvn-system-actions#systemActions #actionItemControl"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: hidden
+    selector: "#sectionControlNotice0"
+  # Remove the Control action from the first line.
+  - action: select
+    selector: "rvn-system-actions#systemActions #actionItemControl"
+    steps:
+      - action: rclick
+  - action: waitFor
+    selector: "rvn-system-actions#systemActions rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-system-actions#systemActions rtgl-dropdown-menu#dropdownMenu[open] [role='menuitem']:has-text('Delete')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#sectionControlNotice0:has-text('This section has no Control')"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: screenshot
+  # A click in the preview can't continue the story, and the preview says why.
+  - action: select
+    selector: "#previewButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#vnPreview #previewSurface[data-preview-ready='true'] #canvas canvas"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: "#vnPreview #previewLoading"
+    state: hidden
+    timeoutMs: 20000
+  - action: assert
+    type: hidden
+    selector: "#vnPreview #holdNotice"
+  - action: select
+    selector: "#vnPreview #canvas canvas"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#vnPreview #holdNotice:has-text('no Control')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 500
+  - action: screenshot
+  - action: select
+    selector: "#vnPreview #closePreviewButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#previewCanvasHost canvas"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 700
+  # The notice adds the project's Control to the first line.
+  - action: select
+    selector: "#addControlButton0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#sectionControlNotice0"
+    state: hidden
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-system-actions#systemActions #actionItemControl"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: screenshot
+  # An Input on the section's last line leaves nothing to continue to.
+  - action: select
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(6)"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(6)[data-selected="true"]'
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-system-actions#systemActions #addActionButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-actions [data-action-id='29']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-command-line-actions [data-action-id='29']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-input #lastLineWarning"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 500
+  - action: screenshot
+---

@@ -1,0 +1,225 @@
+---
+title: Scene Section Control Mobile
+description: Covers a section without a Control action in the touch layout on a phone, in Arabic - the notice above its lines, what the preview says when a tap can't continue, adding the default Control from the notice, and the Input action's warning on the section's last line.
+url: /projects?vt-input-mode=touch
+skipInitialScreenshot: true
+viewport:
+  id: mobile
+  width: 390
+  height: 844
+steps:
+  - action: waitFor
+    selector: "#mobileCreateMenuButton"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileCreateMenuButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileActionMenu [role='menuitem']:has-text('Create Project')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Section control coverage on a phone.
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  # Arabic, which is read from right to left.
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/config
+  - action: waitFor
+    selector: "rtgl-select#languageSelect [data-testid='select-button']"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rtgl-select#languageSelect [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-select#languageSelect [role='option']:has-text('العربية')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-select#languageSelect [role='option']:has-text('العربية')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "html[dir='rtl']"
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#mobileTabItem1"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileTabItem1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-mobile-sidebar [data-item-id='scene-map']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-mobile-sidebar [data-item-id='scene-map']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-scenes
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#whiteboard #itemRef0"
+    state: visible
+    timeoutMs: 10000
+  # The Prologue scene, whose first line has the Control action.
+  - action: select
+    selector: "#whiteboard [id^='itemRef']:has-text('Prologue')"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: "#mobileKeyboardToolbar [data-action-id='undo']"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(5)"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#scenePageLoading"
+    state: hidden
+    timeoutMs: 30000
+  - action: assert
+    type: hidden
+    selector: "#sectionControlNotice0"
+  # A phone has no list to delete the first line's Control action from. This
+  # sends what the list of the wide layouts sends.
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepAll = (root, selector, found = []) => { found.push(...(root.querySelectorAll?.(selector) ?? [])); for (const node of root.querySelectorAll?.('*') ?? []) { if (node.shadowRoot) deepAll(node.shadowRoot, selector, found); } return found; }; const [systemActions] = deepAll(document, '#systemActions'); return systemActions.dispatchEvent(new CustomEvent('action-delete', { detail: { actionType: 'control' } })); })()"
+    value: true
+  - action: waitFor
+    selector: "#sectionControlNotice0"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: screenshot
+  # A tap in the preview can't continue the story, and the preview says why.
+  - action: select
+    selector: "#mobileKeyboardToolbar [data-action-id='more']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#mobileKeyboardToolbar #moreMenu [role='menuitem']:has-text('معاينة')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileKeyboardToolbar #moreMenu [role='menuitem']:has-text('معاينة')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#vnPreview #previewSurface[data-preview-ready='true'] #canvas canvas"
+    state: visible
+    timeoutMs: 20000
+  - action: waitFor
+    selector: "#vnPreview #previewLoading"
+    state: hidden
+    timeoutMs: 20000
+  - action: select
+    selector: "#vnPreview #canvas canvas"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#vnPreview #holdNotice"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 500
+  - action: screenshot
+  - action: select
+    selector: "#vnPreview #closePreviewButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#previewCanvasHost canvas"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 700
+  # The notice adds the project's Control to the first line.
+  - action: select
+    selector: "#addControlButton0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#sectionControlNotice0"
+    state: hidden
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: screenshot
+  # An Input on the section's last line leaves nothing to continue to.
+  - action: select
+    selector: "rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(5)"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph:nth-of-type(5)[data-selected="true"]'
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mobileKeyboardToolbar [data-action-id='actions']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-actions [data-action-id='29']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rvn-command-line-actions [data-action-id='29']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-input #lastLineWarning"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 500
+  - action: screenshot
+---
