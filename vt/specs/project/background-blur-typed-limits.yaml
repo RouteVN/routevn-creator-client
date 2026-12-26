@@ -1,0 +1,190 @@
+---
+title: Background Blur Typed Below Its Minimum
+description: Covers typing a blur Quality below 1 and a negative Blur X in a scene background action. The canvas keeps drawing the blurred background while the boxes still hold the typed values, without an alert, and each box shows its minimum once it commits.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='description'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Action transform editor coverage.
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] [data-testid='select-button']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] #option1"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] #option1"
+    steps:
+      - action: click
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: select
+    selector: "#sidebar [data-item-id='scenes']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-scenes
+    state: attached
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#whiteboard #itemRef1"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "#mapAddHintClose"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#mapAddHintClose"
+    steps:
+      - action: click
+  - action: select
+    selector: "#whiteboard #itemRef1"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: rvn-scene-editor-lexical
+    state: attached
+    timeoutMs: 20000
+  - action: waitFor
+    selector: 'rvn-lexical-scene-document-editor .editor-paragraph[data-selected="true"][data-mode="block"]'
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#systemActions #addActionButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-actions#commandLineActions #action4"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-actions#commandLineActions #action4"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground #backgroundImage"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground #backgroundImage"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground #tabs #tab0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground #tabs #tab0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rvn-image-selector#rvnImageSelector #imageItemRef0x3"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground rvn-image-selector#rvnImageSelector #imageItemRef0x3"
+    steps:
+      - action: click
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground #buttonSelect"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-form#form rtgl-button[data-section-id='options'][data-section-action-id='add']"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground rtgl-form#form rtgl-button[data-section-id='options'][data-section-action-id='add']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Blur')"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "rtgl-global-ui rtgl-dropdown-menu#dropdownMenu [role='menuitem']:has-text('Blur')"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-command-line-background#commandLineBackground rtgl-form#form rtgl-slider-input[data-field-name='blurQuality'] rtgl-input-number#input input"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 3000
+  - action: screenshot
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground rtgl-form#form rtgl-slider-input[data-field-name='blurQuality'] rtgl-input-number#input input"
+    steps:
+      - action: clear
+      - action: write
+        value: "0"
+  - action: wait
+    ms: 3000
+  - action: assert
+    type: hidden
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+  - action: screenshot
+  - action: select
+    selector: "rvn-command-line-background#commandLineBackground rtgl-form#form rtgl-slider-input[data-field-name='blurX'] rtgl-input-number#input input"
+    steps:
+      - action: clear
+      - action: write
+        value: "-3"
+  - action: wait
+    ms: 3000
+  - action: assert
+    type: hidden
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+  - action: screenshot
+  - action: keypress
+    key: Tab
+  - action: wait
+    ms: 3000
+  - action: assert
+    type: hidden
+    selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
+  - action: screenshot
+---

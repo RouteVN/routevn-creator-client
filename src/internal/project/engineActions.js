@@ -2,6 +2,14 @@ import { getPersistentSfxSoundId } from "../id.js";
 
 const BLUR_KERNEL_SIZE_OPTIONS = [5, 7, 9, 11, 13, 15];
 const DEFAULT_BLUR_KERNEL_SIZE = 9;
+// Route Graphics refuses to draw a blur with a negative strength or a quality
+// below 1. A blur number box keeps a typed value past its minimum until it
+// commits, and the panels preview that value as it is typed.
+const BLUR_FIELD_MINIMUMS = [
+  ["x", 0],
+  ["y", 0],
+  ["quality", 1],
+];
 const BACKGROUND_INLINE_TRANSFORM_FIELDS = [
   "x",
   "y",
@@ -41,10 +49,16 @@ const normalizeActionWithBlur = (action = {}) => {
     typeof normalizedAction.blur === "object" &&
     !Array.isArray(normalizedAction.blur)
   ) {
-    normalizedAction.blur = {
+    const blur = {
       ...normalizedAction.blur,
       kernelSize: normalizeBlurKernelSize(normalizedAction.blur.kernelSize),
     };
+    for (const [field, minimum] of BLUR_FIELD_MINIMUMS) {
+      if (Number.isFinite(blur[field])) {
+        blur[field] = Math.max(minimum, blur[field]);
+      }
+    }
+    normalizedAction.blur = blur;
   }
 
   return normalizedAction;

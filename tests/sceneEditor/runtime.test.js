@@ -1628,6 +1628,80 @@ describe("renderSceneEditorState", () => {
     ).toBe("temporary");
   });
 
+  it("previews a blur typed below its minimum at the lowest value the renderer draws", async () => {
+    const projectData = createProjectData();
+    projectData.resources.colors = {
+      "background-blue": {
+        id: "background-blue",
+        hex: "#3355aa",
+      },
+    };
+    const graphicsService = createGraphicsService();
+    graphicsService.engineRenderCurrentState = vi.fn();
+    // A background panel's preview while its Quality box holds a typed 0 and
+    // its Strength X box a typed -2, before either box commits.
+    const temporaryPresentationState = {
+      background: {
+        colorId: "background-blue",
+        blur: {
+          x: -2,
+          y: 9,
+          quality: 0,
+          kernelSize: 9,
+          repeatEdgePixels: true,
+        },
+      },
+    };
+    const store = {
+      selectIsScenePageLoading: () => false,
+      selectPreviewScene: () => ({
+        previewVisible: false,
+      }),
+      selectSceneId: () => "scene-1",
+      selectSelectedSectionId: () => "section-1",
+      selectSelectedLineId: () => "line-2",
+      selectProjectData: () => projectData,
+      selectTemporaryPresentationStateForEngine: () => ({
+        presentationState: temporaryPresentationState,
+      }),
+      selectScene: () => ({
+        sections: [{ id: "section-1" }],
+      }),
+      selectIsMuted: () => false,
+      setPresentationState: () => {},
+      setSectionLineChanges: () => {},
+    };
+
+    await renderSceneEditorCanvas(
+      {
+        projectService: { getEnsuredProjectId: () => "project-one" },
+        store,
+        render: vi.fn(),
+        graphicsService,
+        refs: {
+          previewCanvasHost: {
+            getCanvasRoot: () => ({
+              isConnected: true,
+            }),
+          },
+        },
+      },
+      { skipAnimations: true },
+    );
+
+    expect(graphicsService.engineRenderCurrentState).toHaveBeenCalled();
+    expect(graphicsService.engineSelectPresentationState().background).toEqual({
+      colorId: "background-blue",
+      blur: {
+        x: 0,
+        y: 9,
+        quality: 1,
+        kernelSize: 9,
+        repeatEdgePixels: true,
+      },
+    });
+  });
+
   it("keeps section presentation changes based on committed data during temporary background previews", async () => {
     const projectData = createProjectData();
     projectData.resources.colors = {

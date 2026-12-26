@@ -216,6 +216,81 @@ describe("normalizeLineActions", () => {
     });
   });
 
+  it("raises blur strength below 0 and quality below 1 on every blurred action", () => {
+    const blur = (values) => ({
+      kernelSize: 9,
+      repeatEdgePixels: true,
+      ...values,
+    });
+
+    expect(
+      normalizeLineActions({
+        background: {
+          resourceId: "bg-school",
+          blur: blur({ x: -4, y: 6, quality: 0 }),
+        },
+        screen: {
+          blur: blur({ x: 6, y: -1, quality: 0.5 }),
+        },
+        visual: {
+          items: [
+            {
+              id: "visual-1",
+              resourceId: "cg-1",
+              blur: blur({ x: -2, y: -3, quality: -1 }),
+            },
+          ],
+        },
+        character: {
+          items: [
+            {
+              id: "character-1",
+              sprites: [],
+              blur: blur({ x: 0, y: 0, quality: 1 }),
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      background: {
+        resourceId: "bg-school",
+        blur: blur({ x: 0, y: 6, quality: 1 }),
+      },
+      screen: {
+        blur: blur({ x: 6, y: 0, quality: 1 }),
+      },
+      visual: {
+        items: [
+          {
+            id: "visual-1",
+            resourceId: "cg-1",
+            blur: blur({ x: 0, y: 0, quality: 1 }),
+          },
+        ],
+      },
+      character: {
+        items: [
+          {
+            id: "character-1",
+            sprites: [],
+            blur: blur({ x: 0, y: 0, quality: 1 }),
+          },
+        ],
+      },
+    });
+  });
+
+  it("leaves an unset blur quality to the renderer's default", () => {
+    expect(
+      normalizeLineActions({
+        background: {
+          resourceId: "bg-school",
+          blur: { x: 6, y: 9, kernelSize: 9, repeatEdgePixels: true },
+        },
+      }).background.blur,
+    ).toEqual({ x: 6, y: 9, kernelSize: 9, repeatEdgePixels: true });
+  });
+
   it("preserves blur null clear actions", () => {
     expect(
       normalizeLineActions({
