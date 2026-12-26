@@ -1,4 +1,3 @@
-import { detectAudioMimeTypeFromBytes } from "../../internal/fileTypes.js";
 import {
   runAsyncOperation,
   getAssetTimeoutMs,
@@ -29,68 +28,6 @@ const getOggDecoder = async (bytes) => {
     return new OggOpusDecoder();
   }
   return undefined;
-};
-
-// Packages already carry waveform metadata. Check compressed audio through
-// to the end without collecting the decoded samples into an AudioBuffer.
-export const validatePackageAudio = async (bytes, signal) => {
-  const type = detectAudioMimeTypeFromBytes(bytes);
-  if (type === "audio/wav") {
-    const context = new (window.AudioContext ?? window.webkitAudioContext)();
-    try {
-      // The native decoder detaches its input. Keep the source for staging.
-      await runAsyncOperation(
-        () => context.decodeAudioData(bytes.slice().buffer),
-        {
-          signal,
-          timeoutMs: getAssetTimeoutMs({ size: bytes.byteLength }),
-          label: "Validate WAV audio",
-        },
-      );
-    } finally {
-      await context.close();
-    }
-    return;
-  }
-
-  await runAsyncOperation(
-    async (active) => {
-      let decoder;
-      if (type === "audio/ogg") {
-        decoder = await getOggDecoder(bytes);
-      } else if (type === "audio/mpeg") {
-        const { MPEGDecoder } = await import("mpg123-decoder");
-        decoder = new MPEGDecoder();
-      }
-      if (!decoder) throw new Error("Unsupported package audio.");
-      await decoder.ready;
-      try {
-        let samples = 0;
-        const check = (result) => {
-          if (result.errors.length) throw new Error("Invalid audio data.");
-          samples += result.samplesDecoded;
-        };
-        const chunkSize = 32 * 1024;
-        let lastYield = performance.now();
-        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-          active.throwIfAborted();
-          check(
-            await decoder.decode(bytes.subarray(offset, offset + chunkSize)),
-          );
-          // Let the dialog repaint and handle cancellation on slow devices.
-          if (performance.now() - lastYield >= 16) {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            lastYield = performance.now();
-          }
-        }
-        if (decoder.flush) check(await decoder.flush());
-        if (!samples) throw new Error("Empty audio data.");
-      } finally {
-        decoder.free();
-      }
-    },
-    { signal, timeoutMs: 120_000, label: "Validate package audio" },
-  );
 };
 
 export const decodeAudioBuffer = async ({ audioContext, arrayBuffer }) => {

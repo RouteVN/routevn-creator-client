@@ -1,4 +1,3 @@
-import { validatePackageAudio } from "../../clients/audioDecoder.js";
 import {
   getMaxTextureSize,
   assertImageTextureDimensions,
@@ -567,22 +566,21 @@ export const createProjectAssetService = ({
       }
     },
 
-    async validateResourceImportFile({
-      file,
-      validationKind,
-      signal,
-      bytes,
-    } = {}) {
+    async validateResourceImportFile({ file, validationKind, bytes } = {}) {
       if (validationKind === "image") {
         const dimensions = await getImageDimensions(file);
         assertImageTextureDimensions(dimensions, getMaxTextureSize());
         return;
       }
       if (validationKind === "audio") {
-        await validatePackageAudio(
-          bytes ?? new Uint8Array(await file.arrayBuffer()),
-          signal,
-        );
+        // Packages carry their own waveforms, so a sound is not decoded:
+        // a long recording decodes to many times its file size. Its first
+        // bytes must still be a supported audio container.
+        const header =
+          bytes ?? new Uint8Array(await file.slice(0, 16).arrayBuffer());
+        if (!detectAudioMimeTypeFromBytes(header)) {
+          throw new Error("Unsupported package audio.");
+        }
         return;
       }
       if (validationKind === "video") {

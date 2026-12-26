@@ -756,9 +756,10 @@ available. It also checks actual byte counts as files arrive. On failure or
 cancellation before commit, Creator discards staged files. It submits one
 project change after staging everything.
 
-MP3, Ogg Vorbis and Ogg Opus import validation decodes small chunks and
-discards the samples. Imported waveform files travel with the sounds.
-WAV validation uses the device decoder.
+Imported sounds are not decoded: a long recording decodes to many times its
+file size, and the waveform files travel with the sounds. A sound's first
+bytes must be an MP3, WAV or Ogg container. A damaged sound that passes this
+check is imported and fails when it is played.
 
 The creator validates the final manifest against importer limits before writing
 the ZIP.

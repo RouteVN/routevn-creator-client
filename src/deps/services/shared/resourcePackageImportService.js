@@ -832,7 +832,6 @@ export const createResourcePackageImportService = ({
                 file,
                 validationKind,
                 bytes: download.bytes,
-                signal,
               });
             } catch (error) {
               checkImportActive(operation);
