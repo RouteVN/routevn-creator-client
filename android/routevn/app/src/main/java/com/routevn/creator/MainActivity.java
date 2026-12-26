@@ -910,7 +910,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         appResumed = true;
-        pickerRequests.activityInFront();
+        // Android also resumes this activity for a moment, then pauses it, when it
+        // makes it again behind a picker that leaves it visible. Check once that
+        // is over, or the open picker's request would be dropped.
+        mainHandler.post(() -> {
+            if (appResumed) {
+                pickerRequests.activityInFront();
+            }
+        });
         if (webViewRecoveryPending) {
             webViewRecoveryPending = false;
             configureWebView();

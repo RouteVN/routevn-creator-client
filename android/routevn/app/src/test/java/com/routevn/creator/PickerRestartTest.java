@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Looper;
 import android.webkit.WebView;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -203,6 +204,7 @@ public class PickerRestartTest {
             Intent old = open(controller.get(), "openFilePicker", "picker-old-" + UUID.randomUUID());
             MainActivity next = recreateActivity(old);
             controller.resume();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertNull(takeInterruptedPick(next));
 
             Intent picker = open(next, "openFilePicker", "picker-a");
@@ -211,6 +213,18 @@ public class PickerRestartTest {
             answer(next, picker, Activity.RESULT_OK, PHOTO, SECOND_PHOTO);
             assertPhotosKept(next);
         }
+    }
+
+    // A picker that leaves this activity visible: Android makes the activity
+    // again, for example for a new text size, by resuming it and pausing it at
+    // once, while the picker stays open.
+    @Test public void aPickerStillOpenOverANewActivityKeepsItsRequest() throws Exception {
+        Intent picker = open(controller.get(), "openFilePicker", "picker-a");
+        MainActivity next = recreateActivity(picker);
+        Shadows.shadowOf(Looper.getMainLooper()).runPaused(() -> controller.resume().pause());
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        answer(next, picker, Activity.RESULT_OK, PHOTO, SECOND_PHOTO);
+        assertPhotosKept(next);
     }
 
     // A page can start before the picker answers and never hear from it.

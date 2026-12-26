@@ -324,7 +324,7 @@ afterwards. To carry on:
   `resume` data. `PickerRequests.java` keeps it, and the answer until a page
   confirms it, in the activity's saved instance state. A renderer can be gone
   before Android reports it, so sending the answer is not enough. A request
-  still unanswered once the activity is resumed is dropped, because Android
+  still unanswered once the activity stays resumed is dropped, because Android
   delivers answers before that. Request IDs are unique across pages. Picked files are copied at once, because the access
   Android grants to them can end with the activity.
 - At startup `setup.android.js` calls `takeInterruptedPick`, which returns a pick
