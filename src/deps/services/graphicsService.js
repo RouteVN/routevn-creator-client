@@ -37,6 +37,7 @@ import {
 import { startCanvasVideoRecording } from "../clients/canvasVideoRecorder.js";
 import { decodeAudioBuffer } from "../clients/audioDecoder.js";
 import { loadFontBuffer } from "./shared/fontLoader.js";
+import { createPictureMemory } from "./shared/pictureMemory.js";
 
 const selectLoopingUpdateAnimations = (animations = []) => {
   if (!Array.isArray(animations)) {
@@ -665,6 +666,11 @@ installManagedAudioAsset();
 // created.
 const GRAPHICS_START_RETRY_DELAYS_MS = [500, 1500];
 
+// The pixels an editor's canvas keeps loaded: about four 4K pictures, or
+// sixteen of 1920x1080. Each takes these bytes twice, decoded in memory and as
+// a texture on the graphics chip.
+const PICTURE_MEMORY_LIMIT_BYTES = 128 * 1024 * 1024;
+
 const waitBeforeGraphicsRetry = (delayMs, signal) =>
   new Promise((resolve, reject) => {
     signal?.throwIfAborted();
@@ -691,6 +697,7 @@ export const createGraphicsService = async ({
   onGraphicsUnavailable,
   // Pauses before each new try after a context could not be created.
   startRetryDelaysMs = GRAPHICS_START_RETRY_DELAYS_MS,
+  pictureMemoryLimitBytes = PICTURE_MEMORY_LIMIT_BYTES,
 } = {}) => {
   let routeGraphics;
   let routeGraphicsInitPromise;
@@ -742,6 +749,14 @@ export const createGraphicsService = async ({
   // Pictures loaded from bytes handed over by the caller, which the buffer
   // manager does not keep, by key.
   let directPictureSources = new Map();
+  // Only for an owner that starts graphics with `freeUnusedPictures`. The
+  // others expect everything they loaded to stay.
+  let pictureMemory;
+  // The last freeing asked for, while it waits its turn among the loads.
+  let waitingPictureFreeing;
+  // Pictures found fit for this device since graphics started. One that is
+  // loaded again after it was freed is not checked again.
+  let checkedPictures = new Set();
 
   const isBlobUrl = (url) => typeof url === "string" && url.startsWith("blob:");
 
@@ -1220,6 +1235,11 @@ export const createGraphicsService = async ({
     }
 
     return false;
+  };
+
+  const isLoadedPicture = (key) => {
+    const assetType = loadedAssetTypes.get(key);
+    return assetType === "texture" || assetType === "video";
   };
 
   const getVideoResourceForKey = (key) => {
@@ -1826,6 +1846,9 @@ export const createGraphicsService = async ({
     pictureRestoreRequested = false;
     releasedPicturesReloaded = false;
     directPictureSources = new Map();
+    pictureMemory = undefined;
+    waitingPictureFreeing = undefined;
+    checkedPictures = new Set();
 
     const trackedVideoEntries = getTrackedVideoEntries();
 
@@ -1865,6 +1888,7 @@ export const createGraphicsService = async ({
   // they are back: drawn sooner, it would name pictures that are not there.
   const drawGraphicsState = (renderState, options) => {
     lastGraphicsRender = { renderState, options };
+    pictureMemory?.stateDrawn(renderState, isLoadedPicture);
     if (pictureRestore) {
       return pictureRestore;
     }
@@ -2009,6 +2033,96 @@ export const createGraphicsService = async ({
     return restore;
   };
 
+  // Frees the pictures and videos the owner does not need once there are too
+  // many. It waits its turn among the loads, so none of them is loading. They
+  // count as not loaded from the moment they are chosen, so one asked for
+  // again is loaded again, after this.
+  const freeUnusedPictures = () => {
+    // One that still waits behind the last load serves for this call too.
+    // Behind an earlier load it would not free what the later ones bring.
+    if (!pictureMemory || waitingPictureFreeing === assetLoadQueue) {
+      return;
+    }
+    const activePictureMemory = pictureMemory;
+    const freeing = assetLoadQueue
+      .then(async () => {
+        if (waitingPictureFreeing === freeing) {
+          waitingPictureFreeing = undefined;
+        }
+        if (pictureMemory !== activePictureMemory) {
+          return;
+        }
+        const sizes = new Map();
+        for (const key of loadedAssetTypes.keys()) {
+          if (isLoadedPicture(key)) {
+            const source = getCachedPixiAsset(key)?.source;
+            sizes.set(
+              key,
+              (source?.pixelWidth ?? 0) * (source?.pixelHeight ?? 0) * 4,
+            );
+          }
+        }
+        const keys = activePictureMemory.selectFreeable(sizes);
+        if (keys.length === 0) {
+          return;
+        }
+        keys.forEach((key) => {
+          const source = directPictureSources.get(key);
+          if (source) activePictureMemory.keepFreedSource(key, source);
+          loadedAssetTypes.delete(key);
+          directPictureSources.delete(key);
+        });
+        await routeGraphics.unloadAssets(keys);
+      })
+      .catch((error) => {
+        console.error("[graphicsService] Failed to free pictures", error);
+      });
+    waitingPictureFreeing = freeing;
+    assetLoadQueue = freeing;
+  };
+
+  // Without the pictures and videos that no owner needs any more.
+  const dropUnneededPictures = (assetEntries) =>
+    assetEntries.filter(([key, asset]) => {
+      const assetType = classifyAsset(asset.type);
+      if (
+        !pictureMemory ||
+        (assetType !== "texture" && assetType !== "video") ||
+        pictureMemory.isNeeded(key)
+      ) {
+        return true;
+      }
+      if (isBlobUrl(asset.url)) URL.revokeObjectURL(asset.url);
+      return false;
+    });
+
+  // The buffer manager keeps the bytes it reads until graphics end. A picture
+  // or video that comes as a blob is read here instead, so that its bytes can
+  // go when it is freed.
+  const readFreeableBlobs = (assetEntries, operationOptions) =>
+    Promise.all(
+      assetEntries.map(async ([key, asset]) => {
+        const assetType = classifyAsset(asset.type);
+        if (
+          asset.buffer ||
+          !isBlobUrl(asset.url) ||
+          (assetType !== "texture" && assetType !== "video")
+        ) {
+          return [key, asset];
+        }
+        try {
+          const buffer = await runAsyncOperation(async () => {
+            const response = await fetch(asset.url);
+            return await response.arrayBuffer();
+          }, operationOptions);
+          return [key, { ...asset, buffer }];
+        } catch (error) {
+          URL.revokeObjectURL(asset.url);
+          throw error;
+        }
+      }),
+    );
+
   const loadBuffersWithRetry = async (
     bufferManager,
     assets,
@@ -2033,7 +2147,11 @@ export const createGraphicsService = async ({
     }
   };
 
-  const runAssetLoad = async (assets, runtimeVersion, { signal } = {}) => {
+  const runAssetLoad = async (
+    assets,
+    runtimeVersion,
+    { signal, onlyWhileNeeded = false } = {},
+  ) => {
     signal?.throwIfAborted();
     const timeoutMs = Math.max(
       ...Object.values(assets).map(getAssetTimeoutMs),
@@ -2057,40 +2175,61 @@ export const createGraphicsService = async ({
     );
     const normalizedAssetsByKey = new Map(normalizedAssetEntries);
     let assetEntriesToLoad = normalizedAssetEntries.filter(([key, asset]) => {
-      if (asset.buffer || isDataUrl(asset?.url)) {
+      // The buffer manager does not know of the pictures it did not read, see
+      // readFreeableBlobs.
+      if (
+        asset.buffer ||
+        isDataUrl(asset?.url) ||
+        (pictureMemory && isLoadedPicture(key))
+      ) {
         return !hasLoadedAsset(key);
       }
 
       return !activeBufferManager.has(key) || !hasLoadedAsset(key);
     });
+    if (onlyWhileNeeded) {
+      assetEntriesToLoad = dropUnneededPictures(assetEntriesToLoad);
+    }
 
     if (assetEntriesToLoad.length === 0) {
       return;
     }
 
     const imageFailures = [];
-    const rejectedImageKeys = new Set();
+    const rejectedKeys = new Set();
     for (const [fileId, asset] of assetEntriesToLoad) {
       if (!asset.type?.startsWith("image/")) continue;
+      if (checkedPictures.has(fileId)) continue;
       try {
         await validateImageTextureSource(asset, {
           limit: getMaxTextureSize(routeGraphics.canvas),
           signal,
         });
+        if (pictureMemory) checkedPictures.add(fileId);
       } catch (error) {
         if (signal?.aborted || error.name === "TimeoutError") throw error;
         error.fileId = fileId;
         imageFailures.push(error);
-        rejectedImageKeys.add(fileId);
+        rejectedKeys.add(fileId);
         if (isBlobUrl(asset.url)) URL.revokeObjectURL(asset.url);
       }
     }
     if (runtimeVersion !== assetLoadRuntimeVersion) return;
     assetEntriesToLoad = assetEntriesToLoad.filter(
-      ([key]) => !rejectedImageKeys.has(key),
+      ([key]) => !rejectedKeys.has(key),
     );
     if (assetEntriesToLoad.length === 0) {
       throw new AggregateError(imageFailures, "Images could not be loaded.");
+    }
+    if (pictureMemory) {
+      if (onlyWhileNeeded) {
+        assetEntriesToLoad = dropUnneededPictures(assetEntriesToLoad);
+      }
+      assetEntriesToLoad = await readFreeableBlobs(
+        assetEntriesToLoad,
+        operationOptions,
+      );
+      if (runtimeVersion !== assetLoadRuntimeVersion) return;
     }
 
     const directAssetEntries = assetEntriesToLoad.filter(
@@ -2242,10 +2381,23 @@ export const createGraphicsService = async ({
       if (!activeRouteGraphics) {
         return;
       }
-      await runAsyncOperation(
-        () => activeRouteGraphics.loadAssets(renderAssetBufferMap),
-        operationOptions,
-      );
+      try {
+        await runAsyncOperation(
+          () => activeRouteGraphics.loadAssets(renderAssetBufferMap),
+          operationOptions,
+        );
+      } catch (error) {
+        if (!pictureMemory || error.name === "TimeoutError") throw error;
+        // The others did load. They count as loaded below, so that a caller
+        // who tries each file again finds only the damaged ones missing.
+        imageFailures.push(error);
+        for (const [key] of renderAssetEntries) {
+          if (!isUsableCachedPixiAsset(getCachedPixiAsset(key))) {
+            rejectedKeys.add(key);
+            directPictureSources.delete(key);
+          }
+        }
+      }
 
       if (
         signal?.aborted ||
@@ -2270,6 +2422,7 @@ export const createGraphicsService = async ({
     }
 
     assetEntriesToLoad.forEach(([key, asset]) => {
+      if (rejectedKeys.has(key)) return;
       const assetType = classifyAsset(asset?.type);
       if (assetType !== "audio" || AudioAsset.getAsset?.(key)) {
         loadedAssetTypes.set(key, assetType);
@@ -2728,6 +2881,11 @@ export const createGraphicsService = async ({
         pictureRestoreRequested = false;
         releasedPicturesReloaded = false;
         directPictureSources = new Map();
+        pictureMemory = options.freeUnusedPictures
+          ? createPictureMemory({ limitBytes: pictureMemoryLimitBytes })
+          : undefined;
+        waitingPictureFreeing = undefined;
+        checkedPictures = new Set();
         assetBufferManager = createAssetBufferManager();
         // Media playback can remain pending until the browser produces audio.
         // It must not hold up canvas creation, asset loading, or teardown.
@@ -2792,6 +2950,14 @@ export const createGraphicsService = async ({
                           createLayoutEditorDragPayload(payload),
                         );
                       }
+                    }
+
+                    if (
+                      eventName === "renderComplete" &&
+                      payload?.aborted !== true &&
+                      !pictureRestore
+                    ) {
+                      pictureMemory?.stateCompleted(isLoadedPicture);
                     }
 
                     if (!runtimeInteractionsEnabled) {
@@ -2916,6 +3082,8 @@ export const createGraphicsService = async ({
 
   return {
     init: initGraphics,
+    // With `onlyWhileNeeded`, a picture or video that no owner needs any more
+    // (see setNeededAssets) when its turn comes is left out, without an error.
     loadAssets: async (assets, options = {}) => {
       await runAsyncOperation(waitUntilReady, {
         signal: options.signal,
@@ -2952,6 +3120,7 @@ export const createGraphicsService = async ({
           throw new AggregateError(failures, "Assets could not be loaded.");
       });
       assetLoadQueue = queuedLoad.catch(() => {});
+      freeUnusedPictures();
       return runAsyncOperation(() => queuedLoad, {
         signal: options.signal,
         // Each asset/stage has its own deadline. This bounds time in the queue.
@@ -2982,6 +3151,18 @@ export const createGraphicsService = async ({
     },
     getCanvas: () => routeGraphics?.canvas,
     hasLoadedAsset,
+    // The file of a picture freed not long ago, as `{ buffer, type }` for
+    // loadAssets, so that the caller need not read it from storage again.
+    getFreedAssetSource: (key) => pictureMemory?.getFreedSource(key),
+    // Says which files `owner`, any value of the caller's own, needs loaded
+    // from now on, in place of those it said before. Say it before asking
+    // whether they are loaded. Until then a file can be freed at any time,
+    // unless the canvas shows it. It does nothing for graphics started without
+    // `freeUnusedPictures`.
+    setNeededAssets: ({ owner, fileIds }) => {
+      pictureMemory?.setNeeded(owner, fileIds);
+      freeUnusedPictures();
+    },
     initRouteEngine: (projectData, options = {}) => {
       const routeEngineTicker = ensureTicker();
       engineGeneration += 1;

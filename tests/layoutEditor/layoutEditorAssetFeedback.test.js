@@ -106,6 +106,44 @@ it.each([undefined, "project-two"])(
   },
 );
 
+it("draws from the file of a picture freed not long ago, and lets loads that were replaced be skipped", async () => {
+  const context = { state: actions.createInitialState() };
+  const store = Object.fromEntries(
+    Object.entries(actions).map(([name, action]) => [
+      name,
+      (payload) => action(context, payload),
+    ]),
+  );
+  const freedSource = { buffer: new ArrayBuffer(4), type: "image/png" };
+  const deps = {
+    store,
+    projectService: {
+      getEnsuredProjectId: () => "project-one",
+      getFileContent: vi.fn(async (id) => ({ url: `asset://${id}` })),
+    },
+    graphicsService: {
+      hasLoadedAsset: () => false,
+      getFreedAssetSource: (id) => (id === "freed" ? freedSource : undefined),
+      loadAssets: vi.fn(async () => {}),
+    },
+  };
+
+  await loadAvailableLayoutEditorAssets(
+    deps,
+    [
+      { url: "freed", type: "image/png" },
+      { url: "new", type: "image/png" },
+    ],
+    {},
+  );
+
+  expect(deps.projectService.getFileContent).toHaveBeenCalledOnce();
+  expect(deps.graphicsService.loadAssets).toHaveBeenCalledExactlyOnceWith(
+    { freed: freedSource, new: { url: "asset://new", type: "image/png" } },
+    { onlyWhileNeeded: true },
+  );
+});
+
 it("waits only for unready videos, remembers timeouts, and warns once", async () => {
   const context = { state: actions.createInitialState() };
   const store = Object.fromEntries(

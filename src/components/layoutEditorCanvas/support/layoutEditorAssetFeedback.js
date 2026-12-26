@@ -20,13 +20,17 @@ export const loadAvailableLayoutEditorAssets = async (
       if (isCurrent()) store.cacheFileContent(payload);
     },
     hasLoadedAsset: graphicsService.hasLoadedAsset,
+    getFreedAssetSource: graphicsService.getFreedAssetSource,
     fileReferences,
     fontsItems: repositoryState.fonts?.items ?? {},
   });
   if (!isCurrent()) return [];
   const entries = Object.entries(assets);
+  // A picture that was replaced before its turn came is not loaded: it would
+  // only hold up the one that replaced it.
+  const loadOptions = { onlyWhileNeeded: true };
   try {
-    await graphicsService.loadAssets(assets);
+    await graphicsService.loadAssets(assets, loadOptions);
   } catch (error) {
     if (!isCurrent()) return [];
     if (entries.length === 0) throw error;
@@ -36,7 +40,7 @@ export const loadAvailableLayoutEditorAssets = async (
       for (const [fileId, asset] of entries) {
         if (!isCurrent()) return [];
         try {
-          await graphicsService.loadAssets({ [fileId]: asset });
+          await graphicsService.loadAssets({ [fileId]: asset }, loadOptions);
         } catch (error) {
           failures.push({ fileId, error });
         }

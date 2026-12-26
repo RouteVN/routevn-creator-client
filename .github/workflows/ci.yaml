@@ -86,6 +86,9 @@ jobs:
       - name: Graphics context loss tests
         run: bun run test:graphics-context-loss
 
+      - name: Graphics picture memory tests
+        run: bun run test:graphics-picture-memory
+
       - name: Build Web
         run: bun run build:web
 

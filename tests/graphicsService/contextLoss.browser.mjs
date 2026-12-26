@@ -17,6 +17,10 @@
 // A second run frees both pictures while the canvas still draws them, which
 // fails the next frame, and checks that the canvas draws them again.
 //
+// A third run loads and draws a new picture while the context is lost, as when
+// an author opens a scene at that moment. It must show once the context is
+// back.
+//
 // A dialogue line types itself out slowly. Once it has, it must come back
 // whole with the pictures, not type itself out again from its first letter.
 //
@@ -39,6 +43,7 @@ window.pictureCache = Assets.cache;
 const WIDTH = 320;
 const HEIGHT = 180;
 const PICTURE_COLOR = [20, 160, 60];
+const LATE_PICTURE_COLOR = [230, 120, 20];
 const ADDRESS_PICTURE_COLOR = [200, 40, 160];
 const ADDRESS_PICTURE_URL = "https://fixture.test/pictures/lower-half.png";
 const TEXT_COLOR = [250, 240, 40];
@@ -255,6 +260,41 @@ const loseContextInPage = async () => {
   await restored;
 };
 
+// Runs in the page. Loads and draws another picture in place of the first while
+// the context is lost.
+const loadWhileContextIsLost = async ({ width, height, color }) => {
+  const canvas = window.graphicsService.getCanvas();
+  const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+  const extension = context.getExtension("WEBGL_lose_context");
+  const lost = new Promise((resolve) =>
+    canvas.addEventListener("webglcontextlost", resolve, { once: true }),
+  );
+  extension.loseContext();
+  await lost;
+
+  const picture = new OffscreenCanvas(width, height);
+  const picturePen = picture.getContext("2d");
+  picturePen.fillStyle = `rgb(${color.join(", ")})`;
+  picturePen.fillRect(0, 0, width, height);
+  const blob = await picture.convertToBlob({ type: "image/png" });
+  let failure;
+  try {
+    await window.graphicsService.loadAssets({
+      "picture-3": { url: URL.createObjectURL(blob), type: "image/png" },
+    });
+    await window.graphicsService.render({
+      ...window.sceneState,
+      elements: window.sceneState.elements.map((element) =>
+        element.id === "picture" ? { ...element, src: "picture-3" } : element,
+      ),
+    });
+  } catch (error) {
+    failure = [error.message, ...(error.errors ?? []).map(String)].join(": ");
+  }
+  extension.restoreContext();
+  return failure;
+};
+
 // Runs in the page. Frees both pictures under the canvas, then asks for a
 // state that changes the text only, so the frame still draws both pictures.
 const releasePicturesAndDraw = async () => {
@@ -408,6 +448,36 @@ const runReleasedPictures = async ({ browser, fixture, name }) => {
   await page.close();
 };
 
+const runLoadWhileContextIsLost = async ({ browser, fixture, name }) => {
+  const { page, pageErrors, messages } = await openScene({
+    browser,
+    fixture,
+    name,
+  });
+
+  assert.equal(
+    await page.evaluate(loadWhileContextIsLost, {
+      width: WIDTH,
+      height: HEIGHT,
+      color: LATE_PICTURE_COLOR,
+    }),
+    undefined,
+    `${name}: a picture did not load while the context was lost`,
+  );
+  const after = await waitForScene(
+    page,
+    { ...COLORS, pictureColor: LATE_PICTURE_COLOR },
+    `${name}: the picture loaded while the context was lost is not shown`,
+    messages,
+  );
+  assert.deepEqual(after.renderErrors, [], `${name} render errors`);
+  assert.deepEqual(pageErrors, [], `${name} page errors`);
+  console.log(
+    `ok   ${name}: a picture loaded while the context was lost is shown`,
+  );
+  await page.close();
+};
+
 const runInBrowser = async ({ browserType, fixture }) => {
   const name = browserType.name();
   const otherGraphicsProcessIds = new Set(graphicsProcessIds());
@@ -460,6 +530,7 @@ const runInBrowser = async ({ browserType, fixture }) => {
     await page.close();
 
     await runReleasedPictures({ browser, fixture, name });
+    await runLoadWhileContextIsLost({ browser, fixture, name });
   } finally {
     await browser.close();
   }

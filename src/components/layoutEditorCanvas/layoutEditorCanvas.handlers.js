@@ -1073,6 +1073,16 @@ const dispatchCanvasItemEvent = (deps, eventName, updatedItem) => {
   );
 };
 
+// The graphics free the pictures and videos nobody needs once too many are
+// loaded, as after trying one picture after another. What the last render asked
+// for stays: a render before it no longer draws.
+const setCanvasAssetsNeeded = (deps, owner, fileReferences) => {
+  deps.graphicsService.setNeededAssets({
+    owner,
+    fileIds: fileReferences.map(({ url }) => url),
+  });
+};
+
 const prefetchLayoutEditorAssets = async (
   deps,
   props = deps.props,
@@ -1104,6 +1114,7 @@ const prefetchLayoutEditorAssets = async (
       return;
     }
 
+    setCanvasAssetsNeeded(deps, "layout-editor-prefetch", fileReferences);
     await loadAvailableLayoutEditorAssets(
       deps,
       fileReferences,
@@ -1175,6 +1186,8 @@ const renderLayoutEditorCanvas = async (
     if (finishStaleCanvasRender(deps, renderRequestId)) {
       return;
     }
+
+    setCanvasAssetsNeeded(deps, "layout-editor-render", fileReferences);
 
     dispatchSelectedElementMetrics(deps, {
       itemId: props.selectedItemId,
@@ -1267,6 +1280,7 @@ const initCanvasGraphics = async (deps, props = deps.props) => {
   deps.store.setGraphicsReady({ value: false });
   await deps.graphicsService.init({
     canvas: deps.refs.canvas,
+    freeUnusedPictures: true,
     width,
     height,
   });
@@ -1856,6 +1870,7 @@ export const handleAfterMount = async (deps) => {
     await renderLayoutEditorCanvas(deps, deps.props, {
       reason: "after-mount",
     });
+    setCanvasAssetsNeeded(deps, "layout-editor-prefetch", []);
   } catch (error) {
     // Graphics that fail to start must not leave the canvas loading forever.
     deps.store.markLayoutDrawn();
