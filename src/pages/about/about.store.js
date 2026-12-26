@@ -76,6 +76,63 @@ const chatSupport = [
   },
 ];
 
+// RouteVN's own visual novels. The covers ship with the app, so they also show
+// without a connection.
+const visualNovels = [
+  {
+    id: "makkuro",
+    title: "Makkuro's Guide to RouteVN",
+    coverUrl: "/public/makkuros-guide-to-routevn.webp",
+    readerUrl: "https://reader.routevn.com/p/OArHavpbFXDV03PR",
+    googlePlayUrl:
+      "https://play.google.com/store/apps/details?id=com.routevn.makkurovn",
+    appStoreUrl: "https://apps.apple.com/app/id6834464149",
+  },
+  {
+    id: "masshiro",
+    title: "Masshiro's Guide to RouteVN",
+    coverUrl: "/public/masshiros-guide-to-routevn.webp",
+    readerUrl: "https://reader.routevn.com/p/60wjznCcld1Jt7yy",
+    googlePlayUrl:
+      "https://play.google.com/store/apps/details?id=com.routevn.masshirovn",
+    appStoreUrl: "https://apps.apple.com/app/id6839591679",
+  },
+];
+
+// The Android and iOS apps offer only their own store: the other store's app
+// does not run on the device, and App Store review rejects apps that point to
+// other mobile platforms.
+const selectVisualNovelLinks = (visualNovel, platform) => {
+  const links = [
+    {
+      id: `${visualNovel.id}-reader`,
+      label: "RouteVN Reader",
+      svg: "book",
+      href: visualNovel.readerUrl,
+    },
+  ];
+
+  if (platform !== "ios") {
+    links.push({
+      id: `${visualNovel.id}-google-play`,
+      label: "Google Play",
+      svg: "android",
+      href: visualNovel.googlePlayUrl,
+    });
+  }
+
+  if (platform !== "android") {
+    links.push({
+      id: `${visualNovel.id}-app-store`,
+      label: "App Store",
+      svg: "apple",
+      href: visualNovel.appStoreUrl,
+    });
+  }
+
+  return links;
+};
+
 // Brand names stay as they are; only generic labels are translated.
 const SOCIAL_LABEL_COPY_KEYS = {
   website: "websiteButton",
@@ -104,6 +161,13 @@ export const selectChatSupport = (_, payload) => {
   return chatSupport.find((chat) => chat.id === id);
 };
 
+export const selectVisualNovelLink = ({ state }, { id } = {}) =>
+  visualNovels
+    .flatMap((visualNovel) =>
+      selectVisualNovelLinks(visualNovel, state.platform),
+    )
+    .find((link) => link.id === id);
+
 export const selectViewData = ({ state, i18n }) => {
   const copy = selectAboutPageCopy(i18n);
 
@@ -131,6 +195,17 @@ export const selectViewData = ({ state, i18n }) => {
       },
     ),
     checkForUpdatesButton: copy.checkForUpdatesButton ?? "Check for Updates",
+    visualNovelsTitle: copy.visualNovelsTitle ?? "Visual Novels by RouteVN",
+    visualNovels: visualNovels.map((visualNovel, visualNovelIndex) => ({
+      title: visualNovel.title,
+      coverUrl: visualNovel.coverUrl,
+      links: selectVisualNovelLinks(visualNovel, state.platform).map(
+        (link, linkIndex) => ({
+          ...link,
+          refKey: `${visualNovelIndex}x${linkIndex}`,
+        }),
+      ),
+    })),
     communityTitle: copy.communityTitle ?? "Community",
     contactTitle: copy.contactTitle ?? "Contact Us",
     contactDescription:

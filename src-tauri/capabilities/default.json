@@ -58,6 +58,21 @@
           "url": "https://publisher.routevn.com/*"
         },
         {
+          "url": "https://reader.routevn.com/*"
+        },
+        {
+          "url": "https://play.google.com/store/apps/details?id=com.routevn.makkurovn"
+        },
+        {
+          "url": "https://play.google.com/store/apps/details?id=com.routevn.masshirovn"
+        },
+        {
+          "url": "https://apps.apple.com/app/id6834464149"
+        },
+        {
+          "url": "https://apps.apple.com/app/id6839591679"
+        },
+        {
           "url": "http://localhost:3003/*"
         },
         {

@@ -11,6 +11,10 @@ refs:
     eventListeners:
       click:
         handler: handleClickSocialButton
+  visualNovelLink*:
+    eventListeners:
+      click:
+        handler: handleClickVisualNovelLink
   contactButton:
     eventListeners:
       click:
@@ -42,6 +46,18 @@ template:
                       - rtgl-view d=h g=md:
                           - $if updatesEnabled:
                               - rtgl-button#checkUpdateButton v=se: ${checkForUpdatesButton}
+                  - rtgl-view g=md w=f:
+                      - rtgl-text s=h4: ${visualNovelsTitle}
+                      - 'rtgl-grid cols="repeat(auto-fit, minmax(min(240px, 100%), 1fr))" g=md style="width: 100%; max-width: 648px;"':
+                          - $for visualNovel in visualNovels:
+                              - 'rtgl-view w=f bw=xs bc=bo br=md overflow=hidden style="min-width: 0;"':
+                                  - 'rtgl-view w=f bgc=mu style="aspect-ratio: 16 / 9; overflow: hidden;"':
+                                      - rtgl-image src=${visualNovel.coverUrl} alt="" w=f h=f of=cov: null
+                                  - rtgl-view w=f p=md g=md:
+                                      - rtgl-text s=sm: ${visualNovel.title}
+                                      - rtgl-view w=f g=sm:
+                                          - $for link in visualNovel.links:
+                                              - rtgl-button#visualNovelLink${link.refKey} data-id="${link.id}" v=se pre=${link.svg} w=f: ${link.label}
                   - rtgl-view g=md:
                       - rtgl-text s=h4: ${communityTitle}
                       - $if isTouchMode:
@@ -70,3 +86,4 @@ template:
                               - rtgl-view d=h av=c g=md wrap w=f:
                                   - $for item, i in chatSupport:
                                       - rtgl-button#chatSupportButton${i} data-id="${item.id}" v=se pre=${item.svg}: ${item.label}
+                  - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null

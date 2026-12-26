@@ -60,6 +60,13 @@ export const handleClickChatSupportButton = (deps, payload) => {
   appService.openUrl(chat.href);
 };
 
+export const handleClickVisualNovelLink = (deps, payload) => {
+  const { appService, store } = deps;
+  const { id } = payload._event.currentTarget.dataset;
+  const link = store.selectVisualNovelLink({ id });
+  appService.openUrl(link.href);
+};
+
 export const handleClickContactButton = (deps) => {
   const { appService } = deps;
   appService.openUrl(ROUTEVN_CONTACT_URL);

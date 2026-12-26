@@ -5,6 +5,7 @@ import { ROUTEVN_CONTACT_URL } from "../../src/internal/routevnUrls.js";
 import {
   handleClickChatSupportButton,
   handleClickContactButton,
+  handleClickVisualNovelLink,
   handleCheckForUpdates,
   handleBeforeMount,
 } from "../../src/pages/about/about.handlers.js";
@@ -12,6 +13,7 @@ import {
   createInitialState,
   selectChatSupport,
   selectViewData,
+  selectVisualNovelLink,
 } from "../../src/pages/about/about.store.js";
 import { EN_I18N } from "../support/i18n.js";
 
@@ -84,7 +86,7 @@ describe("about handlers", () => {
     });
   });
 
-  it("allows every social link through the Tauri opener", () => {
+  it("allows every link on the page through the Tauri opener", () => {
     const { allow } = defaultCapability.permissions.find(
       (permission) => permission.identifier === "opener:allow-open-url",
     );
@@ -92,13 +94,13 @@ describe("about handlers", () => {
       allow.some(({ url }) =>
         url.endsWith("*") ? href.startsWith(url.slice(0, -1)) : href === url,
       );
-    const { social, chatSupport } = selectViewData({
+    const { social, chatSupport, visualNovels } = selectViewData({
       state: createInitialState(),
       i18n: EN_I18N,
     });
 
     expect(
-      [...social, ...chatSupport]
+      [...social, ...chatSupport, ...visualNovels.flatMap(({ links }) => links)]
         .map(({ href }) => href)
         .filter((href) => !isAllowed(href)),
     ).toEqual([]);
@@ -119,5 +121,35 @@ describe("about handlers", () => {
     );
 
     expect(appService.openUrl).toHaveBeenCalledWith("https://t.me/routevn");
+  });
+
+  it.each([
+    ["makkuro-reader", "https://reader.routevn.com/p/OArHavpbFXDV03PR"],
+    [
+      "makkuro-google-play",
+      "https://play.google.com/store/apps/details?id=com.routevn.makkurovn",
+    ],
+    ["makkuro-app-store", "https://apps.apple.com/app/id6834464149"],
+    ["masshiro-reader", "https://reader.routevn.com/p/60wjznCcld1Jt7yy"],
+    [
+      "masshiro-google-play",
+      "https://play.google.com/store/apps/details?id=com.routevn.masshirovn",
+    ],
+    ["masshiro-app-store", "https://apps.apple.com/app/id6839591679"],
+  ])("opens the visual novel link %s", (id, href) => {
+    const appService = {
+      openUrl: vi.fn(),
+    };
+    const store = {
+      selectVisualNovelLink: (payload) =>
+        selectVisualNovelLink({ state: createInitialState() }, payload),
+    };
+
+    handleClickVisualNovelLink(
+      { appService, store },
+      { _event: { currentTarget: { dataset: { id } } } },
+    );
+
+    expect(appService.openUrl).toHaveBeenCalledExactlyOnceWith(href);
   });
 });

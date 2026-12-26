@@ -1,6 +1,6 @@
 ---
 title: Project About Page Mobile
-description: Covers the two-column Community grid and All social media action on mobile.
+description: Covers the links to the RouteVN visual novels, then the two-column Community grid and All social media action, on mobile.
 url: /projects?vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:
@@ -72,6 +72,38 @@ steps:
     selector: rvn-about
     state: attached
     timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-about img[src*='makkuros-guide-to-routevn']"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-about img[src*='masshiros-guide-to-routevn']"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-button[data-id='makkuro-reader']"
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-button[data-id='masshiro-reader']"
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-button[data-id='masshiro-google-play']"
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-button[data-id='masshiro-app-store']"
+  - action: wait
+    ms: 450
+  - action: screenshot
+  - action: select
+    selector: "rvn-about rtgl-button[data-id='masshiro-reader']"
+    steps:
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 900
+  - action: wait
+    ms: 300
   - action: waitFor
     selector: "rvn-about rtgl-grid[cols='2'] rtgl-button[data-id='all-social']"
     state: visible

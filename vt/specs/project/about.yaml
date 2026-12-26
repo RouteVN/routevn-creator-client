@@ -1,6 +1,6 @@
 ---
 title: Project About Page
-description: Covers the about page route and layout from the project shell.
+description: Covers the about page route and layout from the project shell, with the links to the RouteVN visual novels.
 url: /projects
 skipInitialScreenshot: true
 viewport:
@@ -67,6 +67,26 @@ steps:
   - action: assert
     type: url
     value: /project/about
+  - action: waitFor
+    selector: "rvn-about img[src*='makkuros-guide-to-routevn']"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-about img[src*='masshiros-guide-to-routevn']"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-button[data-id='makkuro-reader']"
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-button[data-id='masshiro-reader']"
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-button[data-id='masshiro-google-play']"
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-button[data-id='masshiro-app-store']"
   - action: wait
     ms: 450
   - action: assert
