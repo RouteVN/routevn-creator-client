@@ -1,6 +1,6 @@
 ---
 title: Background Blur Typed Below Its Minimum
-description: Covers typing a blur Quality below 1 and a negative Blur X in a scene background action. The canvas keeps drawing the blurred background while the boxes still hold the typed values, without an alert, and each box shows its minimum once it commits.
+description: Covers typing a blur Quality of 0 and a Blur X of -3 in a scene background action. The typed values reach the canvas preview before the boxes commit; the canvas draws the blur at the lowest values it accepts instead of failing with an alert, and the boxes show 1 and 0.
 url: /projects
 skipInitialScreenshot: true
 viewport:
@@ -31,7 +31,7 @@ steps:
     steps:
       - action: clear
       - action: write
-        value: Action transform editor coverage.
+        value: Background blur typed below its minimum.
   - action: select
     selector: "rtgl-form#createProjectForm rtgl-select[data-field-name='language'] [data-testid='select-button']"
     steps:
@@ -121,11 +121,11 @@ steps:
     steps:
       - action: click
   - action: waitFor
-    selector: "rvn-command-line-background#commandLineBackground rvn-image-selector#rvnImageSelector #imageItemRef0x3"
+    selector: "rvn-command-line-background#commandLineBackground rvn-image-selector#rvnImageSelector #imageItemRef2x11"
     state: visible
     timeoutMs: 10000
   - action: select
-    selector: "rvn-command-line-background#commandLineBackground rvn-image-selector#rvnImageSelector #imageItemRef0x3"
+    selector: "rvn-command-line-background#commandLineBackground rvn-image-selector#rvnImageSelector #imageItemRef2x11"
     steps:
       - action: click
   - action: select
@@ -164,6 +164,12 @@ steps:
   - action: wait
     ms: 3000
   - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepQuery = (root, selector) => { const direct = root?.querySelector?.(selector); if (direct) return direct; for (const node of root?.querySelectorAll?.('*') ?? []) { const found = node.shadowRoot ? deepQuery(node.shadowRoot, selector) : undefined; if (found) return found; } return undefined; }; const sceneEditor = deepQuery(document, 'rvn-scene-editor-lexical'); const blur = sceneEditor?.store?.selectTemporaryPresentationStateForEngine?.()?.presentationState?.background?.blur; return `${blur?.quality},${blur?.x}`; })()"
+    value: "0,6"
+  - action: assert
     type: hidden
     selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
   - action: screenshot
@@ -176,6 +182,12 @@ steps:
   - action: wait
     ms: 3000
   - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepQuery = (root, selector) => { const direct = root?.querySelector?.(selector); if (direct) return direct; for (const node of root?.querySelectorAll?.('*') ?? []) { const found = node.shadowRoot ? deepQuery(node.shadowRoot, selector) : undefined; if (found) return found; } return undefined; }; const sceneEditor = deepQuery(document, 'rvn-scene-editor-lexical'); const blur = sceneEditor?.store?.selectTemporaryPresentationStateForEngine?.()?.presentationState?.background?.blur; return `${blur?.quality},${blur?.x}`; })()"
+    value: "1,-3"
+  - action: assert
     type: hidden
     selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
   - action: screenshot
@@ -183,6 +195,12 @@ steps:
     key: Tab
   - action: wait
     ms: 3000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepQuery = (root, selector) => { const direct = root?.querySelector?.(selector); if (direct) return direct; for (const node of root?.querySelectorAll?.('*') ?? []) { const found = node.shadowRoot ? deepQuery(node.shadowRoot, selector) : undefined; if (found) return found; } return undefined; }; const sceneEditor = deepQuery(document, 'rvn-scene-editor-lexical'); const blur = sceneEditor?.store?.selectTemporaryPresentationStateForEngine?.()?.presentationState?.background?.blur; return `${blur?.quality},${blur?.x}`; })()"
+    value: "1,0"
   - action: assert
     type: hidden
     selector: "rtgl-global-ui rtgl-dialog#dialog[open]"
