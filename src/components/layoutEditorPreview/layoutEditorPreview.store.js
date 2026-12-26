@@ -358,10 +358,16 @@ export const resetPreviewState = ({ state, i18n }, _payload = {}) => {
 
 // What is not saved shows the sample text in the app's language. It is saved
 // with the rest once the user edits the Preview, as the English text was.
-export const hydratePreviewState = ({ state, i18n }, { previewData } = {}) => {
+export const hydratePreviewState = (
+  { state, i18n },
+  { previewData, charactersData } = {},
+) => {
   const sampleText = selectLayoutPreviewSampleText(i18n);
   resetPreviewStateValues(state, sampleText);
-  Object.assign(state, createSavedPreviewValues(previewData, sampleText));
+  Object.assign(
+    state,
+    createSavedPreviewValues(previewData, { charactersData, sampleText }),
+  );
   state.previewHydrationVersion += 1;
 };
 

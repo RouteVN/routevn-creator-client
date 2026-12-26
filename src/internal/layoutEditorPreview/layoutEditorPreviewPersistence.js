@@ -13,12 +13,49 @@ const DIALOGUE_RUNTIME_CONDITION_TARGETS = new Set([
   SKIP_MODE_CONDITION_TARGET,
 ]);
 
+// The sample speaker names the Preview saved, in each language of the app,
+// before it saved `customCharacterName`.
+const SAVED_SAMPLE_CHARACTER_NAMES = new Set([
+  "Character",
+  "Karakter",
+  "Nhân vật",
+  "Personagem",
+  "Personaggio",
+  "Personaje",
+  "Personnage",
+  "Postać",
+  "Персонаж",
+  "الشخصية",
+  "کردار",
+  "ตัวละคร",
+  "キャラクター",
+  "角色",
+  "캐릭터",
+]);
+
 const isPlainObject = (value) => {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 };
 
 const getDialogueText = (dialogue = {}) => {
   return dialogue?.content?.[0]?.text ?? "";
+};
+
+// Whether the saved name was typed by the user, and so stays when another
+// speaker is picked. Older data holds only the name: any but a sample name and
+// the speaker's own counts as typed.
+const isCustomCharacterName = (dialogue, speaker) => {
+  if (typeof dialogue.customCharacterName === "boolean") {
+    return dialogue.customCharacterName;
+  }
+
+  const name = dialogue.character?.name;
+  return (
+    typeof name === "string" &&
+    name.length > 0 &&
+    name !== speaker?.name &&
+    !SAVED_SAMPLE_CHARACTER_NAMES.has(name)
+  );
 };
 
 const getDialogueLines = (dialogue = {}) => {
@@ -50,10 +87,16 @@ export const normalizePersistedPreviewData = (previewData) => {
   return structuredClone(previewData);
 };
 
-export const createPersistedPreviewState = (previewData) => {
+export const createPersistedPreviewState = (
+  previewData,
+  { charactersData } = {},
+) => {
   const normalizedPreviewData = normalizePersistedPreviewData(previewData);
   const dialogue = normalizedPreviewData.dialogue ?? {};
   const hasDialoguePreview = isPlainObject(normalizedPreviewData.dialogue);
+  const speaker = charactersData?.items?.[dialogue.characterId];
+  const hasCustomCharacterName = isCustomCharacterName(dialogue, speaker);
+  const savedCharacterName = dialogue.character?.name ?? "";
   const dialogueLines = getDialogueLines(dialogue);
   const historyDialogue = getHistoryLines(
     normalizedPreviewData.historyDialogue,
@@ -134,10 +177,10 @@ export const createPersistedPreviewState = (previewData) => {
       ? {
           "dialogue-character-id":
             dialogue?.characterId === "" ? undefined : dialogue?.characterId,
-          "dialogue-custom-character-name":
-            typeof dialogue?.character?.name === "string" &&
-            dialogue.character.name.length > 0,
-          "dialogue-character-name": dialogue?.character?.name ?? "",
+          "dialogue-custom-character-name": hasCustomCharacterName,
+          "dialogue-character-name": hasCustomCharacterName
+            ? savedCharacterName
+            : (speaker?.name ?? savedCharacterName),
           "dialogue-character-sprite-id":
             dialogue.character?.sprite?.items?.[0]?.resourceId,
           "dialogue-character-sprite-transform-id":

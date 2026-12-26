@@ -80,13 +80,16 @@ const SAVED_VALUE_KEYS = [
 ];
 
 // The Preview's values for saved preview data: what it saved, and the
-// defaults for the rest.
+// defaults for the rest. A speaker without a custom name has its name in
+// `charactersData`.
 export const createSavedPreviewValues = (
   previewData,
-  sampleText = DEFAULT_PREVIEW_SAMPLE_TEXT,
+  { charactersData, sampleText = DEFAULT_PREVIEW_SAMPLE_TEXT } = {},
 ) => {
   const values = createDefaultPreviewValues(sampleText);
-  const persistedPreviewState = createPersistedPreviewState(previewData);
+  const persistedPreviewState = createPersistedPreviewState(previewData, {
+    charactersData,
+  });
   for (const key of SAVED_VALUE_KEYS) {
     if (persistedPreviewState[key] !== undefined) {
       values[key] = persistedPreviewState[key];
@@ -187,5 +190,7 @@ export const createSavedLayoutPreviewData = ({
   createLayoutPreviewData({
     layoutState,
     repositoryState,
-    values: createSavedPreviewValues(previewData),
+    values: createSavedPreviewValues(previewData, {
+      charactersData: repositoryState.characters,
+    }),
   });

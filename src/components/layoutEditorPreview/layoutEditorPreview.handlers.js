@@ -97,7 +97,10 @@ export const handleBeforeMount = (deps) => {
   const { store, props, uiConfig, render } = deps;
   store.setUiConfig({ uiConfig });
   store.setLayoutState({ layoutState: props.layoutState });
-  store.hydratePreviewState({ previewData: props.initialPreviewData });
+  store.hydratePreviewState({
+    previewData: props.initialPreviewData,
+    charactersData: getPreviewCharactersData(deps),
+  });
   return subscribeCharacterAvatarOptions(deps, {
     onProjectStateChanged: (repositoryState) => {
       store.setRepositoryState({ repositoryState });
@@ -139,6 +142,7 @@ export const handleOnUpdate = async (deps, payload) => {
   ) {
     deps.store.hydratePreviewState({
       previewData: newProps.initialPreviewData,
+      charactersData: getPreviewCharactersData(deps),
     });
   }
 
@@ -190,6 +194,18 @@ export const handleDialogueFormChange = (deps, payload) => {
     }
 
     renderAndEmitPreviewEdit(deps);
+    if (fieldValue === true) {
+      // The form shows the name's field only now, empty, while the canvas
+      // still shows the speaker's name.
+      deps.refs.dialogueForm.setValues({
+        values: {
+          [DIALOGUE_CHARACTER_NAME_FIELD]:
+            deps.store.selectDialogueDefaultValues()[
+              DIALOGUE_CHARACTER_NAME_FIELD
+            ],
+        },
+      });
+    }
     return;
   }
 

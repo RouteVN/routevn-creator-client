@@ -42,6 +42,7 @@ Current target: one broader spec per page, with responsive coverage folded into 
 - Fonts page detail/glyph preview/edit/search coverage.
 - Text styles page detail/dialog/search coverage.
 - Layouts page detail/edit/search and editor route coverage.
+- Layout editor Preview speaker: the sample name in the default ADV layout, the name of a picked speaker, and the same name after the layout is opened again.
 - Controls page detail and keyboard action coverage.
 
 ## Variables
