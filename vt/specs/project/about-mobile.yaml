@@ -1,6 +1,6 @@
 ---
 title: Project About Page Mobile
-description: Covers the two-column Community grid and All social media action on mobile.
+description: Covers the two-column Community grid and All social media action on mobile, then the RouteVN visual novels at the bottom and the dialog their cards open.
 url: /projects?vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:
@@ -76,5 +76,40 @@ steps:
     selector: "rvn-about rtgl-grid[cols='2'] rtgl-button[data-id='all-social']"
     state: visible
     timeoutMs: 10000
+  - action: screenshot
+  - action: select
+    selector: "rvn-about rtgl-button[data-id='telegram']"
+    steps:
+      - action: hover
+      - action: scroll
+        deltaX: 0
+        deltaY: 900
+  - action: wait
+    ms: 300
+  - action: waitFor
+    selector: "rvn-about button[data-id='makkuro'] img"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-about button[data-id='masshiro'] img"
+    state: visible
+    timeoutMs: 10000
+  - action: screenshot
+  - action: select
+    selector: "rvn-about button[data-id='makkuro']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rtgl-global-ui rtgl-form#formDialog rtgl-button[data-action-id='reader']"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: visible
+    selector: "rtgl-global-ui rtgl-form#formDialog rtgl-button[data-action-id='google-play']"
+  - action: assert
+    type: visible
+    selector: "rtgl-global-ui rtgl-form#formDialog rtgl-button[data-action-id='app-store']"
+  - action: wait
+    ms: 300
   - action: screenshot
 ---

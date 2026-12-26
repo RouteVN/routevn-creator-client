@@ -3,6 +3,7 @@ import {
   ROUTEVN_CONTACT_URL,
   ROUTEVN_CREATOR_APP_STORE_URL,
 } from "../../internal/routevnUrls.js";
+import { getInlineStartX } from "../../internal/textDirection.js";
 import { resolveUpdatesEnabled } from "../../internal/updates.js";
 
 export const handleBeforeMount = (deps) => {
@@ -58,6 +59,65 @@ export const handleClickChatSupportButton = (deps, payload) => {
   const { id } = payload._event.currentTarget.dataset;
   const chat = store.selectChatSupport({ id });
   appService.openUrl(chat.href);
+};
+
+// Touch layouts ask in a dialog, like the choice between Gallery and File
+// picker on Android. Desktop opens a menu under the card.
+const openVisualNovelDialog = async ({ appService, store }, { id }) => {
+  const { title, destinations } = store.selectVisualNovel({ id });
+  const result = await appService.showFormDialog({
+    size: "sm",
+    form: {
+      title,
+      fields: [],
+      actions: {
+        layout: "vertical",
+        buttons: destinations.map((destination) => ({
+          id: destination.id,
+          label: destination.label,
+          pre: destination.icon,
+          variant: "se",
+        })),
+      },
+    },
+  });
+  const destination = destinations.find((item) => item.id === result?.actionId);
+  if (destination) {
+    appService.openUrl(destination.href);
+  }
+};
+
+export const handleClickVisualNovelCard = async (deps, payload) => {
+  const { appService, store, render } = deps;
+  const { currentTarget } = payload._event;
+  const { id } = currentTarget.dataset;
+
+  if (store.selectIsTouchMode()) {
+    await openVisualNovelDialog({ appService, store }, { id });
+    return;
+  }
+
+  const rect = currentTarget.getBoundingClientRect();
+  store.openVisualNovelMenu({
+    id,
+    x: getInlineStartX(rect, appService.getDocumentDirection()),
+    y: rect.bottom,
+  });
+  render();
+};
+
+export const handleVisualNovelMenuClose = (deps) => {
+  const { store, render } = deps;
+  store.closeVisualNovelMenu();
+  render();
+};
+
+export const handleVisualNovelMenuItemClick = (deps, payload) => {
+  const { appService, store, render } = deps;
+  const { item } = payload._event.detail;
+  store.closeVisualNovelMenu();
+  render();
+  appService.openUrl(item.value);
 };
 
 export const handleClickContactButton = (deps) => {

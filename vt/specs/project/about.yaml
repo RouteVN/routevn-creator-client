@@ -1,6 +1,6 @@
 ---
 title: Project About Page
-description: Covers the about page route and layout from the project shell.
+description: Covers the about page route and layout from the project shell, with the RouteVN visual novels at the bottom and the menu their cards open.
 url: /projects
 skipInitialScreenshot: true
 viewport:
@@ -67,10 +67,35 @@ steps:
   - action: assert
     type: url
     value: /project/about
+  - action: waitFor
+    selector: "rvn-about button[data-id='makkuro'] img"
+    state: visible
+    timeoutMs: 10000
+  - action: waitFor
+    selector: "rvn-about button[data-id='masshiro'] img"
+    state: visible
+    timeoutMs: 10000
   - action: wait
     ms: 450
   - action: assert
     type: visible
     selector: "rvn-about rtgl-button[data-id='all-social']"
+  - action: screenshot
+  - action: select
+    selector: "rvn-about button[data-id='makkuro']"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-about rtgl-dropdown-menu#visualNovelMenu [role='menuitem']:has-text('RouteVN Reader')"
+    state: visible
+    timeoutMs: 5000
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-dropdown-menu#visualNovelMenu [role='menuitem']:has-text('Google Play')"
+  - action: assert
+    type: visible
+    selector: "rvn-about rtgl-dropdown-menu#visualNovelMenu [role='menuitem']:has-text('App Store')"
+  - action: wait
+    ms: 300
   - action: screenshot
 ---
