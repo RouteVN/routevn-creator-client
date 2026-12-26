@@ -120,6 +120,30 @@ describe("bundle range reader", () => {
     expect(fetchFn).toHaveBeenCalledTimes(4);
   });
 
+  it("downloads the full package again after its connection was lost", async () => {
+    const bundle = await createBundle(instructions, assets);
+    let brokenRanges = false;
+    const fetchFn = vi.fn(async (_url, init) => {
+      if (!init.headers?.range) {
+        if (fetchFn.mock.calls.filter(([, i]) => !i.headers).length === 1) {
+          throw new TypeError("Failed to fetch");
+        }
+        return new Response(bundle);
+      }
+      const response = rangeResponse(bundle, init);
+      return brokenRanges
+        ? new Response(await response.arrayBuffer())
+        : response;
+    });
+    const reader = await createBundleRangeReader({ fetchFn });
+    brokenRanges = true;
+
+    await expect(reader.readAsset("image-one")).rejects.toThrow(
+      "Failed to fetch",
+    );
+    await expectContents(reader);
+  });
+
   it.each(["reordered assets", "changed instructions"])(
     "rejects a same-length recovery package with %s",
     async (change) => {

@@ -3747,6 +3747,11 @@ androidBackupSetup:
   nameConflictError: "تتعارض أسماء ملفات موجودة مع أسماء النسخ الاحتياطية. يُرجى اختيار مجلد آخر."
   lowSpaceError: "لا تتوفر مساحة كافية. يجب أن تبقى مساحة 1 غيغابايت على الأقل متاحة بعد النسخ الاحتياطي."
   unknownSpaceError: "تعذّر التحقق من المساحة المتاحة. يُرجى اختيار مجلد محلي آخر."
+exportedPlayer:
+  connectionLostTitle: "انقطع الاتصال"
+  connectionLostMessage: "تعذّر إكمال تحميل اللعبة. يُرجى التحقق من الاتصال والمحاولة مرة أخرى."
+  retryButton: "إعادة المحاولة"
+  progressNotKeptMessage: "لا يمكن حفظ تقدمك الآن. سيُفقد التقدم الجديد عند إغلاق اللعبة."
 imageUploadValidation:
   title: "تعذّر إضافة الصورة"
   checkFailed: "تعذّر التحقق من حجم الصورة. يُرجى المحاولة مرة أخرى."

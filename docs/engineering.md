@@ -165,6 +165,13 @@ the git-ignored `static/public/rtgl-icons.js` with the installed
 loads that file after the Rettangoli UI script so the function exists when it
 runs.
 
+The exported player is built without Rettangoli. The `exportedPlayer`
+namespace holds its translated text. `scripts/playerMessagesPlugin.js` puts
+only that namespace of every locale into the player build, and
+`getPlayerMessages` in `scripts/playerMessages.js` picks the first of the
+browser's languages the app has, or English. The older texts of the player,
+such as `Loading…` and `Click to start`, are English only.
+
 Keep a count inside its catalog template, such as `"{count} actions"`, instead
 of joining a number and a translated word in code. A count message is a family
 of keys named after the CLDR plural categories: `en` defines `actionCount_one`
@@ -936,8 +943,8 @@ An incomplete or mislabeled range response triggers one shared full download
 without a Range header and with browser caching bypassed. Concurrent asset
 reads share that recovery. The recovered header and manifest must match any
 metadata already read, so a same-size replacement cannot mix new payloads with
-old asset offsets. An invalid or changed recovery response fails visibly.
-Normal `206` responses retain range loading. Regression coverage lives in
+old asset offsets. An invalid or changed recovery response fails visibly, and
+one whose connection was lost is requested again by the next read. Normal `206` responses retain range loading. Regression coverage lives in
 `tests/services/bundleRangeReader.test.js` and
 `node tests/services/bundleRangeReader.browser.mjs` (Chromium and WebKit).
 
@@ -1015,6 +1022,62 @@ that freed pictures are read again and shown, and runs skip mode through the
 story and checks that it continues in order. Its picture files are 1920x1080
 and listed as 3840x2160 in the project, which is the size the player counts,
 so the story passes the limit without decoding that many pixels.
+
+### Web Export Connection And Storage
+
+A web export reads `package.bin` over the network and saves in the browser's
+storage, and either can fail while the game runs. Native players, which are the
+ones whose host page provides `createPersistence`, have both on the device:
+they read the package without retries and show a failed load or save of their
+database as an error screen.
+
+Downloads:
+
+- `scripts/playerPackageFetch.js` is the `fetch` the range reader uses in a web
+  export. It tries a download again after 1, 2, 3, 4, and 5 seconds when the
+  request fails, the server answers 408, 429, or 5xx, the body ends early, or
+  nothing arrives. Other answers, such as 404, are final. It tries again at
+  once when the browser reports that it is back online.
+- Nothing arriving counts as a failure after 20 seconds the first time, 35 the
+  second, and 50 the third, which is the last. A server that is slow to start
+  its answer is therefore waited for, and one that never answers is given up
+  on within two minutes.
+- A browser queues requests past its limit per host. A download therefore
+  counts as stalled only when no other download receives anything either, and
+  a slow download has no limit on its whole length.
+- After the last try the error is a package connection error
+  (`isPackageConnectionError`). The player then shows that the connection was
+  lost, with a Try Again button, which continues where the player stopped:
+  opening the package, loading the first screen, or drawing the screens in
+  `scripts/playerRenderQueue.js`, which keep their order. While the game is
+  running, the message stays until those screens are drawn, and a ring turns in
+  the button.
+- Loading ahead uses the same retries in the background and never shows an
+  error. A screen that joins such a load does not start the tries over.
+
+Storage:
+
+- `scripts/playerBrowserPersistence.js` wraps Route Engine's IndexedDB
+  persistence. When storage is missing, refused, or silent for 10 seconds, the
+  game starts with no saves, and nothing is written during that visit: Route
+  Engine writes all save slots at once, so a write would replace saves that
+  could not be read. Saving and loading still work from the engine's memory.
+- A failed operation is run once more on a new connection, because browsers
+  close connections to storage. A save that fails again leaves the stored data
+  as it was, and later saves are still tried.
+- In both cases the player shows a notice that new progress will be lost. It
+  takes no taps and goes away after 10 seconds, and there is one at a time.
+  Every later save that is not stored shows it again, because the slot looks
+  saved. Each new line of the story also writes how far the player has read.
+  Those writes, and those of settings and variables, show the notice only for
+  the first failure until storage works again.
+
+`tests/services/playerPackageFetch.test.js`,
+`tests/services/playerBrowserPersistence.test.js`, and
+`tests/services/playerStartup.test.js` cover this. `bun run
+test:player-web-hosting` plays a generated story in the built player inside
+another site's page in Chromium and WebKit, and in Firefox with
+`BROWSER=firefox`, while reads fail and storage is refused.
 
 Service boundary test:
 

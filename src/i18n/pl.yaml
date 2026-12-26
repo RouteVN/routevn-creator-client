@@ -3712,6 +3712,12 @@ androidBackupSetup:
   lowSpaceError: "Za mało wolnego miejsca. Po utworzeniu kopii zapasowej musi pozostać co najmniej 1 GB wolnego miejsca."
   unknownSpaceError: "Nie udało się sprawdzić, ile jest wolnego miejsca. Wybierz inny folder lokalny."
 
+exportedPlayer:
+  connectionLostTitle: "Utracono połączenie"
+  connectionLostMessage: "Nie udało się dokończyć wczytywania gry. Sprawdź połączenie z internetem i spróbuj ponownie."
+  retryButton: "Spróbuj ponownie"
+  progressNotKeptMessage: "W tej chwili nie można zapisać postępów. Nowe postępy przepadną po zamknięciu gry."
+
 imageUploadValidation:
   title: "Nie udało się dodać obrazu"
   checkFailed: "Nie udało się sprawdzić rozmiaru obrazu. Spróbuj ponownie."

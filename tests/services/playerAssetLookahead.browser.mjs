@@ -5,13 +5,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { deflateSync } from "node:zlib";
 import { chromium, webkit } from "playwright";
 import {
   createBundle,
   createBundleInstructions,
 } from "../../src/deps/services/shared/projectExportService.js";
 import { MAX_LOADED_IMAGE_BYTES } from "../../scripts/playerAssetLookahead.js";
+import { createPng, createWav } from "./playerMediaFixtures.mjs";
 
 const WIDTH = 1920;
 const HEIGHT = 1080;
@@ -29,42 +29,6 @@ const PLANNED_AHEAD_COUNT =
 // pictures it has passed.
 const PICTURE_COUNT = Math.ceil(MAX_LOADED_IMAGE_BYTES / PICTURE_BYTES) + 4;
 
-const crcTable = Array.from({ length: 256 }, (_, index) => {
-  let value = index;
-  for (let bit = 0; bit < 8; bit++) {
-    value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-  }
-  return value >>> 0;
-});
-const pngChunk = (type, data) => {
-  const body = Buffer.concat([Buffer.from(type), data]);
-  let crc = 0xffffffff;
-  for (const byte of body) {
-    crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  }
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length);
-  const checksum = Buffer.alloc(4);
-  checksum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
-  return Buffer.concat([length, body, checksum]);
-};
-const createPng = ([red, green, blue]) => {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(WIDTH, 0);
-  header.writeUInt32BE(HEIGHT, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  const row = Buffer.alloc(1 + WIDTH * 3);
-  for (let x = 0; x < WIDTH; x++) {
-    row.set([red, green, blue], 1 + x * 3);
-  }
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk("IHDR", header),
-    pngChunk("IDAT", deflateSync(Buffer.concat(Array(HEIGHT).fill(row)))),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
-};
-
 const pictures = Array.from({ length: PICTURE_COUNT }, (_, index) => ({
   imageId: `image-${index + 1}`,
   fileId: `file-${index + 1}`,
@@ -78,7 +42,10 @@ const pictures = Array.from({ length: PICTURE_COUNT }, (_, index) => ({
 const assets = {};
 const images = {};
 for (const { imageId, fileId, color } of pictures) {
-  assets[fileId] = { mime: "image/png", buffer: createPng(color) };
+  assets[fileId] = {
+    mime: "image/png",
+    buffer: createPng(color, WIDTH, HEIGHT),
+  };
   images[imageId] = {
     fileId,
     fileType: "image/png",
@@ -87,24 +54,6 @@ for (const { imageId, fileId, color } of pictures) {
   };
 }
 
-// One second of silence as a 8-bit mono WAV file.
-const createWav = () => {
-  const sampleRate = 8000;
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + sampleRate, 4);
-  header.write("WAVEfmt ", 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(sampleRate, 28);
-  header.writeUInt16LE(1, 32);
-  header.writeUInt16LE(8, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(sampleRate, 40);
-  return Buffer.concat([header, Buffer.alloc(sampleRate, 128)]);
-};
 const SOUND_FILE_ID = "file-sound";
 assets[SOUND_FILE_ID] = { mime: "audio/wav", buffer: createWav() };
 

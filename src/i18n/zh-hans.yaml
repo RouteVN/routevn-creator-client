@@ -3672,6 +3672,12 @@ androidBackupSetup:
   lowSpaceError: "可用空间不足。备份完成后至少需要保留 1 GB 可用空间。"
   unknownSpaceError: 无法检查可用空间。请选择其他本地文件夹。
 
+exportedPlayer:
+  connectionLostTitle: "网络连接已断开"
+  connectionLostMessage: "无法完成游戏加载。请检查网络连接后重试。"
+  retryButton: "重试"
+  progressNotKeptMessage: "目前无法保存进度。关闭游戏后，新的进度将会丢失。"
+
 imageUploadValidation:
   title: "图片上传失败"
   checkFailed: "无法检查图片尺寸。请重试。"

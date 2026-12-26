@@ -27,6 +27,12 @@ import { updatePlayerLoadingProgress } from "./playerLoadingProgress.js";
 import { createPlayerStartupEffects } from "./playerStartupEffects.js";
 import { createPlayerRenderQueue } from "./playerRenderQueue.js";
 import {
+  createPlayerPackageFetch,
+  isPackageConnectionError,
+} from "./playerPackageFetch.js";
+import { createPlayerBrowserPersistence } from "./playerBrowserPersistence.js";
+import { getPlayerMessages } from "./playerMessages.js";
+import {
   createAssetKindLookup,
   createAssetSizeLookup,
   createLineAssetScanner,
@@ -45,6 +51,12 @@ import {
 
 const hostAudioRuntime = globalThis.__ROUTEVN_PLAYER_HOST__?.audioRuntime;
 if (hostAudioRuntime) configureAudioRuntime(hostAudioRuntime);
+
+// A native player has its package and its save database on the device. Only a
+// web export depends on a connection and on the browser's storage.
+const createHostPersistence =
+  globalThis.__ROUTEVN_PLAYER_HOST__?.createPersistence;
+const isNativePlayer = typeof createHostPersistence === "function";
 
 const MAX_DIAGNOSTIC_EVENTS = 24;
 const MAX_DIAGNOSTIC_TEXT_LENGTH = 12_000;
@@ -385,6 +397,7 @@ const setLoadingError = ({
   summary = "Failed to load",
   error,
   details,
+  retry,
 } = {}) => {
   const loadingElement = document.getElementById("loading");
   if (!loadingElement) {
@@ -428,14 +441,110 @@ const setLoadingError = ({
     detailBlocks.filter(Boolean).join("\n\n"),
   );
 
-  panel.append(title, summaryElement, detailsElement);
+  if (retry) {
+    panel.lang = retry.locale;
+    panel.dir = "auto";
+    detailsElement.dir = "ltr";
+    const retryButton = document.createElement("button");
+    retryButton.type = "button";
+    retryButton.className = "loading-error-retry";
+    retryButton.textContent = retry.label;
+    retryButton.addEventListener("click", retry.onClick, { once: true });
+    panel.append(title, summaryElement, retryButton, detailsElement);
+  } else {
+    panel.append(title, summaryElement, detailsElement);
+  }
   loadingElement.append(panel);
 };
+
+// Shows that the connection was lost. `retryRequested` resolves when the
+// player asks to try again, and the button then shows that a try is running.
+// `close` makes the loading screen look as it did before.
+const showConnectionLost = (error) => {
+  const messages = getPlayerMessages();
+  const loadingElement = document.getElementById("loading");
+  const wasHidden = loadingElement.classList.contains("hidden");
+  const previousContent = Array.from(loadingElement.childNodes);
+  const retryRequested = new Promise((resolve) => {
+    setLoadingError({
+      title: messages.connectionLostTitle,
+      summary: messages.connectionLostMessage,
+      error,
+      retry: {
+        locale: messages.locale,
+        label: messages.retryButton,
+        onClick: ({ currentTarget: retryButton }) => {
+          retryButton.setAttribute("aria-disabled", "true");
+          resolve();
+        },
+      },
+    });
+  });
+  const panel = loadingElement.firstElementChild;
+
+  return {
+    retryRequested,
+    close: () => {
+      // An error that ends the game may have replaced the panel.
+      if (!panel.isConnected) {
+        return;
+      }
+
+      loadingElement.classList.remove("error");
+      loadingElement.classList.toggle("hidden", wasHidden);
+      loadingElement.replaceChildren(...previousContent);
+    },
+  };
+};
+
+const loadFromPackage = async (load) => {
+  for (;;) {
+    try {
+      return await load();
+    } catch (error) {
+      if (!isPackageConnectionError(error)) {
+        throw error;
+      }
+      console.error("Failed to download the game:", error);
+      const connectionLost = showConnectionLost(error);
+      await connectionLost.retryRequested;
+      connectionLost.close();
+    }
+  }
+};
+
+const NOTICE_DURATION_MS = 10_000;
+
+// Resolves when the notice is gone.
+const showProgressNotKeptNotice = async () => {
+  const { locale, progressNotKeptMessage } = getPlayerMessages();
+  const notice = document.createElement("div");
+  notice.className = "player-notice";
+  notice.setAttribute("role", "status");
+  notice.lang = locale;
+  notice.dir = "auto";
+  notice.textContent = progressNotKeptMessage;
+  document.body.append(notice);
+  await new Promise((resolve) => setTimeout(resolve, NOTICE_DURATION_MS));
+  notice.remove();
+};
+
+const createPackageFetch = () =>
+  createPlayerPackageFetch({
+    onRetry: ({ failedTries, delayMs, error }) => {
+      recordDiagnosticStep("Trying a package download again", {
+        failedTries,
+        delayMs,
+        error: error?.message,
+      });
+    },
+  });
 
 const preloadBundleData = async () => {
   recordDiagnosticStep("Opening package bundle", { url: "./package.bin" });
   const bundleReader = await createPackageBinRangeReader({
     url: "./package.bin",
+    fetchFn: isNativePlayer ? undefined : createPackageFetch(),
   }).catch((error) => {
     throw createRuntimeError("Failed to open package.bin.", error, {
       url: "./package.bin",
@@ -486,16 +595,18 @@ const createBundleNamespace = (bundleMetadata) => {
   return `bundle:${pathname}`;
 };
 
-const createRuntimePersistence = ({ namespace }) => {
-  const createHostPersistence =
-    globalThis.__ROUTEVN_PLAYER_HOST__?.createPersistence;
-
-  if (typeof createHostPersistence !== "function") {
-    return createIndexedDbPersistence({ namespace });
-  }
-
-  return createHostPersistence();
-};
+const createRuntimePersistence = ({
+  namespace,
+  onLoadFailed,
+  onProgressNotKept,
+}) =>
+  isNativePlayer
+    ? createHostPersistence()
+    : createPlayerBrowserPersistence({
+        createPersistence: () => createIndexedDbPersistence({ namespace }),
+        onLoadFailed,
+        onProgressNotKept,
+      });
 
 const prepareEngine = async (
   { jsonData, bundleReader, bundleMetadata },
@@ -617,20 +728,30 @@ const prepareEngine = async (
     });
   };
 
+  // Set while the screen says that the connection was lost.
+  let connectionLost;
+
   const renderQueue = createPlayerRenderQueue({
     collectMissingAssetIds: (renderState) =>
       bundleAssetLoader.collectMissingAssetIds(renderState),
     ensureAssetsLoaded: (assetIds) =>
       bundleAssetLoader.ensureAssetsLoaded(assetIds),
     render: renderPreparedState,
-    onRendered: (renderState) =>
+    onRendered: (renderState) => {
+      // Until every waiting screen is drawn, the game would ignore taps.
+      if (connectionLost && !renderQueue.hasWaitingStates()) {
+        connectionLost.close();
+        connectionLost = undefined;
+      }
       assetLookahead.onRendered({
         renderState,
         entersLine: storyPosition.entersLine(renderState),
-      }),
+      });
+    },
     onAssetLoadStart: ({ assetIds }) => {
       recordDiagnosticStep("Loading render assets", { assetIds });
     },
+    canRetry: isPackageConnectionError,
     onAssetLoadError: (error, { assetIds }) => {
       const runtimeError = createRuntimeError(
         "Failed to load runtime assets.",
@@ -639,6 +760,13 @@ const prepareEngine = async (
       );
 
       console.error("Failed to load runtime assets:", runtimeError);
+      if (isPackageConnectionError(error)) {
+        connectionLost?.close();
+        connectionLost = showConnectionLost(runtimeError);
+        void connectionLost.retryRequested.then(() => renderQueue.retry());
+        return;
+      }
+
       if (failFirstRender(runtimeError)) {
         return;
       }
@@ -665,7 +793,32 @@ const prepareEngine = async (
     getEngine: () => engine,
   });
 
-  const persistence = createRuntimePersistence({ namespace });
+  // One notice at a time, and it waits until the game is on screen.
+  let hasProgressNotice = false;
+  const requestProgressNotice = () => {
+    if (hasProgressNotice) {
+      return;
+    }
+
+    hasProgressNotice = true;
+    void firstRenderPromise.then(showProgressNotKeptNotice).then(
+      () => {
+        hasProgressNotice = false;
+      },
+      () => {},
+    );
+  };
+
+  const persistence = createRuntimePersistence({
+    namespace,
+    onLoadFailed: (error) => {
+      console.warn("Playing without browser storage:", error);
+      recordDiagnosticStep("Playing without browser storage", {
+        error: formatErrorForDiagnostics(error),
+      });
+    },
+    onProgressNotKept: requestProgressNotice,
+  });
   const persistenceKind = persistence.kind ?? "indexed-db";
   recordDiagnosticStep("Loading runtime save data", {
     persistenceKind,
@@ -696,6 +849,11 @@ const prepareEngine = async (
       error: formatErrorForDiagnostics(runtimeError),
       persistenceKind,
     });
+    // A web export shows a notice instead.
+    if (!isNativePlayer) {
+      return;
+    }
+
     setLoadingError({
       title: "Failed to save",
       summary:
@@ -841,9 +999,11 @@ const prepareEngine = async (
   if (waitForStart) {
     initializeEngine();
     const openingState = prepareRenderState(engine.selectRenderState());
-    await bundleAssetLoader.ensureAssetsLoaded(
-      bundleAssetLoader.collectMissingAssetIds(openingState),
-      onAssetProgress,
+    await loadFromPackage(() =>
+      bundleAssetLoader.ensureAssetsLoaded(
+        bundleAssetLoader.collectMissingAssetIds(openingState),
+        onAssetProgress,
+      ),
     );
   }
 
@@ -879,7 +1039,7 @@ const bootstrap = async () => {
     });
   };
   try {
-    const preloadedData = await preloadBundleData();
+    const preloadedData = await loadFromPackage(preloadBundleData);
     onStepComplete();
     const engineRuntime = await prepareEngine(preloadedData, {
       onStepComplete,

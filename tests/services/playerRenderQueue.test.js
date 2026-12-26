@@ -44,14 +44,17 @@ const createAssetLoader = () => {
       getLoad(assetId).resolve();
       await flushPromises();
     },
+    // The next load of the asset is a new one.
     failLoad: async (assetId, error) => {
-      getLoad(assetId).reject(error);
+      const load = getLoad(assetId);
+      loads.delete(assetId);
+      load.reject(error);
       await flushPromises();
     },
   };
 };
 
-const createQueue = () => {
+const createQueue = (options) => {
   const assets = createAssetLoader();
   const render = vi.fn();
   const onAssetLoadStart = vi.fn();
@@ -62,6 +65,7 @@ const createQueue = () => {
     render,
     onAssetLoadStart,
     onAssetLoadError,
+    ...options,
   });
   const renderedIds = () => render.mock.calls.map(([state]) => state.id);
 
@@ -185,6 +189,68 @@ describe("player render queue", () => {
 
     expect(renderedIds()).toEqual([]);
     expect(onAssetLoadError).toHaveBeenCalledOnce();
+  });
+
+  it("goes on in order from the state that failed when it is tried again", async () => {
+    const error = new Error("Connection lost");
+    const { queue, renderedIds, assets, onAssetLoadError } = createQueue({
+      canRetry: (failure) => failure === error,
+    });
+
+    queue.enqueue({ id: "one", assetIds: ["music-one"] });
+    queue.enqueue({ id: "two", assetIds: ["music-two"] });
+    queue.enqueue({ id: "three", assetIds: ["music-three"] });
+    await assets.failLoad("music-one", error);
+    await assets.failLoad("music-two", error);
+    await assets.finishLoad("music-three");
+    queue.enqueue({ id: "four" });
+
+    // One lost connection is reported once, and no state is dropped.
+    expect(onAssetLoadError).toHaveBeenCalledExactlyOnceWith(error, {
+      assetIds: ["music-one"],
+    });
+    expect(renderedIds()).toEqual([]);
+    expect(queue.hasWaitingStates()).toBe(true);
+
+    queue.retry();
+    await assets.finishLoad("music-two");
+    expect(renderedIds()).toEqual([]);
+    await assets.finishLoad("music-one");
+    expect(renderedIds()).toEqual(["one", "two", "three", "four"]);
+    expect(queue.hasWaitingStates()).toBe(false);
+  });
+
+  it("reports a try that fails again", async () => {
+    const error = new Error("Connection lost");
+    const { queue, assets, onAssetLoadError } = createQueue({
+      canRetry: (failure) => failure === error,
+    });
+    queue.enqueue({ id: "one", assetIds: ["music-one"] });
+    await assets.failLoad("music-one", error);
+    queue.retry();
+    await assets.failLoad("music-one", error);
+
+    expect(onAssetLoadError).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops for good when another state fails in a way that cannot be tried again", async () => {
+    const connectionError = new Error("Connection lost");
+    const damagedError = new Error("Asset damaged");
+    const { queue, renderedIds, assets, onAssetLoadError } = createQueue({
+      canRetry: (failure) => failure === connectionError,
+    });
+    queue.enqueue({ id: "one", assetIds: ["music-one"] });
+    queue.enqueue({ id: "two", assetIds: ["music-two"] });
+    await assets.failLoad("music-one", connectionError);
+    await assets.failLoad("music-two", damagedError);
+    queue.retry();
+    queue.enqueue({ id: "three" });
+
+    expect(onAssetLoadError.mock.calls.map(([error]) => error)).toEqual([
+      connectionError,
+      damagedError,
+    ]);
+    expect(renderedIds()).toEqual([]);
   });
 });
 

@@ -104,7 +104,7 @@ const TRADITIONAL_CHINESE_REGIONS = new Set(["tw", "hk", "mo"]);
 // The app locale for a BCP 47 language tag, such as "ja" for "ja-JP",
 // "zh-hans" for "zh-CN", or "zh-hant" for "zh-TW". A script subtag wins over
 // the region, so "zh-Hans-HK" is Simplified Chinese.
-const toAppLocale = (languageTag) => {
+export const toAppLocale = (languageTag) => {
   const [language, ...subtags] = `${languageTag ?? ""}`
     .toLowerCase()
     .replaceAll("_", "-")

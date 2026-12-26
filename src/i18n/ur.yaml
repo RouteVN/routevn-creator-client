@@ -3667,6 +3667,11 @@ androidBackupSetup:
   nameConflictError: "موجودہ فائلوں کے نام بیک اپ کے ناموں سے ٹکراتے ہیں۔ کوئی دوسرا فولڈر منتخب کریں۔"
   lowSpaceError: "کافی خالی جگہ نہیں ہے۔ بیک اپ کے بعد کم از کم 1 GB جگہ خالی رہنی چاہیے۔"
   unknownSpaceError: "خالی جگہ چیک نہیں ہو سکی۔ کوئی دوسرا مقامی فولڈر منتخب کریں۔"
+exportedPlayer:
+  connectionLostTitle: "کنکشن منقطع ہو گیا"
+  connectionLostMessage: "گیم مکمل لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔"
+  retryButton: "دوبارہ کوشش کریں"
+  progressNotKeptMessage: "اس وقت آپ کی پیش رفت محفوظ نہیں ہو سکتی۔ گیم بند کرنے پر نئی پیش رفت ضائع ہو جائے گی۔"
 imageUploadValidation:
   title: "تصویر شامل نہیں ہو سکی"
   checkFailed: "تصویر کا سائز چیک نہیں ہو سکا۔ دوبارہ کوشش کریں۔"

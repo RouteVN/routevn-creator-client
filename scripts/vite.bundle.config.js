@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vite";
+import { playerMessagesPlugin } from "./playerMessagesPlugin.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -9,6 +10,7 @@ const rootDir = path.resolve(__dirname, "..");
 export default defineConfig({
   root: rootDir,
   publicDir: false,
+  plugins: [playerMessagesPlugin()],
   build: {
     outDir: path.resolve(rootDir, "static/bundle"),
     emptyOutDir: false,
