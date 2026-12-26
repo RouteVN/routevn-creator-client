@@ -28,3 +28,5 @@ propsSchema:
           type: object
         submitActions:
           type: object
+    isLastStop:
+      type: boolean

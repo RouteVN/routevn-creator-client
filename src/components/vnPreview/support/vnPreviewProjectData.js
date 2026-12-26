@@ -99,7 +99,7 @@ export const hasPreviewSectionLines = (projectData, sectionId) => {
   return Array.isArray(lines) && lines.length > 0;
 };
 
-const selectPreviewSection = (projectData, sectionId) => {
+export const selectPreviewSection = (projectData, sectionId) => {
   const sceneId = resolveSceneIdForSectionId(projectData, sectionId);
   return projectData?.story?.scenes?.[sceneId]?.sections?.[sectionId];
 };

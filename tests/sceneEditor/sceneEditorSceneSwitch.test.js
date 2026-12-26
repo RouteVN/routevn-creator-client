@@ -141,6 +141,12 @@ const createProject = () => {
     getEnsuredProjectId: () => "project-1",
     getRepositoryState,
     getDomainState,
+    ensureRepository: async () => ({
+      getContextState: async () => ({
+        ...mainState,
+        scenes: { items: loadedScenes },
+      }),
+    }),
     getRepositoryRevision: () => 1,
     cacheSceneTextStats: vi.fn(async () => {}),
     syncSectionLinesSnapshot: vi.fn(async () => ({ valid: true })),

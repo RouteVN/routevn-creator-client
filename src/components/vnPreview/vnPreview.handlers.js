@@ -49,6 +49,10 @@ import {
   getComputedVariableErrorName,
 } from "../../internal/computedVariableError.js";
 import { loadPreviewStartupAssets } from "./support/vnPreviewAssets.js";
+import {
+  explainPreviewHold,
+  syncPreviewHold,
+} from "./support/vnPreviewHold.js";
 
 const FORWARDED_PREVIEW_KEY_EVENT = "__rvnForwardedPreviewKeyEvent";
 const PREVIEW_FORWARDED_KEYS = new Set(["Enter"]);
@@ -753,6 +757,9 @@ const createBeforeHandleActionsHook = (
   { repository, runtime, sceneId, sectionId, lineId } = {},
 ) => {
   return async (actions, eventContext) => {
+    deps.store.notePlaybackInteraction({
+      submittedFormKey: actions?.submitForm?.formKey,
+    });
     const { eventData, preparedActions, resolvedActions } =
       await runAsyncOperation(
         () =>
@@ -946,6 +953,18 @@ export const handleRotatePreview = (deps, payload) => {
   store.togglePreviewRotation();
   render();
   focusPreviewSurface(refs);
+};
+
+// The buttons over the scene keep their clicks to themselves.
+export const handlePreviewSurfaceClick = (deps) => {
+  explainPreviewHold(deps);
+};
+
+export const handlePreviewSurfaceKeyDown = (deps, { _event: event }) => {
+  // Enter on one of the buttons presses that button.
+  if (event.key === "Enter" && event.target === event.currentTarget) {
+    explainPreviewHold(deps);
+  }
 };
 
 const closePreview = (deps, showFeedback) => {
@@ -1197,7 +1216,8 @@ const initializePreview = async (deps, startup, preview) => {
     graphicsService.initRouteEngine(runtime.projectData, {
       handleEffects: true,
       onRenderState: ({ systemState }) => {
-        const { currentPointer } = selectCurrentPointerSnapshot(systemState);
+        const { currentPointer, currentPointerMode } =
+          selectCurrentPointerSnapshot(systemState);
         const currentSectionId = currentPointer?.sectionId;
         const currentLineId = currentPointer?.lineId;
         const currentLineKey =
@@ -1206,6 +1226,12 @@ const initializePreview = async (deps, startup, preview) => {
             : undefined;
 
         runtime.currentPointer = currentPointer;
+        syncPreviewHold(deps, {
+          projectData: runtime.projectData,
+          systemState,
+          pointer: currentPointer,
+          pointerMode: currentPointerMode,
+        });
         if (currentLineKey && currentLineKey !== lastDispatchedLineKey) {
           lastDispatchedLineKey = currentLineKey;
           holdPlaybackForNextLine(deps, {

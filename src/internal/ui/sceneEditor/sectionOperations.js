@@ -1,4 +1,5 @@
 import { generateId } from "../../id.js";
+import { addMissingControl } from "../../sectionAdvance.js";
 import { updateSceneEditorSectionChanges } from "./runtime.js";
 
 export const isSectionsOverviewOpen = (store) => {
@@ -236,9 +237,7 @@ export const createSceneEditorSectionWithName = async (
 
   const repositoryState = projectService.getState();
   const layouts = repositoryState.layouts;
-  const controls = repositoryState.controls;
   let dialogueLayoutId;
-  let controlId;
 
   if (layouts?.items) {
     for (const [layoutId, layout] of Object.entries(layouts.items)) {
@@ -246,15 +245,6 @@ export const createSceneEditorSectionWithName = async (
         dialogueLayoutId = layoutId;
       }
       if (dialogueLayoutId) {
-        break;
-      }
-    }
-  }
-
-  if (controls?.items) {
-    for (const [itemId, control] of Object.entries(controls.items)) {
-      if (control?.type === "control") {
-        controlId = itemId;
         break;
       }
     }
@@ -275,22 +265,21 @@ export const createSceneEditorSectionWithName = async (
         },
   };
 
-  if (controlId) {
-    defaultActions.control = {
-      resourceId: controlId,
-      resourceType: "control",
-    };
-  }
-
   const inheritedActions = inheritPresentationFromSelectedLine
     ? createInheritedPresentationActions(
         store.selectEffectivePresentationState(),
       )
     : {};
-  const actions =
+  // The line it inherits from may have no control, such as on a title screen.
+  const actions = addMissingControl(
     Object.keys(inheritedActions).length > 0
       ? inheritedActions
-      : defaultActions;
+      : defaultActions,
+    {
+      controls: repositoryState.controls?.items,
+      layouts: layouts?.items,
+    },
+  );
 
   await projectService.createSectionItem({
     sceneId,

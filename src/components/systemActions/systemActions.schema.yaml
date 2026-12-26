@@ -8,6 +8,8 @@ propsSchema:
       type: string
     selectedLine:
       type: object
+    isLastStop:
+      type: boolean
     currentSceneId:
       type: string
     presentationState:

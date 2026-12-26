@@ -80,6 +80,7 @@ import {
 } from "../../internal/ui/sceneEditor/sceneEditorCopy.js";
 import { withErrorDetails } from "../../internal/errorDetails.js";
 import { mergeSubmittedActions } from "../../internal/navigationActions.js";
+import { keepControlOnFirstLine } from "../../internal/sectionAdvance.js";
 import { createLayoutEditorSceneBackdrop } from "../../internal/layoutEditorSceneBackdrop.js";
 import { isGraphicsUnavailableError } from "../../internal/graphicsErrors.js";
 import {
@@ -153,11 +154,44 @@ const cancelSceneTextStatsRefresh = (store) => {
   store.clearSceneTextStatsRefreshHandle?.();
 };
 
+// Another scene can leave automatic advance or Auto mode on for this one, so
+// the notice on a section without a Control waits until their lines are read.
+// Only a scene with such a section reads them, once while it is open.
+const readOtherScenes = async (deps) => {
+  const { projectService, render, store } = deps;
+  if (!store.selectShouldReadOtherScenes()) {
+    return;
+  }
+
+  const sceneId = store.selectSceneId();
+  const mountVersion = store.selectMountVersion();
+  store.startReadingOtherScenes();
+  try {
+    const repository = await projectService.ensureRepository();
+    const repositoryState = await repository.getContextState({
+      sceneIds: store.selectOtherSceneIds(),
+    });
+    if (
+      sceneId !== store.selectSceneId() ||
+      mountVersion !== store.selectMountVersion()
+    ) {
+      return;
+    }
+    store.setOtherScenes({ repositoryState });
+    render();
+  } catch (error) {
+    // Without them the scene gets no notice.
+    console.warn("Failed to read the other scenes:", error);
+  }
+};
+
 const recomputeSceneTextStats = (deps, { render = true } = {}) => {
   deps.store.refreshSceneTextStats?.();
   if (render) {
     deps.render?.();
   }
+  // Follows every change to the lines, after a pause in typing.
+  void readOtherScenes(deps);
 };
 
 const cacheCurrentSceneTextStats = async (deps) => {
@@ -3255,6 +3289,7 @@ export const handleNewLine = async (deps, payload) => {
     lines,
     source: "structure",
     dirty: true,
+    actionLineIds: keepControlOnFirstLine(draftSection.lines[0]?.id, lines),
   });
   store.setDraftSection({ draftSection: nextDraftSection });
   recordSceneEditorLineEdit(deps, nextDraftSection);
@@ -3429,6 +3464,7 @@ export const handleSwapLine = async (deps, payload) => {
     lines,
     source: "structure",
     dirty: true,
+    actionLineIds: keepControlOnFirstLine(draftSection.lines[0].id, lines),
   });
   store.setDraftSection({ draftSection: nextDraftSection });
   recordSceneEditorLineEdit(deps, nextDraftSection);
@@ -3934,6 +3970,7 @@ export const handleSectionMoveSceneFormActionClick = async (deps, payload) => {
     return;
   }
 
+  store.forgetOtherScenes();
   await refreshSceneEditorStateFromProject(deps);
   subject.dispatch("sceneEditor.renderCanvas", {});
   render();
@@ -4388,6 +4425,63 @@ export const handlePreviewCurrentLineChanged = (deps, payload) => {
 export const handleBackClick = (deps) => {
   const { appService } = deps;
   leaveToScenes(appService);
+};
+
+// Keeps the text editor focused, so a software keyboard does not move the
+// button away before the tap ends.
+export const handleAddControlMouseDown = (_deps, payload) => {
+  payload._event.preventDefault();
+};
+
+// The notice on a section whose lines hold the player gives the line that
+// needs one a control.
+export const handleAddControlClick = (deps, payload) => {
+  const { appService, projectService, render, store, subject } = deps;
+  const { sectionId } = payload._event.currentTarget.dataset;
+  const problem = store.selectControlProblem({ sectionId });
+  if (!problem?.controlId) {
+    return;
+  }
+
+  const copy = selectCopy(deps);
+  return runRecordedLineCommand(
+    deps,
+    { lineId: problem.lineId },
+    async ({ lineId }) => {
+      const didSave = await saveLineCommand(async () => {
+        assertSceneEditorCommandResult(
+          await projectService.updateLineActions({
+            lineId,
+            data: {
+              control: {
+                resourceId: problem.controlId,
+                resourceType: "control",
+              },
+            },
+            replace: false,
+          }),
+          {
+            appService,
+            copy,
+            fallbackMessage:
+              copy.failedSaveLineActions ?? "Failed to save line actions",
+          },
+        );
+      });
+      if (!didSave) {
+        return;
+      }
+
+      // The section may not be the selected one, whose draft alone is
+      // refreshed with the page.
+      takeProjectStateIntoPage(deps);
+      reconcileDraftSectionForSection(deps, sectionId);
+      takeSavedLineActionsIntoDraft(deps, lineId);
+      await refreshSceneEditorLineSummaries(deps);
+      render();
+      subject.dispatch("sceneEditor.renderCanvas", {});
+    },
+  );
 };
 
 const deleteSystemAction = async (deps, payload, { line }) => {

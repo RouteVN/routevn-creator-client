@@ -35,6 +35,12 @@ refs:
     eventListeners:
       contextmenu:
         handler: handleSectionTabRightClick
+  addControlButton*:
+    eventListeners:
+      mousedown:
+        handler: handleAddControlMouseDown
+      click:
+        handler: handleAddControlClick
   sectionMenu*:
     eventListeners:
       click:
@@ -217,7 +223,7 @@ template:
                           - $if mobileSideBySide:
                               - 'rtgl-text#mobilePresentationStateTitle s=sm c=mu-fg style="flex-shrink: 0;"': ${stateTitle}
                           - 'rtgl-view#mobilePresentationStateScroll w=f ?sv=${mobileSideBySide} style="${mobilePresentationStateScrollStyle}"':
-                              - 'rvn-system-actions#systemActions :showSelected=${mobileSideBySide} :actions=${selectedLineActions} :selectedLineId=${selectedLineId} :selectedLine=${selectedLine} :currentSceneId=${scene.id} actionType=presentation :presentationState=${presentationState} :previousPresentationState=${previousPresentationState} :hasPreviousPresentationStateContext=${true} :visualSnapshots=${visualSnapshots} :backgroundTransformEditor=${backgroundTransformEditor} dialog-variant=scene-editor-mobile dialog-panel-top="${mobileSystemActionsDialogTop}" dialog-panel-bottom="${mobileSystemActionsDialogBottom}" dialog-panel-right="${mobileSystemActionsDialogRight}" :suppressDialogClose=${backgroundTransformEditor.suppressActionsDialogClose}': null
+                              - 'rvn-system-actions#systemActions :showSelected=${mobileSideBySide} :actions=${selectedLineActions} :selectedLineId=${selectedLineId} :selectedLine=${selectedLine} :isLastStop=${isLastStop} :currentSceneId=${scene.id} actionType=presentation :presentationState=${presentationState} :previousPresentationState=${previousPresentationState} :hasPreviousPresentationStateContext=${true} :visualSnapshots=${visualSnapshots} :backgroundTransformEditor=${backgroundTransformEditor} dialog-variant=scene-editor-mobile dialog-panel-top="${mobileSystemActionsDialogTop}" dialog-panel-bottom="${mobileSystemActionsDialogBottom}" dialog-panel-right="${mobileSystemActionsDialogRight}" :suppressDialogClose=${backgroundTransformEditor.suppressActionsDialogClose}': null
                               - $if mobileSideBySide:
                                   - 'rtgl-view h=240 aria-hidden=true style="flex-shrink: 0;"': null
                   - $if sectionsGraphView:
@@ -238,6 +244,16 @@ template:
                                       - 'rtgl-view#sectionHeader${sectionIndex} data-section-id=${section.id} d=h av=c h=40 bgc=bg bwb=xs style="position: sticky; top: 0px; z-index: 5; min-width: 0; box-sizing: border-box; width: calc(100% + var(--spacing-md)); margin-inline-start: calc(var(--spacing-sm) * -1); padding-inline-start: var(--spacing-md); padding-inline-end: var(--spacing-sm);"':
                                           - rtgl-text s=sm w=1fg ellipsis=true: ${section.name}
                                           - rtgl-button#sectionMenu${sectionIndex} data-section-id=${section.id} sq v=gh s=sm pre=ellipsisLarge: null
+                                      - $if section.controlNotice:
+                                          - 'rtgl-view#sectionControlNotice${sectionIndex} w=f d=h av=c g=md p=md mv=sm bw=xs bc=bo br=md role=status style="flex-wrap: wrap; box-sizing: border-box;"':
+                                              - 'rtgl-view d=h av=c g=sm style="flex: 1 1 220px; min-width: 0;"':
+                                                  - 'rtgl-svg svg=warning-dead-end wh=16 aria-hidden=true style="flex-shrink: 0; color: #f59e0b;"': null
+                                                  - 'rtgl-view w=1fg g=xs style="min-width: 0;"':
+                                                      - rtgl-text s=sm: ${section.controlNotice.message}
+                                                      - $if !section.controlNotice.canAddControl:
+                                                          - rtgl-text s=sm c=mu-fg: ${section.controlNotice.noControlHint}
+                                              - $if section.controlNotice.canAddControl:
+                                                  - rtgl-button#addControlButton${sectionIndex} data-section-id=${section.id} v=ol s=sm: ${section.controlNotice.addControlLabel}
                                       - rvn-scene-document-editor-lexical#sectionEditor${sectionIndex} key=${section.editorKey} data-section-id=${section.id} :lines=${section.documentEditorLines} :lineDecorations=${section.documentLineDecorations} :selectionActive=${section.selectionActive} :selectedLineId=${section.selectedLineId} :hasPreviousSectionLine=${section.hasPreviousSectionLine} :hasNextSectionLine=${section.hasNextSectionLine} :showLineNumbers=${sceneSettings.showLineNumbers} :fontSize=${sceneSettings.fontSize} :textStyles=${textStyles} :mentionTargets=${mentionTargets} :compactPreviews=${isTouchMode} textDirection=${scriptTextDirection}: null
                               - 'rtgl-view h=${mobileEditorBottomSpacerHeight} aria-hidden=true style="flex-shrink: 0;"': null
               - rvn-mobile-keyboard-toolbar#mobileKeyboardToolbar width=${mobileToolbarWidth} :undoDisabled=${undoDisabled} :redoDisabled=${redoDisabled} :previewHidden=${isPreviewHidden}: null
@@ -274,6 +290,16 @@ template:
                                       - 'rtgl-view#sectionHeader${sectionIndex} data-section-id=${section.id} d=h av=c h=40 bgc=bg bwb=xs style="position: sticky; top: 0px; z-index: 5; min-width: 0; box-sizing: border-box; width: calc(100% + var(--spacing-md)); margin-inline-start: calc(var(--spacing-sm) * -1); padding-inline-start: var(--spacing-md); padding-inline-end: var(--spacing-sm);"':
                                           - rtgl-text s=sm w=1fg ellipsis=true: ${section.name}
                                           - rtgl-button#sectionMenu${sectionIndex} data-section-id=${section.id} sq v=gh s=sm pre=ellipsisLarge: null
+                                      - $if section.controlNotice:
+                                          - 'rtgl-view#sectionControlNotice${sectionIndex} w=f d=h av=c g=md p=md mv=sm bw=xs bc=bo br=md role=status style="flex-wrap: wrap; box-sizing: border-box;"':
+                                              - 'rtgl-view d=h av=c g=sm style="flex: 1 1 220px; min-width: 0;"':
+                                                  - 'rtgl-svg svg=warning-dead-end wh=16 aria-hidden=true style="flex-shrink: 0; color: #f59e0b;"': null
+                                                  - 'rtgl-view w=1fg g=xs style="min-width: 0;"':
+                                                      - rtgl-text s=sm: ${section.controlNotice.message}
+                                                      - $if !section.controlNotice.canAddControl:
+                                                          - rtgl-text s=sm c=mu-fg: ${section.controlNotice.noControlHint}
+                                              - $if section.controlNotice.canAddControl:
+                                                  - rtgl-button#addControlButton${sectionIndex} data-section-id=${section.id} v=ol s=sm: ${section.controlNotice.addControlLabel}
                                       - rvn-scene-document-editor-lexical#sectionEditor${sectionIndex} key=${section.editorKey} data-section-id=${section.id} :lines=${section.documentEditorLines} :lineDecorations=${section.documentLineDecorations} :selectionActive=${section.selectionActive} :selectedLineId=${section.selectedLineId} :hasPreviousSectionLine=${section.hasPreviousSectionLine} :hasNextSectionLine=${section.hasNextSectionLine} :showLineNumbers=${sceneSettings.showLineNumbers} :fontSize=${sceneSettings.fontSize} :textStyles=${textStyles} :mentionTargets=${mentionTargets} textDirection=${scriptTextDirection}: null
                               - rtgl-view h=30vh: null
               - rtgl-view w=1 h=f bgc=mu: null
@@ -303,7 +329,7 @@ template:
                           - rtgl-view d=h av=c:
                               - rtgl-text s=sm c=mu-fg: ${stateTitle}
                           - rtgl-view g=md w=f pv=md:
-                              - 'rvn-system-actions#systemActions :showSelected=${true} :actions=${selectedLineActions} :selectedLineId=${selectedLineId} :selectedLine=${selectedLine} :currentSceneId=${scene.id} actionType=presentation :presentationState=${presentationState} :previousPresentationState=${previousPresentationState} :hasPreviousPresentationStateContext=${true} :visualSnapshots=${visualSnapshots} :backgroundTransformEditor=${backgroundTransformEditor} dialog-variant=scene-editor-left dialog-panel-width="${systemActionsDialogPanelWidth}" :suppressDialogClose=${backgroundTransformEditor.suppressActionsDialogClose}': null
+                              - 'rvn-system-actions#systemActions :showSelected=${true} :actions=${selectedLineActions} :selectedLineId=${selectedLineId} :selectedLine=${selectedLine} :isLastStop=${isLastStop} :currentSceneId=${scene.id} actionType=presentation :presentationState=${presentationState} :previousPresentationState=${previousPresentationState} :hasPreviousPresentationStateContext=${true} :visualSnapshots=${visualSnapshots} :backgroundTransformEditor=${backgroundTransformEditor} dialog-variant=scene-editor-left dialog-panel-width="${systemActionsDialogPanelWidth}" :suppressDialogClose=${backgroundTransformEditor.suppressActionsDialogClose}': null
       - rtgl-dropdown-menu#dropdownMenu :items=${dropdownMenu.items} x=${dropdownMenu.position.x} y=${dropdownMenu.position.y} ?open=${dropdownMenu.isOpen}: null
       - rtgl-popover#popover ?open=${popover.isOpen} x=${popover.position.x} y=${popover.position.y}:
           - rtgl-form#form slot=content :form=${form}: null

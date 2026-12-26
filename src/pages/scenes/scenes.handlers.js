@@ -10,6 +10,7 @@ import { createScenesFileExplorerHandlers } from "../../internal/ui/fileExplorer
 import { createFileExplorerKeyboardScopeHandlers } from "../../internal/ui/fileExplorerKeyboardScope.js";
 import { recordRecentSceneVisit } from "../../internal/ui/recentScenes.js";
 import { getLocalProjectPathFromPayload } from "../../internal/localProjectRoute.js";
+import { addMissingControl } from "../../internal/sectionAdvance.js";
 import { toFlatItems } from "../../internal/project/tree.js";
 import { formatI18nCopy } from "../../internal/ui/i18nCopy.js";
 import { withErrorDetails } from "../../internal/errorDetails.js";
@@ -1187,7 +1188,6 @@ export const handleSceneFormAction = async (deps, payload) => {
     // Get repository resources to find first dialogue layout and control
     const { layouts, controls } = projectService.getRepositoryState();
     let dialogueLayoutId = null;
-    let controlId = null;
 
     if (layouts && layouts.items) {
       // Find first dialogue layout
@@ -1201,37 +1201,24 @@ export const handleSceneFormAction = async (deps, payload) => {
       }
     }
 
-    if (controls && controls.items) {
-      for (const [itemId, control] of Object.entries(controls.items)) {
-        if (control.type === "control") {
-          controlId = itemId;
-          break;
-        }
-      }
-    }
-
     // Create actions object with dialogue and control layouts if found
-    const actions = {
-      dialogue: dialogueLayoutId
-        ? {
-            ui: {
-              resourceId: dialogueLayoutId,
+    const actions = addMissingControl(
+      {
+        dialogue: dialogueLayoutId
+          ? {
+              ui: {
+                resourceId: dialogueLayoutId,
+              },
+              mode: "adv",
+              content: [{ text: "" }],
+            }
+          : {
+              mode: "adv",
+              content: [{ text: "" }],
             },
-            mode: "adv",
-            content: [{ text: "" }],
-          }
-        : {
-            mode: "adv",
-            content: [{ text: "" }],
-          },
-    };
-
-    if (controlId) {
-      actions.control = {
-        resourceId: controlId,
-        resourceType: "control",
-      };
-    }
+      },
+      { controls: controls?.items, layouts: layouts?.items },
+    );
 
     // The user can leave the project while the scene is created.
     const projectId = getCurrentProjectId(appService);
