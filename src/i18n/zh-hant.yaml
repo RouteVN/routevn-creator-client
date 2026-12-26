@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "直排（由右至左）"
   verticalLeftToRightOption: "直排（由左至右）"
   readingDirectionLabel: "閱讀方向"
+  scrollHint: "若要捲動內容，請使用垂直方向並固定高度，或使用水平方向並固定寬度。"
   leftToRightOption: "由左至右"
   rightToLeftOption: "由右至左"
   topOption: "靠上對齊"

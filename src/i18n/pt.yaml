@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "Vertical, da direita para a esquerda"
   verticalLeftToRightOption: "Vertical, da esquerda para a direita"
   readingDirectionLabel: "Direção de leitura"
+  scrollHint: "Para o conteúdo deslizar, use a direção Vertical com Altura fixa ou Horizontal com Largura fixa."
   leftToRightOption: "Da esquerda para a direita"
   rightToLeftOption: "Da direita para a esquerda"
   topOption: "Superior"

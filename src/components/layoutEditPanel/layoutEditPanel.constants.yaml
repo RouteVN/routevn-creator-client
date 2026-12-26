@@ -348,6 +348,9 @@ layoutSections:
             value: false
           - label: Enabled
             value: true
+      - "$when": "showsScrollHint"
+        type: hint
+        label: To scroll, use the Vertical direction with a fixed Height, or Horizontal with a fixed Width.
   - label: Appearance
     items:
       - type: group

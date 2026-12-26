@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "Vertikal, kanan ke kiri"
   verticalLeftToRightOption: "Vertikal, kiri ke kanan"
   readingDirectionLabel: "Arah baca"
+  scrollHint: "Agar dapat digulir, gunakan arah Vertikal dengan Tinggi tetap, atau Horizontal dengan Lebar tetap."
   leftToRightOption: "Kiri ke kanan"
   rightToLeftOption: "Kanan ke kiri"
   topOption: "Atas"

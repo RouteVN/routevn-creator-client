@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "竖排（从右到左）"
   verticalLeftToRightOption: "竖排（从左到右）"
   readingDirectionLabel: "阅读方向"
+  scrollHint: "要滚动内容，请使用纵向并固定高度，或使用横向并固定宽度。"
   leftToRightOption: "从左到右"
   rightToLeftOption: "从右到左"
   topOption: "顶端对齐"

@@ -2463,6 +2463,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "세로쓰기, 오른쪽에서 왼쪽"
   verticalLeftToRightOption: "세로쓰기, 왼쪽에서 오른쪽"
   readingDirectionLabel: "읽기 방향"
+  scrollHint: "스크롤하려면 방향을 세로로 하고 높이를 고정하거나, 가로로 하고 너비를 고정하세요."
   leftToRightOption: "왼쪽에서 오른쪽"
   rightToLeftOption: "오른쪽에서 왼쪽"
   topOption: "위쪽"

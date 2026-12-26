@@ -2459,6 +2459,7 @@ layoutEditPanel:
   verticalRightToLeftOption: "عمودی، دائیں سے بائیں"
   verticalLeftToRightOption: "عمودی، بائیں سے دائیں"
   readingDirectionLabel: "پڑھنے کی سمت"
+  scrollHint: "اسکرول کے لیے عمودی سمت کے ساتھ مقررہ اونچائی، یا افقی سمت کے ساتھ مقررہ چوڑائی استعمال کریں۔"
   leftToRightOption: "بائیں سے دائیں"
   rightToLeftOption: "دائیں سے بائیں"
   topOption: "اوپر"

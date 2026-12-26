@@ -1,0 +1,115 @@
+---
+title: Layout Scroll Hint
+description: Shows the note under a container's Scroll setting when its Direction and size leave nothing to scroll, and that it goes away once the size is fixed.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Project One
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/layouts
+  - action: waitFor
+    selector: "#groupview [data-item-id='3JUCKvusYLYq']"
+    state: visible
+    timeoutMs: 20000
+  - action: wait
+    ms: 450
+  - action: select
+    selector: "#groupview [data-item-id='3JUCKvusYLYq']"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: rvn-layout-editor
+    state: attached
+    timeoutMs: 20000
+  - action: wait
+    ms: 1200
+  # A Horizontal container with a fixed Width can scroll.
+  - action: select
+    selector: "#fileExplorer [data-item-id='AtgPkS3X9ZBF'] rtgl-text"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#resizableDetailPanel #layoutEditPanel rtgl-segmented-control[data-name='scroll'] #option1"
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: "#resizableDetailPanel #layoutEditPanel rtgl-segmented-control[data-name='scroll'] #option1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#resizableDetailPanel #layoutEditPanel rtgl-text:has-text('To scroll, use the Vertical direction with a fixed Height, or Horizontal with a fixed Width.')"
+    state: hidden
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  # A Vertical one grows with its content while its Height is Auto.
+  - action: select
+    selector: "#resizableDetailPanel #layoutEditPanel rtgl-segmented-control[data-name='direction'] #option2"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#resizableDetailPanel #layoutEditPanel rtgl-text:has-text('To scroll, use the Vertical direction with a fixed Height, or Horizontal with a fixed Width.')"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  # With a fixed Height it can scroll, and Scroll is still enabled.
+  - action: select
+    selector: "#resizableDetailPanel #layoutEditPanel rtgl-segmented-control[data-name='heightMode'] #option1"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#resizableDetailPanel #layoutEditPanel rtgl-text:has-text('To scroll, use the Vertical direction with a fixed Height, or Horizontal with a fixed Width.')"
+    state: hidden
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+---

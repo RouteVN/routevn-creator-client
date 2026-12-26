@@ -212,6 +212,8 @@ const STATIC_LABEL_COPY_KEYS = {
   "Top Center": "anchorTopCenter",
   "Top Left": "anchorTopLeft",
   "Top Right": "anchorTopRight",
+  "To scroll, use the Vertical direction with a fixed Height, or Horizontal with a fixed Width.":
+    "scrollHint",
   Transform: "transformSection",
   Value: "valueLabel",
   Vertical: "verticalOption",
@@ -662,6 +664,24 @@ const isDirectedContainer = (capabilities = {}, values = {}) => {
 const isAutoContainerSize = (value) => {
   const parsedValue = Number(value);
   return !Number.isFinite(parsedValue) || parsedValue <= 0;
+};
+
+// A container scrolls along an axis whose fixed size is smaller than its
+// content. With an automatic size it grows with its content instead.
+const isScrollMissingFixedSize = (values = {}) => {
+  if (values.scroll !== true) {
+    return false;
+  }
+
+  const isWidthAuto = isAutoContainerSize(values.width);
+  const isHeightAuto = isAutoContainerSize(values.height);
+  if (values.direction === "vertical") {
+    return isHeightAuto;
+  }
+  if (values.direction === "horizontal") {
+    return isWidthAuto;
+  }
+  return isWidthAuto && isHeightAuto;
 };
 
 const getTextContentMentionVariableType = (item = {}) => {
@@ -1961,6 +1981,9 @@ export const selectViewData = ({ state, props, constants, i18n }) => {
       canAddSpriteImageVariant:
         !values.imageId || !values.hoverImageId || !values.clickImageId,
       showsGapField: showsDirectedContainerSizeMode,
+      showsScrollHint:
+        capabilities.supportsScroll === true &&
+        isScrollMissingFixedSize(values),
       ...capabilities,
     },
   );
