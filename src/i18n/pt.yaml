@@ -367,6 +367,7 @@ appPage:
   filePickerSourceTitle: "Escolher origem"
   filePickerGallery: "Galeria"
   filePickerFiles: "Seletor de arquivos"
+  pickInterrupted: "O RouteVN Creator precisou reiniciar durante a escolha, e a seleção foi perdida. Tente novamente."
   pressEscapeAgainFullscreen: "Pressione Esc duas vezes rapidamente para sair da tela cheia"
   failedExitFullscreen: "Não foi possível sair da tela cheia. Use os botões da janela."
   audioUnavailable: "O áudio não está disponível neste dispositivo de momento."

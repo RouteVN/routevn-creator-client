@@ -38,6 +38,10 @@ import {
   handleResourceZoomShortcutKeyDown,
   isResourceZoomShortcutKeyEvent,
 } from "../../internal/ui/resourcePages/zoomShortcuts.js";
+import {
+  createUploadResume,
+  resumeInterruptedUpload,
+} from "../../internal/ui/resourcePages/interruptedUpload.js";
 import { resolveResourceParentId } from "../../internal/ui/resourcePages/media/mediaPageShared.js";
 import { createProjectStateStream } from "../../deps/services/shared/projectStateStream.js";
 import {
@@ -1069,6 +1073,7 @@ export const handleBeforeMount = (deps) => {
 export const handleAfterMount = (deps) => {
   focusGroupView(deps);
   prepareResourceUsage(deps);
+  resumeInterruptedUpload(deps, handleUploadClick);
 };
 
 const { handleFileExplorerAction, handleFileExplorerTargetChanged } =
@@ -1451,12 +1456,15 @@ const pickUploadKind = async ({ appService, copy, event } = {}) => {
 export const handleUploadClick = async (deps, payload) => {
   const { appService, store } = deps;
   const copy = selectCopy(deps);
-  const { groupId } = payload._event.detail;
-  const uploadKind = await pickUploadKind({
-    appService,
-    copy,
-    event: payload._event,
-  });
+  const { groupId, interruptedPick } = payload._event.detail;
+  // An interrupted pick was for images: spritesheets are picked in a dialog.
+  const uploadKind = interruptedPick
+    ? "image"
+    : await pickUploadKind({
+        appService,
+        copy,
+        event: payload._event,
+      });
 
   if (uploadKind !== "image" && uploadKind !== "spritesheet") {
     return;
@@ -1486,6 +1494,8 @@ export const handleUploadClick = async (deps, payload) => {
     files = await appService.pickFiles({
       accept: IMAGE_FILE_ACCEPT,
       multiple: true,
+      resume: createUploadResume(groupId),
+      interruptedPick,
     });
   } catch (error) {
     showResourcePageError({

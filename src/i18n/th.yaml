@@ -367,6 +367,7 @@ appPage:
   filePickerSourceTitle: เลือกแหล่งที่มา
   filePickerGallery: แกลเลอรี
   filePickerFiles: เครื่องมือเลือกไฟล์
+  pickInterrupted: "RouteVN Creator ต้องเริ่มใหม่ขณะที่คุณกำลังเลือก สิ่งที่คุณเลือกจึงหายไป โปรดลองอีกครั้ง"
   pressEscapeAgainFullscreen: "กด Esc 2 ครั้งอย่างรวดเร็วเพื่อออกจากโหมดเต็มจอ"
   failedExitFullscreen: "ไม่สามารถออกจากโหมดเต็มจอได้ โปรดใช้ปุ่มควบคุมหน้าต่าง"
   audioUnavailable: "ขณะนี้ไม่สามารถใช้เสียงบนอุปกรณ์นี้ได้"

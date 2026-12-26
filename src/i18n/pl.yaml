@@ -367,6 +367,7 @@ appPage:
   filePickerSourceTitle: "Wybierz źródło"
   filePickerGallery: "Galeria"
   filePickerFiles: "Pliki"
+  pickInterrupted: "Aplikacja RouteVN Creator musiała uruchomić się ponownie podczas wybierania i wybór został utracony. Spróbuj ponownie."
   pressEscapeAgainFullscreen: "Naciśnij szybko dwa razy klawisz Esc, aby wyjść z trybu pełnoekranowego"
   failedExitFullscreen: "Nie udało się wyjść z trybu pełnoekranowego. Użyj przycisków okna."
   audioUnavailable: "Dźwięk jest obecnie niedostępny na tym urządzeniu."

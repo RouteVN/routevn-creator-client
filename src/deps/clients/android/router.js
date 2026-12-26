@@ -78,9 +78,16 @@ export default class AndroidRouter {
   routerType = "android";
   onStackChange = undefined;
 
-  constructor({ initialPath = "/projects", onStackChange } = {}) {
-    const persistedStack = readPersistedStack();
-    const stack = persistedStack ?? [initialPath];
+  // `restoredStack` is the stack of a page Android ended while a picker was
+  // open. A new WebView starts with empty session storage.
+  constructor({
+    initialPath = "/projects",
+    restoredStack,
+    onStackChange,
+  } = {}) {
+    const stack = isPersistedStack(restoredStack)
+      ? restoredStack
+      : (readPersistedStack() ?? [initialPath]);
     this.stackEntries = stack.map((path) => parsePathAndPayload(path));
     this.onStackChange = onStackChange;
   }

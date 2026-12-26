@@ -367,6 +367,7 @@ appPage:
   filePickerSourceTitle: "Chọn nguồn"
   filePickerGallery: "Thư viện ảnh"
   filePickerFiles: "Trình chọn tệp"
+  pickInterrupted: "RouteVN Creator phải khởi động lại khi bạn đang chọn nên lựa chọn của bạn đã bị mất. Hãy thử lại."
   pressEscapeAgainFullscreen: "Nhấn nhanh Esc hai lần để thoát chế độ toàn màn hình"
   failedExitFullscreen: "Không thoát được chế độ toàn màn hình. Hãy dùng các nút điều khiển của cửa sổ."
   audioUnavailable: "Hiện không thể dùng âm thanh trên thiết bị này."

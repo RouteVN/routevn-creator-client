@@ -367,6 +367,7 @@ appPage:
   filePickerSourceTitle: "どこから選びますか？"
   filePickerGallery: "ギャラリー"
   filePickerFiles: "ファイル"
+  pickInterrupted: "選択中にRouteVN Creatorが再起動したため、選択した内容が失われました。もう一度お試しください。"
   pressEscapeAgainFullscreen: "Escキーをすばやく2回押すとフルスクリーンを終了します"
   failedExitFullscreen: "フルスクリーンを終了できませんでした。ウィンドウのボタンを使用してください。"
   audioUnavailable: "現在、このデバイスでは音声を利用できません。"

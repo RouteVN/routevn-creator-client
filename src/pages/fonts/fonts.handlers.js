@@ -1,5 +1,9 @@
 import { generateId } from "../../internal/id.js";
 import { createFontInfoExtractor } from "./support/fontInfoExtractor.js";
+import {
+  createUploadResume,
+  resumeInterruptedUpload,
+} from "../../internal/ui/resourcePages/interruptedUpload.js";
 import { processPendingUploads } from "../../internal/ui/resourcePages/media/processPendingUploads.js";
 import {
   buildFontResourceDataFromUploadResult,
@@ -311,6 +315,7 @@ export {
 export const handleAfterMount = (deps) => {
   handleMediaAfterMount(deps);
   prepareResourceUsage(deps);
+  resumeInterruptedUpload(deps, handleUploadClick);
 };
 
 export {
@@ -360,13 +365,15 @@ export const handleFontItemClick = async (deps, payload) => {
 export const handleUploadClick = async (deps, payload) => {
   const { appService } = deps;
   const copy = selectCopy(deps);
-  const { groupId } = payload._event.detail;
+  const { groupId, interruptedPick } = payload._event.detail;
   let files;
 
   try {
     files = await appService.pickFiles({
       accept: NEW_FONT_FILE_ACCEPT,
       multiple: true,
+      resume: createUploadResume(groupId),
+      interruptedPick,
     });
   } catch (error) {
     showResourcePageError({

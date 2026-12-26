@@ -363,6 +363,7 @@ appPage:
   filePickerSourceTitle: "ذریعہ منتخب کریں"
   filePickerGallery: "فوٹو گیلری"
   filePickerFiles: "فائل منتخب کرنے والا"
+  pickInterrupted: "انتخاب کے دوران RouteVN Creator کو دوبارہ شروع ہونا پڑا اور آپ کا انتخاب ضائع ہو گیا۔ دوبارہ کوشش کریں۔"
   pressEscapeAgainFullscreen: "پوری اسکرین سے نکلنے کے لیے Esc دو بار جلدی سے دبائیں"
   failedExitFullscreen: "پوری اسکرین موڈ بند نہیں ہو سکا۔ ونڈو کے بٹن استعمال کریں۔"
   audioUnavailable: "اس آلے پر ابھی آڈیو دستیاب نہیں ہے۔"

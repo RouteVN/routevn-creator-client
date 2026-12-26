@@ -74,8 +74,16 @@ const readAndroidEnv = (key, fallback) => {
 const appDb = createDb({ path: "app.db" });
 await appDb.init();
 
-const router = new AndroidRouter({ initialPath: "/projects" });
-const filePicker = createAndroidFilePicker();
+const filePicker = createAndroidFilePicker({
+  getRouteStack: () => router.stack,
+});
+// Android may have ended the previous page while a picker was in front. Start
+// on the page the picker was opened from, so that page can carry on.
+const interruptedPick = await filePicker.takeInterruptedPick();
+const router = new AndroidRouter({
+  initialPath: "/projects",
+  restoredStack: interruptedPick?.routeStack,
+});
 const globalUIElement = document.querySelector("rtgl-global-ui");
 const globalUI = createGlobalUIClient({
   globalUI: createGlobalUI(globalUIElement),
@@ -148,6 +156,7 @@ const appService = createAppService({
   router,
   globalUI,
   filePicker,
+  interruptedPick,
   openUrl,
   appVersion,
   platform: "android",

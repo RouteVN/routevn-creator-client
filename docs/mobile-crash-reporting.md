@@ -88,12 +88,12 @@ blank. Following
 [Android's guidance](https://developer.android.com/develop/ui/views/layout/webapps/handle-termination),
 both apps recover by loading the app again instead of closing:
 
-| Case                                                                                                        | What the user sees                                                                           | Reported                                                        |
-| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Android: renderer killed by the system (`didCrash() == false`)                                              | The app loads again at its start page. In the background, loading waits until it is resumed. | Nothing                                                         |
-| Android: renderer crashed (`didCrash() == true`)                                                            | The same reload                                                                              | `MainActivity$WebViewRendererCrashedException` at level `error` |
-| iOS: content process ended (`webViewWebContentProcessDidTerminate`); WebKit does not say whether it crashed | The same reload; in the background it waits until the app is active                          | Nothing                                                         |
-| In the foreground, the process is lost within 30 seconds of the page loading, twice in a row                | The app closes                                                                               | A crash at level `fatal` (below)                                |
+| Case                                                                                                        | What the user sees                                                                                                                    | Reported                                                        |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Android: renderer killed by the system (`didCrash() == false`)                                              | The app loads again at its start page, or at the page a picker was opened from. In the background, loading waits until it is resumed. | Nothing                                                         |
+| Android: renderer crashed (`didCrash() == true`)                                                            | The same reload                                                                                                                       | `MainActivity$WebViewRendererCrashedException` at level `error` |
+| iOS: content process ended (`webViewWebContentProcessDidTerminate`); WebKit does not say whether it crashed | The same reload; in the background it waits until the app is active                                                                   | Nothing                                                         |
+| In the foreground, the process is lost within 30 seconds of the page loading, twice in a row                | The app closes                                                                                                                        | A crash at level `fatal` (below)                                |
 
 Memory kills are not reported on either platform. They are normal system
 behaviour, most often while the app is in the background, and there is nothing
@@ -116,8 +116,9 @@ Recovery on Android (`MainActivity.onRenderProcessGone`, which always returns
    them successful (closing the connection would not: Android keeps it, and
    its write lock, until the transaction ends); abandon unfinished project file writes; and delete
    partially saved documents. Replies to calls from the dead page are dropped.
-   Native project exports and open pickers carry on; their results go to the
-   new page, which ignores results it did not request.
+   Native project exports carry on; their results go to the new page, which
+   ignores results it did not request. An open picker carries on too, and the
+   new page takes over its result (see [Android](android.md#native-adapters)).
 3. Create a new WebView exactly as at startup and load the start page, at once
    if the activity is resumed, otherwise in `onResume`.
 

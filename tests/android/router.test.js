@@ -55,6 +55,38 @@ describe("android router", () => {
     ]);
   });
 
+  it("starts at the restored stack, which a new WebView has not stored", () => {
+    installStorage(createStorageMock());
+    const restoredStack = [
+      "/projects",
+      "/project?p=project-1",
+      "/project/images?p=project-1",
+    ];
+
+    const router = new AndroidRouter({
+      initialPath: "/projects",
+      restoredStack,
+    });
+
+    expect(router.stack).toEqual(restoredStack);
+    expect(router.getPathName()).toBe("/project/images");
+    expect(router.getPayload()).toEqual({ p: "project-1" });
+  });
+
+  it.each([[undefined], [[]], ["/project/images"], [[1]]])(
+    "ignores a restored stack it cannot use (%j)",
+    (restoredStack) => {
+      installStorage(createStorageMock());
+
+      const router = new AndroidRouter({
+        initialPath: "/projects",
+        restoredStack,
+      });
+
+      expect(router.stack).toEqual(["/projects"]);
+    },
+  );
+
   it("updates the persisted stack when navigating back", () => {
     const storage = createStorageMock();
     installStorage(storage);

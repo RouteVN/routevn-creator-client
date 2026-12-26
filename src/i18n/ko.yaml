@@ -367,6 +367,7 @@ appPage:
   filePickerSourceTitle: "가져올 위치 선택"
   filePickerGallery: "갤러리"
   filePickerFiles: "파일"
+  pickInterrupted: "선택하는 동안 RouteVN Creator가 다시 시작되어 선택한 내용이 사라졌어요. 다시 시도해 주세요."
   pressEscapeAgainFullscreen: "전체 화면을 종료하려면 Esc 키를 빠르게 두 번 누르세요"
   failedExitFullscreen: "전체 화면을 종료하지 못했어요. 창 제어 버튼을 사용하세요."
   audioUnavailable: "지금은 이 기기에서 오디오를 사용할 수 없어요."

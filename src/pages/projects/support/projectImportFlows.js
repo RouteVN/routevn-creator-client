@@ -9,6 +9,9 @@ import {
   selectProjectsPageCopy,
 } from "./projectsPageCopy.js";
 
+// The pick type of a project import, whose `source` is "folder" or "zip".
+export const PROJECT_IMPORT_PICK_TYPE = "project-import";
+
 // Shared tail for every import run: keep a progress dialog visible through
 // the import and the list refresh, then toast the imported project. `run`
 // receives an `onProgress` callback that turns native download, extraction
@@ -122,13 +125,18 @@ const pickOrAlert = async (deps, pick) => {
 
 // Desktop and mobile folder import: pick a project folder, then register it.
 // A cancelled picker returns silently.
-export const importProjectFromFolder = async (deps) => {
+export const importProjectFromFolder = async (
+  deps,
+  { interruptedPick } = {},
+) => {
   const { appService, i18n } = deps;
   const copy = selectProjectsPageCopy(i18n);
 
   const selectedPath = await pickOrAlert(deps, () =>
     appService.openFolderPicker({
       title: copy.selectExistingProjectFolderTitle,
+      resume: { type: PROJECT_IMPORT_PICK_TYPE, source: "folder" },
+      interruptedPick,
     }),
   );
   if (!selectedPath) {
@@ -142,7 +150,7 @@ export const importProjectFromFolder = async (deps) => {
 
 // Picks a local zip archive: `{ uri, name }`, or undefined when cancelled or
 // failed.
-export const pickProjectArchive = (deps) => {
+export const pickProjectArchive = (deps, { interruptedPick } = {}) => {
   const { appService, i18n } = deps;
   const copy = selectProjectsPageCopy(i18n);
 
@@ -150,6 +158,8 @@ export const pickProjectArchive = (deps) => {
     appService.openArchivePicker({
       title: copy.selectProjectArchiveTitle,
       fileTypeName: copy.zipFileTypeName,
+      resume: { type: PROJECT_IMPORT_PICK_TYPE, source: "zip" },
+      interruptedPick,
     }),
   );
 };
@@ -210,13 +220,23 @@ export const importProjectArchive = async (
 
 // Mobile zip import: pick a local zip archive, then import it into app
 // storage. A cancelled picker returns silently.
-export const importProjectFromZip = async (deps) => {
-  const archive = await pickProjectArchive(deps);
+export const importProjectFromZip = async (deps, { interruptedPick } = {}) => {
+  const archive = await pickProjectArchive(deps, { interruptedPick });
   if (!archive?.uri) {
     return;
   }
 
   await importProjectArchive(deps, { archive });
+};
+
+// Carries on with the import whose picker was open when Android ended the page.
+export const resumeProjectImport = async (deps, interruptedPick) => {
+  if (interruptedPick.resume.source === "zip") {
+    await importProjectFromZip(deps, { interruptedPick });
+    return;
+  }
+
+  await importProjectFromFolder(deps, { interruptedPick });
 };
 
 // "From local" on Android and iOS: there is no single system picker for a

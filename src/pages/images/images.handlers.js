@@ -1,6 +1,10 @@
 import { filterImageUploadFiles } from "../../internal/ui/imageUploadValidation.js";
 import { generateId } from "../../internal/id.js";
 import { createMediaPageHandlers } from "../../internal/ui/resourcePages/media/createMediaPageHandlers.js";
+import {
+  createUploadResume,
+  resumeInterruptedUpload,
+} from "../../internal/ui/resourcePages/interruptedUpload.js";
 import { processPendingUploads } from "../../internal/ui/resourcePages/media/processPendingUploads.js";
 import { resolveResourceParentId } from "../../internal/ui/resourcePages/media/mediaPageShared.js";
 import {
@@ -326,6 +330,7 @@ export const handleBeforeMount = (deps) => {
 };
 
 export const handleAfterMount = async (deps) => {
+  resumeInterruptedUpload(deps, handleUploadClick);
   await handleMediaAfterMount(deps);
   prepareResourceUsage(deps);
 };
@@ -713,13 +718,15 @@ const createImagesFromFiles = async ({ deps, files, parentId } = {}) => {
 export const handleUploadClick = async (deps, payload) => {
   const { appService } = deps;
   const copy = selectCopy(deps);
-  const { groupId } = payload._event.detail;
+  const { groupId, interruptedPick } = payload._event.detail;
   let files;
 
   try {
     files = await appService.pickFiles({
       accept: IMAGE_FILE_ACCEPT,
       multiple: true,
+      resume: createUploadResume(groupId),
+      interruptedPick,
     });
   } catch (error) {
     showResourcePageError({

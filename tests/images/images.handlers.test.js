@@ -761,6 +761,7 @@ describe("images handlers", () => {
   it("starts finding where images are used when the page mounts", async () => {
     globalThis.requestAnimationFrame = (callback) => callback();
     const deps = {
+      appService: {},
       projectService: { prepareResourceUsage: vi.fn(async () => {}) },
       refs: {},
     };
@@ -776,6 +777,7 @@ describe("images handlers", () => {
       .spyOn(console, "error")
       .mockImplementation(() => {});
     const deps = {
+      appService: {},
       projectService: {
         prepareResourceUsage: vi.fn(async () => {
           throw new Error("scene could not be read");

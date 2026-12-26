@@ -231,6 +231,8 @@ describe("fonts handlers", () => {
     expect(deps.appService.pickFiles).toHaveBeenCalledWith({
       accept: ".ttf,.otf,.woff2",
       multiple: true,
+      resume: { type: "upload", groupId: "folder-1" },
+      interruptedPick: undefined,
     });
     expect(uploadResult.fontCapabilities).toEqual({
       kind: "static",

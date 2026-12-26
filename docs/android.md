@@ -316,6 +316,34 @@ exact single-type filters through `ACTION_PICK`. File picker uses
 spritesheet PNG plus JSON) go directly to the file picker. Both sources share
 the existing result import and cancellation flow.
 
+A picker is another app's screen, so while it is open Android may end the page's
+renderer, the activity, or the whole process, and still delivers the result
+afterwards. To carry on:
+
+- Each picker request sends a `context` with the open routes and the caller's
+  `resume` data. `PickerRequests.java` keeps it, and the answer until a page
+  confirms it, in the activity's saved instance state. A renderer can be gone
+  before Android reports it, so sending the answer is not enough. A request
+  still unanswered once the activity stays resumed is dropped, because Android
+  delivers answers before that. Request IDs are unique across pages. Picked files are copied at once, because the access
+  Android grants to them can end with the activity.
+- At startup `setup.android.js` calls `takeInterruptedPick`, which returns a pick
+  only once, and starts the router at the routes the picker was opened from.
+- The page takes the pick with `appService.takeInterruptedPick(type)` while it
+  mounts and passes it to the picker call as `interruptedPick`, which returns
+  the answer without opening a picker. It gets the pick only if the type matches
+  and the open route is the one the pick was made at, so files cannot reach
+  another project. Uploads on Images, Sounds, Videos, Fonts and character sprites
+  do this through `src/internal/ui/resourcePages/interruptedUpload.js`, and so
+  does project import from a folder or zip.
+- Other picks belong to something that is gone, such as an open dialog or an
+  export. Once the page is open the app drops them and asks the user to choose
+  again, or says nothing if the picker was cancelled. An empty file created for
+  an export is removed; an existing file the user chose to replace is kept.
+
+To check this on a device, open a picker and run
+`adb shell am kill <application id>`, then pick a file.
+
 ### Android APK Export
 
 The Creator exports unsigned Android APKs on device (see

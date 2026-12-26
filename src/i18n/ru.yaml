@@ -367,6 +367,7 @@ appPage:
   filePickerSourceTitle: "Выберите источник"
   filePickerGallery: "Галерея"
   filePickerFiles: "Файлы"
+  pickInterrupted: "RouteVN Creator перезапустился во время выбора, и выбранное было потеряно. Повторите попытку."
   pressEscapeAgainFullscreen: "Чтобы выйти из полноэкранного режима, дважды быстро нажмите Esc"
   failedExitFullscreen: "Не удалось выйти из полноэкранного режима. Используйте кнопки управления окном."
   audioUnavailable: "Звук сейчас недоступен на этом устройстве."
