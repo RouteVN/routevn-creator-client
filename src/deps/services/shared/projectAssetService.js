@@ -1,3 +1,4 @@
+import { validatePackageAudio } from "../../clients/audioDecoder.js";
 import {
   getMaxTextureSize,
   assertImageTextureDimensions,
@@ -553,14 +554,35 @@ export const createProjectAssetService = ({
       return { files: accepted, rejected, limit };
     },
 
-    async validateResourceImportFile({ file, validationKind } = {}) {
+    async getAvailableImportBytes({ projectId }) {
+      // A missing estimate (including an older native host) must not
+      // prevent an import. Writes still report actual storage failures.
+      try {
+        return await fileAdapter.getAvailableImportBytes?.({
+          projectId,
+          projectPath: getCurrentReference?.()?.projectPath,
+        });
+      } catch {
+        return undefined;
+      }
+    },
+
+    async validateResourceImportFile({
+      file,
+      validationKind,
+      signal,
+      bytes,
+    } = {}) {
       if (validationKind === "image") {
         const dimensions = await getImageDimensions(file);
         assertImageTextureDimensions(dimensions, getMaxTextureSize());
         return;
       }
       if (validationKind === "audio") {
-        await extractWaveformDataFromArrayBuffer(await file.arrayBuffer());
+        await validatePackageAudio(
+          bytes ?? new Uint8Array(await file.arrayBuffer()),
+          signal,
+        );
         return;
       }
       if (validationKind === "video") {
@@ -651,6 +673,7 @@ export const createProjectAssetService = ({
       planId,
       projectId: targetProjectId,
       file,
+      bytes,
       fileId,
       thumbnailFileId,
       processImage = false,
@@ -695,6 +718,12 @@ export const createProjectAssetService = ({
 
       const stored = await storeFileWithRecord({
         file,
+        // Native adapters expect an exact ArrayBuffer, never a view into
+        // the surrounding archive. Fall back to the file for partial views.
+        bytes:
+          bytes && bytes.byteLength === bytes.buffer.byteLength
+            ? bytes.buffer
+            : undefined,
         projectId,
         projectPath,
         targetFileId: fileId,

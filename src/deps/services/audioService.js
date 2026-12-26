@@ -11,6 +11,7 @@ import { decodeAudioBuffer } from "../clients/audioDecoder.js";
 export const createAudioService = ({
   createAudioContext,
   createAudioOutput,
+  createPreviewStream,
 } = {}) => {
   // Audio context and nodes
   let audioContext = null;
@@ -18,6 +19,7 @@ export const createAudioService = ({
   let gainNode = null;
   let audioBuffer = null;
   let audioOutput;
+  let stream;
   let playbackRequestId = 0;
 
   // State
@@ -93,23 +95,29 @@ export const createAudioService = ({
     }, 100);
   };
 
+  const clearTrack = () => {
+    loadAbortController?.abort();
+    loadAbortController = undefined;
+    stream?.close();
+    stream = undefined;
+    audioBuffer = null;
+    duration = 0;
+  };
+
   const shutdown = () => {
     playbackRequestId += 1;
     audioOutput?.close();
     audioOutput = undefined;
     loadRequestId += 1;
-    loadAbortController?.abort();
-    loadAbortController = undefined;
+    clearTrack();
     stopSourceNode();
     stopTimeUpdate();
 
     playing = false;
     currentTime = 0;
-    duration = 0;
     startTime = 0;
     pauseTime = 0;
     timeOffset = 0;
-    audioBuffer = null;
 
     const context = audioContext;
     audioContext = null;
@@ -210,7 +218,7 @@ export const createAudioService = ({
       service.init();
       const context = audioContext;
       const requestId = ++loadRequestId;
-      loadAbortController?.abort();
+      clearTrack();
       const abortController = new AbortController();
       loadAbortController = abortController;
       const isActiveRequest = () =>
@@ -220,28 +228,51 @@ export const createAudioService = ({
         !abortController.signal.aborted;
 
       try {
-        const response = await fetch(url, {
+        stream = createPreviewStream?.(url, {
           signal: abortController.signal,
+          onTime(time) {
+            if (!playing || !isActiveRequest()) return;
+            currentTime = time;
+            emit("timeupdate", time);
+          },
+          onEnded() {
+            if (playing && isActiveRequest()) handlePlaybackEnd();
+          },
+          onError(error) {
+            if (!isActiveRequest()) return;
+            service.pause();
+            if (!isMediaActivationRequired(error)) emit("error", error);
+          },
         });
-        if (!response.ok) {
-          throw new Error(`Failed to fetch audio: ${response.status}`);
-        }
+        if (stream) {
+          stream.setVolume(service.getVolume());
+          const seconds = await stream.ready;
+          if (!isActiveRequest()) return;
+          duration = seconds;
+        } else {
+          const response = await fetch(url, {
+            signal: abortController.signal,
+          });
+          if (!response.ok) {
+            throw new Error(`Failed to fetch audio: ${response.status}`);
+          }
 
-        const arrayBuffer = await response.arrayBuffer();
-        if (!isActiveRequest()) {
-          return undefined;
-        }
+          const arrayBuffer = await response.arrayBuffer();
+          if (!isActiveRequest()) {
+            return undefined;
+          }
 
-        const decodedAudioBuffer = await decodeAudioBuffer({
-          audioContext: context,
-          arrayBuffer,
-        });
-        if (!isActiveRequest()) {
-          return undefined;
-        }
+          const decodedAudioBuffer = await decodeAudioBuffer({
+            audioContext: context,
+            arrayBuffer,
+          });
+          if (!isActiveRequest()) {
+            return undefined;
+          }
 
-        audioBuffer = decodedAudioBuffer;
-        duration = decodedAudioBuffer.duration;
+          audioBuffer = decodedAudioBuffer;
+          duration = decodedAudioBuffer.duration;
+        }
 
         currentTime = 0;
         pauseTime = 0;
@@ -255,6 +286,7 @@ export const createAudioService = ({
           return undefined;
         }
 
+        clearTrack();
         emit("error", error);
         throw error;
       } finally {
@@ -265,6 +297,15 @@ export const createAudioService = ({
     },
 
     async play(fromTime = null) {
+      if (stream && duration && !playing) {
+        if (fromTime !== null) stream.seek(fromTime);
+        playing = true;
+        const started = stream.play();
+        emit("play");
+        await started;
+        return;
+      }
+
       const context = audioContext;
       const outputGainNode = gainNode;
       const output = audioOutput;
@@ -316,6 +357,7 @@ export const createAudioService = ({
       audioOutput?.pause();
       if (!playing) return;
 
+      if (stream) currentTime = stream.pause();
       stopSourceNode();
       playing = false;
       pauseTime = currentTime;
@@ -329,6 +371,10 @@ export const createAudioService = ({
       playbackRequestId += 1;
       audioOutput?.pause();
       if (!playing && currentTime === 0) return;
+      if (stream) {
+        stream.pause();
+        stream.seek(0);
+      }
 
       stopSourceNode();
       playing = false;
@@ -344,9 +390,15 @@ export const createAudioService = ({
     async seek(time) {
       const context = audioContext;
       const outputGainNode = gainNode;
-      if (!audioBuffer || !duration || !context || !outputGainNode) return;
+      if (!duration || !context || !outputGainNode) return;
 
       const seekTime = Math.max(0, Math.min(time, duration));
+      if (stream) {
+        stream.seek(seekTime);
+        currentTime = seekTime;
+        emit("timeupdate", currentTime);
+        return;
+      }
       const wasPlaying = playing;
       const requestId = ++playbackRequestId;
 
@@ -398,6 +450,7 @@ export const createAudioService = ({
 
       const clampedVolume = Math.max(0, Math.min(1, volume));
       gainNode.gain.value = clampedVolume;
+      stream?.setVolume(clampedVolume);
     },
 
     getCurrentTime() {
@@ -413,7 +466,7 @@ export const createAudioService = ({
     },
 
     isLoaded() {
-      return audioBuffer !== null;
+      return audioBuffer !== null || Boolean(stream && duration);
     },
 
     getVolume() {

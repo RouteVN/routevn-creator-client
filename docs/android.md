@@ -440,6 +440,12 @@ native handler maps the request back to the extensionless stored project file.
 The file handler accepts only project-asset and picker-file routes; database,
 WAL, metadata, staging, and unrelated private paths are not served.
 
+The Sounds player streams project MP3 previews from the typed file URL using
+a media element. This lets WebView seek with byte ranges and avoids decoding
+a whole recording into a Web Audio buffer. The player pauses when the app is
+hidden and resumes only if playback was active. Other formats, including Ogg
+with its decoder fallback, and scene playback keep their existing audio paths.
+
 ## WebView Security Boundary
 
 The WebView does not use `addJavascriptInterface`. Native operations are

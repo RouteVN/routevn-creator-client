@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAndroidAudioRuntime } from "../../src/deps/clients/android/audioRuntime.js";
 import { createAudioService } from "../../src/deps/services/audioService.js";
+import { getAndroidProjectFileUrl } from "../../src/deps/services/android/projectFileUrls.js";
 
 const runtimes = [];
 
@@ -218,5 +219,130 @@ describe("Android audio lifecycle", () => {
     expect(context.state).toBe("closed");
     expect(callback).not.toHaveBeenCalled();
     expect(windowTarget.routeVNSetAppActive).toBeUndefined();
+  });
+});
+
+const createPlayer = () => {
+  const { runtime, windowTarget, setHidden } = createHarness();
+  const elements = [];
+  windowTarget.Audio = class {
+    constructor() {
+      elements.push(this);
+    }
+    duration = 1080;
+    currentTime = 0;
+    play = vi.fn(async () => {});
+    pause = vi.fn();
+    removeAttribute = vi.fn();
+    load = vi.fn();
+  };
+  vi.stubGlobal("window", windowTarget);
+  const fetch = vi.fn(async () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(8),
+  }));
+  vi.stubGlobal("fetch", fetch);
+  const service = createAudioService({
+    createAudioContext: runtime.createAudioContext,
+    createPreviewStream: runtime.createPreviewStream,
+  });
+  const release = service.acquire();
+  const url = getAndroidProjectFileUrl({
+    projectId: "project",
+    fileId: "track",
+    mimeType: "audio/mpeg",
+  });
+  return { service, release, elements, fetch, setHidden, url };
+};
+
+describe("Android sound previews", () => {
+  it("streams a project MP3 and tracks seeks, visibility and playback end", async () => {
+    const { service, release, elements, fetch, setHidden, url } =
+      createPlayer();
+    try {
+      service.setVolume(0.4);
+      const loaded = service.loadAudio(url);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetch).not.toHaveBeenCalled();
+      const [audio] = elements;
+      expect(audio.src).toBe(url);
+      expect(audio.volume).toBe(0.4);
+      audio.onloadedmetadata();
+      await expect(loaded).resolves.toEqual({ duration: 1080 });
+      await service.play();
+      expect(audio.play).toHaveBeenCalledOnce();
+      audio.currentTime = 5;
+      audio.ontimeupdate();
+      expect(service.getCurrentTime()).toBe(5);
+      await service.seek(1040);
+      expect(audio.currentTime).toBe(1040);
+      audio.pause.mockClear();
+      setHidden(true);
+      expect(audio.pause).toHaveBeenCalledOnce();
+      setHidden(false);
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      service.pause();
+      setHidden(true);
+      setHidden(false);
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      await service.play();
+      const ended = vi.fn();
+      service.on("ended", ended);
+      audio.onended();
+      expect(ended).toHaveBeenCalledOnce();
+      expect(service.isPlaying()).toBe(false);
+      expect(audio.currentTime).toBe(0);
+    } finally {
+      release();
+    }
+    expect(elements[0].removeAttribute).toHaveBeenCalledWith("src");
+    expect(elements[0].load).toHaveBeenCalledOnce();
+  });
+
+  it("cancels pending metadata and keeps buffered playback for other formats", async () => {
+    const { service, release, elements, fetch, url } = createPlayer();
+    try {
+      const pending = service.loadAudio(url);
+      await vi.advanceTimersByTimeAsync(0);
+      const ogg = url.replace("asset.mp3", "asset.ogg");
+      await expect(service.loadAudio(ogg)).resolves.toEqual({ duration: 60 });
+      await expect(pending).resolves.toBeUndefined();
+      expect(elements[0].onloadedmetadata).toBeNull();
+      expect(elements[0].load).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledOnce();
+      await service.play();
+      expect(service.isPlaying()).toBe(true);
+    } finally {
+      release();
+    }
+  });
+
+  it("ignores a late play rejection after switching tracks and reports a broken file once", async () => {
+    const { service, release, elements, url } = createPlayer();
+    const report = vi.fn();
+    service.on("error", report);
+    try {
+      const first = service.loadAudio(url);
+      await vi.advanceTimersByTimeAsync(0);
+      elements[0].onloadedmetadata();
+      await first;
+      const delayed = Promise.withResolvers();
+      elements[0].play.mockReturnValueOnce(delayed.promise);
+      const playing = service.play();
+      const second = service.loadAudio(url.replace("/track/", "/second/"));
+      await vi.advanceTimersByTimeAsync(0);
+      delayed.reject(new Error("Cancelled"));
+      await playing;
+      expect(report).not.toHaveBeenCalled();
+      const error = new Error("Invalid audio");
+      elements[1].error = error;
+      elements[1].onerror();
+      await expect(second).rejects.toBe(error);
+      expect(report).toHaveBeenCalledOnce();
+      expect(service.isLoaded()).toBe(false);
+      expect(elements[1].load).toHaveBeenCalledOnce();
+    } finally {
+      release();
+    }
   });
 });

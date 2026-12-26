@@ -166,6 +166,7 @@ export const handleImportPackageZipClick = async (deps) => {
   try {
     file = await appService.pickFiles({
       accept: ZIP_FILE_ACCEPT,
+      readInPlace: true,
       multiple: false,
     });
   } catch {

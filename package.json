@@ -45,6 +45,7 @@
     "jsdom": "26.1.0",
     "jszip": "3.10.1",
     "lexical": "0.22.0",
+    "mpg123-decoder": "1.0.3",
     "nanoid": "5.1.11",
     "ogg-opus-decoder": "1.7.5",
     "route-engine-js": "1.58.0",
