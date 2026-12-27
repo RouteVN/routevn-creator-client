@@ -11,6 +11,7 @@ import {
   createSectionLineIndex,
   createStoryPosition,
   MAX_LOADED_IMAGE_BYTES,
+  MAX_LOADED_SOUND_BYTES,
   MAX_LOOKAHEAD_RETRIES,
   selectAssetsToEvict,
   watchLineEntries,
@@ -18,8 +19,11 @@ import {
 
 const MB = 1024 * 1024;
 
-// A line lists its pictures in `assets`, and may carry actions.
+// A line lists its pictures and sounds in `assets`, and may carry actions.
 const line = (id, assets = [], actions = {}) => ({ id, assets, actions });
+// An asset whose id starts with "sound" is a sound, any other a picture.
+const getAssetKind = (assetId) =>
+  assetId.startsWith("sound") ? "audio" : "image";
 // A jump among a line's own actions is always taken.
 const jump = (sectionId) => ({ sectionTransition: { sectionId } });
 // A jump the player or a condition may or may not take.
@@ -445,6 +449,24 @@ describe("createLookaheadPlan", () => {
     ).toEqual(["a", "music"]);
   });
 
+  it("counts pictures and sounds against their own limits", () => {
+    const sections = {
+      main: [
+        line("1", ["picture-1", "sound-1"]),
+        line("2", ["picture-2", "sound-2"]),
+        line("3", ["picture-3"]),
+      ],
+    };
+
+    expect(
+      plan(
+        sections,
+        { sectionId: "main", lineId: "1" },
+        { getAssetKind, maxBytes: 3 * MB, maxSoundBytes: MB },
+      ),
+    ).toEqual(["picture-1", "sound-1", "picture-2", "picture-3"]);
+  });
+
   it("stops short at a line whose assets are not read yet", () => {
     const sections = {
       main: [line("1", ["a"]), line("2", ["b"]), line("3", ["c"])],
@@ -528,7 +550,13 @@ describe("selectAssetsToEvict", () => {
 
 // A player stand-in: the preloader loads the whole plan at once, and showing
 // a line loads whatever it still needs.
-const createPlayer = ({ sectionsById, maxBytes, sizes = {}, resources }) => {
+const createPlayer = ({
+  sectionsById,
+  maxBytes,
+  maxSoundBytes,
+  sizes = {},
+  resources,
+}) => {
   const sections = createSectionLineIndex(createProjectData(sectionsById));
   const loaded = new Set();
   const givenUp = new Set();
@@ -549,8 +577,8 @@ const createPlayer = ({ sectionsById, maxBytes, sizes = {}, resources }) => {
     getStateAssetIds,
     getWaitingStates: () => waitingStates,
     getAssetSize: (assetId) => sizes[assetId] ?? MB,
-    getLoadedAssetIds: () =>
-      Array.from(loaded).filter((assetId) => !assetId.startsWith("sound")),
+    getAssetKind,
+    getLoadedAssetIds: () => Array.from(loaded),
     isAssetLoaded: (assetId) => loaded.has(assetId),
     unloadAssets,
     preloader: {
@@ -562,6 +590,7 @@ const createPlayer = ({ sectionsById, maxBytes, sizes = {}, resources }) => {
       },
     },
     maxBytes,
+    maxSoundBytes,
   });
 
   return {
@@ -828,23 +857,109 @@ describe("createPlayerAssetLookahead", () => {
     });
   });
 
-  it("does not queue or count a sound that is already loaded", () => {
+  it("does not queue a sound that is already loaded", () => {
     const player = createPlayer({
       sectionsById: {
         main: [line("1", ["a"]), line("2", ["sound-1", "b"]), line("3")],
       },
       maxBytes: 8 * MB,
-      sizes: { "sound-1": 0 },
+      maxSoundBytes: 8 * MB,
     });
 
     player.show("main", "1");
     expect(player.plans.at(-1)).toEqual(["sound-1", "b"]);
 
-    // The loader lists pictures only, so the sound is not among them.
     player.show("main", "1");
     expect(player.plans.at(-1)).toEqual([]);
     expect(player.loaded.has("sound-1")).toBe(true);
     expect(player.unloadAssets).not.toHaveBeenCalled();
+  });
+
+  const loadedSounds = (player) =>
+    Array.from(player.loaded).filter(
+      (assetId) => getAssetKind(assetId) === "audio",
+    );
+
+  it("frees the voices of lines passed long ago", () => {
+    const player = createPlayer({
+      sectionsById: {
+        main: Array.from({ length: 30 }, (_, index) =>
+          line(`${index + 1}`, [`sound-voice-${index + 1}`]),
+        ),
+      },
+      maxBytes: 100 * MB,
+      maxSoundBytes: 8 * MB,
+    });
+
+    for (let index = 1; index <= 20; index++) {
+      player.show("main", `${index}`);
+      expect(loadedSounds(player).length).toBeLessThanOrEqual(8);
+    }
+
+    expect(player.loaded.has("sound-voice-1")).toBe(false);
+    // The voice of the line before may still be playing.
+    expect(player.loaded.has("sound-voice-19")).toBe(true);
+    expect(player.loaded.has("sound-voice-20")).toBe(true);
+    // A freed voice loads again when the story comes back to its line.
+    expect(player.show("main", "1")).toEqual(["sound-voice-1"]);
+  });
+
+  it("never frees the music of the screen, even over the sound limit", () => {
+    const player = createPlayer({
+      sectionsById: {
+        main: Array.from({ length: 20 }, (_, index) =>
+          line(`${index + 1}`, [`sound-voice-${index + 1}`]),
+        ),
+      },
+      // Too large for the plan and most of the limit.
+      sizes: { "sound-music": 7 * MB },
+      maxBytes: 100 * MB,
+      maxSoundBytes: 8 * MB,
+    });
+
+    // Music stays on every screen while it plays.
+    for (let index = 1; index <= 20; index++) {
+      player.setPointer("main", `${index}`);
+      player.draw(["sound-music", `sound-voice-${index}`]);
+      expect(player.loaded.has("sound-music")).toBe(true);
+    }
+
+    expect(player.unloadAssets).toHaveBeenCalled();
+    expect(player.unloadAssets.mock.calls.flat(2)).not.toContain("sound-music");
+  });
+
+  it("frees pictures and sounds against their own limits", () => {
+    const player = createPlayer({
+      sectionsById: {
+        main: [
+          line("1", ["picture-1", "picture-2"]),
+          line("2", ["sound-1"]),
+          line("3", ["sound-2"]),
+        ],
+      },
+      sizes: { "sound-1": 3 * MB, "sound-2": 3 * MB },
+      maxBytes: 4 * MB,
+      maxSoundBytes: 8 * MB,
+    });
+
+    // 2 MB of pictures and 6 MB of sounds: each kind is under its own limit,
+    // though together they pass the picture limit.
+    player.show("main", "1");
+    player.show("main", "2");
+    player.show("main", "3");
+    expect(player.unloadAssets).not.toHaveBeenCalled();
+
+    player.draw(["sound-3"], ["sound-4"], ["sound-5"]);
+    expect(player.unloadAssets.mock.calls.flat(2)).toEqual(["sound-1"]);
+    expect(player.loaded.has("picture-1")).toBe(true);
+    expect(player.loaded.has("picture-2")).toBe(true);
+  });
+
+  it("has room for the music of the next lines", () => {
+    // Five minutes of stereo sound at 48 kHz.
+    expect(MAX_LOADED_SOUND_BYTES / 2).toBeGreaterThanOrEqual(
+      5 * 60 * 48_000 * 2 * 4,
+    );
   });
 
   it("makes no room for an asset the preloader gave up on", () => {
@@ -938,7 +1053,7 @@ describe("createPlayerAssetLookahead", () => {
 
   // Random stories and random walks through them. A failing seed is printed
   // by the assertion message so the walk can be replayed.
-  it("never frees a picture that is in use, on random stories", () => {
+  it("never frees a picture or sound that is in use, on random stories", () => {
     for (let seed = 1; seed <= 200; seed++) {
       let state = seed;
       const random = (limit) => {
@@ -955,9 +1070,8 @@ describe("createPlayerAssetLookahead", () => {
         sectionIds.map((sectionId) => [
           sectionId,
           Array.from({ length: 1 + random(12) }, (_, index) => {
-            const assets = Array.from(
-              { length: random(3) },
-              () => `picture-${random(25)}`,
+            const assets = Array.from({ length: random(3) }, () =>
+              random(3) === 0 ? `sound-${random(15)}` : `picture-${random(25)}`,
             );
             const kind = random(8);
             let actions = {};
@@ -971,7 +1085,12 @@ describe("createPlayerAssetLookahead", () => {
         ]),
       );
       const maxBytes = (2 + random(14)) * MB;
-      const player = createPlayer({ sectionsById, maxBytes });
+      const maxSoundBytes = (2 + random(14)) * MB;
+      const player = createPlayer({ sectionsById, maxBytes, maxSoundBytes });
+      const loadedBytes = (kind) =>
+        Array.from(player.loaded).filter(
+          (assetId) => getAssetKind(assetId) === kind,
+        ).length * MB;
 
       let sectionId = sectionIds[0];
       let index = 0;
@@ -990,10 +1109,13 @@ describe("createPlayerAssetLookahead", () => {
         for (const assetId of [...current.assets, ...previousAssets]) {
           expect(player.loaded.has(assetId), message).toBe(true);
         }
-        // Only what must be kept may pass the limit: two screens of at most
-        // two pictures each, and a plan of half the limit.
-        expect(player.loaded.size * MB, message).toBeLessThanOrEqual(
+        // Only what must be kept may pass a limit: two screens of at most
+        // two assets each, and a plan of half the limit.
+        expect(loadedBytes("image"), message).toBeLessThanOrEqual(
           Math.max(maxBytes, 4 * MB + maxBytes / 2),
+        );
+        expect(loadedBytes("audio"), message).toBeLessThanOrEqual(
+          Math.max(maxSoundBytes, 4 * MB + maxSoundBytes / 2),
         );
         if (current.assets.length > 0) {
           previousAssets = current.assets;
@@ -1084,6 +1206,13 @@ describe("createAssetSizeLookup", () => {
             jsonData: { meta: { size: { w: 2048, h: 1024 } } },
           },
         },
+        sounds: {
+          "sound-1": { fileId: "music", duration: 120 },
+          "sound-2": { fileId: "no-duration" },
+        },
+        voices: {
+          "scene-1": { "voice-1": { fileId: "voice", duration: 2.5 } },
+        },
       },
     },
     manifestAssets: {
@@ -1094,7 +1223,12 @@ describe("createAssetSizeLookup", () => {
       diced: { mime: "image/png", size: 10, width: 300, height: 200 },
       generic: { mime: "application/octet-stream", size: 10 },
       "nothing-known": { mime: "image/png" },
-      music: { mime: "audio/ogg", size: 25 * MB },
+      music: { mime: "audio/ogg", size: 2 * MB },
+      voice: { mime: "audio/mpeg", size: 40_000 },
+      "no-duration": { mime: "audio/mpeg", size: MB },
+      "generic-sound": { mime: "audio/ogg", size: 1000 },
+      "wav-sound": { mime: "audio/wav", size: 10 * MB },
+      "nothing-known-sound": { mime: "audio/ogg" },
       font: { mime: "font/woff2", size: 1000 },
     },
   });
@@ -1121,8 +1255,19 @@ describe("createAssetSizeLookup", () => {
     expect(getAssetSize("generic")).toBe(100 * 100 * 4);
   });
 
-  it("counts nothing for sounds and other files", () => {
-    expect(getAssetSize("music")).toBe(0);
+  it("counts a sound's samples from its length, as stereo at 48 kHz", () => {
+    expect(getAssetSize("music")).toBe(120 * 48_000 * 2 * 4);
+    expect(getAssetSize("voice")).toBe(2.5 * 48_000 * 2 * 4);
+  });
+
+  it("guesses a sound of unknown length from its file", () => {
+    expect(getAssetSize("no-duration")).toBe(24 * MB);
+    expect(getAssetSize("generic-sound")).toBe(24_000);
+    expect(getAssetSize("wav-sound")).toBe(Math.ceil(10 * MB * 2.2));
+    expect(getAssetSize("nothing-known-sound")).toBe(16 * MB);
+  });
+
+  it("counts nothing for other files", () => {
     expect(getAssetSize("font")).toBe(0);
     expect(getAssetSize("not-in-package")).toBe(0);
   });

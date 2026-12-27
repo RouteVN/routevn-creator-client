@@ -844,10 +844,12 @@ const constructSoundResources = (
       return result;
     }
 
+    // The player counts a sound's decoded size from its duration.
     result[soundId] = pickResourceFields(normalizedItem, [
       "fileId",
       "fileType",
       "fileSize",
+      "duration",
     ]);
     return result;
   }, {});
@@ -877,7 +879,7 @@ const constructVoiceResources = (
 
     result[normalizedItem.sceneId][voiceId] = pickResourceFields(
       normalizedItem,
-      ["fileId", "fileType"],
+      ["fileId", "fileType", "duration"],
     );
     return result;
   }, {});

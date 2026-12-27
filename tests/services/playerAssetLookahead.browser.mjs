@@ -1,5 +1,6 @@
 // Plays a generated story in the built player and checks that the next
-// picture is loaded before the player taps to it. Run `bun run build:bundle`
+// picture and voice are loaded before the player taps to it, and that both are
+// freed and loaded again past their limits. Run `bun run build:bundle`
 // first. Uses isolated browser profiles and a local fixture; no user projects
 // change.
 import assert from "node:assert/strict";
@@ -10,7 +11,10 @@ import {
   createBundle,
   createBundleInstructions,
 } from "../../src/deps/services/shared/projectExportService.js";
-import { MAX_LOADED_IMAGE_BYTES } from "../../scripts/playerAssetLookahead.js";
+import {
+  MAX_LOADED_IMAGE_BYTES,
+  MAX_LOADED_SOUND_BYTES,
+} from "../../scripts/playerAssetLookahead.js";
 import { createPng, createWav } from "./playerMediaFixtures.mjs";
 
 const WIDTH = 1920;
@@ -28,6 +32,21 @@ const PLANNED_AHEAD_COUNT =
 // The story holds more than the player keeps loaded, so it has to free
 // pictures it has passed.
 const PICTURE_COUNT = Math.ceil(MAX_LOADED_IMAGE_BYTES / PICTURE_BYTES) + 4;
+// Every picture line also has a voice. The project lists each voice as this
+// long, and the player counts it as stereo at 48 kHz: long enough that the
+// voices of a round pass the sound limit, short enough that the planned lines'
+// voices and the music fit in half of it. The files are one second long.
+const DECODED_SOUND_BYTES_PER_SECOND = 48_000 * 2 * 4;
+const VOICE_SECONDS = Math.floor(
+  (MAX_LOADED_SOUND_BYTES / 2 - 1024 * 1024) /
+    (PLANNED_AHEAD_COUNT + 1) /
+    DECODED_SOUND_BYTES_PER_SECOND,
+);
+assert.ok(
+  PICTURE_COUNT * VOICE_SECONDS * DECODED_SOUND_BYTES_PER_SECOND >
+    MAX_LOADED_SOUND_BYTES,
+  "The voices of a round must pass the sound limit",
+);
 
 const pictures = Array.from({ length: PICTURE_COUNT }, (_, index) => ({
   imageId: `image-${index + 1}`,
@@ -54,14 +73,31 @@ for (const { imageId, fileId, color } of pictures) {
   };
 }
 
+const voices = {};
+for (const [index, picture] of pictures.entries()) {
+  picture.voiceId = `voice-${index + 1}`;
+  picture.voiceFileId = `file-voice-${index + 1}`;
+  // Each voice has its own bytes, so the package does not share them.
+  assets[picture.voiceFileId] = {
+    mime: "audio/wav",
+    buffer: createWav(index + 1),
+  };
+  voices[picture.voiceId] = {
+    fileId: picture.voiceFileId,
+    fileType: "audio/wav",
+    duration: VOICE_SECONDS,
+  };
+}
+
 const SOUND_FILE_ID = "file-sound";
 assets[SOUND_FILE_ID] = { mime: "audio/wav", buffer: createWav() };
 
 // The first section shows this many pictures and then jumps to the second.
 const FIRST_SECTION_PICTURE_COUNT = 3;
-const pictureLines = pictures.map(({ imageId }, index) => {
+const pictureLines = pictures.map(({ imageId, voiceId }, index) => {
   const actions = {
     background: { resourceId: imageId, resourceType: "image" },
+    voice: { resourceId: voiceId },
   };
   // Each section sets the control that listens for taps on its first line.
   if (index === 0 || index === FIRST_SECTION_PICTURE_COUNT) {
@@ -97,6 +133,7 @@ const projectData = {
     sounds: {
       "sound-1": { fileId: SOUND_FILE_ID, fileType: "audio/wav" },
     },
+    voices: { "scene-1": voices },
     controls: {
       "control-1": {
         id: "control-1",
@@ -157,7 +194,10 @@ const manifest = JSON.parse(
   new TextDecoder().decode(bundle.subarray(16, 16 + manifestLength)),
 );
 const fileIdByRangeStart = new Map(
-  [...pictures, { fileId: SOUND_FILE_ID }].map(({ fileId }) => [
+  [
+    ...pictures.flatMap(({ fileId, voiceFileId }) => [fileId, voiceFileId]),
+    SOUND_FILE_ID,
+  ].map((fileId) => [
     16 +
       manifestLength +
       manifest.chunks[manifest.assets[fileId].chunks[0]].start,
@@ -172,7 +212,7 @@ const playerDir = new URL(
 const indexHtml = await readFile(new URL("index.html", playerDir));
 const mainJs = await readFile(new URL("main.js", playerDir));
 
-// Counts how often each picture is read, and can stop answering reads.
+// Counts how often each file is read, and can stop answering reads.
 let readCounts = new Map();
 let holdReads = false;
 let heldReads = [];
@@ -235,6 +275,14 @@ try {
       });
       const pageErrors = [];
       page.on("pageerror", (error) => pageErrors.push(error.message));
+      // The graphics engine warns when a sound it is asked to play is not
+      // loaded.
+      const missingSounds = [];
+      page.on("console", (message) => {
+        if (message.text().includes("asset not found")) {
+          missingSounds.push(message.text());
+        }
+      });
 
       const readShownColor = async () => {
         const screenshot = await page.screenshot({
@@ -260,6 +308,7 @@ try {
       const tap = () => page.mouse.click(320, 180);
       const assertPlayerRunning = async () => {
         assert.deepEqual(pageErrors, []);
+        assert.deepEqual(missingSounds, []);
         assert.equal(await page.locator("#loading.error").count(), 0);
       };
       // Screens that waited for their pictures are drawn in order, so the
@@ -287,9 +336,9 @@ try {
       await until("the first picture", () => showsPicture(0));
 
       // The pictures after the first load without a tap. Half of the limit is
-      // planned ahead: the shown picture and the ones after it that fit. Most
-      // of those are behind the jump to the second section, and so is the
-      // music, which does not count against the limit.
+      // planned ahead: the shown picture and the ones after it that fit, with
+      // their voices. Most of those are behind the jump to the second
+      // section, and so is the music.
       const plannedAhead = Array.from(
         { length: PLANNED_AHEAD_COUNT },
         (_, index) => index + 1,
@@ -297,11 +346,14 @@ try {
       // They are read one after another, so the wait allows the time of one
       // picture for each of them.
       const plannedFileIds = [
-        ...plannedAhead.map((index) => pictures[index].fileId),
+        ...plannedAhead.flatMap((index) => [
+          pictures[index].fileId,
+          pictures[index].voiceFileId,
+        ]),
         SOUND_FILE_ID,
       ];
       await until(
-        "the next pictures and the music to be read",
+        "the next pictures, their voices and the music to be read",
         () => {
           const unread = plannedFileIds.filter(
             (fileId) => !readCounts.has(fileId),
@@ -315,8 +367,8 @@ try {
         false,
       );
 
-      // With package reads unanswered, a tap can only show a picture that is
-      // already loaded.
+      // With package reads unanswered, a tap can only show a line whose
+      // picture and voice are already loaded.
       holdReads = true;
       for (const index of plannedAhead) {
         await tap();
@@ -340,8 +392,8 @@ try {
       );
       assert.notEqual(position, -1, `Unknown picture color ${shown}`);
 
-      // Two more rounds of the story. More pictures pass than stay loaded,
-      // so each one is freed, read again, and still shown correctly.
+      // Two more rounds of the story. More pictures and voices pass than stay
+      // loaded, so each one is freed, read again, and still shown or played.
       for (let count = 0; count < PICTURE_COUNT * 2; count++) {
         position = (position + 1) % PICTURE_COUNT;
         await tap();
@@ -350,13 +402,17 @@ try {
         );
       }
       await assertPlayerRunning();
-      for (const { fileId } of pictures) {
+      for (const fileId of pictures.flatMap((picture) => [
+        picture.fileId,
+        picture.voiceFileId,
+      ])) {
         assert.ok(
           readCounts.get(fileId) >= 2,
           `${fileId} was read ${readCounts.get(fileId)} time(s), so it was never freed`,
         );
       }
-      // Sounds are never freed, and a loaded one is not read again.
+      // The music plays on every screen once started, so it is never freed
+      // and is read once.
       assert.equal(readCounts.get(SOUND_FILE_ID), 1);
 
       // Skip mode runs through the lines already read, faster than pictures
@@ -387,7 +443,7 @@ try {
       }
       await assertPlayerRunning();
       console.log(
-        `${name}: preload, fast taps, freeing pictures, and skip mode passed`,
+        `${name}: preload, fast taps, freeing pictures and voices, and skip mode passed`,
       );
     } finally {
       await browser.close();

@@ -717,6 +717,7 @@ describe("constructProjectData", () => {
             name: "Line Voice",
             sceneId: "scene-1",
             fileId: "file-voice-1",
+            duration: 2.5,
           },
         },
         [{ id: "voice-1" }],
@@ -761,6 +762,7 @@ describe("constructProjectData", () => {
         "voice-1": {
           fileId: "file-voice-1",
           fileType: "audio/ogg",
+          duration: 2.5,
         },
       },
     });
@@ -1795,6 +1797,44 @@ describe("constructProjectData", () => {
         strokeWidth: 4,
       }),
     );
+  });
+
+  it("gives the player the length of each sound", () => {
+    const repositoryState = createExportRepositoryState({
+      files: createTreeCollection(
+        {
+          "file-music": {
+            id: "file-music",
+            type: "file",
+            mimeType: "audio/mpeg",
+            size: 4_000_000,
+          },
+        },
+        [{ id: "file-music" }],
+      ),
+      sounds: createTreeCollection(
+        {
+          "sound-1": {
+            id: "sound-1",
+            type: "sound",
+            name: "Music",
+            fileId: "file-music",
+            duration: 245.5,
+            waveformDataFileId: "file-music-waveform",
+          },
+        },
+        [{ id: "sound-1" }],
+      ),
+    });
+
+    expect(constructProjectData(repositoryState).resources.sounds).toEqual({
+      "sound-1": {
+        fileId: "file-music",
+        fileType: "audio/mpeg",
+        fileSize: 4_000_000,
+        duration: 245.5,
+      },
+    });
   });
 
   it("keeps sound resources referenced by text reveal sound", () => {
