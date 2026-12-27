@@ -1,7 +1,11 @@
 import { produce } from "immer";
 import { describe, expect, it, vi } from "vitest";
 import {
+  handleAppVersionMenuClickItem,
   handleBeforeMount,
+  handleDropdownMenuClickItem,
+  handleImportSourceMenuClickItem,
+  handleMobileActionMenuClickItem,
   handleNewsButtonClick,
   handleNewsCardOpenPost,
   handleNewsDialogClose,
@@ -18,7 +22,7 @@ import { EN_I18N } from "../support/i18n.js";
 import { renderViewYaml } from "../support/renderView.js";
 
 // The Projects page on its real store, with the real news behind it.
-const openProjects = async ({ hasBody = true } = {}) => {
+const openProjects = async ({ hasBody = true, platform = "web" } = {}) => {
   let state = projectsStore.createInitialState();
   const store = new Proxy(
     {},
@@ -49,13 +53,14 @@ const openProjects = async ({ hasBody = true } = {}) => {
     ]),
   });
   const deps = {
+    props: {},
     store,
     subject,
     i18n: EN_I18N,
     render: vi.fn(),
     appService: {
       ...news,
-      getPlatform: () => "web",
+      getPlatform: () => platform,
       getAppVersion: () => "1.0.0",
       getCachedProjects: () => [],
       getTheme: () => "dark",
@@ -80,6 +85,8 @@ const openProjects = async ({ hasBody = true } = {}) => {
       }),
   };
 };
+
+const menuItem = (value) => ({ _event: { detail: { item: { value } } } });
 
 describe("news on Projects", () => {
   it("opens on the list from the bell, and closes", async () => {
@@ -145,6 +152,84 @@ describe("news on Projects", () => {
 
     failOpening(new Error("The project is gone"));
     await opening;
+    expect(store.selectIsBusy()).toBe(false);
+    await vi.waitFor(() =>
+      expect(deps.appService.showFormDialog).toHaveBeenCalledTimes(1),
+    );
+    cleanup();
+  });
+
+  it("holds the big announcement while help is open over it", async () => {
+    const { cleanup, deps, news } = await openProjects();
+    deps.props.isHelpOpen = true;
+    await news.refreshNews();
+    await settle();
+    expect(deps.appService.showFormDialog).not.toHaveBeenCalled();
+
+    deps.props.isHelpOpen = false;
+    await vi.waitFor(() =>
+      expect(deps.appService.showFormDialog).toHaveBeenCalledTimes(1),
+    );
+    cleanup();
+  });
+
+  // Each waits for something outside the page, with no dialog of it open.
+  it.each([
+    [
+      "a folder is picked to import",
+      "openFolderPicker",
+      (deps) =>
+        handleImportSourceMenuClickItem(deps, menuItem("import-folder")),
+    ],
+    [
+      "a folder is picked to import, on a phone",
+      "openFolderPicker",
+      (deps) =>
+        handleMobileActionMenuClickItem(deps, menuItem("import-folder")),
+    ],
+    [
+      "a place is picked to export to",
+      "saveFilePicker",
+      (deps) => {
+        deps.store.openDropdownMenu({
+          x: 0,
+          y: 0,
+          scope: "local",
+          projectId: "project-1",
+          items: [],
+        });
+        return handleDropdownMenuClickItem(deps, menuItem("export"));
+      },
+    ],
+    [
+      "updates are looked for",
+      "checkForUpdates",
+      (deps) => handleAppVersionMenuClickItem(deps, menuItem("check-update")),
+    ],
+  ])("holds the big announcement while %s", async (_name, waitsFor, start) => {
+    const { cleanup, deps, news, store } = await openProjects({
+      platform: "tauri",
+    });
+    let fail;
+    const wait = vi.fn(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error("It failed"));
+        }),
+    );
+    deps.appService[waitsFor] = wait;
+    deps.appService.getUpdatesEnabled = () => true;
+    deps.projectService = { [waitsFor]: wait };
+    deps.updaterService = { isSupported: () => true, [waitsFor]: wait };
+
+    const task = start(deps).catch(() => {});
+    await news.refreshNews();
+    await settle();
+    expect(wait).toHaveBeenCalledTimes(1);
+    expect(deps.appService.showFormDialog).not.toHaveBeenCalled();
+
+    fail();
+    await task;
     expect(store.selectIsBusy()).toBe(false);
     await vi.waitFor(() =>
       expect(deps.appService.showFormDialog).toHaveBeenCalledTimes(1),

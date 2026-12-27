@@ -407,6 +407,8 @@ export const selectViewData = ({ state, i18n = {} }) => {
       currentRoutePattern !== "/project-folder-setup",
     currentRoutePattern,
     helpVideo: findTutorialVideo(state.helpVideoId),
+    isHelpOpen:
+      state.isChatSupportDialogOpen || state.helpVideoId !== undefined,
     showSidebar,
     showMobileTabBar,
     mountMobileTabBar,

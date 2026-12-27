@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import defaultCapability from "../../src-tauri/capabilities/default.json";
 import {
   findPromotedPost,
   getNewsLinkSite,
@@ -273,6 +274,35 @@ describe("the app and its links", () => {
     for (const name of ["ios", "android", "web"]) {
       expect(getNewsPlatform({ platform: name })).toBe(name);
     }
+  });
+
+  // The desktop app opens only addresses its opener permission matches. A post
+  // can link to any site, such as a creator's shop.
+  it("lets the desktop app open every link a post can have", () => {
+    const { allow } = defaultCapability.permissions.find(
+      ({ identifier }) => identifier === "opener:allow-open-url",
+    );
+    const prefixes = allow
+      .filter(({ url }) => url.indexOf("*") === url.length - 1)
+      .map(({ url }) => url.slice(0, -1));
+    const canOpen = (url) => prefixes.some((prefix) => url.startsWith(prefix));
+    const addresses = [
+      "https://shop.example",
+      "https://creator.shop.example/items/1?from=news#details",
+      "http://shop.example/items/1",
+      "file:///home/someone/notes.txt",
+      "javascript:alert(1)",
+    ];
+    const links = detail(
+      addresses.map((url) => ({
+        type: "LINK",
+        text: "Shop",
+        target: { type: "URL", url },
+      })),
+    ).blocks.map(({ target }) => target.url);
+
+    expect(links).toEqual(addresses.slice(0, 2));
+    expect(addresses.filter(canOpen)).toEqual(links);
   });
 
   it("names a link's site without www", () => {

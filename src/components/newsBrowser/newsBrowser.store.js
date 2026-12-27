@@ -97,8 +97,13 @@ export const setPostDetail = ({ state }, { postId, detail } = {}) => {
 };
 
 export const setPostFailure = ({ state }, { postId, failure } = {}) => {
-  delete state.details[postId];
-  state.failures[postId] = failure;
+  if (failure === "gone") {
+    delete state.details[postId];
+  }
+  // A post that was loaded before stays readable without a connection.
+  if (!state.details[postId]) {
+    state.failures[postId] = failure;
+  }
 };
 
 export const openVideoPlayer = ({ state }, { videoId, title } = {}) => {

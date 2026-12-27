@@ -117,6 +117,18 @@ const loadCloudProjects = async ({
   store.setCloudProjects({ projects: mappedCloudProjects });
 };
 
+// Keeps the page busy while `run` does what the user started. It may wait for a
+// system file picker, or end in an alert, with no dialog of the page open. A
+// big announcement that opened then would be closed unread by that alert.
+const runTask = async ({ store }, run) => {
+  store.startTask();
+  try {
+    return await run();
+  } finally {
+    store.endTask();
+  }
+};
+
 export const handleAfterMount = async (deps) => {
   const { appService, apiService, store, render, locale } = deps;
   // Taken while the page mounts: the app drops a pick no page has taken by then.
@@ -167,10 +179,12 @@ export const handleAfterMount = async (deps) => {
   }
   await cloudProjectsPromise;
   render();
-  if (interruptedImportPick) {
-    await resumeProjectImport(deps, interruptedImportPick);
-  }
-  await reconnectProjectFolder(deps);
+  await runTask(deps, async () => {
+    if (interruptedImportPick) {
+      await resumeProjectImport(deps, interruptedImportPick);
+    }
+    await reconnectProjectFolder(deps);
+  });
 };
 
 const openNews = ({ store, render }, { postId } = {}) => {
@@ -193,7 +207,7 @@ export const handleNewsDialogClose = ({ store, render }) => {
 };
 
 export const handleBeforeMount = (deps) => {
-  const { appService, store, uiConfig } = deps;
+  const { appService, props, store, uiConfig } = deps;
   store.setUiConfig({ uiConfig });
   store.setCurrentTheme({
     theme: appService.getTheme(),
@@ -205,7 +219,7 @@ export const handleBeforeMount = (deps) => {
   }
 
   return mountNewsAnnouncement(deps, {
-    isBusy: () => store.selectIsBusy(),
+    isBusy: () => props.isHelpOpen === true || store.selectIsBusy(),
     openPost: ({ postId }) =>
       openNewsPost(
         { appService, openReader: (options) => openNews(deps, options) },
@@ -456,7 +470,7 @@ const createProjectFromValues = async (deps, values = {}) => {
 
 export const handleCreateButtonClick = async (deps) => {
   const { store, render } = deps;
-  if (!(await ensureProjectFolder(deps))) return;
+  if (!(await runTask(deps, () => ensureProjectFolder(deps)))) return;
   store.openCreateDialog();
   render();
 };
@@ -716,7 +730,7 @@ export const handleImportSourceMenuClickItem = async (deps, payload) => {
   store.closeImportSourceMenu();
   render();
 
-  await runImportMenuAction(deps, item.value);
+  await runTask(deps, () => runImportMenuAction(deps, item.value));
 };
 
 export const handleUrlImportDialogClose = (deps) => {
@@ -891,14 +905,14 @@ export const handleMobileActionMenuClickItem = async (deps, payload) => {
 
   if (item.value === "create-project") {
     render();
-    if (!(await ensureProjectFolder(deps))) return;
+    if (!(await runTask(deps, () => ensureProjectFolder(deps)))) return;
     store.openCreateDialog();
     render();
     return;
   }
 
   render();
-  await runImportMenuAction(deps, item.value);
+  await runTask(deps, () => runImportMenuAction(deps, item.value));
 };
 
 export const handleAppVersionClick = (deps, payload) => {
@@ -991,7 +1005,9 @@ export const handleAppVersionMenuClickItem = async (deps, payload) => {
     resolveUpdatesEnabled(deps) &&
     updaterService
   ) {
-    await updaterService.checkForUpdates(false, { copy: i18n?.appPage ?? {} });
+    await runTask(deps, () =>
+      updaterService.checkForUpdates(false, { copy: i18n?.appPage ?? {} }),
+    );
   }
 };
 
@@ -1555,13 +1571,15 @@ export const handleDropdownMenuClickItem = async (deps, payload) => {
       .find((projectItem) => projectItem?.id === projectId);
     store.closeDropdownMenu();
     render();
-    await exportProjectSource({
-      appService,
-      projectService,
-      i18n,
-      projectId,
-      projectName: project?.name,
-    });
+    await runTask(deps, () =>
+      exportProjectSource({
+        appService,
+        projectService,
+        i18n,
+        projectId,
+        projectName: project?.name,
+      }),
+    );
     return;
   }
 

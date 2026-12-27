@@ -47,6 +47,9 @@ export const createInitialState = () => ({
   isProjectsLoading: true,
   // While a chosen project is checked, just before the page leaves for it.
   isOpeningProject: false,
+  // How many things the user started are running, such as an import whose
+  // system file picker is open.
+  runningTaskCount: 0,
   projects: [],
   cloudProjects: [],
   platform: "tauri",
@@ -234,9 +237,19 @@ export const setOpeningProject = ({ state }, { isOpening } = {}) => {
   state.isOpeningProject = isOpening;
 };
 
-// Whether the page shows a dialog or menu, or is about to leave for a project.
+export const startTask = ({ state }) => {
+  state.runningTaskCount += 1;
+};
+
+export const endTask = ({ state }) => {
+  state.runningTaskCount -= 1;
+};
+
+// Whether the page shows a dialog or menu, does what the user started, or is
+// about to leave for a project.
 export const selectIsBusy = ({ state }) =>
   state.isOpeningProject ||
+  state.runningTaskCount > 0 ||
   Object.values(state).some((value) => value?.isOpen === true);
 
 export const setUiConfig = ({ state }, { uiConfig } = {}) => {

@@ -101,6 +101,32 @@ describe("the feed", () => {
     expect(newsClient.getFeed).toHaveBeenCalledTimes(2);
   });
 
+  it("tries again soon when it could not refresh at the start", async () => {
+    const feed = createFeed([createAnnouncement("important")]);
+    const first = await createNews({ feed });
+    await first.news.refreshNews();
+
+    // Started again minutes later, before the connection is back.
+    const clock = { now: NOW + 5 * 60 * 1000 };
+    const second = await createNews({ db: first.db, feed, clock });
+    second.server.error = offline();
+    vi.useFakeTimers();
+    second.news.startNews();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(second.news.hasNewsAnnouncement()).toBe(false);
+
+    second.server.error = undefined;
+    clock.now += HOUR_MS / 6;
+    await vi.advanceTimersByTimeAsync(HOUR_MS / 6);
+    expect(second.news.hasNewsAnnouncement()).toBe(true);
+    expect(second.newsClient.getFeed).toHaveBeenCalledTimes(2);
+
+    // Then it is every two hours again.
+    clock.now += HOUR_MS;
+    await vi.advanceTimersByTimeAsync(HOUR_MS);
+    expect(second.newsClient.getFeed).toHaveBeenCalledTimes(2);
+  });
+
   it("skips a refresh of news younger than asked", async () => {
     const { clock, news, newsClient } = await createNews();
     await news.refreshNews();

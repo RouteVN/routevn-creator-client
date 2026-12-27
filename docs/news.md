@@ -11,9 +11,9 @@ and announcements. There are no push notifications and no unread marks.
   card. Closing it is for good; an older card that still runs takes its place.
 - **A big announcement** opens as a dialog over Projects. It shows once,
   however it is closed, and at most one shows per launch. It waits until
-  nothing else is open and no project is being opened. Only news refreshed
-  since the launch, in the app's language, can bring one, so an announcement
-  that was taken down never shows.
+  nothing else is open and no project is being opened, imported or exported.
+  Only news refreshed since the launch, in the app's language, can bring one,
+  so an announcement that was taken down never shows.
 
 A post opens in the app, drawn from its blocks. A post without a body opens
 its page on the web in the browser instead. The tag filter keeps posts with
@@ -21,7 +21,9 @@ any of the chosen tags, and resets when News closes.
 
 Links are never inside text. Each is a row under its paragraph that says where
 it goes: the site it opens in the browser, or RouteVN News for another post,
-which opens in the app. Back returns through the posts opened this way.
+which opens in the app. Back returns through the posts opened this way. A post
+can link to any HTTPS address, so the desktop app's opener permission allows
+them all.
 
 ## API calls
 
@@ -54,8 +56,8 @@ The last feed and the last 10 opened posts are saved in the global app DB
 (`newsFeedCache` and `newsPostCache`), so News opens at once and works offline.
 The app refreshes behind it at launch, when the news is 2 hours old, when News
 opens and the news is older than 5 minutes, and when the app's language
-changes. A failed refresh keeps the saved news; without any, News offers to
-try again.
+changes. A failed refresh keeps the saved news and is tried again within 10
+minutes; without any, News offers to try again.
 
 Closed cards and seen announcements are kept in `userConfig` (see the
 [persisted key catalog](platform/07-persisted-key-catalog.md)). They stay on

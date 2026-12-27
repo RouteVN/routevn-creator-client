@@ -131,6 +131,8 @@ const createDeps = ({
       setCloudProjects: vi.fn(),
       selectShowCloudProjects: vi.fn(() => false),
       setOpeningProject: vi.fn(),
+      startTask: vi.fn(),
+      endTask: vi.fn(),
       selectProjects: vi.fn(() => [
         {
           id: "project-1",

@@ -355,6 +355,38 @@ describe("a post", () => {
     expect(list.$("[role=alert]")).toBeNull();
   });
 
+  it("stays readable without a connection once it was opened", async () => {
+    // An older post than the feed's, which the app does not save.
+    const older = { type: "POST", postId: "older" };
+    const { news } = await start({
+      bodies: { one: [{ type: "LINK", text: "Older post", target: older }] },
+    });
+    let failureCode;
+    appService.getNewsPost = async ({ postId }) => {
+      if (postId !== "older") return news.getNewsPost({ postId });
+      if (failureCode) {
+        throw Object.assign(new Error("No post"), { code: failureCode });
+      }
+      return { post: createPost("older"), blocks: text("Older text") };
+    };
+    const list = await openBrowser();
+    await list.click("#newsItem0");
+    await list.click(".link");
+    expect(list.$("article .paragraph").textContent).toContain("Older text");
+
+    failureCode = "news_unavailable";
+    await list.click("#backButton");
+    await list.click(".link");
+    expect(list.$("article .paragraph").textContent).toContain("Older text");
+    expect(list.$("[role=alert]")).toBeNull();
+
+    failureCode = "news_post_not_found";
+    await list.click("#backButton");
+    await list.click(".link");
+    expect(list.$("article .paragraph")).toBeNull();
+    expect(list.$("[role=alert]").textContent).toContain("no longer available");
+  });
+
   it("says when it was taken down", async () => {
     const { server } = await start();
     const list = await openBrowser();

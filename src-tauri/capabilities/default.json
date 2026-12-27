@@ -52,6 +52,9 @@
       "identifier": "opener:allow-open-url",
       "allow": [
         {
+          "url": "https://*"
+        },
+        {
           "url": "https://routevn.com/*"
         },
         {

@@ -151,8 +151,10 @@ export const createNewsService = ({
 
   const refreshNews = ({ maxAgeMs = 0 } = {}) => {
     if (refreshing) return refreshing;
+    // After a failure, the saved news can be recent while nothing was loaded
+    // since the launch, so its age says nothing.
     const age = now() - refreshedAt;
-    if (isForSource(feedSource) && age >= 0 && age < maxAgeMs) {
+    if (!failed && isForSource(feedSource) && age >= 0 && age < maxAgeMs) {
       return Promise.resolve();
     }
     refreshing = refresh().finally(() => {
