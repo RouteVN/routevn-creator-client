@@ -313,6 +313,7 @@ describe("app route transitions", () => {
       getPayload: vi.fn(() => ({ p: "project-1" })),
       getUserConfig: vi.fn(() => undefined),
       setAppCopyProvider: vi.fn(),
+      startNews: vi.fn(),
       showAlertWhenIdle: vi.fn(),
       discardInterruptedPick,
     });
@@ -396,6 +397,7 @@ describe("app route transitions", () => {
       getUserConfig: vi.fn(() => undefined),
       getPlatform: vi.fn(() => "tauri"),
       setAppCopyProvider: vi.fn(),
+      startNews: vi.fn(),
       setDiscordPresenceDetails: vi.fn(async () => {}),
       showToast: vi.fn(),
     };
@@ -456,13 +458,19 @@ describe("app route transitions", () => {
       getUserConfig: vi.fn((key) => (key === "app.locale" ? "ru" : undefined)),
       getPlatform: vi.fn(() => "web"),
       setAppCopyProvider: vi.fn(),
+      startNews: vi.fn(),
       setUserConfig: vi.fn(),
     };
     let currentLocale = "en";
+    let finishLoading;
+    const loaded = new Promise((resolve) => {
+      finishLoading = resolve;
+    });
     const locale = {
       available: vi.fn(() => ["en", "ru"]),
       current: vi.fn(() => currentLocale),
       set: vi.fn(async (nextLocale) => {
+        await loaded;
         currentLocale = nextLocale;
       }),
       subscribe: vi.fn(() => () => {}),
@@ -482,7 +490,12 @@ describe("app route transitions", () => {
 
     const cleanup = handleBeforeMount(deps);
     await vi.waitFor(() => expect(locale.set).toHaveBeenCalledWith("ru"));
+    // An announcement shows once, so the news waits for the language.
+    expect(appService.startNews).not.toHaveBeenCalled();
+    finishLoading();
+    await vi.waitFor(() => expect(appService.startNews).toHaveBeenCalledOnce());
 
+    expect(currentLocale).toBe("ru");
     expect(appService.setUserConfig).not.toHaveBeenCalled();
     cleanup();
     dom.window.close();
@@ -503,6 +516,7 @@ describe("app route transitions", () => {
       getUserConfig: vi.fn(() => undefined),
       getPlatform: vi.fn(() => "web"),
       setAppCopyProvider: vi.fn(),
+      startNews: vi.fn(),
       setFormValidationMessages: vi.fn(),
       setUiMessages: vi.fn(),
     };
@@ -562,6 +576,7 @@ describe("app route transitions", () => {
       getUserConfig: vi.fn(() => undefined),
       getPlatform: vi.fn(() => "tauri"),
       setAppCopyProvider: vi.fn(),
+      startNews: vi.fn(),
       setDiscordPresenceDetails: vi.fn(async () => {}),
     };
     const deps = {
@@ -1235,6 +1250,7 @@ describe("app route transitions", () => {
         currentPayload = { ...payload };
       }),
       setAppCopyProvider: vi.fn(),
+      startNews: vi.fn(),
     };
     const store = {
       closeMobileSheet: vi.fn(),
@@ -1311,7 +1327,7 @@ const createDeps = ({
     getLinuxAppImageDesktopIntegrationStatus: vi.fn(async () => status),
     installLinuxAppImageDesktopIntegration: vi.fn(async () => installStatus),
     showAlert: vi.fn(async () => {}),
-    showDialog: vi.fn(async () => shouldInstall),
+    showDialogWhenIdle: vi.fn(async () => shouldInstall),
     showToast: vi.fn(),
     restartLinuxAppImageFromDesktopIntegration,
   };
@@ -1348,6 +1364,7 @@ const createNavigationShortcutHarness = () => {
     isInputFocused: vi.fn(() => true),
     navigate: vi.fn(),
     setAppCopyProvider: vi.fn(),
+    startNews: vi.fn(),
   };
   const deps = {
     appService,
@@ -1533,7 +1550,9 @@ describe("app Linux AppImage desktop integration", () => {
 
     const result = await maybePromptLinuxAppImageDesktopIntegration(deps);
 
-    expect(deps.appService.showDialog).toHaveBeenCalledWith({
+    // Shown once nothing else is open, such as an announcement.
+    const [getOptions] = deps.appService.showDialogWhenIdle.mock.calls[0];
+    expect(getOptions()).toEqual({
       title: "Add app?",
       message: "Install launcher?",
       confirmText: "Add to Applications",
@@ -1554,7 +1573,7 @@ describe("app Linux AppImage desktop integration", () => {
 
     const result = await maybePromptLinuxAppImageDesktopIntegration(deps);
 
-    expect(deps.appService.showDialog).toHaveBeenCalled();
+    expect(deps.appService.showDialogWhenIdle).toHaveBeenCalled();
     expect(
       deps.appService.installLinuxAppImageDesktopIntegration,
     ).not.toHaveBeenCalled();
@@ -1610,7 +1629,7 @@ describe("app Linux AppImage desktop integration", () => {
     expect(
       deps.appService.getLinuxAppImageDesktopIntegrationStatus,
     ).not.toHaveBeenCalled();
-    expect(deps.appService.showDialog).not.toHaveBeenCalled();
+    expect(deps.appService.showDialogWhenIdle).not.toHaveBeenCalled();
     expect(result).toEqual({ skipAutomaticUpdateChecks: false });
   });
 
@@ -1623,7 +1642,7 @@ describe("app Linux AppImage desktop integration", () => {
     expect(
       deps.appService.getLinuxAppImageDesktopIntegrationStatus,
     ).not.toHaveBeenCalled();
-    expect(deps.appService.showDialog).not.toHaveBeenCalled();
+    expect(deps.appService.showDialogWhenIdle).not.toHaveBeenCalled();
     expect(result).toEqual({ skipAutomaticUpdateChecks: false });
   });
 
@@ -1641,7 +1660,7 @@ describe("app Linux AppImage desktop integration", () => {
 
     const result = await maybePromptLinuxAppImageDesktopIntegration(deps);
 
-    expect(deps.appService.showDialog).not.toHaveBeenCalled();
+    expect(deps.appService.showDialogWhenIdle).not.toHaveBeenCalled();
     expect(result).toEqual({ skipAutomaticUpdateChecks: true });
   });
 });

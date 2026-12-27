@@ -1,0 +1,4 @@
+componentName: rvn-news
+propsSchema:
+  type: object
+  properties: {}

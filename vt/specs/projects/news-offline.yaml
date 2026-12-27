@@ -1,0 +1,39 @@
+---
+title: News Offline
+description: RouteVN News that can't load says so, and trying again shows the posts.
+url: /projects?vt-news=offline
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1280
+  height: 800
+steps:
+  - action: waitFor
+    selector: "#newsButton"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#newsButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser #listRetryButton"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "rvn-news-browser #listRetryButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "rvn-news-browser #newsItem0"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 300
+  - action: screenshot
+---

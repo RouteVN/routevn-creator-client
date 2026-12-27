@@ -1,4 +1,7 @@
 componentName: rvn-projects
 propsSchema:
   type: object
-  properties: {}
+  properties:
+    isHelpOpen:
+      type: boolean
+      description: Whether a help video or Chat Support is open over the page

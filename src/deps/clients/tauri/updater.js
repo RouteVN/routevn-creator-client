@@ -158,19 +158,22 @@ const createUpdater = ({ globalUI, keyValueStore, getLocaleUsage }) => {
           };
 
           if (globalUI) {
-            const shouldUpdate = await globalUI.showConfirm({
-              message: formatUpdaterCopy(
-                copy.updateAvailableMessage ??
-                  "Update {version} is available!\n\nRelease notes:\n{releaseNotes}",
-                {
-                  version: update.version,
-                  releaseNotes: update.body ?? "",
-                },
-              ),
-              title: copy.updateAvailableTitle ?? "Update Available",
-              confirmText: copy.updateNowButton ?? "Update Now",
-              cancelText: copy.laterButton ?? "Later",
-            });
+            // A dialog closes the one that is open, such as an announcement.
+            const shouldUpdate = await globalUI.runWhenIdle(() =>
+              globalUI.showConfirm({
+                message: formatUpdaterCopy(
+                  copy.updateAvailableMessage ??
+                    "Update {version} is available!\n\nRelease notes:\n{releaseNotes}",
+                  {
+                    version: update.version,
+                    releaseNotes: update.body ?? "",
+                  },
+                ),
+                title: copy.updateAvailableTitle ?? "Update Available",
+                confirmText: copy.updateNowButton ?? "Update Now",
+                cancelText: copy.laterButton ?? "Later",
+              }),
+            );
 
             if (shouldUpdate) {
               await downloadAndInstall(update, copy);

@@ -1,0 +1,8 @@
+template:
+  - 'rtgl-view d=h w=f h=f style="min-width: 0; min-height: 0;"':
+      - $if showExplorerPanel:
+          - rvn-resizable-panel#resourceTypesPanel w=300 min-w=200 max-w=500 resize-side="right":
+              - rtgl-view slot="content" w=f h=f:
+                  - rvn-resource-types :resourceCategory=${resourceCategory} :selectedResourceId=${selectedResourceId}: null
+      - 'rtgl-view w=1fg h=f style="min-width: 0; min-height: 0;"':
+          - rvn-news-browser surface=page: null

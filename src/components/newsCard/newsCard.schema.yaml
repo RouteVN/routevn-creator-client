@@ -1,0 +1,10 @@
+componentName: rvn-news-card
+propsSchema:
+  type: object
+  properties: {}
+events:
+  open-post:
+    type: object
+    properties:
+      postId:
+        type: string

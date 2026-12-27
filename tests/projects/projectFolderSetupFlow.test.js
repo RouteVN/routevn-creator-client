@@ -37,6 +37,8 @@ const createDeps = ({ platform = "ios", configured = false, reason } = {}) => {
     showToast: vi.fn(),
   };
   const store = {
+    startTask: vi.fn(),
+    endTask: vi.fn(),
     setProjects: vi.fn(),
     openCreateDialog: vi.fn(),
     closeMobileActionMenu: vi.fn(),

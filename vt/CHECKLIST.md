@@ -7,6 +7,7 @@ Current target: one broader spec per page, with responsive coverage folded into 
 
 - Projects page responsive states on wide, laptop, tablet, and mobile viewports in one spec.
 - Project overview page with edit submit coverage.
+- RouteVN News: the card on Projects, the list, the tag filter, a post, its link to another post, going back, and closing the card, on wide and phone layouts; the big announcement; and the list that can't load. In Settings, the News page on the wide layout and in Arabic on a phone.
 - About page route, the RouteVN visual novel cards with their menu on the wide layout and their dialog on phones, and the phone Community grid.
 - Appearance page route, theme cards, and theme switching coverage.
 - Versions page empty, create, macOS export signing choice, and edit coverage.

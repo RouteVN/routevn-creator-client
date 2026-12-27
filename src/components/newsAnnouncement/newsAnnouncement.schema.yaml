@@ -1,0 +1,7 @@
+componentName: rvn-news-announcement
+propsSchema:
+  type: object
+  properties:
+    post:
+      type: object
+      description: The news post whose announcement shows

@@ -8,9 +8,18 @@ import * as appStore from "../../src/pages/app/app.store.js";
 import tutorialVideos from "../../src/internal/tutorialVideos.json";
 import { findTutorialVideo } from "../../src/internal/tutorialVideos.js";
 import { EN_I18N, JA_I18N } from "../support/i18n.js";
-import { renderViewYaml } from "../support/renderView.js";
+import { renderViewTree, renderViewYaml } from "../support/renderView.js";
 
 const IMAGES_VIDEO_ID = tutorialVideos.pageVideos["/project/images"].desktop;
+
+const findElement = (node, tagName) => {
+  if (node?.sel?.split(/[#.]/)[0] === tagName) return node;
+  for (const child of node?.children ?? []) {
+    const found = findElement(child, tagName);
+    if (found) return found;
+  }
+  return undefined;
+};
 
 const createApp = ({
   route,
@@ -171,6 +180,25 @@ describe("help button menu", () => {
 
     handleChatSupportDialogClose(app.deps);
     expect(app.viewData().isChatSupportDialogOpen).toBe(false);
+  });
+
+  it.each([
+    ["chat", handleChatSupportDialogClose],
+    ["video", handleHelpVideoClose],
+  ])("tells Projects while help is open: %s", async (menuKey, close) => {
+    const app = createApp({ route: "/projects", menuKey });
+    const projectsProps = () =>
+      findElement(
+        renderViewTree("src/pages/app/app.view.yaml", app.viewData()),
+        "rvn-projects",
+      ).data.props;
+    expect(projectsProps()).toEqual({ isHelpOpen: false });
+
+    await app.click();
+    expect(projectsProps()).toEqual({ isHelpOpen: true });
+
+    close(app.deps);
+    expect(projectsProps()).toEqual({ isHelpOpen: false });
   });
 
   it("closes the help video and Chat Support when the page changes", async () => {

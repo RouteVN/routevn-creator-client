@@ -1,0 +1,478 @@
+refs:
+  root: {}
+  listScroll: {}
+  postScroll: {}
+  article: {}
+  backButton:
+    eventListeners:
+      click:
+        handler: handleBackClick
+  filterButton:
+    eventListeners:
+      click:
+        handler: handleFilterClick
+  closeButton:
+    eventListeners:
+      click:
+        handler: handleCloseClick
+  filterPopover:
+    eventListeners:
+      close:
+        handler: handleFilterClose
+  filterOption*:
+    eventListeners:
+      click:
+        handler: handleFilterOptionClick
+  clearFilterButton:
+    eventListeners:
+      click:
+        handler: handleClearFilterClick
+  listRetryButton:
+    eventListeners:
+      click:
+        handler: handleRetryClick
+  newsItem*:
+    eventListeners:
+      click:
+        handler: handlePostClick
+  newsCover*:
+    eventListeners:
+      error:
+        handler: handleCoverError
+  postRetryButton:
+    eventListeners:
+      click:
+        handler: handlePostRetryClick
+  openInBrowserButton:
+    eventListeners:
+      click:
+        handler: handleOpenInBrowserClick
+  newsLink*:
+    eventListeners:
+      click:
+        handler: handleLinkClick
+  newsVideo*:
+    eventListeners:
+      click:
+        handler: handleVideoClick
+  videoPlayer:
+    eventListeners:
+      close:
+        handler: handleVideoPlayerClose
+styles:
+  "#root":
+    --news-gutter: var(--spacing-md)
+    display: flex
+    flex-direction: column
+    width: 100%
+    height: 100%
+    min-width: "0"
+    min-height: "0"
+  # Points toward the inline start.
+  "#backButton:dir(rtl)":
+    transform: scaleX(-1)
+  button:
+    font: inherit
+    color: inherit
+    text-align: start
+    cursor: pointer
+    touch-action: manipulation
+  "button:focus-visible":
+    outline: 2px solid var(--ring)
+    outline-offset: 2px
+  img:
+    display: block
+    # Let the card own gestures, so a long press does not open the image.
+    pointer-events: none
+    user-select: none
+    "-webkit-user-select": none
+    "-webkit-touch-callout": none
+  .filterOptions:
+    display: flex
+    flex-wrap: wrap
+    gap: 8px
+    width: 100%
+  .filterOption:
+    padding: 6px 12px
+    border: 1px solid var(--border)
+    border-radius: var(--border-radius-md)
+    background: transparent
+    font-size: 14px
+    line-height: 20px
+  # A tap leaves its element hovered on a touch screen.
+  "@media (hover: hover)":
+    ".filterOption:hover, .item:hover, .link:hover":
+      border-color: var(--muted-foreground)
+  '.filterOption[aria-pressed="true"]':
+    border-color: var(--primary)
+    background: var(--primary)
+    color: var(--primary-foreground)
+  .meta:
+    display: flex
+    align-items: center
+    justify-content: space-between
+    gap: 8px
+    min-height: 20px
+    font-size: 12px
+    line-height: 16px
+    color: var(--muted-foreground)
+  .date:
+    flex-shrink: "0"
+  .tag:
+    min-width: "0"
+    box-sizing: border-box
+    padding: 2px 8px
+    border-radius: 6px
+    background: var(--muted)
+    font-weight: "500"
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+  # The list: cards under each other in columns where two fit, otherwise rows
+  # with the picture beside the title.
+  .listContent:
+    container-type: inline-size
+    flex-shrink: "0"
+    box-sizing: border-box
+    width: 100%
+    padding: 4px var(--news-gutter) 0
+  .items:
+    display: grid
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr))
+    gap: 16px
+  .item:
+    display: flex
+    flex-direction: column
+    gap: 10px
+    min-width: "0"
+    box-sizing: border-box
+    padding: 8px
+    border: 1px solid var(--border)
+    border-radius: 8px
+    background: var(--surface)
+  .cover:
+    flex-shrink: "0"
+    width: 100%
+    aspect-ratio: 40 / 21
+    border-radius: 4px
+    background: "#000"
+    object-fit: cover
+  .itemText:
+    display: flex
+    flex-direction: column
+    gap: 6px
+    min-width: "0"
+    padding: 0 4px 6px
+  .itemTitle:
+    display: -webkit-box
+    "-webkit-box-orient": vertical
+    "-webkit-line-clamp": "3"
+    overflow: hidden
+    overflow-wrap: anywhere
+    font-size: 18px
+    line-height: 24px
+    font-weight: "600"
+  .message:
+    display: flex
+    flex-direction: column
+    align-items: center
+    gap: var(--spacing-md)
+    box-sizing: border-box
+    width: 100%
+    padding: 48px var(--spacing-lg)
+    color: var(--muted-foreground)
+    text-align: center
+  # A post.
+  .articleContent:
+    container-type: inline-size
+    flex-shrink: "0"
+    box-sizing: border-box
+    width: 100%
+    max-width: calc(640px + 2 * var(--news-gutter))
+    margin: 0 auto
+    padding: 12px max(var(--news-gutter), 16px) 0
+  article:
+    # Holds the focus while a post is open, for the keys that scroll it.
+    outline: none
+    display: flex
+    flex-direction: column
+    gap: 16px
+    line-height: 26px
+    overflow-wrap: anywhere
+  .articleHeading:
+    display: flex
+    flex-direction: column
+    gap: 8px
+  .articleTitle:
+    margin: "0"
+    font-size: 28px
+    line-height: 36px
+    font-weight: "600"
+  .heading2, .heading3:
+    margin: 16px 0 0
+    font-size: 20px
+    line-height: 28px
+    font-weight: "600"
+  .heading3:
+    margin-top: 8px
+    font-size: 16px
+    line-height: 24px
+  .paragraph, .quote, .code, .list:
+    margin: "0"
+    # A line break in a post stays.
+    white-space: pre-line
+    user-select: text
+    "-webkit-user-select": text
+  .quote:
+    padding-inline-start: 16px
+    border-inline-start: 3px solid var(--border)
+    color: var(--muted-foreground)
+  .code:
+    padding: 12px 16px
+    border-radius: var(--border-radius-md)
+    background: var(--muted)
+    font-family: monospace
+    font-size: 14px
+    line-height: 20px
+    white-space: pre-wrap
+  .list:
+    display: flex
+    flex-direction: column
+    gap: 8px
+    padding: "0"
+    padding-inline-start: 24px
+  .bold:
+    font-weight: "600"
+  .italic:
+    font-style: italic
+  span.code:
+    padding: 2px 4px
+    border-radius: 4px
+  # Every picture keeps its shape while it loads, and an empty frame with its
+  # description when it can't.
+  .images:
+    display: flex
+    gap: 8px
+  ".images img, .video, .youtube img":
+    box-sizing: border-box
+    border: 1px solid var(--border)
+    border-radius: 4px
+    background: var(--muted)
+    color: var(--muted-foreground)
+    font-size: 12px
+    line-height: 16px
+  ".images img":
+    flex: var(--grow) 1 0
+    min-width: "0"
+    max-width: var(--width)
+    aspect-ratio: var(--ratio)
+    object-fit: cover
+  .video:
+    display: block
+    width: 100%
+    max-width: var(--width)
+    aspect-ratio: var(--ratio)
+  .caption:
+    margin-top: 4px
+    font-size: 12px
+    line-height: 16px
+    color: var(--muted-foreground)
+  .youtube:
+    display: flex
+    flex-direction: column
+    gap: 8px
+    width: 100%
+    padding: "0"
+    border: "0"
+    background: transparent
+    font-weight: "500"
+    line-height: 24px
+  .youtubePicture:
+    position: relative
+    display: block
+  ".youtube img":
+    width: 100%
+    aspect-ratio: 16 / 9
+    object-fit: cover
+  .youtubePlay:
+    position: absolute
+    inset: "0"
+    display: flex
+    align-items: center
+    justify-content: center
+  ".youtubePlay span":
+    display: flex
+    padding: 14px
+    border-radius: 50%
+    background: rgba(0, 0, 0, 0.7)
+    color: "#fff"
+  .links:
+    display: flex
+    flex-direction: column
+    gap: 8px
+  .link:
+    display: flex
+    align-items: center
+    justify-content: space-between
+    gap: 16px
+    width: 100%
+    min-height: 48px
+    box-sizing: border-box
+    padding: 8px 16px
+    border: 1px solid var(--border)
+    border-radius: 8px
+    background: var(--surface)
+    line-height: 24px
+  .linkText:
+    min-width: "0"
+  .linkDestination:
+    flex-shrink: "0"
+    max-width: 50%
+    font-size: 12px
+    line-height: 16px
+    color: var(--muted-foreground)
+  # Phones and other narrow spaces. Last, as it changes the styles above.
+  "@container (max-width: 575px)":
+    .items:
+      grid-template-columns: minmax(0, 1fr)
+      gap: 8px
+    .item:
+      flex-direction: row
+      align-items: center
+      gap: 12px
+    .cover:
+      width: 128px
+    .itemText:
+      flex: 1
+      gap: 4px
+      padding: "0"
+    .itemTitle:
+      font-size: 14px
+      line-height: 20px
+    .articleTitle:
+      font-size: 24px
+      line-height: 32px
+    # Wide pictures would be too small beside each other here.
+    .stackedImages:
+      flex-direction: column
+    ".stackedImages img":
+      flex: none
+      width: 100%
+template:
+  - 'div#root style="${gutterStyle}"':
+      - 'rtgl-view d=h w=f av=c g=sm bgc=bg style="flex-shrink: 0; box-sizing: border-box; ${headerStyle}"':
+          - $if article:
+              - 'rtgl-button#backButton sq v=gh pre=chevronLeft data-native-back=true aria-label="${backLabel}" title="${backLabel}" style="${iconButtonStyle}"': null
+          - 'rtgl-text s=${titleSize} w=1fg ellipsis style="min-width: 0;"': ${title}
+          - $if showFilterButton:
+              - 'rtgl-button#filterButton sq v=${filterButtonVariant} pre=filter aria-label="${filterLabel}" title="${filterLabel}" aria-haspopup=true': null
+          - $if showClose:
+              - 'rtgl-button#closeButton sq v=gh pre=x aria-label="${closeLabel}" title="${closeLabel}" style="${iconButtonStyle}"': null
+      - $if showInlineFilter:
+          - 'rtgl-view w=f g=sm ph=md pv=lg bwb=xs role=group aria-label="${filterLabel}" style="flex-shrink: 0; box-sizing: border-box;"':
+              - div.filterOptions:
+                  - $for option, i in filterOptions:
+                      - 'button#filterOption${i}.filterOption type=button data-tag-id=${option.id} aria-pressed=${option.isPressed}': ${option.name}
+              - rtgl-view d=h w=f ah=e:
+                  - rtgl-button#clearFilterButton v=se s=sm ?disabled=${clearDisabled}: ${clearLabel}
+      # The list stays in the page under an open post, where the reader left it.
+      - 'rtgl-view#listScroll w=f h=1fg sv sbv=touch style="min-height: 0; ${listDisplay}"':
+          - $if posts.length > 0:
+              - div.listContent:
+                  - div.items:
+                      - $for post, i in posts:
+                          - 'button#newsItem${i}.item type=button data-post-id=${post.id} key=${post.id}':
+                              - 'img#newsCover${i}.cover src=${post.coverUrl} alt="" data-post-id=${post.id} loading=lazy draggable=false': null
+                              - span.itemText:
+                                  - span.meta:
+                                      - span.date: ${post.date}
+                                      - $if post.tagName:
+                                          - span.tag: ${post.tagName}
+                                  - 'span.itemTitle lang=${post.language}':
+                                      - bdi: ${post.title}
+            $else:
+              - div.message role=status:
+                  - span: ${listMessage}
+                  - $if showListRetry:
+                      - rtgl-button#listRetryButton v=se: ${retryLabel}
+          - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null
+      - $if article:
+          - 'rtgl-view#postScroll w=f h=1fg sv sbv=touch style="min-height: 0;"':
+              - div.articleContent:
+                  - 'article#article tabindex=-1 lang=${article.language} dir=${article.direction}':
+                      - $if article.hasHeading:
+                          - div.articleHeading:
+                              - div.meta:
+                                  - span.date: ${article.date}
+                                  - $if article.tagName:
+                                      - span.tag: ${article.tagName}
+                              - h1.articleTitle: ${article.title}
+                      - $for block in article.blocks:
+                          - $if block.type == "PARAGRAPH":
+                              - p.paragraph:
+                                  - $for run in block.runs:
+                                      - 'span class="${run.className}"': ${run.text}
+                            $elif block.type == "HEADING" && block.level == 2:
+                              - h2.heading2: ${block.text}
+                            $elif block.type == "HEADING":
+                              - h3.heading3: ${block.text}
+                            $elif block.type == "LIST" && block.isNumbered:
+                              - ol.list:
+                                  - $for item in block.items:
+                                      - li:
+                                          - $for run in item.runs:
+                                              - 'span class="${run.className}"': ${run.text}
+                            $elif block.type == "LIST":
+                              - ul.list:
+                                  - $for item in block.items:
+                                      - li:
+                                          - $for run in item.runs:
+                                              - 'span class="${run.className}"': ${run.text}
+                            $elif block.type == "IMAGES":
+                              - 'div class="${block.className}"':
+                                  - $for image in block.images:
+                                      - 'img src=${image.url} alt="${image.alt}" title="" loading=lazy draggable=false style="${image.style}"': null
+                            $elif block.type == "LINKS":
+                              - div.links:
+                                  - $for link, i in block.links:
+                                      - 'button#newsLink${block.refKey}x${i}.link type=button data-post-id=${link.postId} data-url=${link.url}':
+                                          - span.linkText: ${link.text}
+                                          - span.linkDestination: ${link.destination}
+                            $elif block.type == "VIDEO":
+                              - div:
+                                  - 'video.video src=${block.url} poster=${block.posterUrl} controls=true playsinline=true preload=none style="${block.style}"': null
+                                  - $if block.caption:
+                                      - div.caption: ${block.caption}
+                            $elif block.type == "YOUTUBE":
+                              - 'button#newsVideo${block.refKey}.youtube type=button data-video-id=${block.videoId} data-title="${block.title}" aria-label="${block.playLabel}"':
+                                  - span.youtubePicture:
+                                      - 'img src=${block.thumbnailUrl} alt="" loading=lazy draggable=false': null
+                                      - span.youtubePlay aria-hidden=true:
+                                          - span:
+                                              - rtgl-svg svg=play wh=24: null
+                                  - span: ${block.title}
+                            $elif block.type == "QUOTE":
+                              - blockquote.quote:
+                                  - $for run in block.runs:
+                                      - 'span class="${run.className}"': ${run.text}
+                            $elif block.type == "CODE":
+                              - pre.code: ${block.text}
+                  - $if article.message || article.showOpenInBrowser:
+                      - 'div.message role=${article.messageRole}':
+                          - $if article.message:
+                              - span: ${article.message}
+                          - rtgl-view d=h g=sm wrap ah=c:
+                              - $if article.showRetry:
+                                  - rtgl-button#postRetryButton v=se: ${retryLabel}
+                              - $if article.showOpenInBrowser:
+                                  - rtgl-button#openInBrowserButton v=se: ${openInBrowserLabel}
+              - 'rtgl-view h=240 aria-hidden=true style="flex: 0 0 240px;"': null
+  - rtgl-popover#filterPopover ?open=${showFilterPopover} x=${filterX} y=${filterY} place=be content-w=320 content-g=md content-ph=md content-pv=md:
+      - $if showFilterPopover:
+          - 'div.filterOptions role=group aria-label="${filterLabel}"':
+              - $for option, i in filterOptions:
+                  - 'button#filterOption${i}.filterOption type=button data-tag-id=${option.id} aria-pressed=${option.isPressed}': ${option.name}
+          - rtgl-view d=h w=f ah=e:
+              - rtgl-button#clearFilterButton v=se s=sm ?disabled=${clearDisabled}: ${clearLabel}
+  - $if playingVideo:
+      - rvn-youtube-player#videoPlayer :youtubeId=${playingVideo.videoId} :title=${playingVideo.title}: null

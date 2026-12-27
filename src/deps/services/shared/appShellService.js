@@ -304,6 +304,12 @@ export const createAppShellService = ({
       return globalUI.showAlert(options);
     },
 
+    // Shows app UI that nothing the user did asked for, once no global dialog
+    // is open. showUI runs only then.
+    runWhenIdle(showUI) {
+      return globalUI.runWhenIdle(showUI);
+    },
+
     // An alert for a failure raised in the background. Showing an alert closes
     // any open global dialog, so wait until none is open.
     showAlertWhenIdle(options) {

@@ -56,7 +56,9 @@ describe("projects view", () => {
 
     expect(scrollContainerIndex).toBeGreaterThan(-1);
     expect(footerContainerIndex).toBeGreaterThan(scrollContainerIndex);
-    expect(projectsView).toContain("rtgl-view sm-w=f w=640 ph=md pv=lg ah=c");
+    expect(projectsView).toContain(
+      "rtgl-view.footer sm-w=f w=640 ph=md pv=lg ah=c",
+    );
     expect(projectsView).toContain("$if platform != 'web'");
     expect(projectsView).toContain("rtgl-view#appVersionButton");
     // The gear sits on the right, and a spacer as wide sits on the left, so
