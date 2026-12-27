@@ -318,6 +318,18 @@ async function openEditor(
       await this.commitText(correctedWord);
       await this.commitText(" ");
     },
+    // Android tells a keyboard about the caret only when its place changes. An
+    // invisible character in place of the deleted letter leaves it where it was,
+    // so the keyboard goes on from where it expected the caret. Returns where
+    // the keyboard takes the caret to be.
+    async deleteAndCount(action) {
+      const before = await this.readKeyboardOffset();
+      await this[action]();
+      const after = await this.readKeyboardOffset();
+      return after.line === before.line && after.offset === before.offset
+        ? before.offset - 1
+        : after.offset;
+    },
     // Edits that the keyboard sends without waiting for the page. A text with
     // `isComposing` is composed, another one is committed.
     async sendTogether(edits) {
@@ -1890,6 +1902,106 @@ const SCENARIOS = [
       };
     },
   })),
+  // The keyboard stays open only while the caret is in editable text.
+  ...[
+    {
+      name: "a variable at the line end",
+      line: [{ text: "Hi " }, VARIABLE],
+      text: "Hi ",
+    },
+    {
+      name: "a variable and the space before it",
+      line: [{ text: "Hi " }, VARIABLE],
+      presses: 2,
+      text: "Hi",
+    },
+    { name: "the only variable of a line", line: [VARIABLE], text: "" },
+    {
+      name: "one of two variables",
+      line: [VARIABLE, VARIABLE],
+      text: "playerName",
+    },
+    {
+      name: "a letter behind a variable at the line end",
+      line: [{ text: "Hi " }, VARIABLE, { text: "a" }],
+      text: "Hi playerName",
+    },
+    {
+      name: "the variable before typed text",
+      line: [{ text: "Hi " }, VARIABLE],
+      typed: "ab",
+      presses: 2,
+      text: "Hiab",
+      offset: 2,
+    },
+    {
+      name: "only the vowel mark of a Thai letter",
+      line: [VARIABLE, { text: "\u0e01\u0e34" }],
+      text: "playerName\u0e01",
+    },
+  ].map(({ name, line, typed = "", presses = 1, text, offset }) => ({
+    name: `the Backspace key deletes ${name}`,
+    agentName: "Android WebView",
+    lines: ["One", line, "Three"],
+    lineIndex: 1,
+    async run(editor) {
+      for (const letter of typed) {
+        await editor.commitText(letter);
+      }
+      for (let step = 0; step < typed.length; step += 1) {
+        await editor.page.keyboard.press("ArrowLeft");
+        await pause(editor.page);
+      }
+      for (let press = 0; press < presses; press += 1) {
+        await editor.backspace();
+      }
+      return {
+        lines: ["One", text, "Three"],
+        caret: { line: 1, offset: offset ?? text.length },
+      };
+    },
+  })),
+  ...["backspace", "deleteWithKeyboard"].flatMap((action) =>
+    [
+      {
+        name: "a letter behind a variable",
+        line: [{ text: "Hi " }, VARIABLE, { text: "a" }],
+        prefix: "Hi playerName",
+      },
+      {
+        name: "a variable behind text",
+        line: [{ text: "Hi " }, VARIABLE],
+        prefix: "Hi ",
+      },
+      {
+        name: "one of two variables",
+        line: [VARIABLE, VARIABLE],
+        prefix: "playerName",
+      },
+      { name: "the only variable of a line", line: [VARIABLE], prefix: "" },
+      {
+        name: "the empty line below a variable",
+        line: [{ text: "Hi " }, VARIABLE],
+        rest: [""],
+        prefix: "Hi playerName",
+      },
+    ].map(({ name, line, rest = [], prefix }) => ({
+      name: `keyboard deletes ${name}, then corrects a word (${action})`,
+      agentName: "Android WebView",
+      lines: ["One", line, ...rest],
+      lineIndex: 1 + rest.length,
+      async run(editor) {
+        const knownOffset = await editor.deleteAndCount(action);
+        await editor.typeAndCorrect("Helo", "Help", knownOffset);
+        await editor.typeAndCorrect("wrld", "world");
+        const text = `${prefix}Help world `;
+        return {
+          lines: ["One", text],
+          caret: { line: 1, offset: text.length },
+        };
+      },
+    })),
+  ),
   {
     name: "letters typed after a rewritten, partly bold word stay bold",
     agentName: "Android WebView",
