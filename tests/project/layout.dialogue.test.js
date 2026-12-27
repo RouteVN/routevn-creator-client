@@ -86,6 +86,37 @@ describe("dialogue layout projection", () => {
     });
   });
 
+  it("projects the alignment of ADV dialogue content", () => {
+    const { elements, resources } = buildLayoutElements(
+      [
+        {
+          id: "dialogue-text",
+          type: "text-revealing-ref-dialogue-content",
+          textStyleId: "style-1",
+          textStyle: { align: "center" },
+        },
+      ],
+      {},
+      {
+        items: {
+          "style-1": {
+            id: "style-1",
+            type: "textStyle",
+            fontId: "font-1",
+            colorId: "color-1",
+          },
+        },
+        tree: [{ id: "style-1" }],
+      },
+      emptyCollection,
+      emptyCollection,
+      { layoutId: "layout-1" },
+    );
+
+    expect(resources.textStyles[elements[0].textStyleId].align).toBe("center");
+    expect(resources.textStyles["style-1"].align).toBeUndefined();
+  });
+
   it("projects text reveal indicator image refs for ADV dialogue content", () => {
     const imageItems = {
       "image-revealing": {

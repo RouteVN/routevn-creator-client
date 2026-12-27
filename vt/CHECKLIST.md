@@ -46,6 +46,7 @@ Current target: one broader spec per page, with responsive coverage folded into 
 - Layouts page detail/edit/search and editor route coverage.
 - Layout editor Preview speaker: the sample name in the default ADV layout, the name of a picked speaker, and the same name after the layout is opened again.
 - Layout editor Scroll note: shown under Scroll when a container's Direction and size leave nothing to scroll, and gone once the size is fixed.
+- Layout editor text alignment of ADV dialogue content and NVL line content.
 - Controls page detail and keyboard action coverage.
 
 ## Variables

@@ -732,7 +732,6 @@ const ITEM_TYPE_CAPABILITY_OVERRIDES = {
     supportsTextRevealEffect: true,
     supportsTextRevealIndicator: true,
     supportsTextRevealSound: true,
-    supportsTextAlignment: false,
   },
   "text-ref-save-load-slot-date": {
     supportsDateFormat: true,
