@@ -36,6 +36,12 @@ const KEY_CASES = [
     expected: ["{playerName}|"],
   },
   {
+    name: "Return after a variable, Shift+Left, Backspace",
+    lines: [[{ text: "Hi " }, VARIABLE]],
+    keys: ["Enter", "Shift+ArrowLeft", "Backspace"],
+    expected: ["Hi {playerName}|"],
+  },
+  {
     name: "loaded empty line, Left",
     lines: ["abc", ""],
     lineIndex: 1,
@@ -84,13 +90,19 @@ const KEY_CASES = [
   },
 ];
 
-// Option+Up moves by paragraph only in the engines' macOS builds.
+// Option+Up and Option+Down move by paragraph only in the engines' macOS builds.
 const MACOS_KEY_CASES = [
   {
     name: "Return, Option+Up",
     lines: ["abc"],
     keys: ["Enter", "Alt+ArrowUp"],
     expected: ["|abc", ""],
+  },
+  {
+    name: "loaded empty line, Option+Down",
+    lines: ["", "abc"],
+    keys: ["Alt+ArrowDown"],
+    expected: ["", "abc|"],
   },
 ];
 

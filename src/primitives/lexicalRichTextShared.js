@@ -522,12 +522,12 @@ const getOffsetBeforeNodeKey = (node, targetKey) => {
 const getPointAbsoluteOffset = (rootNode, point) => {
   if (point.type === "text") {
     const result = getOffsetBeforeNodeKey(rootNode, point.key);
-    const pointNode = point.getNode();
-    const textLength = getTextLengthOfNode(pointNode);
-    return (
-      result.offset +
-      Math.max(0, Math.min(Number(point.offset) || 0, textLength))
-    );
+    // Content offsets leave out invisible characters, also in front of the text.
+    const textBefore = point
+      .getNode()
+      .getTextContent()
+      .slice(0, Number(point.offset) || 0);
+    return result.offset + normalizeDialogueText(textBefore).length;
   }
 
   const elementNode = point.getNode();

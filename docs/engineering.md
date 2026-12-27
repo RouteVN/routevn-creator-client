@@ -2206,8 +2206,18 @@ that arrives while a keyboard composes is left to the browser when it stays
 inside the caret's text node: Lexical would end its composition and rewrite the
 node, which drops the browser's composition without a compositionend, and the
 keyboard's next update inserted its word again. The editor leaves composition
-mode when the browser shows that the composition is gone. See TXT-017 in the
-[scene text editor specifications](scene-text-editor-spec.md).
+mode when the browser shows that the composition is gone. An Android keyboard can
+also rewrite text across several lines. The browser would merge those lines into
+one text node, so the primitive applies the difference itself
+(`keyboardRewrite.js`). The browser's own edit cannot be cancelled. It goes into
+an element inside the editor that the `input` event removes again, because the
+keyboard's next edit can follow at once, before any timer. The page must never be
+without a selection in editable text: Android then closes the keyboard. A
+variable is a Lexical text node too, so check `isSimpleText()` before placing a
+composition or the caret in one.
+Android keyboards also count the editor's invisible characters, so the editor
+does not remove one in front of the caret. See TXT-017, TXT-020 and TXT-021 in
+the [scene text editor specifications](scene-text-editor-spec.md).
 
 Scene editor draft persistence uses latest-wins coalescing for draft flushes:
 if a running flush already has a pending replacement, the newer pending flush

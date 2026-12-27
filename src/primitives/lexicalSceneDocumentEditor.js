@@ -13,6 +13,7 @@ import {
   $setSelection,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
   CUT_COMMAND,
   DELETE_CHARACTER_COMMAND,
   FORMAT_TEXT_COMMAND,
@@ -22,6 +23,7 @@ import {
   REDO_COMMAND,
   UNDO_COMMAND,
   createEditor,
+  setDOMUnmanaged,
 } from "lexical";
 import {
   $getSelectionStyleValueForProperty,
@@ -63,6 +65,11 @@ import {
   splitContentRange,
 } from "../internal/ui/sceneEditorLexical/contentModel.js";
 import {
+  findRepeatedTextStart,
+  getKeyboardRewriteEdits,
+  isKeyboardRewriteContinuation,
+} from "../internal/ui/sceneEditorLexical/keyboardRewrite.js";
+import {
   $createMentionNode,
   $isMentionNode,
   FURIGANA_TEXT_PROPERTY,
@@ -94,6 +101,7 @@ import {
   createCollapsedRangeAtPosition,
   getLexicalOffsetBeforeNode,
   getLexicalTextLength,
+  getLogicalTextLength,
   setSelectionFromRange,
 } from "./lexicalSceneDocumentSelection.js";
 import {
@@ -136,6 +144,8 @@ const TEXT_INPUT_FALLBACK_MAX_AGE_MS = 1000;
 const TEXT_INPUT_FALLBACK_DUPLICATE_MAX_AGE_MS = 250;
 const TYPED_SLASH_MENTION_TRIGGER_WINDOW_MS = 1000;
 const PROGRAMMATIC_FOCUS_BLUR_SUPPRESS_MS = 750;
+// Long enough for a slow page to work through edits a keyboard sent together.
+const KEYBOARD_REWRITE_CONTINUATION_MS = 1000;
 const VERTICAL_NAVIGATION_SELECTION_SYNC_FRAMES = 4;
 const EDITOR_FONT_SIZE_VALUES = {
   xs: "13px",
@@ -161,6 +171,61 @@ const isChromiumEngine = () => /Chrome\//.test(navigator.userAgent);
 // letters (Vietnamese, Korean, autocorrect) then deletes and inserts the wrong
 // ones. Its keys are left to the beforeinput, which the editor handles.
 const isIOSKeyboard = () => isTouchInputMode() && !isChromiumEngine();
+
+const isAndroidKeyboard = () => isTouchInputMode() && isChromiumEngine();
+
+// A variable is a text node too, but the user cannot edit its name.
+const $isEditableText = (node) => $isTextNode(node) && node.isSimpleText();
+
+// Takes the invisible characters out of the text at the caret. They can also be
+// in front of the caret, so both ends of the selection keep their place between
+// the letters.
+const $removeInvisibleCharacters = (selection) => {
+  const node = selection.anchor.getNode();
+  const text = node.getTextContent();
+  if (!$isTextNode(node) || !text.includes(EDITOR_CARET_TEXT)) {
+    return;
+  }
+
+  for (const point of [selection.anchor, selection.focus]) {
+    if (point.key === node.getKey()) {
+      const textBefore = text.slice(0, point.offset);
+      point.set(point.key, getLogicalTextLength(textBefore), "text");
+    }
+  }
+  node.setTextContent(text.replaceAll(EDITOR_CARET_TEXT, ""));
+};
+
+// New letters then keep the formatting of the text at the caret.
+const $useFormattingOfAnchor = (selection) => {
+  const anchorNode = selection.anchor.getNode();
+  if ($isEditableText(anchorNode)) {
+    selection.format = anchorNode.getFormat();
+    selection.setStyle(anchorNode.getStyle());
+  }
+};
+
+const KEYS_WITHOUT_EDIT = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "Shift",
+  "Control",
+  "Alt",
+  "Meta",
+]);
+
+// At the start of such a text node, the browser puts the caret and inserted
+// text at the end of the node before it.
+const hasNodeBeforeInLine = (textNode) =>
+  Boolean(
+    textNode.parentElement?.closest("[data-lexical-text]")?.previousSibling,
+  );
 
 const normalizeEditorFontSize = (fontSize) =>
   EDITOR_FONT_SIZE_VALUES[fontSize] ? fontSize : DEFAULT_EDITOR_FONT_SIZE;
@@ -448,7 +513,10 @@ const getMentionTriggerFromTextNode = (
     ),
   );
   const beforeCaret = text.slice(0, offset);
-  const match = beforeCaret.match(/(?:^|\s)\/([a-z0-9._-]*)$/i);
+  // An invisible character can be before the text that the user typed.
+  const match = beforeCaret
+    .replaceAll(EDITOR_CARET_TEXT, " ")
+    .match(/(?:^|\s)\/([a-z0-9._-]*)$/i);
   if (!match) {
     return undefined;
   }
@@ -992,6 +1060,11 @@ const STYLES = `
     display: none;
   }
 
+  .discarded-input {
+    position: absolute;
+    opacity: 0;
+  }
+
 `;
 
 const createClosedMentionMenuState = () => ({
@@ -1359,6 +1432,13 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.isApplyingExternalLines = false;
     this.isEditorFocused = false;
     this.isComposing = false;
+    this.isUneditedComposition = false;
+    this.isSelectionComposition = false;
+    this.isTextBackspace = false;
+    this.isAfterKeyboardDelete = false;
+    this.isLineEmptiedByKeyboard = false;
+    this.lastKeyboardRewrite = undefined;
+    this.discardedInput = undefined;
     this.didPatchActiveElement = false;
     this.didPatchDocumentSelection = false;
     this.didPatchWindowSelection = false;
@@ -1419,11 +1499,16 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.handleNativeInput = this.handleNativeInput.bind(this);
     this.handleWindowKeyDownCapture =
       this.handleWindowKeyDownCapture.bind(this);
+    this.handleNativeCopy = this.handleNativeCopy.bind(this);
     this.handleNativeDragEvent = this.handleNativeDragEvent.bind(this);
     this.handleNativeMouseDown = this.handleNativeMouseDown.bind(this);
     this.handleNativeMouseUp = this.handleNativeMouseUp.bind(this);
     this.handleLeftGutterMouseDown = this.handleLeftGutterMouseDown.bind(this);
     this.handleNativeContextMenu = this.handleNativeContextMenu.bind(this);
+    this.handleCompositionStartCapture =
+      this.handleCompositionStartCapture.bind(this);
+    this.handleCompositionEndCapture =
+      this.handleCompositionEndCapture.bind(this);
     this.handleCompositionStart = this.handleCompositionStart.bind(this);
     this.handleCompositionEnd = this.handleCompositionEnd.bind(this);
     this.handleMentionMenuMouseDown =
@@ -1603,6 +1688,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       true,
     );
     this.refs.editor.addEventListener("mouseup", this.handleNativeMouseUp);
+    this.refs.editor.addEventListener("copy", this.handleNativeCopy);
+    this.refs.editor.addEventListener("cut", this.handleNativeCopy);
     this.refs.leftGutter.addEventListener(
       "mousedown",
       this.handleLeftGutterMouseDown,
@@ -1620,6 +1707,16 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.refs.editor.addEventListener(
       "beforeinput",
       this.handleNativeBeforeInput,
+      true,
+    );
+    this.refs.editor.addEventListener(
+      "compositionstart",
+      this.handleCompositionStartCapture,
+      true,
+    );
+    this.refs.editor.addEventListener(
+      "compositionend",
+      this.handleCompositionEndCapture,
       true,
     );
     this.refs.editor.addEventListener(
@@ -1689,6 +1786,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       true,
     );
     this.refs.editor?.removeEventListener("mouseup", this.handleNativeMouseUp);
+    this.refs.editor?.removeEventListener("copy", this.handleNativeCopy);
+    this.refs.editor?.removeEventListener("cut", this.handleNativeCopy);
     this.refs.leftGutter?.removeEventListener(
       "mousedown",
       this.handleLeftGutterMouseDown,
@@ -1718,6 +1817,16 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.refs.editor?.removeEventListener(
       "beforeinput",
       this.handleNativeBeforeInput,
+      true,
+    );
+    this.refs.editor?.removeEventListener(
+      "compositionstart",
+      this.handleCompositionStartCapture,
+      true,
+    );
+    this.refs.editor?.removeEventListener(
+      "compositionend",
+      this.handleCompositionEndCapture,
       true,
     );
     this.refs.editor?.removeEventListener(
@@ -1761,6 +1870,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.clearPendingTextInputFallback();
     this.clearPendingHandledBackspaceKeyDown();
     this.clearMentionMenuFocusRestore();
+    this.lastKeyboardRewrite = undefined;
+    this.discardedInput = undefined;
     this.pendingFocusTarget = undefined;
     this.pendingVerticalNavigationSelectionSync = undefined;
     this.verticalNavigationSelectionSyncId += 1;
@@ -2024,6 +2135,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
 
   focus(options = {}) {
     this.refs.editor?.focus(options);
+  }
+
+  getLineElement(lineId) {
+    return this.editor.getElementByKey(this.lineKeyById.get(lineId));
   }
 
   restoreLineSelection(payload = {}) {
@@ -2874,7 +2989,53 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     );
   }
 
+  // A keyboard that deleted the last text of a line does not know the invisible
+  // character that the editor put there. Notes that when the next text starts.
+  noteKeyboardInput(event, inputType) {
+    if (!isAndroidKeyboard()) {
+      return;
+    }
+
+    // The keyboard reads the new line again, with its invisible character.
+    if (inputType === "insertParagraph" || inputType === "insertLineBreak") {
+      this.isAfterKeyboardDelete = false;
+      this.isLineEmptiedByKeyboard = false;
+      return;
+    }
+
+    // A keyboard also deletes a word by replacing it with nothing.
+    const isDelete =
+      COMPOSITION_DELETE_INPUT_TYPES.has(inputType) ||
+      (inputType === "insertCompositionText" && !event.data);
+    if (isDelete || this.isAfterKeyboardDelete) {
+      const textNode = getSelectionRange(this.refs.editor)?.startContainer;
+      this.isLineEmptiedByKeyboard =
+        !isDelete &&
+        textNode?.nodeType === Node.TEXT_NODE &&
+        textNode.data === EDITOR_CARET_TEXT &&
+        !hasNodeBeforeInLine(textNode);
+    }
+    this.isAfterKeyboardDelete = isDelete;
+  }
+
+  // Lexical has filled the clipboard by now, including invisible characters
+  // that the editor keeps in the text for Android keyboards.
+  handleNativeCopy({ clipboardData }) {
+    if (!isAndroidKeyboard()) {
+      return;
+    }
+
+    for (const type of clipboardData?.types ?? []) {
+      const text = clipboardData.getData(type);
+      if (text.includes(EDITOR_CARET_TEXT)) {
+        clipboardData.setData(type, text.replaceAll(EDITOR_CARET_TEXT, ""));
+      }
+    }
+  }
+
   handleDocumentPointerDown(event) {
+    this.isAfterKeyboardDelete = false;
+    this.isLineEmptiedByKeyboard = false;
     if (event.button !== 0) {
       return;
     }
@@ -3127,7 +3288,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     // character. Placing the caret would make them lose their column.
     if (
       (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-      !event.shiftKey &&
+      (!event.shiftKey || isAndroidKeyboard()) &&
       !event.isComposing &&
       !this.isComposing
     ) {
@@ -3135,6 +3296,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       const startKey = this.isRightToLeft() ? "ArrowRight" : "ArrowLeft";
       this.prepareEmptyLineCaretMove(
         event.key === startKey ? "backward" : "forward",
+        { isSelecting: event.shiftKey },
       );
     }
 
@@ -3189,6 +3351,12 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       }
 
       if (event.defaultPrevented) {
+        // Lexical has deleted the selection or a letter by now. The variable
+        // that is now before the caret stays.
+        if (this.isTextBackspace && !this.selectedReferenceNodeKey) {
+          return;
+        }
+
         const didHandleDefaultPreventedReference =
           nativeSelection?.lineId || this.selectedReferenceNodeKey
             ? this.handleBackspaceReferenceDelete({
@@ -3218,8 +3386,13 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     }
   }
 
-  handleNativeInput() {
+  handleNativeInput(event) {
     this.clearPendingTextInputFallback();
+    // The browser reports each row of a discarded text.
+    if (this.discardedInput && event.inputType === "insertCompositionText") {
+      event.stopImmediatePropagation();
+      this.removeDiscardedInput();
+    }
   }
 
   getTextModeVerticalNavigationDirection(event) {
@@ -3437,6 +3610,16 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   handleWindowKeyDownCapture(event) {
+    if (!isImeProcessKeyboardEvent(event)) {
+      // Some keyboards send this key instead of a delete input.
+      this.isAfterKeyboardDelete = event.key === "Backspace";
+      this.isLineEmptiedByKeyboard = false;
+    }
+    this.isTextBackspace =
+      event.key === "Backspace" &&
+      isAndroidKeyboard() &&
+      this.hasTextToBackspace();
+
     if (this.state.selectionActive === false) {
       return;
     }
@@ -3458,6 +3641,29 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       })
     ) {
       this.endLostComposition();
+    }
+
+    // Delete and a move to the next paragraph leave an empty line only from
+    // behind the invisible character.
+    if (
+      isAndroidKeyboard() &&
+      !this.isComposing &&
+      (event.key === "Delete" ||
+        (event.key === "ArrowDown" && (event.ctrlKey || event.altKey)))
+    ) {
+      this.prepareEmptyLineCaretMove("forward");
+    }
+
+    // Lexical leaves a key to the browser only while it is composing itself.
+    // The end of its composition places the caret again, so a key that only
+    // moves the caret would lose its column.
+    if (
+      this.isUneditedComposition &&
+      !KEYS_WITHOUT_EDIT.has(event.key) &&
+      event.isComposing &&
+      !isImeProcessKeyboardEvent(event)
+    ) {
+      this.prepareCompositionEdit({ isInsertion: false });
     }
 
     if (this.handleTextModeWindowBackspace(event)) {
@@ -4660,26 +4866,42 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
 
   // An empty line holds one invisible character, and the browser counts it as
   // a step. Before the caret moves "backward" or "forward" in the text, put it
-  // on that side of the character, so that one move leaves the line.
-  prepareEmptyLineCaretMove(direction) {
+  // on that side of the character, so that one move leaves the line. Android
+  // keyboards can leave the character in a line that has text.
+  prepareEmptyLineCaretMove(direction, { isSelecting = false } = {}) {
     const range = getSelectionRange(this.refs?.editor);
     const textNode = range?.startContainer;
     if (
       !range?.collapsed ||
       textNode.nodeType !== Node.TEXT_NODE ||
-      this.getLineElementFromRangePoint(textNode)?.textContent !==
-        EDITOR_CARET_TEXT
+      (!isAndroidKeyboard() &&
+        this.getLineElementFromRangePoint(textNode)?.textContent !==
+          EDITOR_CARET_TEXT)
     ) {
       return;
     }
 
-    const offset = direction === "backward" ? 0 : textNode.length;
-    if (range.startOffset === offset) {
+    // A selection from an empty line starts in front of the character. Text
+    // typed over it then starts where the keyboard expects.
+    const isSelectingForward = isSelecting && direction === "forward";
+    const isEmptyLine =
+      textNode.data === EDITOR_CARET_TEXT && !hasNodeBeforeInLine(textNode);
+    const startOffset =
+      isSelectingForward && isEmptyLine ? 0 : range.startOffset;
+    const offset = startOffset + (direction === "backward" ? -1 : 1);
+    if (textNode.data[Math.min(startOffset, offset)] !== EDITOR_CARET_TEXT) {
       return;
     }
 
     const nextRange = document.createRange();
     nextRange.setStart(textNode, offset);
+    if (
+      isSelectingForward &&
+      (startOffset > 0 || !hasNodeBeforeInLine(textNode))
+    ) {
+      nextRange.setStart(textNode, startOffset);
+      nextRange.setEnd(textNode, offset);
+    }
     setSelectionFromRange(this.refs.editor, nextRange);
   }
 
@@ -5297,6 +5519,11 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.hideSelectionPopover();
     const inputType = String(event.inputType ?? "");
     const imeKeyDown = this.consumePendingImeKeyDown(event);
+    this.noteKeyboardInput(event, inputType);
+    const isAfterMarking = this.isUneditedComposition;
+    this.isUneditedComposition = false;
+    this.removeDiscardedInput();
+    this.discardedInput = undefined;
 
     if (this.state?.mode === "block") {
       this.clearPendingTextInputFallback();
@@ -5355,6 +5582,14 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return;
     }
 
+    if (this.handleKeyboardRewrite(event, { inputType, isAfterMarking })) {
+      return;
+    }
+
+    if (isAndroidKeyboard() && inputType === "insertCompositionText") {
+      this.prepareCompositionEdit({ isInsertion: true });
+    }
+
     // Chromium sends insertText only when it has no composition, so the
     // keyboard's composition was lost without a compositionend. The insertion
     // below ends Lexical's composition once it has read the target range.
@@ -5377,6 +5612,9 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       // result from the input event.
       this.clearPendingTextInputFallback();
       event.stopImmediatePropagation?.();
+      if (isAndroidKeyboard()) {
+        this.prepareCompositionEdit({ isInsertion: false });
+      }
       return;
     }
 
@@ -5578,10 +5816,415 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     }
   }
 
+  // A keyboard can replace text that spans several scene lines, or several text
+  // nodes of one line, while it checks the spelling or deletes. The browser
+  // merges such text into one node. Lexical adopts the merged text and also
+  // puts the replaced nodes back, so everything above the caret appeared again
+  // below it. Apply only the characters that the keyboard changed instead.
+  handleKeyboardRewrite(event, { inputType, isAfterMarking }) {
+    if (
+      !isChromiumEngine() ||
+      (inputType !== "insertCompositionText" && inputType !== "insertText")
+    ) {
+      return false;
+    }
+
+    const text = String(event.data ?? "")
+      .replaceAll(EDITOR_CARET_TEXT, "")
+      .replace(/\r\n?/g, "\n");
+    // Chromium sends insertText only when it has no composition. When a keyboard
+    // has just marked text, the browser ignored that. The keyboard can also
+    // commit text late that the editor has already rewritten. Otherwise the user
+    // can be pasting text that is the same as the lines above.
+    const isSentBack =
+      inputType === "insertText"
+        ? (isAfterMarking || this.lastKeyboardRewrite !== undefined) &&
+          text.includes("\n\n")
+        : text.includes("\n");
+    const rewriteRange =
+      this.getKeyboardRewriteRange(text, inputType) ??
+      (isSentBack ? this.getRepeatedTextRange(text) : undefined);
+    // A word typed over a selection also replaces its line breaks.
+    const replacesLineBreaks =
+      this.isSelectionComposition && !text.includes("\n");
+    this.isSelectionComposition = false;
+    this.lastKeyboardRewrite = undefined;
+    if (!rewriteRange) {
+      return false;
+    }
+
+    this.invalidatePendingFocusRestore();
+    this.clearPendingTextInputFallback();
+    this.clearSelectedReferenceNodeKey();
+    event.preventDefault();
+    event.stopPropagation?.();
+    event.stopImmediatePropagation?.();
+
+    const caret = this.applyKeyboardRewrite(rewriteRange, text, {
+      replacesLineBreaks,
+    });
+    if (!event.cancelable && this.selectKeyboardRewriteText(caret, text)) {
+      // The browser replaces the text with itself and goes on composing it.
+      this.prepareCompositionEdit({ isInsertion: true });
+      return true;
+    }
+
+    if (this.isComposing) {
+      this.handleCompositionEnd();
+    }
+    if (event.cancelable) {
+      this.restoreKeyboardRewriteCaret(caret);
+    } else {
+      this.discardBrowserInput(caret);
+    }
+
+    this.lastKeyboardRewrite = {
+      text,
+      time: this.getNow(),
+      range: {
+        ...rewriteRange,
+        endLineId: caret.lineId,
+        endOffset: caret.cursorPosition,
+      },
+    };
+    return true;
+  }
+
+  // Selects the text before the caret, when one text node holds all of it.
+  selectKeyboardRewriteText(caret, text) {
+    const { range } = createCollapsedRangeAtPosition(
+      this.getLineElement(caret.lineId),
+      caret.cursorPosition,
+    );
+    const { startContainer, startOffset } = range;
+    const start = startOffset - text.length;
+    if (
+      !text ||
+      startContainer.nodeType !== Node.TEXT_NODE ||
+      start < (hasNodeBeforeInLine(startContainer) ? 1 : 0) ||
+      startContainer.data.slice(start, startOffset) !== text
+    ) {
+      return false;
+    }
+
+    range.setStart(startContainer, start);
+    return setSelectionFromRange(this.refs.editor, range);
+  }
+
+  getKeyboardRewriteRange(text, inputType) {
+    const nativeRange = getSelectionRange(this.refs.editor);
+    if (!nativeRange) {
+      return undefined;
+    }
+
+    // A keyboard that has not noticed the end of its composition continues from
+    // the text it sent. It may have deleted characters before the caret since.
+    if (nativeRange.collapsed) {
+      const {
+        time,
+        text: previousText,
+        range,
+      } = this.lastKeyboardRewrite ?? {};
+      const caret = this.getNativeLineSelectionContext(nativeRange);
+      return range &&
+        this.getNow() - time <= KEYBOARD_REWRITE_CONTINUATION_MS &&
+        caret?.lineId === range.endLineId &&
+        caret.start <= range.endOffset &&
+        (range.startLineId !== range.endLineId ||
+          caret.start >= range.startOffset) &&
+        isKeyboardRewriteContinuation(previousText, text)
+        ? { ...range, endOffset: caret.start }
+        : undefined;
+    }
+
+    const { startContainer, startOffset, endContainer } = nativeRange;
+    if (
+      startContainer === endContainer &&
+      startContainer.nodeType === Node.TEXT_NODE
+    ) {
+      // The browser keeps the text in its node. A rewrite would end the
+      // composition, and an input method may convert the same word again. When
+      // the keyboard deletes the whole word, nothing is left to convert. After
+      // another node, the browser then moves the caret into that node, while
+      // Lexical keeps a selection as long as the word, and the next letter
+      // replaced the text that followed.
+      if (
+        text ||
+        startOffset > 0 ||
+        !isAndroidKeyboard() ||
+        !hasNodeBeforeInLine(startContainer)
+      ) {
+        return undefined;
+      }
+    }
+
+    const context = this.getNativeLineRangeSelectionContext(nativeRange);
+    // Lexical handles a plain insertion over a selection. Only text with line
+    // breaks has to be matched to the scene lines.
+    if (
+      !context ||
+      (inputType === "insertText" &&
+        !(context.isMultiLine && text.includes("\n")))
+    ) {
+      return undefined;
+    }
+
+    return {
+      startLineId: context.startLineId,
+      startOffset: context.startOffset,
+      endLineId: context.endLineId,
+      endOffset: context.endOffset,
+    };
+  }
+
+  // The browser ignores a composing region that starts or ends in a variable. It
+  // then inserts the keyboard's text for that region at the caret or in place of
+  // the composing word, below the same lines.
+  getRepeatedTextRange(text) {
+    const caretRange = getSelectionRange(this.refs.editor)?.cloneRange();
+    caretRange?.collapse(false);
+    const caret = caretRange && this.getNativeLineSelectionContext(caretRange);
+    if (!caret || !isAndroidKeyboard()) {
+      return undefined;
+    }
+
+    return this.editor.getEditorState().read(() => {
+      const lineNodes = $getRoot().getChildren();
+      const lineKey = this.lineKeyById.get(caret.lineId);
+      const lineIndex = lineNodes.findIndex(
+        (lineNode) => lineNode.getKey() === lineKey,
+      );
+      const start = findRepeatedTextStart({
+        contents: lineNodes
+          .slice(0, lineIndex + 1)
+          .map((lineNode) => this.serializeLineContent(lineNode)),
+        endOffset: caret.start,
+        text,
+      });
+      const startLineKey = lineNodes[start?.lineIndex]?.getKey();
+      return startLineKey
+        ? {
+            startLineId: this.lineMetaByKey.get(startLineKey).id,
+            startOffset: start.offset,
+            endLineId: caret.lineId,
+            endOffset: caret.start,
+          }
+        : undefined;
+    });
+  }
+
+  // Returns the caret position after the rewritten text.
+  applyKeyboardRewrite(
+    { startLineId, startOffset, endLineId, endOffset },
+    text,
+    { replacesLineBreaks },
+  ) {
+    const previousLineId = this.state.selectedLineId;
+    const caret = { lineId: endLineId, cursorPosition: endOffset };
+
+    this.editor.update(
+      () => {
+        $setCompositionKey(null);
+        const lineNodes = [];
+        let lineNode = $getNodeByKey(this.lineKeyById.get(startLineId));
+        const endLineKey = this.lineKeyById.get(endLineId);
+        while (lineNode) {
+          lineNodes.push(lineNode);
+          if (lineNode.getKey() === endLineKey) {
+            break;
+          }
+          lineNode = lineNode.getNextSibling();
+        }
+
+        const edits = replacesLineBreaks
+          ? [
+              {
+                startIndex: 0,
+                start: startOffset,
+                endIndex: lineNodes.length - 1,
+                end: endOffset,
+                rows: [text],
+              },
+            ]
+          : getKeyboardRewriteEdits({
+              contents: lineNodes.map((node) =>
+                this.serializeLineContent(node),
+              ),
+              startOffset,
+              endOffset,
+              text,
+            });
+        // From the last edit to the first, so that earlier offsets stay valid.
+        for (const { startIndex, endIndex, ...edit } of edits.reverse()) {
+          this.applyKeyboardRewriteEdit({
+            ...edit,
+            startLineNode: lineNodes[startIndex],
+            endLineNode: lineNodes[endIndex],
+            caret,
+          });
+        }
+
+        applySelectionToLineNode(
+          $getNodeByKey(this.lineKeyById.get(caret.lineId)),
+          { start: caret.cursorPosition },
+        );
+        this.state.selectedLineId = caret.lineId;
+      },
+      { discrete: true },
+    );
+
+    if (previousLineId !== caret.lineId) {
+      this.scheduleRender();
+      if (this.canDispatchDomEvents()) {
+        this.dispatchSelectedLineChanged(caret.lineId, {
+          cursorPosition: caret.cursorPosition,
+          isCollapsed: true,
+          mode: "text-editor",
+        });
+      }
+    }
+    return caret;
+  }
+
+  applyKeyboardRewriteEdit({
+    startLineNode,
+    start,
+    endLineNode,
+    end,
+    rows,
+    caret,
+  }) {
+    const isSameLine = startLineNode.is(endLineNode);
+    const { before, middle } = splitContentRange(
+      this.serializeLineContent(startLineNode),
+      start,
+      isSameLine ? end : Infinity,
+    );
+    const { after } = splitContentRange(
+      this.serializeLineContent(endLineNode),
+      end,
+    );
+    // Changed characters keep the formatting of the text they replace, or of
+    // the text next to them.
+    const formattedItem = [middle[0], before.at(-1), after[0]].find(
+      (item) => item?.text,
+    );
+    const contents = rows.map((row) => [{ ...formattedItem, text: row }]);
+    contents[0] = appendContentArrays(before, contents[0]);
+    contents[contents.length - 1] = appendContentArrays(contents.at(-1), after);
+
+    const isCaretInEndLine =
+      this.lineKeyById.get(caret.lineId) === endLineNode.getKey();
+    const lineMeta = this.lineMetaByKey.get(startLineNode.getKey());
+    if (!isSameLine) {
+      this.removeLineNodesAfterStartThroughEnd({
+        startLineNode,
+        endLineKey: endLineNode.getKey(),
+      });
+    }
+    if (!isSameLine || rows.length > 1) {
+      this.pendingChangeReason = "structure";
+    }
+
+    // New lines at the start of a line go before it, so that the text of the
+    // line stays in its line.
+    const lineIndex = start === 0 ? rows.length - 1 : 0;
+    let lineNode = startLineNode;
+    contents.forEach((content, index) => {
+      if (index < lineIndex) {
+        lineNode = startLineNode.insertBefore($createParagraphNode());
+      } else if (index > lineIndex) {
+        lineNode = lineNode.insertAfter($createParagraphNode());
+      } else {
+        lineNode = startLineNode;
+      }
+      if (!this.lineMetaByKey.has(lineNode.getKey())) {
+        const nextLineMeta = createNewLineMeta(lineMeta);
+        this.lineMetaByKey.set(lineNode.getKey(), nextLineMeta);
+        this.lineKeyById.set(nextLineMeta.id, lineNode.getKey());
+      }
+      lineNode.clear();
+      this.appendParagraphContent(lineNode, content);
+    });
+
+    if (isCaretInEndLine) {
+      caret.lineId = this.lineMetaByKey.get(lineNode.getKey()).id;
+      caret.cursorPosition +=
+        (rows.length === 1 ? start : 0) + rows.at(-1).length - end;
+    }
+  }
+
+  restoreKeyboardRewriteCaret(caret) {
+    if (
+      !this.isConnected ||
+      this.state.mode !== "text-editor" ||
+      !this.isEditorActiveElement()
+    ) {
+      return;
+    }
+
+    this.restoreLineSelection(caret);
+    this.editor.update(
+      () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          $useFormattingOfAnchor(selection);
+        }
+      },
+      { discrete: true },
+    );
+  }
+
+  // A composition input cannot be cancelled. The browser inserts its text at
+  // the selection, so give it a place in the editor that is not a scene line.
+  // The input event removes it before the keyboard's next edit.
+  discardBrowserInput(caret) {
+    const element = document.createElement("div");
+    element.className = "discarded-input";
+    element.append(document.createElement("div"));
+    element.firstChild.textContent = EDITOR_CARET_TEXT;
+    setDOMUnmanaged(element);
+    this.getLineElement(caret.lineId).after(element);
+    // Lexical removes an element that it does not know, unless it updates the
+    // page itself first.
+    this.restoreKeyboardRewriteCaret(caret);
+    this.discardedInput = { element, caret };
+
+    const range = document.createRange();
+    range.setStart(element.firstChild.firstChild, 1);
+    setSelectionFromRange(this.refs.editor, range);
+    setTimeout(() => this.removeDiscardedInput(), 0);
+  }
+
+  removeDiscardedInput() {
+    const { element, caret } = this.discardedInput ?? {};
+    if (element?.isConnected) {
+      element.remove();
+      this.restoreKeyboardRewriteCaret(caret);
+    }
+  }
+
+  // Whether text is selected, or a visible character is before the caret.
+  hasTextToBackspace() {
+    const range = getSelectionRange(this.refs.editor);
+    if (range?.collapsed !== true) {
+      return Boolean(range);
+    }
+
+    const { startContainer, startOffset } = range;
+    return (
+      startContainer.nodeType === Node.TEXT_NODE &&
+      startContainer.parentElement?.isContentEditable === true &&
+      startOffset > 0 &&
+      startContainer.data[startOffset - 1] !== EDITOR_CARET_TEXT
+    );
+  }
+
   // Whether the browser's deletion stays inside the editable text node that
   // holds the caret: the event's target range, or the character next to a
   // collapsed caret when no range is given. The invisible line placeholder is
-  // left to the editor.
+  // left to the editor, and so is the first character after another node in
+  // Chromium.
   isTextNodeDeletion(event, inputType) {
     const caretRange = getSelectionRange(this.refs.editor);
     const targetRange = event.getTargetRanges?.()[0];
@@ -5612,7 +6255,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       textNode === caretRange?.startContainer &&
       this.refs.editor.contains(textNode) &&
       textNode.parentElement?.isContentEditable === true &&
-      start >= 0 &&
+      start >= (isChromiumEngine() && hasNodeBeforeInLine(textNode) ? 1 : 0) &&
       start < end &&
       end <= textNode.length &&
       !textNode.data.slice(start, end).includes(EDITOR_CARET_TEXT)
@@ -5633,6 +6276,111 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       );
     }
     this.handleCompositionEnd();
+  }
+
+  // Lexical answers a composition start by inserting a character for the first
+  // typed letter to replace. An Android keyboard also starts a composition on a
+  // word that is already there, for example after each Backspace. Nothing
+  // replaced the character then, and it stayed in the text. Leave the text
+  // alone until the keyboard changes it.
+  handleCompositionStartCapture(event) {
+    // A composition that replaces a selection carries the selected text.
+    this.isUneditedComposition = isAndroidKeyboard() && !event.data;
+    const range = isAndroidKeyboard()
+      ? getSelectionRange(this.refs.editor)
+      : undefined;
+    this.isSelectionComposition =
+      this.isUneditedComposition && range?.collapsed === false;
+    if (range?.collapsed === false && !this.isUneditedComposition) {
+      // Lexical keeps its placeholder in front of the typed text when the user
+      // selected backward. A new selection of the same range is forward.
+      setSelectionFromRange(this.refs.editor, range.cloneRange());
+    }
+    if (this.isUneditedComposition) {
+      event.stopImmediatePropagation();
+      this.handleCompositionStart();
+    }
+  }
+
+  // Lexical's composition start, delayed until the keyboard changes the text.
+  prepareCompositionEdit({ isInsertion }) {
+    this.editor.update(
+      () => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) {
+          return;
+        }
+
+        const { anchor } = selection;
+        const anchorNode = anchor.getNode();
+        $setCompositionKey(anchor.key);
+        const isInMatchingText =
+          $isEditableText(anchorNode) &&
+          anchorNode.getFormat() === selection.format &&
+          anchorNode.getStyle() === selection.style;
+        if (isInMatchingText) {
+          return;
+        }
+
+        if (isInsertion && selection.isCollapsed()) {
+          this.editor.dispatchCommand(
+            CONTROLLED_TEXT_INSERTION_COMMAND,
+            EDITOR_CARET_TEXT,
+          );
+          return;
+        }
+
+        // A changed word keeps its formatting. After the editor itself placed
+        // the caret, the selection can have other formatting than the text.
+        // Lexical then inserts the text again or ignores the deletion.
+        $useFormattingOfAnchor(selection);
+      },
+      { discrete: true },
+    );
+  }
+
+  handleCompositionEndCapture(event) {
+    // The editor has already applied the text and ended the composition.
+    if (this.discardedInput?.element.isConnected) {
+      event.stopImmediatePropagation();
+      return;
+    }
+
+    // The user can move the caret while a word is marked, or select other text
+    // while a word is marked or composed. Lexical would put the selection back
+    // on the word.
+    const range = isAndroidKeyboard()
+      ? getSelectionRange(this.refs.editor)
+      : undefined;
+    if (!this.isUneditedComposition && range?.collapsed !== false) {
+      return;
+    }
+
+    const selection = range
+      ? this.refs.editor.getRootNode().getSelection()
+      : undefined;
+    const { anchorNode, anchorOffset, focusNode, focusOffset } =
+      selection ?? {};
+    this.isUneditedComposition = false;
+    event.stopImmediatePropagation();
+    this.endLostComposition();
+    if (
+      selection &&
+      (selection.anchorNode !== anchorNode ||
+        selection.anchorOffset !== anchorOffset ||
+        selection.focusNode !== focusNode ||
+        selection.focusOffset !== focusOffset)
+    ) {
+      // The end of the composition can shorten the text of its line.
+      const clampOffset = (node, offset) =>
+        Math.min(offset, node.length ?? node.childNodes.length);
+      selection.setBaseAndExtent(
+        anchorNode,
+        clampOffset(anchorNode, anchorOffset),
+        focusNode,
+        clampOffset(focusNode, focusOffset),
+      );
+    }
   }
 
   handleCompositionStart() {
@@ -7208,21 +7956,11 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
 
         this.clearEmptyLineInsertionFormatting(selection);
 
-        const anchorNode = selection.anchor.getNode();
-        if ($isTextNode(anchorNode)) {
-          const anchorText = anchorNode.getTextContent();
-          if (anchorText.includes(EDITOR_CARET_TEXT)) {
-            const cleanedText = anchorText.replaceAll(EDITOR_CARET_TEXT, "");
-            if (cleanedText !== anchorText) {
-              anchorNode.setTextContent(cleanedText);
-              const nextOffset = Math.min(
-                selection.anchor.offset,
-                anchorNode.getTextContentSize?.() ?? cleanedText.length,
-              );
-              selection.anchor.set(anchorNode.getKey(), nextOffset, "text");
-              selection.focus.set(anchorNode.getKey(), nextOffset, "text");
-            }
-          }
+        if (
+          $isTextNode(selection.anchor.getNode()) &&
+          !this.prepareAndroidInsertion(selection)
+        ) {
+          $removeInvisibleCharacters(selection);
         }
 
         selection.insertText(nextText);
@@ -7231,6 +7969,52 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       { discrete: true },
     );
     return didInsert;
+  }
+
+  // An Android keyboard has already counted an invisible character that is
+  // before the caret. Without it, the keyboard's next correction would miss the
+  // first letter of the word, so only the ones after the caret go. Returns
+  // whether the selection is ready for the insertion.
+  prepareAndroidInsertion(selection) {
+    if (!isAndroidKeyboard()) {
+      return false;
+    }
+    if (!selection.isCollapsed()) {
+      return true;
+    }
+    if (this.isLineEmptiedByKeyboard) {
+      this.isLineEmptiedByKeyboard = false;
+      return false;
+    }
+
+    const { anchor, focus } = selection;
+    const anchorNode = anchor.getNode();
+    const text = anchorNode.getTextContent();
+    const range = getSelectionRange(this.refs.editor);
+    const textNode = this.editor.getElementByKey(anchor.key)?.firstChild;
+    if (
+      !range?.collapsed ||
+      range.startContainer !== textNode ||
+      textNode.data !== text
+    ) {
+      return false;
+    }
+
+    const offset = range.startOffset;
+    const removeInvisible = (value) => value.replaceAll(EDITOR_CARET_TEXT, "");
+    if (
+      removeInvisible(text.slice(0, offset)) !==
+      removeInvisible(text.slice(0, anchor.offset))
+    ) {
+      return false;
+    }
+
+    anchorNode.setTextContent(
+      text.slice(0, offset) + removeInvisible(text.slice(offset)),
+    );
+    anchor.set(anchor.key, offset, "text");
+    focus.set(anchor.key, offset, "text");
+    return true;
   }
 
   clearEmptyLineInsertionFormatting(selection) {
@@ -7281,22 +8065,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
           return;
         }
 
-        const anchorNode = selection.anchor.getNode();
-        if ($isTextNode(anchorNode)) {
-          const anchorText = anchorNode.getTextContent();
-          if (anchorText.includes(EDITOR_CARET_TEXT)) {
-            const cleanedText = anchorText.replaceAll(EDITOR_CARET_TEXT, "");
-            if (cleanedText !== anchorText) {
-              anchorNode.setTextContent(cleanedText);
-              const nextOffset = Math.min(
-                selection.anchor.offset,
-                anchorNode.getTextContentSize?.() ?? cleanedText.length,
-              );
-              selection.anchor.set(anchorNode.getKey(), nextOffset, "text");
-              selection.focus.set(anchorNode.getKey(), nextOffset, "text");
-            }
-          }
-        }
+        $removeInvisibleCharacters(selection);
 
         selection.insertLineBreak(false);
       },
@@ -8090,12 +8859,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
         return undefined;
       }
 
-      const nodeLength = getLexicalTextLength(node);
-      const localOffset = Math.max(
-        0,
-        Math.min(Number(triggerState.endOffset) || 0, nodeLength),
-      );
-      const offset = result.offset + localOffset;
+      const textBeforeCaret = node
+        .getTextContent()
+        .slice(0, Math.max(0, Number(triggerState.endOffset) || 0));
+      const offset = result.offset + getLogicalTextLength(textBeforeCaret);
       return {
         lineId: lineMeta.id,
         start: offset,
@@ -8325,9 +9092,15 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     const lineElement = lineKey
       ? this.editor.getElementByKey(lineKey)
       : undefined;
+    const triggerText = this.editor.getElementByKey(
+      trigger.nodeKey,
+    )?.textContent;
     const triggerRange =
-      lineElement && Number.isFinite(trigger.endOffset)
-        ? createCollapsedRangeAtPosition(lineElement, trigger.endOffset).range
+      lineElement && triggerText
+        ? createCollapsedRangeAtPosition(
+            lineElement,
+            getLogicalTextLength(triggerText.slice(0, trigger.endOffset)),
+          ).range
         : undefined;
     const triggerRect =
       triggerRange?.getBoundingClientRect?.() ??
