@@ -1781,6 +1781,54 @@ describe("resource-import-dialog rendering", () => {
     dialog.remove();
   });
 
+  it("opens and counts the creator's link that is clicked, by its exact URL", async () => {
+    const urls = [
+      "https://studio.example",
+      "https://shop.studio.example/?ref=app&lang=ja#news",
+    ];
+    appService.openUrl = vi.fn();
+    appService.recordAssetStoreCreatorLinkClick = vi.fn(async () => {});
+    appService.getAssetStoreCreator = vi.fn(async () => ({
+      creator: {
+        ...creator,
+        description: [],
+        links: urls.map((url) => ({ label: "Website", url })),
+      },
+      packs: [],
+    }));
+    const dialog = document.createElement(
+      "rvn-resource-import-dialog-render-test",
+    );
+    document.body.append(dialog);
+    dialog.store.startOpeningPack({
+      operationId: "operation-1",
+      pack: card("pack-1", "Pack One"),
+    });
+    dialog.render();
+    const click = (target) =>
+      target.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    click(dialog.shadowRoot.querySelector("#packCreatorButton"));
+    await settle();
+
+    const links = dialog.shadowRoot.querySelectorAll(
+      "#creatorLinks rtgl-button",
+    );
+    expect(links).toHaveLength(2);
+    // The gap between the links opens and counts nothing.
+    click(dialog.shadowRoot.querySelector("#creatorLinks"));
+    click(links[1]);
+    click(links[0]);
+
+    expect(appService.openUrl.mock.calls).toEqual([[urls[1]], [urls[0]]]);
+    expect(appService.recordAssetStoreCreatorLinkClick.mock.calls).toEqual([
+      [{ creatorId: "creator-1", url: urls[1] }],
+      [{ creatorId: "creator-1", url: urls[0] }],
+    ]);
+    dialog.remove();
+  });
+
   it("draws a muted frame, and no image, for a missing cover or avatar", () => {
     const dialog = document.createElement(
       "rvn-resource-import-dialog-render-test",

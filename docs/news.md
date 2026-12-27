@@ -24,8 +24,7 @@ it goes: `routevn.com`, which opens in the browser, or RouteVN News for another
 post, which opens in the app. Back returns through the posts opened this way.
 
 News links only to pages on `https://routevn.com/`. The app leaves out a link,
-and an announcement's button, to any other site: the desktop app's opener
-permission would refuse most of them.
+and an announcement's button, to any other site.
 
 ## API calls
 

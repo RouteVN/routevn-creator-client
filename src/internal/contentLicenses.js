@@ -3,9 +3,7 @@
 // show beside the pack or template, and the app shows it as given, so it shows
 // a license added after it was released.
 
-// The sites a license link may open. The desktop app's opener permission
-// allows each of them (src-tauri/capabilities/default.json), so a `url`
-// anywhere else is left out.
+// The sites a license link may open. A `url` anywhere else is left out.
 export const CONTENT_LICENSE_URL_PREFIXES = Object.freeze([
   "https://creativecommons.org/",
   "https://routevn.com/",

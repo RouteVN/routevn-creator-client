@@ -681,14 +681,20 @@ export const handleCreatorRetry = (deps) => {
   );
 };
 
-// Creator profile links open in the system browser.
+// Creator profile links open in the system browser, and each click is counted.
+// Opening the link never waits for the count.
 export const handleCreatorLinkClick = (deps, payload) => {
-  const { appService } = deps;
+  const { appService, store } = deps;
   const link = payload._event
     .composedPath()
     .find((target) => target?.dataset?.url !== undefined);
   if (!link) return;
-  appService.openUrl(link.dataset.url);
+  const { url } = link.dataset;
+  appService.recordAssetStoreCreatorLinkClick({
+    creatorId: store.selectCreatorId(),
+    url,
+  });
+  appService.openUrl(url);
 };
 
 export const handlePackImport = (deps) => {
