@@ -702,6 +702,9 @@ export const createAndroidProjectServiceAdapters = ({
   };
 
   const fileAdapter = {
+    getAvailableImportBytes: ({ projectId }) =>
+      callAndroidBridge("projectAvailableBytes", { projectId }),
+
     continueOnUploadError: false,
     requiresFileMetadata: true,
 

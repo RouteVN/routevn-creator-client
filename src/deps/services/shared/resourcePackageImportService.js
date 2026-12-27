@@ -1,4 +1,4 @@
-import { processWithConcurrency } from "../../../internal/processWithConcurrency.js";
+import { isStorageFullError } from "../../../internal/storageFullError.js";
 import {
   AssetImportPlanError,
   createAssetImportPlan,
@@ -52,6 +52,16 @@ const toErrorResult = (error) => {
         code: "commit_outcome_unknown",
         message:
           "The import may have been saved, but confirmation was interrupted. Wait for project sync, then retry safely.",
+        retryable: true,
+      },
+    };
+  }
+  if (isStorageFullError(error)) {
+    return {
+      valid: false,
+      error: {
+        code: "storageFull",
+        message: "Not enough storage space for the selected files.",
         retryable: true,
       },
     };
@@ -366,6 +376,74 @@ const getNeededFiles = ({ plan, selectedResources }) =>
     ),
   );
 
+const checkImportActive = (operation) => {
+  if (operation.downloadError) throw operation.downloadError;
+  if (operation.controller.signal.aborted)
+    fail("cancelled", "Import cancelled.");
+};
+
+// Charge each file to the window from the start of its read through staging.
+// Unknown sizes and large files occupy the window alone, even next to empty files.
+async function* readImportFiles({
+  files,
+  source,
+  previews,
+  limits,
+  operation,
+}) {
+  const { controller } = operation;
+  const { signal } = controller;
+  const concurrency = source.local
+    ? 1
+    : Math.max(1, limits.downloadConcurrency ?? 1);
+  const pending = [];
+  let next = 0;
+  const budget = limits.prefetchBytes ?? 0;
+  let remaining = budget;
+  const read = async ({ sourceId, descriptor }) => {
+    try {
+      return await source.readFile({ descriptor, fileId: sourceId, signal });
+    } catch (error) {
+      // Observe failures immediately, even if an earlier file is still
+      // being validated. Preserve the first error when cancelling siblings.
+      if (!signal.aborted) {
+        operation.downloadError = error;
+        controller.abort();
+      }
+    }
+  };
+  try {
+    for (const filePlan of files) {
+      checkImportActive(operation);
+      while (
+        next < files.length &&
+        pending.length < concurrency &&
+        !signal.aborted
+      ) {
+        const file = files[next];
+        const cached = previews?.get(file.sourceId)?.download;
+        const size = cached?.byteLength ?? file.descriptor.size;
+        const cost = Number.isSafeInteger(size) ? size : budget + 1;
+        if (pending.length && cost > remaining) break;
+        pending.push({ cost, download: cached ?? read(file) });
+        remaining -= cost;
+        next++;
+      }
+      const { download, cost } = pending.shift();
+      const result = await download;
+      checkImportActive(operation);
+      yield { filePlan, download: result };
+      remaining += cost;
+    }
+  } finally {
+    // A validation, storage or size error can leave later reads in flight.
+    if (pending.length) {
+      controller.abort();
+      await Promise.all(pending.map((item) => item.download));
+    }
+  }
+}
+
 export const createResourcePackageImportService = ({
   idGenerator,
   getCurrentProjectId,
@@ -458,12 +536,6 @@ export const createResourcePackageImportService = ({
           dependencyFolderName,
           fallbackDependencyFolderName,
         });
-        if (plan.knownDownloadBytes > importClient.limits.totalBytes) {
-          throw new ImportPackageClientError(
-            "download_too_large",
-            "The package exceeds the total download limit.",
-          );
-        }
         plans.set(plan.planId, plan);
         sources.set(plan.planId, source);
         recordEvent("plan.completed", {
@@ -695,79 +767,62 @@ export const createResourcePackageImportService = ({
         }
 
         const neededFiles = getNeededFiles({ plan, selectedResources });
+        const { signal } = operation.controller;
+        const knownBytes = neededFiles.reduce(
+          (sum, { descriptor }) => sum + (descriptor.size ?? 0),
+          0,
+        );
+        const limit =
+          importClient.limits.selectionBytes ?? importClient.limits.totalBytes;
+        const checkSize = (bytes) => {
+          if (bytes > limit)
+            fail(
+              "download_too_large",
+              "The package exceeds the total download limit.",
+            );
+        };
+        checkSize(knownBytes);
+        const available = await assetService.getAvailableImportBytes?.({
+          projectId: plan.projectId,
+        });
+        const checkStorage = (bytes) => {
+          if (Number.isFinite(available) && bytes > available) {
+            fail(
+              "storageFull",
+              "Not enough storage space for the selected files.",
+              { retryable: true },
+            );
+          }
+        };
+        checkStorage(knownBytes);
+        checkImportActive(operation);
         emitProgress(onProgress, {
           phase: "downloading",
           completed: 0,
           total: neededFiles.length,
         });
-        // An asset store pack's files come from its package ZIP, opened
-        // when its import starts; any other package's from where its review
-        // read them.
-        const fileSource =
-          (await source.openImport?.({
-            signal: operation.controller.signal,
-          })) ?? source;
-        // The limit counts the files this import brings in, once each, and
-        // not the previews of what it leaves out.
+        const fileSource = (await source.openImport?.({ signal })) ?? source;
+        // Keep only ids and records between files. Both downloads and stage
+        // results contain the original media, which can be very large.
         let downloadedBytes = 0;
-        let completedDownloads = 0;
-        const downloaded = await processWithConcurrency(
-          neededFiles,
-          async (filePlan) => {
-            const result =
-              previewFiles?.get(filePlan.sourceId)?.download ??
-              (await fileSource.readFile({
-                descriptor: filePlan.descriptor,
-                fileId: filePlan.sourceId,
-                signal: operation.controller.signal,
-              }));
-            downloadedBytes += result.byteLength;
-            if (downloadedBytes > importClient.limits.totalBytes) {
-              throw new ImportPackageClientError(
-                "download_too_large",
-                "The package exceeds the total download limit.",
-              );
-            }
-            completedDownloads += 1;
-            emitProgress(onProgress, {
-              phase: "downloading",
-              completed: completedDownloads,
-              total: neededFiles.length,
-              downloadedBytes,
-            });
-            return { filePlan, download: result };
-          },
-          {
-            concurrency: importClient.limits.downloadConcurrency,
-            stopOnError: true,
-          },
-        );
-
-        const downloadBySourceId = new Map(
-          downloaded.map((entry) => [entry.filePlan.sourceId, entry]),
-        );
-        const stageResults = new Map();
+        const actualFileIds = new Map();
         const fileRecords = [];
         const fileCommandIds = {};
-        emitProgress(onProgress, {
-          phase: "processing",
-          completed: 0,
-          total: neededFiles.length,
-        });
         let completedStages = 0;
-        for (const filePlan of neededFiles) {
-          if (operation.controller.signal.aborted) {
-            throw new ImportPackageClientError(
-              "cancelled",
-              "Import cancelled.",
-            );
-          }
-          const entry = downloadBySourceId.get(filePlan.sourceId);
-          const mimeType =
-            filePlan.descriptor.mimeType ?? entry.download.contentType;
+        for await (const { filePlan, download } of readImportFiles({
+          files: neededFiles,
+          source: fileSource,
+          previews: previewFiles,
+          limits: importClient.limits,
+          operation,
+        })) {
+          downloadedBytes += download.byteLength;
+          checkSize(downloadedBytes);
+          checkStorage(downloadedBytes);
+          const mimeType = filePlan.descriptor.mimeType ?? download.contentType;
           assertFileMimeTypes({ filePlan, mimeType });
           const file = createFile({
-            bytes: entry.download.bytes,
+            bytes: download.bytes,
             name: getFileName(filePlan.descriptor, filePlan.sourceId),
             mimeType,
           });
@@ -776,24 +831,28 @@ export const createResourcePackageImportService = ({
               await assetService.validateResourceImportFile({
                 file,
                 validationKind,
+                bytes: download.bytes,
               });
             } catch (error) {
+              checkImportActive(operation);
               throw new ImportPackageClientError(
                 "file_type_unsupported",
                 "A package file has an unsupported type.",
                 { details: { cause: error.message } },
               );
             }
+            checkImportActive(operation);
           }
           stagingStarted = true;
           const stageResult = await assetService.stageResourceImportFile({
             planId: plan.planId,
             projectId: plan.projectId,
             file,
+            bytes: download.bytes,
             fileId: filePlan.destinationId,
             processImage: false,
           });
-          stageResults.set(filePlan.sourceId, stageResult);
+          actualFileIds.set(filePlan.destinationId, stageResult.fileId);
           for (const record of stageResult.fileRecords ?? []) {
             stagedFileIds.add(record.id);
             fileRecords.push(record);
@@ -803,16 +862,12 @@ export const createResourcePackageImportService = ({
           emitProgress(onProgress, {
             phase: "processing",
             completed: completedStages,
+            downloadedBytes,
             total: neededFiles.length,
           });
         }
 
-        const actualFileIds = new Map(
-          neededFiles.map((filePlan) => [
-            filePlan.destinationId,
-            stageResults.get(filePlan.sourceId).fileId,
-          ]),
-        );
+        checkImportActive(operation);
         const rewrittenResources = rewriteAssetImportPlanReferences({
           resources: selectedResources,
           resourceNames,
@@ -830,6 +885,7 @@ export const createResourcePackageImportService = ({
           completed: 0,
           total: 1,
         });
+        checkImportActive(operation);
         let commitResult;
         try {
           commitResult = await commandApi.commitAssetImportPackage({

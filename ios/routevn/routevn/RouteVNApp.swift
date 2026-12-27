@@ -584,6 +584,11 @@ final class RouteVNViewController: UIViewController, WKNavigationDelegate, WKScr
         case "sqliteClose":
             closeDatabase(dbPath: try requiredString(payload, "dbPath"))
             return true
+        case "projectAvailableBytes":
+            let root = try storage.projectRoot(projectId: requiredString(payload, "projectId"))
+            let values = try root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            guard let bytes = values.volumeAvailableCapacityForImportantUsage else { return NSNull() }
+            return bytes
         case "ensureProjectStorage":
             try storage.ensureProjectDirectories(projectId: requiredString(payload, "projectId"), createProject: true, projectName: payload["projectName"] as? String)
             return true

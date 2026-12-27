@@ -119,6 +119,18 @@ describe("importPackageClient", () => {
     );
   });
 
+  it("stops a file that exceeds its declared download budget even without Content-Length", async () => {
+    const client = createImportPackageClient({
+      fetchImpl: async () => new Response(new Uint8Array(10)),
+    });
+    await expect(
+      client.downloadFile({
+        manifestUrl: "https://assets.example/pack.json",
+        descriptor: { size: 3, source: { url: "file.mp3" } },
+      }),
+    ).rejects.toMatchObject({ code: "integrity_mismatch" });
+  });
+
   it("returns a stable integrity error", async () => {
     const client = createImportPackageClient({
       fetchImpl: async () =>
@@ -341,6 +353,7 @@ describe("importPackageClient: a package ZIP file on this device", () => {
 
     const opened = await source.readManifest();
     expect(opened.manifest).toEqual(manifest);
+    expect(source.local).toBe(true);
     expect(opened.manifestUrl).toBe("local-file:///Pack%20One.zip");
     const read = await source.readFile({
       descriptor: manifest.repository.files.items.image,

@@ -1504,6 +1504,8 @@ public class MainActivity extends Activity {
                 return bridge.sqliteExec(payloadJson);
             case "sqliteClose":
                 return bridge.sqliteClose(payloadJson);
+            case "projectAvailableBytes":
+                return bridge.projectAvailableBytes(payloadJson);
             case "ensureProjectStorage":
                 return bridge.ensureProjectStorage(payloadJson);
             case "getProjectStorageStatus":
@@ -1765,6 +1767,17 @@ public class MainActivity extends Activity {
                 resolveProjectDatabaseFileForBridge(dbPath);
                 closeDatabase(dbPath);
                 return bridgeSuccess(true);
+            } catch (Exception error) {
+                return bridgeFailure(error);
+            }
+        }
+
+        public String projectAvailableBytes(String payloadJson) {
+            try {
+                JSONObject payload = new JSONObject(payloadJson);
+                long bytes = getProjectRoot(payload.getString("projectId")).getUsableSpace();
+                // File also reports zero when the volume cannot be queried.
+                return bridgeSuccess(bytes > 0 ? bytes : JSONObject.NULL);
             } catch (Exception error) {
                 return bridgeFailure(error);
             }

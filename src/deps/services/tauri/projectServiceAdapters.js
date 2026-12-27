@@ -1675,6 +1675,9 @@ export const createTauriProjectServiceAdapters = ({
   };
 
   const fileAdapter = {
+    getAvailableImportBytes: ({ projectPath }) =>
+      invoke("project_available_bytes", { projectPath }),
+
     continueOnUploadError: false,
 
     storeFile: async ({

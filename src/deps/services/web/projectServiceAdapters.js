@@ -207,6 +207,13 @@ export const createWebProjectServiceAdapters = ({
   };
 
   const fileAdapter = {
+    getAvailableImportBytes: async () => {
+      const estimate = await globalThis.navigator?.storage?.estimate?.();
+      if (Number.isFinite(estimate?.quota) && Number.isFinite(estimate.usage)) {
+        return Math.max(0, estimate.quota - estimate.usage);
+      }
+    },
+
     continueOnUploadError: true,
 
     storeFile: async ({
