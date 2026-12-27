@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  findRepeatedTextStart,
   getKeyboardRewriteEdits,
   isKeyboardRewriteContinuation,
 } from "../../src/internal/ui/sceneEditorLexical/keyboardRewrite.js";
@@ -9,15 +10,14 @@ const VARIABLE = { reference: { resourceId: "playerName" } };
 const toContent = (line) =>
   typeof line === "string" ? [{ text: line }] : line;
 
+const getLength = (content) =>
+  content.map((item) => item.text ?? item.reference.resourceId).join("").length;
+
 const getEdits = (lines, text, options = {}) => {
   const contents = lines.map(toContent);
-  const lastLineText = contents
-    .at(-1)
-    .map((item) => item.text ?? item.reference.resourceId)
-    .join("");
   return getKeyboardRewriteEdits({
     contents,
-    endOffset: lastLineText.length,
+    endOffset: getLength(contents.at(-1)),
     text,
     ...options,
   });
@@ -214,10 +214,73 @@ describe("getKeyboardRewriteEdits", () => {
     expect(before.slice(0, start) + rows[0] + before.slice(end)).toBe(after);
   });
 
+  // The line between them can hold actions, such as a background.
+  it("does not join two lines over another line", () => {
+    expect(rewrite(["one", "", "two"], "one two")).toEqual([
+      "1:one",
+      "2:",
+      "3:two",
+    ]);
+  });
+
   it("keeps variables next to each other", () => {
     expect(
       rewrite([[VARIABLE, VARIABLE, { text: "x" }]], "PlayerNameplayernam"),
     ).toEqual(["1:{variable}{variable}"]);
+  });
+});
+
+describe("findRepeatedTextStart", () => {
+  const LINES = [
+    "alpha",
+    "",
+    [{ text: "say hi to " }, VARIABLE],
+    [{ text: "beta gamm" }],
+  ];
+  const find = (text, lines = LINES) => {
+    const contents = lines.map(toContent);
+    return findRepeatedTextStart({
+      contents,
+      endOffset: getLength(contents.at(-1)),
+      text,
+    });
+  };
+
+  it.each([
+    ["the same text", "alpha\n\n\n\nsay hi to playerName\n\nbeta gamm"],
+    ["a longer word", "alpha\n\n\n\nsay hi to playerName\n\nbeta gamma"],
+    ["a corrected line", "alpha\n\n\n\nSo playerName\n\nbeta gamm"],
+    ["a corrected first line", "Alpha\n\nsay hi to playerName\n\nbeta gamm"],
+    ["a deleted last line", "alpha\n\n\n\nsay hi to playerName\n\n"],
+    ["a new line", "alpha\n\nso\n\nsay hi to playerName\n\nbeta gamm"],
+  ])("finds the start of %s", (_name, text) => {
+    expect(find(text)).toEqual({ lineIndex: 0, offset: 0 });
+  });
+
+  it("finds text that starts inside a line", () => {
+    expect(find("hi to playerName\n\nbeta gamma")).toEqual({
+      lineIndex: 2,
+      offset: 4,
+    });
+  });
+
+  it("takes the lines nearest to the caret", () => {
+    expect(find("so\n\nso", ["so", "so", "so"])).toEqual({
+      lineIndex: 1,
+      offset: 0,
+    });
+  });
+
+  it.each([
+    ["new text", "one\n\ntwo"],
+    ["text with only one of the lines", "beta gamm\n\none\n\ntwo"],
+    ["two changed lines", "Alpha\n\nsay hi to playerName\n\nbeta gamma"],
+    ["two changed lines in a row", "alpha\n\nSo playerName\n\nbeta gamma"],
+    ["an unknown first line", "one\n\nsay hi to playerName\n\nbeta gamm"],
+    ["line breaks", "\n\n"],
+    ["nothing", ""],
+  ])("rejects %s", (_name, text) => {
+    expect(find(text)).toBeUndefined();
   });
 });
 

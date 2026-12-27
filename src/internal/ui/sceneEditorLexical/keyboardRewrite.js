@@ -235,7 +235,7 @@ const getRowEdits = (row, nextText) => {
 
 // When two rows became one, or one became two, only the space between them
 // changes. The text on both sides keeps its formatting.
-const getSeamEdit = (sourceRows, nextRows) => {
+const getSeamEdits = (sourceRows, nextRows) => {
   const change = getChange(
     sourceRows.map((row) => row.text),
     nextRows,
@@ -262,16 +262,27 @@ const getSeamEdit = (sourceRows, nextRows) => {
     return undefined;
   }
 
+  // Joining would also remove the lines between them, which can hold actions.
+  // One deleted line break never leads here, so the keyboard only left out the
+  // empty lines.
+  const startIndex = removed[0].lineIndex;
+  const endIndex = removed.at(-1).lineIndex;
+  if (endIndex - startIndex > 1) {
+    return [];
+  }
+
   const secondStart = second.length - end.length;
-  return {
-    startIndex: removed[0].lineIndex,
-    start: removed[0].start + start.length,
-    endIndex: removed.at(-1).lineIndex,
-    end: removed.at(-1).start + (isJoin ? secondStart : wholeEnd),
-    rows: isJoin
-      ? [whole.slice(start.length, wholeEnd)]
-      : [first.slice(start.length), second.slice(0, secondStart)],
-  };
+  return [
+    {
+      startIndex,
+      start: removed[0].start + start.length,
+      endIndex,
+      end: removed.at(-1).start + (isJoin ? secondStart : wholeEnd),
+      rows: isJoin
+        ? [whole.slice(start.length, wholeEnd)]
+        : [first.slice(start.length), second.slice(0, secondStart)],
+    },
+  ];
 };
 
 /**
@@ -283,7 +294,8 @@ const getSeamEdit = (sourceRows, nextRows) => {
  *
  * Keyboards add and drop line breaks when they send text back, so only the rows
  * count. A row that is gone leaves its line empty, and a new row fills an empty
- * line. Lines are joined, split or added only when the rows show it.
+ * line. Lines are joined, split or added only when the rows show it. Two lines
+ * with another line between them are never joined.
  */
 export const getKeyboardRewriteEdits = ({
   contents,
@@ -293,9 +305,9 @@ export const getKeyboardRewriteEdits = ({
 }) => {
   const sourceRows = getSourceRows(contents, startOffset, endOffset);
   const nextRows = getRows(text);
-  const seamEdit = getSeamEdit(sourceRows, nextRows);
-  if (seamEdit) {
-    return [seamEdit];
+  const seamEdits = getSeamEdits(sourceRows, nextRows);
+  if (seamEdits) {
+    return seamEdits;
   }
 
   const matches =
@@ -375,4 +387,59 @@ export const isKeyboardRewriteContinuation = (previousText, text) => {
     (/\s/.test(text.trim()) ||
       /^(\s*\S?|\S*)\s*$/.test(previousText.slice(start)))
   );
+};
+
+/**
+ * Finds the text that a keyboard sends again although the browser is about to
+ * insert it at the caret. The browser ignores a composing region that starts or
+ * ends in a variable, so the keyboard's text for that region does not replace
+ * it. `contents` ends with the line of the caret, which is at `endOffset`.
+ *
+ * Returns the index of the line and the offset where the repeated text starts,
+ * or undefined when the text is new. One row may differ from its line, be new or
+ * be gone.
+ */
+export const findRepeatedTextStart = ({ contents, endOffset, text }) => {
+  const sourceRows = getSourceRows(contents, 0, endOffset);
+  const nextRows = getRows(text);
+  const firstLength = nextRows[0]?.length ?? 0;
+  let found;
+  for (const rowCount of [
+    nextRows.length,
+    nextRows.length + 1,
+    nextRows.length - 1,
+  ]) {
+    if (firstLength === 0 || rowCount < 1 || rowCount > sourceRows.length) {
+      continue;
+    }
+
+    const rows = sourceRows.slice(-rowCount);
+    const texts = rows.map((row) => row.text);
+    // The keyboard's text can start inside a line.
+    const firstText = texts[0].slice(-firstLength);
+    if (isSameText(firstText, nextRows[0])) {
+      texts[0] = firstText;
+    }
+
+    const { start, end, replacement } = getChange(texts, nextRows);
+    const previousRow = texts.slice(start, end).join("\n");
+    const nextRow = replacement.join("\n");
+    const changeSize = getChangeSize(previousRow, nextRow);
+    // Where the text starts is only certain when most of its first row is there.
+    const hasStart =
+      start > 0 || (end > start && changeSize * 2 <= previousRow.length);
+    if (
+      end - start < rowCount &&
+      Math.max(end - start, replacement.length) <= 1 &&
+      (changeSize === 0 || hasStart) &&
+      (!found || changeSize < found.changeSize)
+    ) {
+      found = {
+        lineIndex: rows[0].lineIndex,
+        offset: rows[0].end - texts[0].length,
+        changeSize,
+      };
+    }
+  }
+  return found && { lineIndex: found.lineIndex, offset: found.offset };
 };

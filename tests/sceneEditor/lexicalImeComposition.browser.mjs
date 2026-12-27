@@ -149,7 +149,9 @@ async function openEditor(
       await pause(page);
     },
     // setComposingRegion from [line, offset] to [line, offset]. The browser
-    // reports a composition start without text and leaves the page alone.
+    // reports a composition start without text and leaves the page alone. It
+    // then ignores a region that starts or ends in a variable, and the next edit
+    // goes to the caret.
     // `startsNode` picks the start of the next text node over the end of the
     // one before it.
     async setComposingRegion(
@@ -178,7 +180,10 @@ async function openEditor(
           const range = document.createRange();
           range.setStart(...findPoint(start, startsNode));
           range.setEnd(...findPoint(end, false));
-          window.composingRegion = range;
+          const isIgnored = [range.startContainer, range.endContainer].some(
+            (textNode) => !textNode.parentElement.isContentEditable,
+          );
+          window.composingRegion = isIgnored ? undefined : range;
           const options = { bubbles: true, composed: true };
           if (afterKey) {
             editor.dispatchEvent(
@@ -193,6 +198,9 @@ async function openEditor(
           editor.dispatchEvent(
             new CompositionEvent("compositionstart", { ...options, data: "" }),
           );
+          if (isIgnored) {
+            return;
+          }
           editor.dispatchEvent(
             new CompositionEvent("compositionupdate", {
               ...options,
@@ -245,6 +253,21 @@ async function openEditor(
         },
         { start, end },
       );
+      await pause(page);
+    },
+    async paste(text) {
+      await page.evaluate((text) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", text);
+        window.owner.refs.editor.dispatchEvent(
+          new ClipboardEvent("paste", {
+            clipboardData,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          }),
+        );
+      }, text);
       await pause(page);
     },
     async tapLine(index) {
@@ -1006,6 +1029,142 @@ const SCENARIOS = [
       };
     },
   })),
+  // The browser ignores the region then and inserts the text at the caret.
+  ...[
+    {
+      place: "start with a variable",
+      lines: [[VARIABLE, { text: ", hello" }], "Second line", "Third lin"],
+      variable: [0, 0],
+      end: [2, 9],
+      rows: ["playerName, hello", "Second line", "Third lin"],
+    },
+    {
+      place: "end with a variable",
+      lines: ["First line", [{ text: "Say hi to " }, VARIABLE], "Third"],
+      variable: [1, 1],
+      end: [1, 20],
+      rows: ["First line", "Say hi to playerName"],
+    },
+  ].flatMap(({ place, lines, variable, end, rows }) =>
+    [true, false].map((isComposing) => ({
+      name: `keyboard ${isComposing ? "composes" : "commits"} lines that ${place} again and again`,
+      lines,
+      lineIndex: end[0],
+      cursorPosition: end[1],
+      async run(editor) {
+        const text = rows.join("\n\n");
+        let sentText = text;
+        for (const letter of ["", "s", "t"]) {
+          await editor.setComposingRegion(
+            [0, 0],
+            [end[0], end[1] + sentText.length - text.length],
+          );
+          sentText += letter;
+          if (isComposing) {
+            await editor.compose(sentText);
+          }
+          await editor.commitText(sentText);
+        }
+        assert.deepEqual(await editor.readLineIds(), [
+          "line-1",
+          "line-2",
+          "line-3",
+        ]);
+        const [line, item] = variable;
+        assert.deepEqual((await editor.readContent(line))[item], VARIABLE);
+        const { lines: texts } = await editor.read();
+        return {
+          lines: texts.map((lineText, index) =>
+            index < rows.length
+              ? `${rows[index]}${index === end[0] ? "st" : ""}`
+              : lineText,
+          ),
+          caret: { line: end[0], offset: end[1] + 2 },
+        };
+      },
+    })),
+  ),
+  {
+    name: "keyboard commits the lines long after it composed them",
+    lines: ["alpha", "beta gamma", "delta"],
+    lineIndex: 1,
+    async run(editor) {
+      await editor.setComposingRegion([0, 0], [1, 10]);
+      await editor.compose("alpha\n\nbeta gamm");
+      // As in a busy app, or when the user pauses.
+      await editor.page.waitForTimeout(1500);
+      await editor.commitText("alpha\n\nbeta gamm");
+      assert.deepEqual(await editor.readLineIds(), [
+        "line-1",
+        "line-2",
+        "line-3",
+      ]);
+      return {
+        lines: ["alpha", "beta gamm", "delta"],
+        caret: { line: 1, offset: 9 },
+      };
+    },
+  },
+  {
+    name: "keyboard sends lines back while it composes a word",
+    lines: [[VARIABLE, { text: ", hello" }], "Second line", "Third "],
+    lineIndex: 2,
+    async run(editor) {
+      await editor.compose("wor");
+      // The browser ignores the region for these lines without any event.
+      const text = "playerName, hello\n\nSecond line\n\nThird wor";
+      await editor.compose(text);
+      await editor.compose(`${text}d`);
+      await editor.commitText(`${text}d`);
+      assert.deepEqual((await editor.readContent(0))[0], VARIABLE);
+      return {
+        lines: ["playerName, hello", "Second line", "Third word"],
+        caret: { line: 2, offset: 10 },
+      };
+    },
+  },
+  // Nothing was marked before, so this is not text that comes back.
+  {
+    name: "keyboard pastes text that is like the lines above",
+    lines: ["Yes", "No"],
+    lineIndex: 1,
+    async run(editor) {
+      const pastedTexts = ["Yes\n\nNo", "Yes\n\nNo", "Yes\n\nMaybe", "Yes\nNo"];
+      for (const text of pastedTexts) {
+        await editor.commitText(text);
+      }
+      // The page shows soft line breaks once it has loaded the lines.
+      await editor.page.evaluate(() => window.owner.hardRefresh());
+      await waitForEditor(editor.page, 80);
+      const line = `No${pastedTexts.join("")}`;
+      return {
+        lines: ["Yes", line],
+        caret: { line: 1, offset: line.length },
+      };
+    },
+  },
+  {
+    name: "keyboard leaves out an empty line between two lines",
+    lines: ["alpha", "", "beta", "delta"],
+    lineIndex: 2,
+    async run(editor) {
+      await editor.setComposingRegion([0, 0], [2, 4]);
+      await editor.compose("alpha beta");
+      await editor.commitText("alpha beta");
+      assert.deepEqual(await editor.readLineIds(), [
+        "line-1",
+        "line-2",
+        "line-3",
+        "line-4",
+      ]);
+      // Report a change, so that the last reported lines can be compared.
+      await editor.commitText("s");
+      return {
+        lines: ["alpha", "", "betas", "delta"],
+        caret: { line: 2, offset: 5 },
+      };
+    },
+  },
   {
     name: "keyboard joins two lines by rewriting them",
     lines: ["alpha", "beta gamma", "delta"],
@@ -1928,6 +2087,70 @@ const SCENARIOS = [
       };
     },
   },
+  // The word follows the line's invisible character, so the caret inside the word
+  // is one place further in the page than in the text.
+  ...["touch", "pointer"].flatMap((inputMode) =>
+    [
+      {
+        action: "typing",
+        async run(editor) {
+          await editor.commitText("x");
+          return { lines: ["abxcd"], offset: 3 };
+        },
+      },
+      {
+        action: "typing over a selection",
+        async run(editor) {
+          await editor.page.keyboard.press("Shift+ArrowRight");
+          await editor.commitText("x");
+          return { lines: ["abxd"], offset: 3 };
+        },
+      },
+      {
+        action: "pasting two lines",
+        async run(editor) {
+          await editor.paste("x\ny");
+          return { lines: ["abx", "ycd"], offset: 1 };
+        },
+      },
+      {
+        action: "reloading the lines, then typing",
+        async run(editor) {
+          await editor.page.evaluate(() => window.owner.hardRefresh());
+          await waitForEditor(editor.page, 80);
+          await editor.commitText("x");
+          return { lines: ["abxcd"], offset: 3 };
+        },
+      },
+    ].flatMap(({ action, run }) =>
+      [true, false].map((isComposing) => ({
+        name: `${action} inside a word that was ${isComposing ? "composed" : "typed"} in an empty line (${inputMode})`,
+        inputMode,
+        lines: ["One", "", "Three"],
+        lineIndex: 1,
+        async run(editor) {
+          await editor.tapLine(1);
+          if (isComposing) {
+            await editor.compose("ab");
+            await editor.compose("abcd");
+            await editor.commitText("abcd");
+          } else {
+            for (const letter of "abcd") {
+              await editor.commitText(letter);
+            }
+          }
+          await editor.page.keyboard.press("ArrowLeft");
+          await editor.page.keyboard.press("ArrowLeft");
+          await pause(editor.page);
+          const { lines, offset } = await run(editor);
+          return {
+            lines: ["One", ...lines, "Three"],
+            caret: { line: lines.length, offset },
+          };
+        },
+      })),
+    ),
+  ),
   // Down leaves the caret behind the line's invisible character, so the letters
   // follow it.
   {
