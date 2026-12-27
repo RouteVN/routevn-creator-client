@@ -357,7 +357,13 @@ async function openLines(page, { lines, lineIndex = 0, cursorPosition = -1 }) {
     },
     { lines, lineIndex, cursorPosition },
   );
+  // The editor places the caret again in the next frames.
   await page.waitForTimeout(50);
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 3; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  });
 }
 
 // Selects from [line, offset] to [line, offset] in lines of plain text.
@@ -483,6 +489,41 @@ async function checkQuickBackspaces(
   );
 }
 
+// A key can follow before the next frame, so the caret has to be in its place
+// at once.
+async function checkCaretAfterVariable(page, { isFromMenu = false, label }) {
+  await openLines(page, {
+    lines: [[{ text: "Hello" }, VARIABLE, { text: "!" }]],
+    cursorPosition: "HelloPlayer".length,
+  });
+  const actual = await page.evaluate((isFromMenu) => {
+    const { owner } = window;
+    if (isFromMenu) {
+      const variable = owner.refs.editor.querySelector(
+        "[data-rvn-reference-key]",
+      );
+      owner.referenceMenuTarget = { nodeKey: variable.dataset.rvnReferenceKey };
+      owner.handleSelectionMenuItemClick({
+        detail: { id: "remove-reference" },
+      });
+    } else {
+      owner.refs.editor.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Backspace",
+          code: "Backspace",
+          keyCode: 8,
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }),
+      );
+    }
+    const { start, end } = owner.getNativeLineSelectionContext();
+    return { text: owner.refs.editor.textContent, start, end };
+  }, isFromMenu);
+  assert.deepEqual(actual, { text: "Hello!", start: 5, end: 5 }, label);
+}
+
 // The keyboard has to see this key as well, to delete from its own copy.
 async function checkFirstLetterBackspace(page, { lines, label }) {
   await openLines(page, { lines });
@@ -519,6 +560,12 @@ try {
         const label = `${name}: quick Backspaces ${position}`;
         await run(label, (page) =>
           checkQuickBackspaces(page, { ...scenario, label }),
+        );
+      }
+      for (const isFromMenu of [false, true]) {
+        const label = `${name}: caret after deleting a variable ${isFromMenu ? "from its menu" : "with Backspace"}`;
+        await run(label, (page) =>
+          checkCaretAfterVariable(page, { isFromMenu, label }),
         );
       }
       if (name !== "webkit") continue;

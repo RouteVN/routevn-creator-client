@@ -1308,6 +1308,23 @@ const createShell = () => {
 export const LEXICAL_SCENE_DOCUMENT_EDITOR_TAG_NAME =
   "rvn-lexical-scene-document-editor";
 
+// Removes a variable and leaves the caret in its place.
+const $removeReference = (node) => {
+  const parentNode = node.getParent();
+  const referenceIndex = node.getIndexWithinParent();
+  const previousNode = node.getPreviousSibling();
+  node.remove();
+
+  if ($isTextNode(previousNode) && !$isMentionNode(previousNode)) {
+    // Lexical joins the text on both sides. A caret between the two would end
+    // up after the joined text.
+    previousNode.select();
+  } else if ($isElementNode(parentNode)) {
+    const caretIndex = Math.min(referenceIndex, parentNode.getChildrenSize());
+    parentNode.select(caretIndex, caretIndex);
+  }
+};
+
 export class LexicalSceneDocumentEditorElement extends HTMLElement {
   constructor() {
     super();
@@ -5034,17 +5051,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
           return;
         }
 
-        const parentNode = node.getParent();
-        const referenceIndex = node.getIndexWithinParent();
-        node.remove();
-
-        if ($isElementNode(parentNode)) {
-          const caretIndex = Math.min(
-            referenceIndex,
-            parentNode.getChildrenSize(),
-          );
-          parentNode.select(caretIndex, caretIndex);
-        }
+        $removeReference(node);
       },
       { discrete: true },
     );
@@ -7411,15 +7418,9 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     const cursorPosition = offsetResult?.found
       ? offsetResult.offset
       : Math.max(0, Number(fallbackCursorPosition) || 0);
-    const parentNode = node.getParent();
-    const referenceIndex = node.getIndexWithinParent();
 
     this.pendingChangeReason = "text";
-    node.remove();
-    if ($isElementNode(parentNode)) {
-      const caretIndex = Math.min(referenceIndex, parentNode.getChildrenSize());
-      parentNode.select(caretIndex, caretIndex);
-    }
+    $removeReference(node);
 
     if (this.state && lineId) {
       this.state.selectedLineId = lineId;
