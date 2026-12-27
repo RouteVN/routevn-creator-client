@@ -3015,7 +3015,13 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
         textNode.data === EDITOR_CARET_TEXT &&
         !hasNodeBeforeInLine(textNode);
     }
-    this.isAfterKeyboardDelete = isDelete;
+    this.isAfterKeyboardDelete = isDelete && !this.hasNativeSelectedText();
+  }
+
+  // After deleting a selection, the keyboard reads the text again. It then also
+  // counts the invisible character.
+  hasNativeSelectedText() {
+    return getSelectionRange(this.refs.editor)?.collapsed === false;
   }
 
   // Lexical has filled the clipboard by now, including invisible characters
@@ -3612,7 +3618,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   handleWindowKeyDownCapture(event) {
     if (!isImeProcessKeyboardEvent(event)) {
       // Some keyboards send this key instead of a delete input.
-      this.isAfterKeyboardDelete = event.key === "Backspace";
+      this.isAfterKeyboardDelete =
+        event.key === "Backspace" && !this.hasNativeSelectedText();
       this.isLineEmptiedByKeyboard = false;
     }
     this.isTextBackspace =

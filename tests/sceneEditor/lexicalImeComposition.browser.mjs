@@ -1719,6 +1719,21 @@ const SCENARIOS = [
       },
     })),
   ),
+  // The keyboard reads the text again after a selection is gone.
+  ...["key", "input"].map((source) => ({
+    name: `keyboard deletes a selection of all lines with a delete ${source}, then inserts and corrects a word`,
+    agentName: "Android WebView",
+    lines: ["One", "Two"],
+    lineIndex: 1,
+    async run(editor) {
+      await editor.select([0, 0], [1, 3]);
+      await (source === "key"
+        ? editor.backspace()
+        : editor.deleteWithKeyboard());
+      await editor.typeAndCorrect("Helo", "Help");
+      return { lines: ["Help "], caret: { line: 0, offset: 5 } };
+    },
+  })),
   {
     name: "keyboard empties a line, adds a line, then inserts and corrects a word",
     agentName: "Android WebView",
