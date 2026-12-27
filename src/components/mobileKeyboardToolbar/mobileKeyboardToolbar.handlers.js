@@ -76,6 +76,13 @@ const moveSelection = (element, direction) => {
   const granularity =
     direction === "up" || direction === "down" ? "line" : "character";
 
+  if (granularity === "character") {
+    // The arrow's keydown prepared for the key's own direction. In
+    // right-to-left text this moves the other way.
+    element
+      .closest?.("rvn-lexical-scene-document-editor")
+      ?.prepareEmptyLineCaretMove?.(moveDirection);
+  }
   selection.modify("move", moveDirection, granularity);
 };
 

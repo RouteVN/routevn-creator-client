@@ -181,8 +181,11 @@ describe("TXT-B012 touch Return always creates a scene line", () => {
       shiftKey: true,
       cancelable: true,
     });
-    element.handleLexicalEnterCommand(key);
-    expect(key.defaultPrevented).toBe(true);
+    // The iOS keyboard must see the key: it applies the newline to its own copy
+    // of the text, and only its beforeinput splits the line.
+    expect(element.handleLexicalEnterCommand(key)).toBe(true);
+    expect(key.defaultPrevented).toBe(false);
+    expect(texts()).toEqual(["alpha", "beta"]);
     beforeInput("insertLineBreak", targetRange(0, 2));
     expect(texts()).toEqual(["al", "pha", "beta"]);
   });

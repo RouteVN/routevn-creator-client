@@ -29,6 +29,12 @@ try {
           offset: 2,
         },
         {
+          mode: "touch",
+          input: "Enter",
+          text: ["alpha", "XY"],
+          offset: 2,
+        },
+        {
           mode: "pointer",
           input: "Shift+Enter",
           text: ["alpha\nXY"],
@@ -47,13 +53,34 @@ try {
           window.owner.enterTextMode({ lineId: "line-1", cursorPosition: 5 });
         }, scenario.mode);
         await page.waitForTimeout(50);
-        if (scenario.input === "insertLineBreak") {
+        const areFramesPaused = ["insertLineBreak", "Enter"].includes(
+          scenario.input,
+        );
+        if (areFramesPaused) {
           // TXT-B013: typing before the split's recovery frame must not be
           // rewound when that frame runs.
           await page.clock.install();
           await page.clock.pauseAt(new Date(Date.now() + 1000));
         }
-        if (scenario.input === "Shift+Enter") {
+        if (scenario.input === "Enter") {
+          // The scene editor page also restores the caret, one frame after a
+          // new line, unless the editor asks it not to.
+          await page.evaluate(() => {
+            window.owner.addEventListener("scene-lines-changed", (event) => {
+              const { focusTarget, reason } = event.detail;
+              if (
+                reason === "structure" &&
+                focusTarget &&
+                focusTarget.skipPageRestore !== true
+              ) {
+                requestAnimationFrame(() =>
+                  window.owner.focusLine(focusTarget),
+                );
+              }
+            });
+          });
+          await page.keyboard.press("Enter");
+        } else if (scenario.input === "Shift+Enter") {
           await page.keyboard.press("Shift+Enter");
         } else if (scenario.input === "insertLineBreak") {
           await page.evaluate(() => {
@@ -77,11 +104,12 @@ try {
           ]) {
             await page.evaluate(
               ([down, up]) => {
+                const editor = window.owner.refs.editor;
                 for (const [type, shiftKey] of [
                   ["keydown", down],
                   ["keyup", up],
                 ]) {
-                  window.owner.refs.editor.dispatchEvent(
+                  const isKeyHandled = !editor.dispatchEvent(
                     new KeyboardEvent(type, {
                       key: "Enter",
                       code: "Enter",
@@ -92,6 +120,18 @@ try {
                       cancelable: true,
                     }),
                   );
+                  // The keyboard's newline follows a key the page did not
+                  // handle.
+                  if (type === "keydown" && !isKeyHandled) {
+                    editor.dispatchEvent(
+                      new InputEvent("beforeinput", {
+                        inputType: "insertParagraph",
+                        bubbles: true,
+                        composed: true,
+                        cancelable: true,
+                      }),
+                    );
+                  }
                 }
               },
               [downShift, upShift],
@@ -100,13 +140,13 @@ try {
           }
         }
         await page.keyboard.type("X");
-        if (scenario.input === "insertLineBreak") {
+        if (areFramesPaused) {
           await page.clock.runFor(32);
         } else {
           await page.waitForTimeout(32);
         }
         await page.keyboard.type("Y");
-        if (scenario.input === "insertLineBreak") await page.clock.resume();
+        if (areFramesPaused) await page.clock.resume();
         const result = await page.evaluate(() => {
           const lines = window.owner.getLinesSnapshot();
           return {

@@ -5403,6 +5403,7 @@ describe("lexical scene document editor line editing", () => {
   });
 
   it("inserts printable keydown text when beforeinput never arrives", async () => {
+    const restoreDomGlobals = installDomGlobals();
     vi.useFakeTimers();
     try {
       const { LexicalSceneDocumentEditorElement } = await import(
@@ -5437,6 +5438,7 @@ describe("lexical scene document editor line editing", () => {
       expect(editorElement.pendingTextInputFallback).toBeUndefined();
     } finally {
       vi.useRealTimers();
+      restoreDomGlobals();
     }
   });
 
@@ -5695,6 +5697,7 @@ describe("lexical scene document editor line editing", () => {
   );
 
   it("keeps different delayed insertText beforeinput after printable fallback insertion", async () => {
+    const restoreDomGlobals = installDomGlobals();
     vi.useFakeTimers();
     try {
       const { LexicalSceneDocumentEditorElement } = await import(
@@ -5746,6 +5749,7 @@ describe("lexical scene document editor line editing", () => {
       expect(preventDefault).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
+      restoreDomGlobals();
     }
   });
 

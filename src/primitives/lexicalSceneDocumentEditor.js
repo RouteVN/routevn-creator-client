@@ -155,6 +155,13 @@ const isTouchInputMode = () =>
 // handling.
 const isChromiumEngine = () => /Chrome\//.test(navigator.userAgent);
 
+// The iOS keyboard keeps its own copy of the word being typed, and sends its
+// edit as a beforeinput a few milliseconds after the keydown. An edit made from
+// the keydown leaves that copy out of date, and a keyboard that rewrites
+// letters (Vietnamese, Korean, autocorrect) then deletes and inserts the wrong
+// ones. Its keys are left to the beforeinput, which the editor handles.
+const isIOSKeyboard = () => isTouchInputMode() && !isChromiumEngine();
+
 const normalizeEditorFontSize = (fontSize) =>
   EDITOR_FONT_SIZE_VALUES[fontSize] ? fontSize : DEFAULT_EDITOR_FONT_SIZE;
 
@@ -2962,6 +2969,12 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return true;
     }
 
+    // The newline beforeinput splits the line. Consume the command so
+    // lower-priority handlers cannot cancel it.
+    if (isIOSKeyboard()) {
+      return true;
+    }
+
     // Touch Return always creates a scene line. In particular, iOS automatic
     // capitalization can mark a software Return as shifted.
     const isSoftLineBreak = event?.shiftKey && !isTouchInputMode();
@@ -3070,6 +3083,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return;
     }
 
+    // A delete that follows belongs to this key, not to an earlier Backspace
+    // that was handled from its keydown.
+    this.clearPendingHandledBackspaceKeyDown();
+
     if (isArrowKeyEvent(event) || event.key === "Home" || event.key === "End") {
       this.invalidatePendingFocusRestore();
     }
@@ -3087,6 +3104,21 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
 
     if (this.handleReferenceArrowNavigation(event)) {
       return;
+    }
+
+    // Up and Down leave an empty line from either side of its invisible
+    // character. Placing the caret would make them lose their column.
+    if (
+      (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+      !event.shiftKey &&
+      !event.isComposing &&
+      !this.isComposing
+    ) {
+      // Left moves toward the end in right-to-left lines.
+      const startKey = this.isRightToLeft() ? "ArrowRight" : "ArrowLeft";
+      this.prepareEmptyLineCaretMove(
+        event.key === startKey ? "backward" : "forward",
+      );
     }
 
     if (
@@ -3120,6 +3152,16 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       !event.altKey
     ) {
       this.invalidatePendingFocusRestore();
+
+      if (
+        isIOSKeyboard() &&
+        !event.defaultPrevented &&
+        this.isTextNodeDeletion(event, "deleteContentBackward")
+      ) {
+        // Keep Lexical from cancelling the delete beforeinput.
+        event.stopImmediatePropagation?.();
+        return;
+      }
 
       const nativeSelection = this.getNativeLineSelectionContext();
       const nativeLineRangeSelection = nativeSelection?.lineId
@@ -3610,8 +3652,12 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
         }
       : undefined;
 
+    // The iOS keyboard's edit can differ from the key: a Vietnamese keyboard
+    // answers `s` after `u` by deleting `u` and inserting `ú`. It would delete
+    // an `s` inserted here first and leave the `u`.
     if (
       !this.pendingTextInputFallback?.text ||
+      isIOSKeyboard() ||
       this.state?.mode !== "text-editor" ||
       !this.isEditorActiveElement()
     ) {
@@ -4595,6 +4641,31 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     );
   }
 
+  // An empty line holds one invisible character, and the browser counts it as
+  // a step. Before the caret moves "backward" or "forward" in the text, put it
+  // on that side of the character, so that one move leaves the line.
+  prepareEmptyLineCaretMove(direction) {
+    const range = getSelectionRange(this.refs?.editor);
+    const textNode = range?.startContainer;
+    if (
+      !range?.collapsed ||
+      textNode.nodeType !== Node.TEXT_NODE ||
+      this.getLineElementFromRangePoint(textNode)?.textContent !==
+        EDITOR_CARET_TEXT
+    ) {
+      return;
+    }
+
+    const offset = direction === "backward" ? 0 : textNode.length;
+    if (range.startOffset === offset) {
+      return;
+    }
+
+    const nextRange = document.createRange();
+    nextRange.setStart(textNode, offset);
+    setSelectionFromRange(this.refs.editor, nextRange);
+  }
+
   handleReferenceArrowNavigation(event) {
     // -1 moves toward the start of the line and 1 toward its end, so Left
     // moves toward the end in right-to-left lines.
@@ -5422,7 +5493,11 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return;
     }
 
-    if (inputType === "deleteContentBackward") {
+    // iOS deletes whole words once its delete key has been held for a while.
+    if (
+      inputType === "deleteContentBackward" ||
+      (inputType === "deleteWordBackward" && isIOSKeyboard())
+    ) {
       this.invalidatePendingFocusRestore();
       this.clearPendingTextInputFallback();
       event.preventDefault();
@@ -6517,6 +6592,11 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       lineId: newLineId,
       cursorPosition: 0,
     };
+    if (isIOSKeyboard()) {
+      // A letter can arrive before the page restores the caret, which would
+      // then move back in front of it. The split already placed it.
+      this.pendingFocusTarget.skipPageRestore = true;
+    }
     let didSplit = false;
 
     this.editor.update(
@@ -6568,6 +6648,11 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     const focusRestoreSequenceId = this.focusRestoreSequenceId;
     requestAnimationFrame(() => {
       if (this.focusRestoreSequenceId !== focusRestoreSequenceId) {
+        return;
+      }
+
+      if (isIOSKeyboard()) {
+        this.scrollLineIntoView({ lineId: newLineId });
         return;
       }
 
@@ -6630,6 +6715,9 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       lineId: newLineId,
       cursorPosition: 0,
     };
+    if (isIOSKeyboard()) {
+      this.pendingFocusTarget.skipPageRestore = true;
+    }
     let didReplace = false;
 
     this.editor.update(
@@ -6694,6 +6782,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
         isCollapsed: true,
         mode: "text-editor",
       });
+    }
+
+    if (isIOSKeyboard()) {
+      return true;
     }
 
     requestAnimationFrame(() => {
