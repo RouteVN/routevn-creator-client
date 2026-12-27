@@ -20,7 +20,12 @@ const mapErrorMessage = (error, i18n = {}) => {
   const messages = i18n.resourceImportErrors ?? {};
   return {
     ...error,
-    message: messages[error?.code] ?? error?.message ?? copy.failed,
+    message:
+      (error?.code === "storageFull"
+        ? i18n.appPage?.storageFullMessage
+        : messages[error?.code]) ??
+      error?.message ??
+      copy.failed,
   };
 };
 

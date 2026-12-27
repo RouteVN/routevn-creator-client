@@ -75,6 +75,20 @@ describe("ios project service adapters", () => {
     vi.restoreAllMocks();
   });
 
+  it("checks the project volume before importing a pack", async () => {
+    const { fileAdapter } = createIOSProjectServiceAdapters({
+      collabLog: vi.fn(),
+      creatorVersion: 1,
+    });
+    mocked.callIOSBridge.mockResolvedValueOnce(12345);
+    expect(
+      await fileAdapter.getAvailableImportBytes({ projectId: "project-one" }),
+    ).toBe(12345);
+    expect(mocked.callIOSBridge).toHaveBeenCalledWith("projectAvailableBytes", {
+      projectId: "project-one",
+    });
+  });
+
   it("prompts for distribution ZIP save location with the desktop ZIP name pattern", async () => {
     const saveFilePicker = vi.fn(async () => "file:///exports/export.zip");
     const { fileAdapter } = createIOSProjectServiceAdapters({

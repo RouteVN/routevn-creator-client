@@ -654,6 +654,9 @@ export const createIOSProjectServiceAdapters = ({
   };
 
   const fileAdapter = {
+    getAvailableImportBytes: ({ projectId }) =>
+      callIOSBridge("projectAvailableBytes", { projectId }),
+
     ...createMobileAndroidApkExport({
       ...nativeExportOptions,
       encodeBase64: uint8ArrayToBase64,

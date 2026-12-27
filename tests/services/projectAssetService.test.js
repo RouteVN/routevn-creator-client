@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -83,6 +84,71 @@ describe("projectAssetService", () => {
     resolveContent({ url: "blob:avatar", revoke });
     await vi.waitFor(() => expect(revoke).toHaveBeenCalledTimes(1));
     expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it.each(["tone.mp3", "tone-opus.ogg", "tone-vorbis.ogg"])(
+    "accepts packaged %s from its first bytes without decoding it",
+    async (name) => {
+      const AudioContext = vi.fn();
+      vi.stubGlobal("window", { AudioContext });
+      const service = createProjectAssetService({});
+      const bytes = await readFile(
+        new URL("../fixtures/audio/" + name, import.meta.url),
+      );
+      mocked.extractWaveformDataFromArrayBuffer.mockClear();
+      // The header alone passes: nothing after it is read or decoded.
+      await service.validateResourceImportFile({
+        file: new File([bytes.subarray(0, 16)], name),
+        validationKind: "audio",
+      });
+      expect(mocked.extractWaveformDataFromArrayBuffer).not.toHaveBeenCalled();
+      expect(AudioContext).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts packaged WAV bytes without the device decoder and keeps them intact", async () => {
+    const AudioContext = vi.fn();
+    vi.stubGlobal("window", { AudioContext });
+    const service = createProjectAssetService({});
+    const bytes = wavBytes.slice();
+    await service.validateResourceImportFile({
+      bytes,
+      validationKind: "audio",
+    });
+    expect(AudioContext).not.toHaveBeenCalled();
+    expect(bytes).toEqual(wavBytes);
+  });
+
+  it.each([
+    ["an HTML error page", ascii("<!doctype html>")],
+    ["a PNG image", [0x89, ...ascii("PNG"), 13, 10, 26, 10]],
+    ["AAC audio", [0xff, 0xf1, 0x50, 0x80]],
+    ["empty", []],
+  ])("rejects packaged audio that is %s", async (_, header) => {
+    const service = createProjectAssetService({});
+    await expect(
+      service.validateResourceImportFile({
+        bytes: new Uint8Array(header),
+        validationKind: "audio",
+      }),
+    ).rejects.toThrow("Unsupported package audio.");
+  });
+
+  it("stores only the entry when its bytes are a view into a larger archive", async () => {
+    const storeFile = vi.fn(async () => ({ fileId: "audio-file" }));
+    const service = createProjectAssetService({ fileAdapter: { storeFile } });
+    const bytes = new Uint8Array([0, 1, 2, 3, 4]).subarray(1, 4);
+    const file = new File([bytes], "Sample.mp3", { type: "audio/mpeg" });
+    await service.stageResourceImportFile({
+      file,
+      bytes,
+      fileId: "audio-file",
+      planId: "one",
+      projectId: "project-one",
+    });
+    expect([...new Uint8Array(storeFile.mock.calls[0][0].bytes)]).toEqual([
+      1, 2, 3,
+    ]);
   });
 
   it("uploads audio and its waveform with valid hashes without Web Crypto", async () => {

@@ -521,8 +521,10 @@ const openInputFilePicker = async (options = {}) => {
       const files = event.target.files ? Array.from(event.target.files) : [];
 
       try {
-        const clonedFiles = await clonePickedFiles(files);
-        resolve(options.multiple ? clonedFiles : clonedFiles[0] || null);
+        const picked = options.readInPlace
+          ? files
+          : await clonePickedFiles(files);
+        resolve(options.multiple ? picked : picked[0] || null);
       } catch (error) {
         reject(error);
       } finally {
@@ -585,7 +587,10 @@ export const createAndroidFilePicker = ({
         return options.interruptedPick.readSelection();
       }
 
-      if (isVtMode()) {
+      // The native picker fetches the whole file into a WebView blob. Large
+      // ZIPs can exceed its blob limit before the importer reads a single slice.
+      // A file input gives us a File backed by the selected document instead.
+      if (options.readInPlace || isVtMode()) {
         return openInputFilePicker(options);
       }
 

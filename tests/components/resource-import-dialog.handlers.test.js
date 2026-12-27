@@ -389,6 +389,20 @@ describe("resource-import-dialog.handlers", () => {
     });
   });
 
+  it("shows the localized storage message and keeps the selection for retry", async () => {
+    const { deps } = createDeps();
+    deps.i18n = { appPage: { storageFullMessage: "Free space first." } };
+    deps.projectService.executeResourceImportPlan.mockResolvedValue({
+      valid: false,
+      error: { code: "storageFull", message: "Disk full" },
+    });
+    await importChecked(deps);
+    expect(deps.store.setError).toHaveBeenCalledWith({
+      step: "selection",
+      error: { code: "storageFull", message: "Free space first." },
+    });
+  });
+
   it("reports the import's progress as its files are read", async () => {
     const { deps } = createDeps();
     deps.projectService.executeResourceImportPlan.mockImplementation(

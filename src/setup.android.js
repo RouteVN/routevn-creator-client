@@ -90,6 +90,7 @@ const globalUI = createGlobalUIClient({
 });
 const audioService = createAudioService({
   createAudioContext: androidAudioRuntime.createAudioContext,
+  createPreviewStream: androidAudioRuntime.createPreviewStream,
 });
 const browserEventsClient = createBrowserEventsClient();
 const windowMetricsClient = createWindowMetricsClient({

@@ -79,6 +79,21 @@ describe("android project service adapters", () => {
 
   // Encoding 1.2 MB in three chunks takes about a second on a fast machine and
   // several seconds on a shared CI runner, so it gets more than the default 5 s.
+  it("checks the project volume before importing a pack", async () => {
+    const { fileAdapter } = createAndroidProjectServiceAdapters({
+      collabLog: vi.fn(),
+      creatorVersion: 1,
+    });
+    mocked.callAndroidBridge.mockResolvedValueOnce(12345);
+    expect(
+      await fileAdapter.getAvailableImportBytes({ projectId: "project-one" }),
+    ).toBe(12345);
+    expect(mocked.callAndroidBridge).toHaveBeenCalledWith(
+      "projectAvailableBytes",
+      { projectId: "project-one" },
+    );
+  });
+
   it("stores large project files through bounded ordered bridge chunks", async () => {
     const sourceBytes = Uint8Array.from(
       { length: 1_200_000 },
