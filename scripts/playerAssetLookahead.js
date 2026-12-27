@@ -264,9 +264,10 @@ export const selectAssetsToEvict = ({ loaded, keep, maxBytes }) => {
 export const MAX_LOADED_IMAGE_BYTES = 512 * 1024 * 1024;
 
 // Decoded samples the loaded sounds may hold, and the plan may claim half of
-// it. That is about 11 minutes of stereo sound, so the music playing, the
-// next track and the voices of the lines around them fit.
-export const MAX_LOADED_SOUND_BYTES = 256 * 1024 * 1024;
+// it. That is about 23 minutes of stereo sound, and a track of up to about
+// 11 minutes fits in the plan, so the music playing, the next track and the
+// voices of the lines around them fit.
+export const MAX_LOADED_SOUND_BYTES = 512 * 1024 * 1024;
 
 // A picture whose pixel size is unknown is assumed to be compressed this many
 // times. Art with flat colors compresses far more than photos, and guessing

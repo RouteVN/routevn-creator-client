@@ -994,7 +994,7 @@ from appearing late, the player loads ahead of the story:
   after it. `createAssetSizeLookup` counts four bytes per
   pixel, takes a spritesheet as the whole sheet, and assumes 16 to 1
   compression for a picture of unknown pixel size.
-- Loaded sounds may hold 256 MB of decoded samples
+- Loaded sounds may hold 512 MB of decoded samples
   (`MAX_LOADED_SOUND_BYTES`), counted on their own so music does not push
   pictures out, and the plan may claim half of that. A sound is decoded whole
   at about 23 MB a minute in stereo, whatever its file size, so without a
@@ -1002,7 +1002,7 @@ from appearing late, the player loads ahead of the story:
   counts a sound from the length its sound or voice resource stores, as
   stereo at 48 kHz with four bytes a sample. Without a length, it counts 24
   times the file size for a compressed file (128 kbit/s) and 2.2 times for a
-  WAV file. A sound longer than about 5.8 minutes does not fit in the plan, so
+  WAV file. A sound longer than about 11.6 minutes does not fit in the plan, so
   it loads when the line that plays it is shown.
 - Whether a file is a picture or a sound comes from the type the package
   lists. A file listed under another type is looked up in the project's

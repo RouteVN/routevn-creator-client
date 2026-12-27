@@ -956,9 +956,9 @@ describe("createPlayerAssetLookahead", () => {
   });
 
   it("has room for the music of the next lines", () => {
-    // Five minutes of stereo sound at 48 kHz.
+    // Eleven minutes of stereo sound at 48 kHz.
     expect(MAX_LOADED_SOUND_BYTES / 2).toBeGreaterThanOrEqual(
-      5 * 60 * 48_000 * 2 * 4,
+      11 * 60 * 48_000 * 2 * 4,
     );
   });
 
