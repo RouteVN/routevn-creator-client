@@ -38,8 +38,9 @@ export const createPng = ([red, green, blue], width, height) => {
   ]);
 };
 
-// One second of silence as a 8-bit mono WAV file.
-export const createWav = () => {
+// One second of silence as a 8-bit mono WAV file. A `level` other than the
+// silent 128 gives files whose bytes differ.
+export const createWav = (level = 128) => {
   const sampleRate = 8000;
   const header = Buffer.alloc(44);
   header.write("RIFF", 0);
@@ -54,5 +55,5 @@ export const createWav = () => {
   header.writeUInt16LE(8, 34);
   header.write("data", 36);
   header.writeUInt32LE(sampleRate, 40);
-  return Buffer.concat([header, Buffer.alloc(sampleRate, 128)]);
+  return Buffer.concat([header, Buffer.alloc(sampleRate, level)]);
 };

@@ -202,7 +202,11 @@ export const createBundleAssetLoader = ({
     detectedAssetTypes.get(assetId) ??
     bundleReader.manifest.assets?.[assetId]?.mime ??
     "";
-  const isImageAsset = (assetId) => getAssetMime(assetId).startsWith("image/");
+  // Pictures and sounds are the assets the lookahead may free.
+  const isMediaAsset = (assetId) => {
+    const mime = getAssetMime(assetId);
+    return mime.startsWith("image/") || mime.startsWith("audio/");
+  };
 
   return {
     loadAsset,
@@ -218,14 +222,14 @@ export const createBundleAssetLoader = ({
       );
     },
 
-    collectImageAssetIds(renderState) {
+    collectMediaAssetIds(renderState) {
       return Array.from(
-        collectBundleAssetIds({ value: renderState, hasAsset: isImageAsset }),
+        collectBundleAssetIds({ value: renderState, hasAsset: isMediaAsset }),
       );
     },
 
-    getLoadedImageAssetIds() {
-      return Array.from(loadedAssetIds).filter(isImageAsset);
+    getLoadedMediaAssetIds() {
+      return Array.from(loadedAssetIds).filter(isMediaAsset);
     },
 
     isAssetLoaded: (assetId) => loadedAssetIds.has(assetId),

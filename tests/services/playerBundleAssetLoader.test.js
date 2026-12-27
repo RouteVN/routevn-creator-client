@@ -98,27 +98,27 @@ describe("createBundleAssetLoader", () => {
     expect(loader.isAssetLoaded("picture-2")).toBe(false);
   });
 
-  it("tells pictures from sounds and other files", async () => {
+  it("tells pictures and sounds from other files", async () => {
     const { loader } = createLoader();
     await loader.ensureAssetsLoaded(["picture-1", "sound-1", "font-1"]);
 
-    expect(loader.getLoadedImageAssetIds()).toEqual(["picture-1"]);
-    expect(loader.isAssetLoaded("sound-1")).toBe(true);
+    expect(loader.getLoadedMediaAssetIds()).toEqual(["picture-1", "sound-1"]);
+    expect(loader.isAssetLoaded("font-1")).toBe(true);
   });
 
   it("counts a loaded file as a picture when its bytes are one", async () => {
     const { loader } = createLoader();
     const renderState = { src: "generic-1" };
     // Before the load, only the type the package lists is known.
-    expect(loader.collectImageAssetIds(renderState)).toEqual([]);
+    expect(loader.collectMediaAssetIds(renderState)).toEqual([]);
 
     await loader.loadAsset("generic-1");
 
-    expect(loader.getLoadedImageAssetIds()).toEqual(["generic-1"]);
-    expect(loader.collectImageAssetIds(renderState)).toEqual(["generic-1"]);
+    expect(loader.getLoadedMediaAssetIds()).toEqual(["generic-1"]);
+    expect(loader.collectMediaAssetIds(renderState)).toEqual(["generic-1"]);
   });
 
-  it("finds the missing assets and the pictures of a screen", async () => {
+  it("finds the missing assets and the pictures and sounds of a screen", async () => {
     const { loader } = createLoader();
     await loader.loadAsset("picture-1");
     const renderState = {
@@ -133,9 +133,10 @@ describe("createBundleAssetLoader", () => {
       "picture-2",
       "sound-1",
     ]);
-    expect(loader.collectImageAssetIds(renderState)).toEqual([
+    expect(loader.collectMediaAssetIds(renderState)).toEqual([
       "picture-1",
       "picture-2",
+      "sound-1",
     ]);
   });
 
@@ -160,7 +161,7 @@ describe("createBundleAssetLoader", () => {
     loader.unloadAssets(["picture-1"]);
 
     expect(loader.isAssetLoaded("picture-1")).toBe(false);
-    expect(loader.getLoadedImageAssetIds()).toEqual(["picture-2"]);
+    expect(loader.getLoadedMediaAssetIds()).toEqual(["picture-2"]);
     expect(loader.collectMissingAssetIds({ src: "picture-1" })).toEqual([
       "picture-1",
     ]);

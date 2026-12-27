@@ -993,19 +993,30 @@ from appearing late, the player loads ahead of the story:
   in what is left of the plan is left out and the plan goes on with the lines
   after it. `createAssetSizeLookup` counts four bytes per
   pixel, takes a spritesheet as the whole sheet, and assumes 16 to 1
-  compression for a picture of unknown pixel size. Sounds count for nothing:
-  they are loaded ahead but not freed.
+  compression for a picture of unknown pixel size.
+- Loaded sounds may hold 512 MB of decoded samples
+  (`MAX_LOADED_SOUND_BYTES`), counted on their own so music does not push
+  pictures out, and the plan may claim half of that. A sound is decoded whole
+  at about 23 MB a minute in stereo, whatever its file size, so without a
+  limit every voice and track played stays in memory. `createAssetSizeLookup`
+  counts a sound from the length its sound or voice resource stores, as
+  stereo at 48 kHz with four bytes a sample. Without a length, it counts 24
+  times the file size for a compressed file (128 kbit/s) and 2.2 times for a
+  WAV file. A sound longer than about 11.6 minutes does not fit in the plan, so
+  it loads when the line that plays it is shown.
 - Whether a file is a picture or a sound comes from the type the package
   lists. A file listed under another type is looked up in the project's
   pictures and sounds (`createAssetKindLookup`), and once loaded, the type
   found in its bytes decides.
-- Past the limit, the pictures used longest ago are freed with
-  `routeGraphics.unloadAssets`. Pictures on the current screen, the screen
+- Past its limit, the pictures or sounds used longest ago are freed with
+  `routeGraphics.unloadAssets`. Assets of the current screen, the screen
   before it, every screen drawn since the last pass, screens waiting to be
-  drawn, and the plan are never freed. A screen is the same screen as the one
-  before when the story did not enter a line for it, such as a hovered or
-  toggled button, or when it only adds or removes pictures. A freed picture
-  loads again when the story returns to it.
+  drawn, and the plan are never freed. Music stays on every screen while it
+  plays, so it is never freed under it; a voice is freed once two screens
+  have passed it. A screen is the same screen as the one before when the
+  story did not enter a line for it, such as a hovered or toggled button, or
+  when it only adds or removes assets. A freed picture or sound loads again
+  when the story returns to it.
 - `scripts/playerBundleAssetLoader.js` tracks which assets are loaded. An
   asset counts as missing from the moment it is freed, and a reload waits for
   the graphics engine to finish freeing it.
@@ -1015,13 +1026,16 @@ position tracking and the freeing rules, including random stories;
 `tests/services/playerAssetPreloader.test.js` and
 `tests/services/playerBundleAssetLoader.test.js` cover the background queue
 and the loader. `bun run test:player-lookahead` plays a generated story of two
-sections with music in the built player in Chromium and WebKit: it stops
-answering package reads and checks that the next pictures, across the jump to
-the second section, still appear, then plays past the memory limit and checks
-that freed pictures are read again and shown, and runs skip mode through the
-story and checks that it continues in order. Its picture files are 1920x1080
-and listed as 3840x2160 in the project, which is the size the player counts,
-so the story passes the limit without decoding that many pixels.
+sections with music and a voice on every line in the built player in Chromium
+and WebKit: it stops answering package reads and checks that the next
+pictures and voices, across the jump to the second section, are already
+loaded, then plays past both limits and checks that freed pictures and voices
+are read again, that no sound is played while it is not loaded, and that the
+music is read once. It then runs skip mode through the story and checks that
+it continues in order. Its picture files are 1920x1080 and listed as
+3840x2160 in the project, and its one-second voices are listed as about 40
+seconds long, which are the sizes the player counts, so the story passes the
+limits without decoding that much.
 
 ### Web Export Connection And Storage
 

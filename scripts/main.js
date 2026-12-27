@@ -361,14 +361,15 @@ const createBundleAssetLookahead = ({
     getPointer: () => storyPosition.getPointer(),
     getLineAssetIds: (line) => lineScanner.getLineAssetIds(line),
     getStateAssetIds: (renderState) =>
-      bundleAssetLoader.collectImageAssetIds(renderState),
+      bundleAssetLoader.collectMediaAssetIds(renderState),
     getWaitingStates: () => renderQueue.getWaitingStates(),
     getAssetSize: createAssetSizeLookup({
       projectData,
       manifestAssets,
       getAssetKind,
     }),
-    getLoadedAssetIds: () => bundleAssetLoader.getLoadedImageAssetIds(),
+    getAssetKind,
+    getLoadedAssetIds: () => bundleAssetLoader.getLoadedMediaAssetIds(),
     isAssetLoaded: (assetId) => bundleAssetLoader.isAssetLoaded(assetId),
     unloadAssets: (assetIds) => bundleAssetLoader.unloadAssets(assetIds),
     preloader,
