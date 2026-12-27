@@ -47,8 +47,8 @@ Current keys:
     - `lastOpenedAt`
 - `deviceId`
   - the app's random device ID, 24 Base58 characters, made on first use
-  - independent of accounts, projects and hardware; sent with update checks
-    and asset store pack views and downloads
+  - independent of accounts, projects and hardware; sent with update checks,
+    asset store pack views and downloads, and clicks of a creator's links
 - `newsFeedCache`
   - the last loaded [RouteVN News](../news.md): `{feed, source, refreshedAt}`
   - `source` is the platform, version and language it was made for
