@@ -380,7 +380,9 @@ describe("the macOS export's signing choice", () => {
     expect(page.deps.appService.showDialog).toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining(message) }),
     );
-    expect(page.deps.appService.openUrl).toHaveBeenCalledTimes(1);
+    expect(page.deps.appService.openUrl).toHaveBeenCalledExactlyOnceWith(
+      "https://apps.apple.com/app/xcode/id497799835",
+    );
     expect(page.form.getValues().signing).toBe("unnotarized");
   });
 
