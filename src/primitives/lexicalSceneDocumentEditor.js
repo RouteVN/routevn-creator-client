@@ -105,6 +105,16 @@ import {
   setSelectionFromRange,
 } from "./lexicalSceneDocumentSelection.js";
 import {
+  isAndroidKeyboard,
+  isChromiumEngine,
+  isImeProcessKeyboardEvent,
+  isIOSKeyboard,
+  isTouchInputMode,
+} from "./lexicalKeyboard.js";
+import {
+  $moveCaretOutOfReference,
+  $removeInvisibleCharacters,
+  $removeReference,
   getAdjacentReferenceNodeInfoForCollapsedSelection,
   getReferenceElementFromContextEvent,
   getReferenceRichTextStateFromNode,
@@ -156,45 +166,8 @@ const EDITOR_FONT_SIZE_VALUES = {
 };
 const DEFAULT_EDITOR_FONT_SIZE = "md";
 
-const isTouchInputMode = () =>
-  document.documentElement.dataset.rvnInputMode === "touch";
-
-// Chromium, Android WebView included, sends the keys of a composing keyboard as
-// process keys and sends insertText only once it has no composition left. The
-// lost-composition checks rely on that order; other engines keep Lexical's own
-// handling.
-const isChromiumEngine = () => /Chrome\//.test(navigator.userAgent);
-
-// The iOS keyboard keeps its own copy of the word being typed, and sends its
-// edit as a beforeinput a few milliseconds after the keydown. An edit made from
-// the keydown leaves that copy out of date, and a keyboard that rewrites
-// letters (Vietnamese, Korean, autocorrect) then deletes and inserts the wrong
-// ones. Its keys are left to the beforeinput, which the editor handles.
-const isIOSKeyboard = () => isTouchInputMode() && !isChromiumEngine();
-
-const isAndroidKeyboard = () => isTouchInputMode() && isChromiumEngine();
-
 // A variable is a text node too, but the user cannot edit its name.
 const $isEditableText = (node) => $isTextNode(node) && node.isSimpleText();
-
-// Takes the invisible characters out of the text at the caret. They can also be
-// in front of the caret, so both ends of the selection keep their place between
-// the letters.
-const $removeInvisibleCharacters = (selection) => {
-  const node = selection.anchor.getNode();
-  const text = node.getTextContent();
-  if (!$isTextNode(node) || !text.includes(EDITOR_CARET_TEXT)) {
-    return;
-  }
-
-  for (const point of [selection.anchor, selection.focus]) {
-    if (point.key === node.getKey()) {
-      const textBefore = text.slice(0, point.offset);
-      point.set(point.key, getLogicalTextLength(textBefore), "text");
-    }
-  }
-  node.setTextContent(text.replaceAll(EDITOR_CARET_TEXT, ""));
-};
 
 // New letters then keep the formatting of the text at the caret.
 const $useFormattingOfAnchor = (selection) => {
@@ -1103,10 +1076,6 @@ const isPlainSpaceKey = (event) => {
   );
 };
 
-const isImeProcessKeyboardEvent = (event) => {
-  return event?.keyCode === 229 || event?.which === 229;
-};
-
 // Deletions that can arrive while a keyboard is still composing a word, from
 // a Backspace/Delete key or Android's deleteSurroundingText.
 const COMPOSITION_DELETE_INPUT_TYPES = new Set([
@@ -1380,53 +1349,6 @@ const createShell = () => {
 
 export const LEXICAL_SCENE_DOCUMENT_EDITOR_TAG_NAME =
   "rvn-lexical-scene-document-editor";
-
-// Removes a variable and leaves the caret in its place.
-const $removeReference = (node) => {
-  const parentNode = node.getParent();
-  const referenceIndex = node.getIndexWithinParent();
-  const previousNode = node.getPreviousSibling();
-  const nextNode = node.getNextSibling();
-  node.remove();
-
-  if ($isTextNode(previousNode) && !$isMentionNode(previousNode)) {
-    // The invisible character only held the caret behind the variable. If it
-    // stayed behind the text, the next Backspace would delete nothing else.
-    if (nextNode?.getTextContent() === EDITOR_CARET_TEXT) {
-      nextNode.remove();
-    }
-    // Lexical joins the text on both sides. A caret between the two would end
-    // up after the joined text.
-    previousNode.select();
-  } else if ($isElementNode(parentNode)) {
-    const caretIndex = Math.min(referenceIndex, parentNode.getChildrenSize());
-    parentNode.select(caretIndex, caretIndex);
-  }
-};
-
-// Lexical moves the caret into a variable when the text beside it is deleted.
-// Browsers show no caret there, and the next letter lands at the line start or
-// is lost. Keeps the caret beside the variable, as when a line is loaded.
-const $moveCaretOutOfReference = (node) => {
-  const selection = $getSelection();
-  if (
-    !$isRangeSelection(selection) ||
-    !selection.isCollapsed() ||
-    selection.anchor.key !== node.getKey()
-  ) {
-    return;
-  }
-
-  const lineNode = node.getParentOrThrow();
-  let { offset } = getLexicalOffsetBeforeNode(lineNode, node.getKey());
-  if (selection.anchor.offset > 0) {
-    offset += getLexicalTextLength(node);
-    if (!node.getNextSibling()) {
-      node.insertAfter($createTextNode(EDITOR_CARET_TEXT));
-    }
-  }
-  applySelectionToLineNode(lineNode, { start: offset, end: offset });
-};
 
 export class LexicalSceneDocumentEditorElement extends HTMLElement {
   constructor() {

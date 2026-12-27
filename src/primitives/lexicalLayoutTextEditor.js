@@ -1,24 +1,45 @@
 import {
+  $addUpdateTag,
+  $createLineBreakNode,
   $createParagraphNode,
   $createTextNode,
+  $getNearestNodeFromDOMNode,
   $getNodeByKey,
   $getRoot,
   $getSelection,
+  $hasUpdateTag,
   $isElementNode,
+  $isLineBreakNode,
   $isRangeSelection,
   $isTextNode,
+  $setCompositionKey,
+  $setSelection,
   COMMAND_PRIORITY_HIGH,
+  COPY_COMMAND,
+  CUT_COMMAND,
   FORMAT_TEXT_COMMAND,
   INSERT_LINE_BREAK_COMMAND,
+  KEY_BACKSPACE_COMMAND,
+  KEY_DELETE_COMMAND,
+  KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
+  PASTE_COMMAND,
+  ParagraphNode,
+  SELECTION_CHANGE_COMMAND,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
   TabNode,
   TextNode,
   createEditor,
 } from "lexical";
 import { registerRichText } from "@lexical/rich-text";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
+import {
+  $getClipboardDataFromSelection,
+  setLexicalClipboardDataTransfer,
+} from "@lexical/clipboard";
 import { mergeRegister } from "@lexical/utils";
+import { EDITOR_CARET_TEXT } from "../internal/ui/sceneEditorLexical/contentModel.js";
 import {
   $createMentionNode,
   $isMentionNode,
@@ -41,9 +62,19 @@ import {
   getLexicalOffsetBeforeNode,
   getLexicalTextLength,
   setSelectionFromRange,
+  walkTextUnits,
 } from "./lexicalSceneDocumentSelection.js";
 import {
-  getAdjacentReferenceNodeInfoForCollapsedSelection,
+  isAndroidKeyboard,
+  isImeProcessKeyboardEvent,
+  isIOSKeyboard,
+  isTouchInputMode,
+} from "./lexicalKeyboard.js";
+import {
+  $moveCaretOutOfReference,
+  $removeInvisibleCharacters,
+  $removeReference,
+  getAdjacentReferenceNodeForCollapsedSelection,
   getReferenceElementFromContextEvent,
   getReferenceSelectionInfo,
   isCollapsedReferenceCaretMovingIntoNode,
@@ -81,6 +112,35 @@ const createClosedMentionMenuState = () => ({
 
 const TYPED_SLASH_MENTION_TRIGGER_WINDOW_MS = 1000;
 const isSlashText = (value) => String(value ?? "") === "/";
+
+const withoutCaretText = (value) =>
+  String(value ?? "").replaceAll(EDITOR_CARET_TEXT, "");
+
+// Letters of the scripts that are written from right to left.
+const RIGHT_TO_LEFT_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+
+// Spaces between a variable and the caret. A line break is not one of them.
+const isSpacing = (value) => /^[^\S\n]*$/.test(withoutCaretText(value));
+
+// WebKit's own insertions that Lexical would miss inside a shadow root.
+const INSERTIONS_HIDDEN_FROM_LEXICAL = new Set([
+  "insertFromComposition",
+  "insertFromDrop",
+  "insertFromPaste",
+  "insertLineBreak",
+  "insertParagraph",
+  "insertReplacementText",
+]);
+
+const LINE_BREAK_INPUT_TYPES = new Set(["insertLineBreak", "insertParagraph"]);
+
+// Such a key is not for the text or the caret. WebKit sends the one that ends a
+// composition after it, without isComposing.
+const isInputMethodKey = (event) =>
+  event.isComposing || isImeProcessKeyboardEvent(event);
+
+const isTypedTextInput = (inputType) =>
+  inputType === "insertText" || inputType === "insertReplacementText";
 const graphemeSegmenter = new Intl.Segmenter(undefined, {
   granularity: "grapheme",
 });
@@ -165,6 +225,197 @@ const $clearTextFormatting = (node) => {
     node.setStyle("");
   }
 };
+
+// The far side of an invisible character that is next to a place on the page, in
+// one direction.
+const getPlacePastCaretText = (container, offset, direction) => {
+  let textNode = container;
+  let start = offset;
+  if (container.nodeType !== Node.TEXT_NODE) {
+    textNode = container.childNodes[direction < 0 ? offset - 1 : offset];
+    while (textNode?.firstChild) {
+      textNode = direction < 0 ? textNode.lastChild : textNode.firstChild;
+    }
+    start = direction < 0 ? textNode?.length : 0;
+  }
+  const end = start + direction;
+  return textNode?.data?.[Math.min(start, end)] === EDITOR_CARET_TEXT
+    ? { textNode, offset: end }
+    : undefined;
+};
+
+const isBesideCaretText = (container, offset) =>
+  [-1, 1].some((direction) =>
+    getPlacePastCaretText(container, offset, direction),
+  );
+
+// The variable that a selection covers, with no other text.
+const $getCoveredReference = (selection) => {
+  if (!$isRangeSelection(selection)) {
+    return undefined;
+  }
+
+  const references = selection.getNodes().filter($isMentionNode);
+  const text = withoutCaretText(selection.getTextContent());
+  return references.length === 1 && text === references[0].getTextContent()
+    ? references[0]
+    : undefined;
+};
+
+// The ends of the selection that are places in one node.
+const $getSelectionPoints = (node) => {
+  const selection = $getSelection();
+  return $isRangeSelection(selection)
+    ? [selection.anchor, selection.focus].filter(
+        ({ key }) => key === node.getKey(),
+      )
+    : [];
+};
+
+const isCaretPlace = (node) => $isTextNode(node) && !$isMentionNode(node);
+
+// Lexical takes the place beside a variable, where a selection starts or ends,
+// for one inside it. When it puts that selection back into the page, Chromium
+// drops it.
+const $moveSelectionOutOfReferences = (selection) => {
+  for (const point of [selection.anchor, selection.focus]) {
+    const node = point.getNode();
+    const isBehind = point.offset > 0;
+    const sibling = isBehind
+      ? node.getNextSibling()
+      : node.getPreviousSibling();
+    if ($isMentionNode(node) && isCaretPlace(sibling)) {
+      const offset = isBehind ? 0 : sibling.getTextContentSize();
+      point.set(sibling.getKey(), offset, "text");
+    }
+  }
+};
+
+// The browser has no place for the caret beside a variable without text there:
+// at the start or end of a row, and between two variables. It puts the caret
+// somewhere else, where letters are lost or go to the start of the text. An
+// invisible character gives the caret a place, as in the scene editor. It is not
+// part of the saved text.
+const $keepCaretPlacesBesideReference = (node) => {
+  if (!isCaretPlace(node.getPreviousSibling())) {
+    node.insertBefore($createTextNode(EDITOR_CARET_TEXT));
+  }
+  if (!isCaretPlace(node.getNextSibling())) {
+    node.insertAfter($createTextNode(EDITOR_CARET_TEXT));
+  }
+  $moveCaretOutOfReference(node);
+};
+
+// An invisible character that is no longer beside a variable, or a second one
+// where two rows were joined, would take a key press of its own. So would one in
+// pasted text. In typed text it stays, because a keyboard may still write there.
+const $dropUnneededCaretText = (node) => {
+  const text = node.getTextContent();
+  const visibleText = withoutCaretText(text);
+  const isBesideReference =
+    $isMentionNode(node.getPreviousSibling()) ||
+    $isMentionNode(node.getNextSibling());
+  const caretText =
+    isBesideReference &&
+    text.startsWith(EDITOR_CARET_TEXT) &&
+    !(visibleText && $hasUpdateTag("paste"))
+      ? EDITOR_CARET_TEXT
+      : "";
+  const neededText = caretText + visibleText;
+  if (text === neededText) {
+    return;
+  }
+
+  for (const point of $getSelectionPoints(node)) {
+    const textBefore = text.slice(0, point.offset);
+    const start = textBefore ? caretText.length : 0;
+    point.set(
+      point.key,
+      start + withoutCaretText(textBefore).length,
+      point.type,
+    );
+  }
+  node.setTextContent(neededText);
+};
+
+// Layout text is one paragraph with line breaks. Pasted plain text, and Return
+// on some software keyboards, start new paragraphs. Saving would join their
+// rows.
+const $joinWithPreviousParagraph = (paragraph) => {
+  const previousParagraph = paragraph.getPreviousSibling();
+  if (!$isElementNode(previousParagraph)) {
+    return;
+  }
+
+  // In an empty row, the caret is a place in the paragraph and moves with it.
+  const start = previousParagraph.getChildrenSize() + 1;
+  for (const point of $getSelectionPoints(paragraph)) {
+    point.set(previousParagraph.getKey(), start + point.offset, point.type);
+  }
+  previousParagraph.append($createLineBreakNode(), ...paragraph.getChildren());
+  paragraph.remove();
+};
+
+// Rows from the field itself or from a web page come as nodes. Lexical would put
+// the caret behind the text that follows an empty last paragraph.
+const $insertPastedRows = ({ nodes, selection }) => {
+  const rows = [];
+  let isRowOpen = false;
+  for (const node of nodes) {
+    const isParagraph = $isElementNode(node) && !node.isInline();
+    if (isParagraph || !isRowOpen) {
+      rows.push([]);
+    }
+    rows.at(-1).push(...(isParagraph ? node.getChildren() : [node]));
+    isRowOpen = !isParagraph;
+  }
+
+  // Between the paragraphs of a web page, a last line break only ends its row.
+  // An empty row alone is a line break.
+  const isSingleRow = rows.length === 1;
+  const isEmptyRow = isSingleRow && rows[0].length === 0;
+  selection.insertNodes(
+    rows.flatMap((row, index) => [
+      ...(index > 0 || isEmptyRow ? [$createLineBreakNode()] : []),
+      ...(!isSingleRow && $isLineBreakNode(row.at(-1))
+        ? row.slice(0, -1)
+        : row),
+    ]),
+  );
+  return true;
+};
+
+const $removeSelectedText = () => {
+  $getSelection()?.removeText();
+  return true;
+};
+
+// At an invisible character, Backspace and Delete take what is beside it.
+const $deleteBesideCaretText = (direction) => {
+  const selection = $getSelection();
+  const node = $isRangeSelection(selection)
+    ? selection.anchor.getNode()
+    : undefined;
+  if (
+    direction === 0 ||
+    !selection?.isCollapsed() ||
+    node?.getTextContent() !== EDITOR_CARET_TEXT
+  ) {
+    return false;
+  }
+
+  const sibling =
+    direction < 0 ? node.getPreviousSibling() : node.getNextSibling();
+  if ($isMentionNode(sibling)) {
+    $removeReference(sibling);
+  } else {
+    sibling?.remove();
+  }
+  return true;
+};
+
+const getDeleteDirection = (inputType) =>
+  inputType.endsWith("Backward") ? -1 : inputType.endsWith("Forward") ? 1 : 0;
 
 const createShell = () => {
   const shell = document.createElement("div");
@@ -272,6 +523,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.pendingTypedSlashMentionTrigger = undefined;
     this.mentionMenuOpenFallbackTimerId = undefined;
     this.selectedReferenceNodeKey = undefined;
+    this.hiddenComposition = undefined;
     this.didPatchActiveElement = false;
     this.didPatchDocumentSelection = false;
     this.didPatchWindowSelection = false;
@@ -288,6 +540,9 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.handleEditorBlur = this.handleEditorBlur.bind(this);
     this.handleEditorBeforeInput = this.handleEditorBeforeInput.bind(this);
     this.handleEditorInput = this.handleEditorInput.bind(this);
+    this.usePageText = this.usePageText.bind(this);
+    this.handleCompositionStart = this.handleCompositionStart.bind(this);
+    this.handleCompositionEnd = this.handleCompositionEnd.bind(this);
     this.handleEditorKeyDown = this.handleEditorKeyDown.bind(this);
     this.handleEditorMouseDown = this.handleEditorMouseDown.bind(this);
     this.handleReferenceDragEvent = this.handleReferenceDragEvent.bind(this);
@@ -329,6 +584,8 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       this.handleEditorBeforeInput,
       true,
     );
+    this.refs.editor.addEventListener("cut", this.usePageText, true);
+    this.refs.editor.addEventListener("paste", this.usePageText, true);
     this.editor.setRootElement(this.refs.editor);
 
     this.unregister = mergeRegister(
@@ -337,15 +594,85 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       this.editor.registerNodeTransform(TextNode, $clearTextFormatting),
       this.editor.registerNodeTransform(TabNode, $clearTextFormatting),
       this.editor.registerNodeTransform(MentionNode, $clearTextFormatting),
+      this.editor.registerNodeTransform(
+        MentionNode,
+        $keepCaretPlacesBesideReference,
+      ),
+      this.editor.registerNodeTransform(TextNode, (node) => {
+        if (!this.hiddenComposition) {
+          $dropUnneededCaretText(node);
+        } else if (this.hiddenComposition.hasUndoStep) {
+          $addUpdateTag("history-merge");
+        }
+      }),
+      this.editor.registerNodeTransform(
+        ParagraphNode,
+        $joinWithPreviousParagraph,
+      ),
       // Formatting shortcuts do nothing, so they leave no empty undo step.
       this.editor.registerCommand(
         FORMAT_TEXT_COMMAND,
         () => true,
         COMMAND_PRIORITY_HIGH,
       ),
-      this.editor.registerUpdateListener(({ editorState }) => {
-        this.syncFromEditorState(editorState);
-      }),
+      this.editor.registerUpdateListener(
+        ({ editorState, dirtyElements, dirtyLeaves, tags }) => {
+          this.syncFromEditorState(editorState);
+          if (this.hiddenComposition && dirtyLeaves.size > 0) {
+            this.hiddenComposition.hasUndoStep = true;
+          }
+          if (tags.has("historic") && dirtyElements.size > 0) {
+            this.restoreSelection(editorState);
+          }
+        },
+      ),
+      this.editor.registerCommand(
+        SELECTION_CHANGE_COMMAND,
+        () => this.$keepCaretBesideReference(),
+        COMMAND_PRIORITY_HIGH,
+      ),
+      this.editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          this.passCaretText(event);
+          return this.leaveKeyToPageInput(event);
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      this.editor.registerCommand(
+        KEY_BACKSPACE_COMMAND,
+        (event) => this.$handleReferenceDeleteKey(event, -1),
+        COMMAND_PRIORITY_HIGH,
+      ),
+      this.editor.registerCommand(
+        KEY_DELETE_COMMAND,
+        (event) => this.$handleReferenceDeleteKey(event, 1),
+        COMMAND_PRIORITY_HIGH,
+      ),
+      this.editor.registerCommand(
+        COPY_COMMAND,
+        (event) => this.$handleCopy(event),
+        COMMAND_PRIORITY_HIGH,
+      ),
+      this.editor.registerCommand(
+        CUT_COMMAND,
+        (event) => this.$handleCopy(event) && $removeSelectedText(),
+        COMMAND_PRIORITY_HIGH,
+      ),
+      this.editor.registerCommand(
+        PASTE_COMMAND,
+        () => {
+          this.clearSelectedReferenceNodeKey();
+          this.$usePageSelection();
+          return this.$keepCaretBesideReference();
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      this.editor.registerCommand(
+        SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+        $insertPastedRows,
+        COMMAND_PRIORITY_HIGH,
+      ),
       this.editor.registerCommand(
         KEY_ENTER_COMMAND,
         (event) => {
@@ -375,6 +702,14 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.refs.editor.addEventListener("focus", this.handleEditorFocus);
     this.refs.editor.addEventListener("blur", this.handleEditorBlur);
     this.refs.editor.addEventListener("input", this.handleEditorInput);
+    this.refs.editor.addEventListener(
+      "compositionstart",
+      this.handleCompositionStart,
+    );
+    this.refs.editor.addEventListener(
+      "compositionend",
+      this.handleCompositionEnd,
+    );
     this.refs.editor.addEventListener("keydown", this.handleEditorKeyDown);
     this.refs.editor.addEventListener("mousedown", this.handleEditorMouseDown);
     this.refs.editor.addEventListener(
@@ -419,7 +754,17 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       this.handleEditorBeforeInput,
       true,
     );
+    this.refs.editor?.removeEventListener("cut", this.usePageText, true);
+    this.refs.editor?.removeEventListener("paste", this.usePageText, true);
     this.refs.editor?.removeEventListener("input", this.handleEditorInput);
+    this.refs.editor?.removeEventListener(
+      "compositionstart",
+      this.handleCompositionStart,
+    );
+    this.refs.editor?.removeEventListener(
+      "compositionend",
+      this.handleCompositionEnd,
+    );
     this.refs.editor?.removeEventListener("keydown", this.handleEditorKeyDown);
     this.refs.editor?.removeEventListener(
       "mousedown",
@@ -456,6 +801,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
 
     this.unregister?.();
     this.unregister = undefined;
+    this.hiddenComposition = undefined;
     this.clearMentionMenuOpenFallback();
     this.editor.setRootElement(null);
 
@@ -555,66 +901,6 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     ).find((element) => element.dataset.rvnReferenceKey === nodeKey);
   }
 
-  getReferenceElementFromDomNode(node) {
-    const element =
-      node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
-    const referenceElement = element?.closest?.(
-      ".mention-chip[data-rvn-reference-key]",
-    );
-
-    return referenceElement && this.refs.editor?.contains(referenceElement)
-      ? referenceElement
-      : undefined;
-  }
-
-  createDomRangeFromRangeLike(rangeLike = {}) {
-    if (
-      !rangeLike.startContainer ||
-      !rangeLike.endContainer ||
-      !this.refs.editor?.contains(rangeLike.startContainer) ||
-      !this.refs.editor?.contains(rangeLike.endContainer)
-    ) {
-      return undefined;
-    }
-
-    try {
-      const range = document.createRange();
-      range.setStart(rangeLike.startContainer, rangeLike.startOffset);
-      range.setEnd(rangeLike.endContainer, rangeLike.endOffset);
-      return range;
-    } catch {
-      return undefined;
-    }
-  }
-
-  getReferenceElementIntersectingDomRange(rangeLike = {}) {
-    const endpointReference =
-      this.getReferenceElementFromDomNode(rangeLike.startContainer) ??
-      this.getReferenceElementFromDomNode(rangeLike.endContainer);
-    if (endpointReference) {
-      return endpointReference;
-    }
-
-    const range = this.createDomRangeFromRangeLike(rangeLike);
-    if (!range || range.collapsed) {
-      return undefined;
-    }
-
-    for (const element of this.refs.editor.querySelectorAll(
-      ".mention-chip[data-rvn-reference-key]",
-    )) {
-      try {
-        if (range.intersectsNode(element)) {
-          return element;
-        }
-      } catch {
-        // Ignore nodes rejected by Range in older engines.
-      }
-    }
-
-    return undefined;
-  }
-
   hasReferenceNodeKey(nodeKey) {
     if (!nodeKey) {
       return false;
@@ -631,17 +917,10 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       return;
     }
 
-    const ownerDocument = referenceElement.ownerDocument;
-    const selection = ownerDocument?.defaultView?.getSelection?.();
-    if (!selection) {
-      return;
-    }
-
-    const range = ownerDocument.createRange();
+    const range = document.createRange();
     range.setStartAfter(referenceElement);
     range.collapse(true);
-    selection.removeAllRanges();
-    selection.addRange(range);
+    setSelectionFromRange(this.refs.editor, range);
   }
 
   updateReferenceSelectionMarkers() {
@@ -704,6 +983,29 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.updateReferenceSelectionMarkers();
   }
 
+  // Undo brings back the selection too. One of a variable is a highlight. A place
+  // that Lexical took for one inside a variable goes beside it again, or Chromium
+  // would drop it.
+  restoreSelection(editorState) {
+    const { selection, reference } = editorState.read(() => ({
+      selection: $getSelection()?.clone() ?? null,
+      reference: $getCoveredReference($getSelection()),
+    }));
+    if (reference) {
+      this.selectedReferenceNodeKey = reference.getKey();
+      this.updateReferenceSelectionMarkers();
+      return;
+    }
+
+    this.editor.update(
+      () => {
+        $setSelection(selection);
+        this.$keepCaretBesideReference();
+      },
+      { discrete: true },
+    );
+  }
+
   isFinalVisibleReferenceNode(node) {
     if (!$isMentionNode(node)) {
       return false;
@@ -727,8 +1029,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
         return;
       }
 
-      const text = String(currentNode.getTextContent?.() ?? "");
-      if (lastMentionNode && text.length > 0) {
+      if (lastMentionNode && getLexicalTextLength(currentNode) > 0) {
         hasTrailingText = true;
       }
     };
@@ -737,145 +1038,193 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     return !hasTrailingText && lastMentionNode?.getKey() === node.getKey();
   }
 
-  findReferenceElementAtDomEdge(node, direction) {
-    let candidate = node;
-
-    while (candidate) {
-      if (candidate.nodeType === Node.TEXT_NODE) {
-        if (!/^\s*$/.test(String(candidate.textContent ?? ""))) {
-          return undefined;
-        }
-        candidate =
-          direction < 0 ? candidate.previousSibling : candidate.nextSibling;
-        continue;
-      }
-
-      if (candidate.nodeType !== Node.ELEMENT_NODE) {
-        return undefined;
-      }
-
-      if (candidate.matches?.(".mention-chip[data-rvn-reference-key]")) {
-        return candidate;
-      }
-
-      const childNodes = Array.from(candidate.childNodes);
-      if (childNodes.length === 0) {
-        return undefined;
-      }
-      candidate =
-        direction < 0 ? childNodes[childNodes.length - 1] : childNodes[0];
-    }
-
-    return undefined;
+  // Lexical also adds a <br> to show an empty last row. It is not in the text.
+  isTextLineBreak(element) {
+    return this.editor
+      .getEditorState()
+      .read(() => $isLineBreakNode($getNearestNodeFromDOMNode(element)), {
+        editor: this.editor,
+      });
   }
 
-  getReferenceElementAroundDomPoint(container, offset, direction) {
+  // The text in front of a point of the page, as long as Lexical counts it: a
+  // line break takes one place, an invisible character none. Spaces stand for
+  // the name of a variable, so that "/" opens the menu right behind it too.
+  getTextBeforeDomPoint(container, offset) {
     if (!container || !this.refs.editor.contains(container)) {
       return undefined;
     }
 
-    let candidate;
-
-    if (container.nodeType === Node.TEXT_NODE) {
-      const textLength = String(container.textContent ?? "").length;
-      const textBeforeCaret = String(container.textContent ?? "").slice(
-        0,
-        offset,
-      );
-      const textAfterCaret = String(container.textContent ?? "").slice(offset);
-      if (direction < 0 && offset > 0) {
-        if (!/^\s*$/.test(textBeforeCaret)) {
-          return undefined;
-        }
-        candidate = container.previousSibling;
-      } else if (direction > 0 && offset < textLength) {
-        if (!/^\s*$/.test(textAfterCaret)) {
-          return undefined;
-        }
-        candidate = container.nextSibling;
-      } else {
-        candidate =
-          direction < 0 ? container.previousSibling : container.nextSibling;
+    const range = document.createRange();
+    range.selectNodeContents(this.refs.editor);
+    range.setEnd(container, offset);
+    let text = "";
+    walkTextUnits(this.refs.editor, ({ node, type }) => {
+      if (!range.intersectsNode(node)) {
+        return true;
       }
-    } else if (container.nodeType === Node.ELEMENT_NODE) {
-      const childNodes = Array.from(container.childNodes);
-      const childIndex = direction < 0 ? offset - 1 : offset;
-      candidate =
-        childIndex >= 0 && childIndex < childNodes.length
-          ? childNodes[childIndex]
-          : undefined;
-    }
 
-    while (!candidate && container && container !== this.refs.editor) {
-      candidate =
-        direction < 0 ? container.previousSibling : container.nextSibling;
-      container = container.parentNode;
-    }
+      if (type === "line-break") {
+        text += this.isTextLineBreak(node) ? "\n" : "";
+        return false;
+      }
 
-    const referenceElement = this.findReferenceElementAtDomEdge(
-      candidate,
-      direction,
-    );
-    return referenceElement && this.refs.editor.contains(referenceElement)
-      ? referenceElement
-      : undefined;
-  }
-
-  getReferenceElementAroundNativeSelection(direction) {
-    const range = getSelectionRange(this.refs.editor);
-    if (!range || !range.collapsed) {
-      return undefined;
-    }
-
-    return this.getReferenceElementAroundDomPoint(
-      range.startContainer,
-      range.startOffset,
-      direction,
-    );
+      const unitRange = document.createRange();
+      unitRange.selectNodeContents(node);
+      if (node.contains(container)) {
+        unitRange.setEnd(container, offset);
+      }
+      const unitText = withoutCaretText(unitRange.toString());
+      text += type === "reference" ? " ".repeat(unitText.length) : unitText;
+      return false;
+    });
+    return text;
   }
 
   getDomTextOffsetFromPoint(container, offset) {
-    if (!container || !this.refs.editor.contains(container)) {
-      return undefined;
-    }
-
-    const beforeCaretRange = document.createRange();
-    beforeCaretRange.selectNodeContents(this.refs.editor);
-    beforeCaretRange.setEnd(container, offset);
-    return beforeCaretRange.toString().length;
+    return this.getTextBeforeDomPoint(container, offset)?.length;
   }
 
-  getDeleteTargetRangeContext(event = {}, direction) {
-    const ranges = event.getTargetRanges?.();
-    const targetRange = ranges?.[0];
-    if (!targetRange) {
-      return undefined;
+  // The part of the text that an input replaces or deletes.
+  getInputTextRange(event) {
+    const targetRange = event.getTargetRanges?.()[0];
+    const start = this.getDomTextOffsetFromPoint(
+      targetRange?.startContainer,
+      targetRange?.startOffset,
+    );
+    const end = this.getDomTextOffsetFromPoint(
+      targetRange?.endContainer,
+      targetRange?.endOffset,
+    );
+    return start === undefined || end === undefined
+      ? undefined
+      : { start, end };
+  }
+
+  // WebKit doesn't tell Lexical the selection inside the dialog's shadow root.
+  // Lexical then drops an edit, or leaves it to the browser and goes on with
+  // the text from before it. There, the field makes these edits itself. In
+  // Firefox, the window has the selection inside a shadow root, so Lexical works.
+  isSelectionHiddenFromLexical() {
+    const root = this.refs.editor.getRootNode();
+    return (
+      root instanceof ShadowRoot &&
+      typeof root.getSelection !== "function" &&
+      !root.contains(window.getSelection()?.anchorNode ?? null)
+    );
+  }
+
+  // Lexical would cancel these keys without doing anything. The input that the
+  // browser sends next says what to change.
+  leaveKeyToPageInput(event) {
+    if (
+      !this.isSelectionHiddenFromLexical() ||
+      !["Backspace", "Delete", "Enter"].includes(event.key)
+    ) {
+      return false;
     }
 
-    const container =
-      direction < 0 ? targetRange.endContainer : targetRange.startContainer;
-    const offset =
-      direction < 0 ? targetRange.endOffset : targetRange.startOffset;
-    if (!container || !this.refs.editor.contains(container)) {
-      return undefined;
+    // The dialog must not take Enter for its own.
+    if (event.key === "Enter") {
+      event.stopPropagation();
+    }
+    return true;
+  }
+
+  // Lexical puts this selection back into the page. With Shift, the end that
+  // moves must stay the one that was moved before.
+  $usePageSelection(selection = this.getNativeSelectionTextRange()) {
+    if (selection && this.isSelectionHiddenFromLexical()) {
+      const { start, end, isBackward } = selection;
+      applySelectionToLineNode(
+        $getRoot(),
+        isBackward ? { start: end, end: start } : { start, end },
+      );
+    }
+  }
+
+  // An input method in WebKit writes into the page by itself. Lexical ignores
+  // that for a moment after each committed word. What the page shows is what the
+  // user typed. Undo brings back the selection from before an edit, so Lexical
+  // has to know it first.
+  usePageText() {
+    if (!this.isSelectionHiddenFromLexical()) {
+      return;
     }
 
-    const referenceElement =
-      this.getReferenceElementAroundDomPoint(container, offset, direction) ??
-      this.getReferenceElementIntersectingDomRange(targetRange);
+    const pageContent = this.readContentFromDom();
+    const pageSelection = this.getNativeSelectionTextRange();
+    if (!areJsonEqual(pageContent, this.getContent())) {
+      this.loadContent(pageContent);
+    }
+    this.editor.update(() => this.$usePageSelection(pageSelection), {
+      discrete: true,
+    });
+  }
 
-    return {
-      offset: this.getDomTextOffsetFromPoint(container, offset),
-      referenceElement,
-      startOffset: this.getDomTextOffsetFromPoint(
-        targetRange.startContainer,
-        targetRange.startOffset,
-      ),
-      endOffset: this.getDomTextOffsetFromPoint(
-        targetRange.endContainer,
-        targetRange.endOffset,
-      ),
-    };
+  // An input method needs a text to write into, and the same text until it is
+  // done. Lexical sees to that in other browsers. In WebKit's shadow root it
+  // would take composed text in an empty row out of the page, and put back a
+  // variable or a whole text that the composed text replaced.
+  handleCompositionStart() {
+    // Composed text goes behind a highlighted variable too.
+    this.clearSelectedReferenceNodeKey();
+    if (!this.isSelectionHiddenFromLexical()) {
+      return;
+    }
+
+    const range = getSelectionRange(this.refs.editor);
+    const isInText =
+      range?.collapsed && range.startContainer.nodeType === Node.TEXT_NODE;
+    this.usePageText();
+    this.hiddenComposition = { hasUndoStep: false };
+    if (!isInText) {
+      this.editor.update(
+        () => {
+          // During this event, Lexical drops the selection it was just told.
+          this.$usePageSelection();
+          $getSelection()?.insertText(EDITOR_CARET_TEXT);
+        },
+        { discrete: true },
+      );
+    }
+
+    // As long as Lexical knows the selection, it sets that in the page after
+    // each step. WebKit then starts over there and leaves the last step in the
+    // text. Undo still brings the selection back.
+    this.editor.update(() => $setSelection(null), { discrete: true });
+  }
+
+  handleCompositionEnd() {
+    this.hiddenComposition = undefined;
+  }
+
+  // Leaves out the invisible character behind a variable, which must not get
+  // into other text.
+  $handleCopy(event) {
+    if (!event?.clipboardData) {
+      return false;
+    }
+
+    this.$usePageSelection();
+    const selection = $getSelection();
+    // Lexical would empty the clipboard when nothing is selected, and the browser
+    // would copy an invisible character.
+    if (!withoutCaretText(selection?.getTextContent())) {
+      const range = getSelectionRange(this.refs.editor);
+      if (range) {
+        this.placePageCaret(range.startContainer, range.startOffset);
+      }
+      return true;
+    }
+
+    event.preventDefault();
+    const data = $getClipboardDataFromSelection(selection);
+    for (const type of Object.keys(data)) {
+      data[type] = withoutCaretText(data[type]);
+    }
+    setLexicalClipboardDataTransfer(event.clipboardData, data);
+    return true;
   }
 
   getReferenceNodeAroundContentOffset(rootNode, targetOffset, direction) {
@@ -921,7 +1270,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
         return;
       }
 
-      const text = String(node.getTextContent?.() ?? "");
+      const text = withoutCaretText(node.getTextContent());
       const textStart = offset;
       const textEnd = textStart + text.length;
       if (
@@ -929,12 +1278,12 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
         previousReferenceNode &&
         offsetValue > textStart &&
         offsetValue <= textEnd &&
-        /^\s*$/.test(text.slice(0, offsetValue - textStart))
+        isSpacing(text.slice(0, offsetValue - textStart))
       ) {
         referenceNode = previousReferenceNode;
         return;
       }
-      if (text.length > 0 && !/^\s*$/.test(text)) {
+      if (!isSpacing(text)) {
         previousReferenceNode = undefined;
       }
       offset = textEnd;
@@ -984,7 +1333,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
         return;
       }
 
-      offset += String(node.getTextContent?.() ?? "").length;
+      offset += getLexicalTextLength(node);
     };
 
     visit(rootNode);
@@ -1084,7 +1433,9 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       }
 
       if (element.tagName === "BR") {
-        appendText("\n");
+        if (this.isTextLineBreak(element)) {
+          appendText("\n");
+        }
         return;
       }
 
@@ -1334,7 +1685,11 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
   }
 
   getDomTextMentionTriggerMatch() {
-    const text = this.refs.editor?.textContent ?? "";
+    const text =
+      this.getTextBeforeDomPoint(
+        this.refs.editor,
+        this.refs.editor?.childNodes.length,
+      ) ?? "";
     const selectionTextOffset = this.getNativeSelectionTextOffset();
     const pendingDomEndOffset =
       this.pendingTypedSlashMentionTrigger?.domEndOffset;
@@ -1364,10 +1719,10 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       return undefined;
     }
 
-    const beforeCaretRange = document.createRange();
-    beforeCaretRange.selectNodeContents(this.refs.editor);
-    beforeCaretRange.setEnd(range.endContainer, range.endOffset);
-    const beforeCaret = beforeCaretRange.toString();
+    const beforeCaret = this.getTextBeforeDomPoint(
+      range.endContainer,
+      range.endOffset,
+    );
     const match = getMentionTriggerMatchFromBeforeCaret({
       source: "dom",
       beforeCaret,
@@ -1383,11 +1738,11 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       return undefined;
     }
 
-    const beforeCaretRange = document.createRange();
-    beforeCaretRange.selectNodeContents(this.refs.editor);
-    beforeCaretRange.setEnd(range.endContainer, range.endOffset);
     return {
-      offset: beforeCaretRange.toString().length,
+      offset: this.getDomTextOffsetFromPoint(
+        range.endContainer,
+        range.endOffset,
+      ),
       caretRect: this.getRangeRect(range),
     };
   }
@@ -1398,32 +1753,39 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       return undefined;
     }
 
-    const getOffset = (container, offset) => {
-      const beforePointRange = document.createRange();
-      beforePointRange.selectNodeContents(this.refs.editor);
-      beforePointRange.setEnd(container, offset);
-      return beforePointRange.toString().length;
-    };
-    const start = getOffset(range.startContainer, range.startOffset);
-    const end = getOffset(range.endContainer, range.endOffset);
-
     return {
-      start,
-      end,
+      start: this.getDomTextOffsetFromPoint(
+        range.startContainer,
+        range.startOffset,
+      ),
+      end: this.getDomTextOffsetFromPoint(range.endContainer, range.endOffset),
       collapsed: range.collapsed,
+      isBackward: window.getSelection()?.direction === "backward",
       caretRect: this.getRangeRect(range),
     };
   }
 
-  insertPlainText(text, { nativeSelection } = {}) {
+  insertPlainText(text, { nativeSelection, endComposition = false } = {}) {
     const nextText = String(text ?? "").replace(/\r\n?/g, "\n");
     if (!nextText) {
       return false;
     }
 
+    // Text goes behind a highlighted variable, which the next Backspace must
+    // not delete instead. Not every input has a key that ends the highlight.
+    this.clearSelectedReferenceNodeKey();
+
+    // An Android keyboard counts the invisible characters it knows. It knows the
+    // one in front of the caret, so there that one stays.
+    const keepsCaretText =
+      isAndroidKeyboard() && this.getCaretRangeInCaretText()?.startOffset !== 0;
     let didInsert = false;
     this.editor.update(
       () => {
+        if (endComposition) {
+          $setCompositionKey(null);
+        }
+
         const root = $getRoot();
         if (nativeSelection) {
           applySelectionToLineNode(root, nativeSelection);
@@ -1439,7 +1801,15 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
           return;
         }
 
-        selection.insertText(nextText);
+        if (!keepsCaretText) {
+          $removeInvisibleCharacters(selection);
+        }
+
+        if (nextText.includes("\n")) {
+          selection.insertRawText(nextText);
+        } else {
+          selection.insertText(nextText);
+        }
         didInsert = true;
       },
       { discrete: true },
@@ -1449,21 +1819,31 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
   }
 
   handleControlledTextInput(event) {
+    const isSelectionHidden = this.isSelectionHiddenFromLexical();
+    const isHiddenFromLexical =
+      isSelectionHidden && INSERTIONS_HIDDEN_FROM_LEXICAL.has(event.inputType);
     if (
       event.defaultPrevented ||
-      event.isComposing ||
-      (event.inputType !== "insertText" &&
-        event.inputType !== "insertReplacementText")
+      (!isHiddenFromLexical &&
+        (event.isComposing || !isTypedTextInput(event.inputType)))
     ) {
       return false;
     }
 
-    const inputText = String(event.data ?? "");
+    let inputText = String(event.data ?? "");
+    if (isHiddenFromLexical && !inputText) {
+      inputText = LINE_BREAK_INPUT_TYPES.has(event.inputType)
+        ? "\n"
+        : (event.dataTransfer?.getData("text/plain") ?? "");
+    }
     if (!inputText) {
       return false;
     }
 
-    const nativeSelection = this.getNativeSelectionTextRange();
+    const nativeSelection =
+      (isHiddenFromLexical ? this.getInputTextRange(event) : undefined) ??
+      this.getNativeSelectionTextRange();
+    this.usePageText();
     event.preventDefault();
     event.stopPropagation?.();
     event.stopImmediatePropagation?.();
@@ -1479,7 +1859,71 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       });
     }
 
-    return this.insertPlainText(inputText, { nativeSelection });
+    return this.insertPlainText(inputText, {
+      nativeSelection,
+      endComposition: isHiddenFromLexical,
+    });
+  }
+
+  // On Android, Lexical lets the browser delete. It follows a change inside a
+  // text, but puts back a text or a line break that the browser removed.
+  canBrowserDelete(event) {
+    const [range] = event.getTargetRanges?.() ?? [];
+    if (!isAndroidKeyboard() || event.isComposing || !range) {
+      return true;
+    }
+
+    const { startContainer, startOffset, endContainer, endOffset } = range;
+    return (
+      startContainer === endContainer &&
+      startContainer.nodeType === Node.TEXT_NODE &&
+      withoutCaretText(
+        startContainer.data.slice(0, startOffset) +
+          startContainer.data.slice(endOffset),
+      ) !== ""
+    );
+  }
+
+  handleControlledDelete(event) {
+    const isSelectionHidden = this.isSelectionHiddenFromLexical();
+    if (
+      event.defaultPrevented ||
+      !event.inputType.startsWith("delete") ||
+      event.inputType === "deleteCompositionText" ||
+      (!isSelectionHidden && this.canBrowserDelete(event))
+    ) {
+      return false;
+    }
+
+    const range =
+      this.getInputTextRange(event) ?? this.getNativeSelectionTextRange();
+    if (!range) {
+      return false;
+    }
+
+    event.preventDefault();
+    event.stopPropagation?.();
+    event.stopImmediatePropagation?.();
+    this.usePageText();
+    this.editor.update(
+      () => {
+        applySelectionToLineNode($getRoot(), range);
+        if (!$deleteBesideCaretText(getDeleteDirection(event.inputType))) {
+          $removeSelectedText();
+        }
+      },
+      { discrete: true },
+    );
+    // An Android keyboard expects the caret where the deleted text was, and is
+    // told only about another place. It doesn't know the invisible character
+    // that is there now.
+    const caretRange = isAndroidKeyboard()
+      ? this.getCaretRangeInCaretText()
+      : undefined;
+    if (caretRange) {
+      this.placePageCaret(caretRange.startContainer, 0);
+    }
+    return true;
   }
 
   openMentionMenuForTrigger(trigger = {}) {
@@ -1539,38 +1983,11 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       return undefined;
     }
 
-    let offset = 0;
-    const stack = [...this.refs.editor.childNodes];
-    while (stack.length > 0) {
-      const node = stack.shift();
-      if (node.nodeType === Node.TEXT_NODE) {
-        const textLength = node.textContent?.length ?? 0;
-        if (offset + textLength >= numericTargetOffset) {
-          const range = document.createRange();
-          range.setStart(
-            node,
-            Math.max(0, Math.min(textLength, numericTargetOffset - offset)),
-          );
-          range.collapse(true);
-          return this.getRangeRect(range);
-        }
-        offset += textLength;
-        continue;
-      }
-
-      if (node.nodeType !== Node.ELEMENT_NODE) {
-        continue;
-      }
-
-      if (node.tagName === "BR") {
-        offset += 1;
-        continue;
-      }
-
-      stack.unshift(...node.childNodes);
-    }
-
-    return undefined;
+    const { range } = createCollapsedRangeAtPosition(
+      this.refs.editor,
+      numericTargetOffset,
+    );
+    return this.getRangeRect(range);
   }
 
   getMentionMenuPosition(trigger = {}) {
@@ -1676,13 +2093,23 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.closeMentionMenu("select-mention");
 
     if (triggerState.source === "dom") {
+      const previousContent = this.readContentFromDom();
       const content = this.replaceContentRangeWithMention(
-        this.readContentFromDom(),
+        previousContent,
         triggerState,
         mention,
       );
+      const getDisplayLength = (items) =>
+        items.map((item) => this.getContentItemDisplayText(item)).join("")
+          .length;
+      const caretOffset =
+        triggerState.endOffset +
+        getDisplayLength(content) -
+        getDisplayLength(previousContent);
       this.loadContent(content);
-      this.focusEditor();
+      // Lexical's own focus would put the caret at the end of the text.
+      this.refs.editor.focus({ preventScroll: true });
+      this.restoreNativeCaretAtContentOffset(caretOffset);
       this.clearSelectedReferenceNodeKey();
       return;
     }
@@ -1748,9 +2175,40 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.clearSelectedReferenceNodeKey();
   }
 
+  // -1 is toward the start of the text and 1 toward its end. In a text with
+  // right-to-left words, only the browser knows which way a key goes.
+  getArrowKeyDirection({ key }) {
+    if (key !== "ArrowLeft" && key !== "ArrowRight") {
+      return 0;
+    }
+
+    if (RIGHT_TO_LEFT_LETTER.test(this.refs.editor.textContent)) {
+      return this.getPageMoveDirection(key);
+    }
+
+    return key === "ArrowLeft" ? -1 : 1;
+  }
+
+  // Lets the browser move the caret, and puts it back.
+  getPageMoveDirection(key) {
+    const range = getSelectionRange(this.refs.editor)?.cloneRange();
+    if (!range?.collapsed) {
+      return 0;
+    }
+
+    const start = this.getNativeSelectionTextOffset().offset;
+    let end = start;
+    // The first step can be one past an invisible character.
+    for (let step = 0; step < 2 && end === start; step += 1) {
+      this.modifyPageSelection("move", key);
+      end = this.getNativeSelectionTextOffset()?.offset ?? start;
+    }
+    setSelectionFromRange(this.refs.editor, range);
+    return Math.sign(end - start);
+  }
+
   handleReferenceArrowNavigation(event) {
-    const direction =
-      event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    const direction = this.getArrowKeyDirection(event);
     if (
       direction === 0 ||
       event.isComposing ||
@@ -1851,12 +2309,10 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
           return;
         }
 
-        const adjacentReferenceInfo =
-          getAdjacentReferenceNodeInfoForCollapsedSelection(
-            selection,
-            direction,
-          );
-        const adjacentReference = adjacentReferenceInfo?.node;
+        const adjacentReference = getAdjacentReferenceNodeForCollapsedSelection(
+          selection,
+          direction,
+        );
         const nativeReference =
           adjacentReference ??
           this.getReferenceNodeAroundContentOffset(
@@ -1865,17 +2321,6 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
             direction,
           );
         if (!nativeReference) {
-          return;
-        }
-
-        if (
-          nativeReference === adjacentReference &&
-          adjacentReferenceInfo.skippedZeroLengthText &&
-          direction < 0
-        ) {
-          placeCaretAroundReference(nativeReference);
-          nextSelectedReferenceNodeKey = undefined;
-          didHandle = true;
           return;
         }
 
@@ -1924,6 +2369,24 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     return 0;
   }
 
+  // Lexical's own Backspace would delete only the invisible character behind a
+  // variable. A highlighted variable is what either key deletes.
+  $handleReferenceDeleteKey(event, direction) {
+    const referenceNode =
+      (this.selectedReferenceNodeKey
+        ? $getNodeByKey(this.selectedReferenceNodeKey)
+        : undefined) ??
+      getAdjacentReferenceNodeForCollapsedSelection($getSelection(), direction);
+    if (!$isMentionNode(referenceNode)) {
+      return false;
+    }
+
+    event.preventDefault();
+    this.selectedReferenceNodeKey = undefined;
+    $removeReference(referenceNode);
+    return true;
+  }
+
   handleReferenceDelete(event) {
     const direction = this.getReferenceDeleteDirection(event);
     if (
@@ -1936,23 +2399,25 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       return false;
     }
 
-    const targetRangeContext = this.getDeleteTargetRangeContext(
-      event,
-      direction,
-    );
-    const nativeSelectionTextOffset =
-      this.getNativeSelectionTextOffset() ??
-      (targetRangeContext?.offset === undefined
-        ? undefined
-        : {
-            offset: targetRangeContext.offset,
-            caretRect: undefined,
-          });
-    const nativeReferenceElement =
-      this.getReferenceElementAroundNativeSelection(direction) ??
-      targetRangeContext?.referenceElement;
-    const nativeReferenceNodeKey =
-      nativeReferenceElement?.dataset.rvnReferenceKey;
+    // A selection is deleted as text, with the variables in it. An Android
+    // keyboard selects what it is about to delete, which can be only the
+    // invisible character.
+    const nativeSelection = this.getNativeSelectionTextRange();
+    if (
+      !this.selectedReferenceNodeKey &&
+      nativeSelection &&
+      nativeSelection.start !== nativeSelection.end
+    ) {
+      return false;
+    }
+
+    const targetRange = this.getInputTextRange(event);
+    const caretOffset =
+      nativeSelection?.start ??
+      (direction < 0 ? targetRange?.end : targetRange?.start) ??
+      this.keyDownCaretOffset;
+    // Undo then puts the caret back in its place.
+    this.usePageText();
     let didHandle = false;
     let caretRestoreOffset;
     this.editor.update(
@@ -1973,7 +2438,6 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
           selectedReferenceNode ?? wholeSelectedReferenceNode;
 
         if ($isMentionNode(referenceNodeToRemove)) {
-          const parentNode = referenceNodeToRemove.getParent();
           const referenceOffset = getLexicalOffsetBeforeNode(
             $getRoot(),
             referenceNodeToRemove.getKey(),
@@ -1981,56 +2445,30 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
           caretRestoreOffset = referenceOffset.found
             ? referenceOffset.offset
             : undefined;
-          const referenceIndex = referenceNodeToRemove.getIndexWithinParent();
-          referenceNodeToRemove.remove();
-          if ($isElementNode(parentNode)) {
-            const caretIndex = Math.min(
-              referenceIndex,
-              parentNode.getChildrenSize(),
-            );
-            parentNode.select(caretIndex, caretIndex);
-          }
+          $removeReference(referenceNodeToRemove);
           this.selectedReferenceNodeKey = undefined;
           didHandle = true;
           return;
         }
 
-        if (referenceSelection?.node) {
-          this.selectReferenceNodeAsElement(referenceSelection.node);
-          didHandle = true;
+        const referenceNode = this.getReferenceNodeIntersectingContentRange(
+          $getRoot(),
+          caretOffset,
+          caretOffset + direction,
+        );
+        if (!referenceNode) {
           return;
         }
 
-        const adjacentReference =
-          getAdjacentReferenceNodeInfoForCollapsedSelection(
-            selection,
-            direction,
-          )?.node;
-        const nativeReferenceCandidate = nativeReferenceNodeKey
-          ? $getNodeByKey(nativeReferenceNodeKey)
-          : undefined;
-        const targetRangeReference =
-          this.getReferenceNodeIntersectingContentRange(
-            $getRoot(),
-            targetRangeContext?.startOffset,
-            targetRangeContext?.endOffset,
-          );
-        const nativeReference =
-          adjacentReference ??
-          ($isMentionNode(nativeReferenceCandidate)
-            ? nativeReferenceCandidate
-            : undefined) ??
-          targetRangeReference ??
-          this.getReferenceNodeAroundContentOffset(
-            $getRoot(),
-            nativeSelectionTextOffset?.offset,
-            direction,
-          );
-        if (!$isMentionNode(nativeReference)) {
-          return;
+        // The next key would end a highlight on a touch screen. There, Backspace
+        // deletes the variable at once.
+        if (direction < 0 && isTouchInputMode()) {
+          caretRestoreOffset =
+            caretOffset - getLexicalTextLength(referenceNode);
+          $removeReference(referenceNode);
+        } else {
+          this.selectReferenceNodeAsElement(referenceNode);
         }
-
-        this.selectReferenceNodeAsElement(nativeReference);
         didHandle = true;
       },
       { discrete: true },
@@ -2113,6 +2551,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     event.preventDefault();
     event.stopPropagation?.();
     event.stopImmediatePropagation?.();
+    this.usePageText();
     this.editor.update(
       () => {
         const root = $getRoot();
@@ -2161,14 +2600,8 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       }
     }
 
-    if (
-      (event.inputType === "insertText" ||
-        event.inputType === "insertReplacementText") &&
-      event.data
-    ) {
-      if (this.handleControlledTextInput(event)) {
-        return;
-      }
+    if (!this.handleControlledDelete(event)) {
+      this.handleControlledTextInput(event);
     }
   }
 
@@ -2214,16 +2647,134 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     }
   }
 
-  handleEditorKeyDown(event) {
-    if (this.handleReferenceArrowNavigation(event)) {
+  getCaretRangeInCaretText() {
+    const range = getSelectionRange(this.refs.editor);
+    return range?.collapsed && range.startContainer.data === EDITOR_CARET_TEXT
+      ? range
+      : undefined;
+  }
+
+  // Lexical takes a caret beside a variable for one inside it, and sometimes
+  // moves the page's caret there.
+  $keepCaretBesideReference() {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection)) {
+      return false;
+    }
+
+    if (!selection.isCollapsed()) {
+      $moveSelectionOutOfReferences(selection);
+      return false;
+    }
+
+    const node = selection.anchor.getNode();
+    if (!$isMentionNode(node)) {
+      return false;
+    }
+
+    const caretTextOffset = this.getCaretRangeInCaretText()?.startOffset;
+    $moveCaretOutOfReference(node);
+    if (caretTextOffset === 0) {
+      const { anchor, focus } = $getSelection();
+      anchor.set(anchor.key, 0, "text");
+      focus.set(anchor.key, 0, "text");
+    }
+    return false;
+  }
+
+  placePageCaret(container, offset) {
+    const range = document.createRange();
+    range.setStart(container, offset);
+    setSelectionFromRange(this.refs.editor, range);
+  }
+
+  modifyPageSelection(alter, key) {
+    const root = this.refs.editor.getRootNode();
+    const selection = root.getSelection?.() ?? window.getSelection();
+    const side = key === "ArrowLeft" ? "left" : "right";
+    selection.modify(alter, side, "character");
+  }
+
+  // An invisible character takes no key press of its own. A selection of it
+  // alone counts as none, and the caret starts on its far side. A highlighted
+  // variable takes the key itself. On an iPad, Delete needs something behind the
+  // caret to send its input.
+  passCaretText(event) {
+    if (isInputMethodKey(event) || this.selectedReferenceNodeKey) {
       return;
     }
 
+    const direction =
+      this.getArrowKeyDirection(event) ||
+      this.getReferenceDeleteDirection(event);
+    const range = getSelectionRange(this.refs.editor);
+    const selectedText = this.getNativeSelectionTextRange();
+    if (direction === 0 || !range || selectedText.start !== selectedText.end) {
+      return;
+    }
+
+    const place =
+      direction < 0
+        ? getPlacePastCaretText(range.endContainer, range.endOffset, direction)
+        : getPlacePastCaretText(
+            range.startContainer,
+            range.startOffset,
+            direction,
+          );
+    if (place) {
+      this.placePageCaret(place.textNode, place.offset);
+    }
+  }
+
+  // Shift and an arrow key would also stop there. The browser knows which end of
+  // the selection moves. When its first step only passes the invisible
+  // character, the key itself does the next one.
+  selectPastCaretText(event) {
+    const range = getSelectionRange(this.refs.editor);
     if (
-      this.handleReferenceDelete(event) ||
-      this.handleFinalPlainTextDelete(event)
+      !event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !["ArrowLeft", "ArrowRight"].includes(event.key) ||
+      !range ||
+      (!isBesideCaretText(range.startContainer, range.startOffset) &&
+        !isBesideCaretText(range.endContainer, range.endOffset))
     ) {
       return;
+    }
+
+    const { start, end } = this.getNativeSelectionTextRange();
+    this.modifyPageSelection("extend", event.key);
+    const nextRange = this.getNativeSelectionTextRange();
+    if (nextRange?.start !== start || nextRange.end !== end) {
+      event.preventDefault();
+    }
+  }
+
+  handleEditorKeyDown(event) {
+    // On Android, Chromium drops the page's selection before the input that
+    // deletes a variable. The key before it still has the caret.
+    this.keyDownCaretOffset = isAndroidKeyboard()
+      ? this.getNativeSelectionTextOffset()?.offset
+      : undefined;
+
+    if (!isInputMethodKey(event)) {
+      this.selectPastCaretText(event);
+      if (this.handleReferenceArrowNavigation(event)) {
+        return;
+      }
+
+      // Lexical has already deleted something when the key is prevented. An iOS
+      // keyboard's keys are left to the beforeinput.
+      if (
+        !event.defaultPrevented &&
+        !isIOSKeyboard() &&
+        (this.handleReferenceDelete(event) ||
+          this.handleFinalPlainTextDelete(event))
+      ) {
+        return;
+      }
     }
 
     if (
@@ -2294,7 +2845,11 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
   }
 
   handleReferenceDragEvent(event) {
-    if (!getReferenceElementFromContextEvent(event, this.refs.editor)) {
+    // Text dragged within the field was taken out of its place and then lost.
+    if (
+      event.type !== "dragstart" &&
+      !getReferenceElementFromContextEvent(event, this.refs.editor)
+    ) {
       return;
     }
 
@@ -2319,6 +2874,11 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
   }
 
   handleMentionMenuClose() {
+    const { isOpen, source, endOffset } = this.state.mentionMenu;
     this.closeMentionMenu("dropdown-close-event");
+    // WebKit puts the caret at the start when the menu gives the focus back.
+    if (isOpen && source === "dom") {
+      this.restoreNativeCaretAtContentOffset(endOffset);
+    }
   }
 }

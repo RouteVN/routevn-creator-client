@@ -9,6 +9,8 @@ import { join } from "node:path";
 // `isProduction`, the fixture has the app's Lexical and error handling.
 export async function createSceneEditorBrowserFixture({
   entryPoint = "src/primitives/lexicalSceneDocumentEditor.js",
+  className = "LexicalSceneDocumentEditorElement",
+  tagName = "rvn-lexical-scene-document-editor",
   isProduction = false,
 } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "rvn-scene-editor-"));
@@ -39,12 +41,11 @@ export async function createSceneEditorBrowserFixture({
 <body style="margin:40px"><textarea id="clipboard" aria-label="Clipboard test source"></textarea><div id="host"></div>
 <script type="module">
 import * as fixtureModule from '/editor.js';
-const {LexicalSceneDocumentEditorElement} = fixtureModule;
 window.fixtureModule = fixtureModule;
-customElements.define('rvn-lexical-scene-document-editor', LexicalSceneDocumentEditorElement);
+customElements.define('${tagName}', fixtureModule.${className});
 const wrapper = document.createElement('div');
 document.querySelector('#host').attachShadow({mode:'open'}).append(wrapper);
-window.owner = document.createElement('rvn-lexical-scene-document-editor');
+window.owner = document.createElement('${tagName}');
 wrapper.attachShadow({mode:'open'}).append(window.owner);
 ${isProduction ? "" : "window.owner.editor._onError = error => { throw error; };"}
 window.pastedText = [];
