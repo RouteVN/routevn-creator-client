@@ -1386,9 +1386,15 @@ const $removeReference = (node) => {
   const parentNode = node.getParent();
   const referenceIndex = node.getIndexWithinParent();
   const previousNode = node.getPreviousSibling();
+  const nextNode = node.getNextSibling();
   node.remove();
 
   if ($isTextNode(previousNode) && !$isMentionNode(previousNode)) {
+    // The invisible character only held the caret behind the variable. If it
+    // stayed behind the text, the next Backspace would delete nothing else.
+    if (nextNode?.getTextContent() === EDITOR_CARET_TEXT) {
+      nextNode.remove();
+    }
     // Lexical joins the text on both sides. A caret between the two would end
     // up after the joined text.
     previousNode.select();
@@ -1396,6 +1402,30 @@ const $removeReference = (node) => {
     const caretIndex = Math.min(referenceIndex, parentNode.getChildrenSize());
     parentNode.select(caretIndex, caretIndex);
   }
+};
+
+// Lexical moves the caret into a variable when the text beside it is deleted.
+// Browsers show no caret there, and the next letter lands at the line start or
+// is lost. Keeps the caret beside the variable, as when a line is loaded.
+const $moveCaretOutOfReference = (node) => {
+  const selection = $getSelection();
+  if (
+    !$isRangeSelection(selection) ||
+    !selection.isCollapsed() ||
+    selection.anchor.key !== node.getKey()
+  ) {
+    return;
+  }
+
+  const lineNode = node.getParentOrThrow();
+  let { offset } = getLexicalOffsetBeforeNode(lineNode, node.getKey());
+  if (selection.anchor.offset > 0) {
+    offset += getLexicalTextLength(node);
+    if (!node.getNextSibling()) {
+      node.insertAfter($createTextNode(EDITOR_CARET_TEXT));
+    }
+  }
+  applySelectionToLineNode(lineNode, { start: offset, end: offset });
 };
 
 export class LexicalSceneDocumentEditorElement extends HTMLElement {
@@ -1436,6 +1466,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.isSelectionComposition = false;
     this.isTextBackspace = false;
     this.isAfterKeyboardDelete = false;
+    this.loneCharacterLine = undefined;
     this.isLineEmptiedByKeyboard = false;
     this.lastKeyboardRewrite = undefined;
     this.discardedInput = undefined;
@@ -1494,6 +1525,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.handleNativeFocus = this.handleNativeFocus.bind(this);
     this.handleNativeBlur = this.handleNativeBlur.bind(this);
     this.handleDocumentPointerDown = this.handleDocumentPointerDown.bind(this);
+    this.handleDocumentSelectionChange =
+      this.handleDocumentSelectionChange.bind(this);
     this.handleNativeKeyDown = this.handleNativeKeyDown.bind(this);
     this.handleNativeBeforeInput = this.handleNativeBeforeInput.bind(this);
     this.handleNativeInput = this.handleNativeInput.bind(this);
@@ -1565,6 +1598,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       this.editor.registerUpdateListener(({ editorState }) => {
         this.syncFromEditorState(editorState);
       }),
+      this.editor.registerNodeTransform(MentionNode, $moveCaretOutOfReference),
       this.editor.registerCommand(
         UNDO_COMMAND,
         () => true,
@@ -1679,6 +1713,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       this.handleDocumentPointerDown,
       true,
     );
+    document.addEventListener(
+      "selectionchange",
+      this.handleDocumentSelectionChange,
+    );
     this.refs.editor.addEventListener("keydown", this.handleNativeKeyDown);
     this.refs.editor.addEventListener("input", this.handleNativeInput, true);
     window.addEventListener("keydown", this.handleWindowKeyDownCapture, true);
@@ -1768,6 +1806,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       "pointerdown",
       this.handleDocumentPointerDown,
       true,
+    );
+    document.removeEventListener(
+      "selectionchange",
+      this.handleDocumentSelectionChange,
     );
     this.refs.editor?.removeEventListener("keydown", this.handleNativeKeyDown);
     this.refs.editor?.removeEventListener(
@@ -2828,6 +2870,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
 
   handleNativeFocus() {
     this.isEditorFocused = true;
+    // The keyboard reads the text again, with its invisible characters.
+    this.isAfterKeyboardDelete = false;
 
     if (this.state.mode === "block" && !this.isPointerDownInsideEditor) {
       this.applyModeState("block");
@@ -2989,9 +3033,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     );
   }
 
-  // A keyboard that deleted the last text of a line does not know the invisible
-  // character that the editor put there. Notes that when the next text starts.
-  noteKeyboardInput(event, inputType) {
+  // A keyboard that deleted the last text of a line, or behind a variable, does
+  // not know the invisible character that the editor put there. Notes that when
+  // the next text starts.
+  noteKeyboardInput(event, inputType, imeKeyDown) {
     if (!isAndroidKeyboard()) {
       return;
     }
@@ -3013,9 +3058,47 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
         !isDelete &&
         textNode?.nodeType === Node.TEXT_NODE &&
         textNode.data === EDITOR_CARET_TEXT &&
-        !hasNodeBeforeInLine(textNode);
+        (this.loneCharacterLine !== undefined ||
+          !hasNodeBeforeInLine(textNode));
     }
-    this.isAfterKeyboardDelete = isDelete && !this.hasNativeSelectedText();
+    if (isDelete) {
+      // The browser selects a letter before it sends the keyboard's delete
+      // input. Only the key before that input still shows the caret.
+      this.loneCharacterLine = imeKeyDown
+        ? imeKeyDown.loneCharacterLine
+        : this.getLoneCharacterLine();
+    }
+    this.isAfterKeyboardDelete =
+      isDelete &&
+      (this.loneCharacterLine !== undefined || !this.hasNativeSelectedText());
+  }
+
+  // Android reports the caret only when its position changes. When a keyboard
+  // deletes the only character of a text node, an invisible one takes its place,
+  // and the keyboard is not told. Returns the line if the caret is at such a
+  // character.
+  getLoneCharacterLine() {
+    const range = getSelectionRange(this.refs.editor);
+    return range?.collapsed && range.startContainer.length === 1
+      ? this.getLineElementFromRangePoint(range.startContainer)
+      : undefined;
+  }
+
+  // The keyboard is told when the caret goes to another place. It then also
+  // counts the invisible characters there.
+  handleDocumentSelectionChange() {
+    if (!this.isAfterKeyboardDelete) {
+      return;
+    }
+
+    const textNode = getSelectionRange(this.refs.editor)?.startContainer;
+    if (
+      textNode?.nodeType === Node.TEXT_NODE &&
+      (textNode.data !== EDITOR_CARET_TEXT ||
+        this.loneCharacterLine?.contains(textNode) === false)
+    ) {
+      this.isAfterKeyboardDelete = false;
+    }
   }
 
   // After deleting a selection, the keyboard reads the text again. It then also
@@ -3221,17 +3304,32 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     }
 
     const nativeSelection = this.getNativeLineSelectionContext();
-    if (nativeSelection?.start !== 0 || nativeSelection.end !== 0) {
+    if (!nativeSelection?.lineId) {
       return false;
     }
 
-    // Empty lines contain an invisible caret anchor. Lexical's default
-    // Backspace deletes that anchor first, making the first press look lost.
-    // Merge at the logical line start before its character deletion runs.
-    const context =
-      this.getLineSelectionContextFromLineSelection(nativeSelection);
-    this.invalidatePendingFocusRestore();
-    if (!this.mergeCurrentLineBackward({ context, nativeSelection })) {
+    if (nativeSelection.start === 0 && nativeSelection.end === 0) {
+      // Empty lines contain an invisible caret anchor. Lexical's default
+      // Backspace deletes that anchor first, making the first press look lost.
+      // Merge at the logical line start before its character deletion runs.
+      const context =
+        this.getLineSelectionContextFromLineSelection(nativeSelection);
+      this.invalidatePendingFocusRestore();
+      if (!this.mergeCurrentLineBackward({ context, nativeSelection })) {
+        return false;
+      }
+    } else if (
+      (isAndroidKeyboard() && !this.isTextBackspace) ||
+      (isChromiumEngine() && this.selectedReferenceNodeKey)
+    ) {
+      // Behind a variable, Lexical's Backspace also deletes only the invisible
+      // character, or deletes the soft line break before the variable with it.
+      this.hideSelectionPopover();
+      this.invalidatePendingFocusRestore();
+      if (!this.handleBackspaceDelete({ nativeSelection })) {
+        return false;
+      }
+    } else {
       return false;
     }
 
@@ -3616,16 +3714,18 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   handleWindowKeyDownCapture(event) {
-    if (!isImeProcessKeyboardEvent(event)) {
-      // Some keyboards send this key instead of a delete input.
-      this.isAfterKeyboardDelete =
-        event.key === "Backspace" && !this.hasNativeSelectedText();
-      this.isLineEmptiedByKeyboard = false;
-    }
     this.isTextBackspace =
       event.key === "Backspace" &&
       isAndroidKeyboard() &&
       this.hasTextToBackspace();
+    if (!isImeProcessKeyboardEvent(event)) {
+      // Some keyboards send this key instead of a delete input.
+      this.isAfterKeyboardDelete =
+        event.key === "Backspace" && !this.hasNativeSelectedText();
+      this.loneCharacterLine =
+        event.key === "Backspace" ? this.getLoneCharacterLine() : undefined;
+      this.isLineEmptiedByKeyboard = false;
+    }
 
     if (this.state.selectionActive === false) {
       return;
@@ -4014,6 +4114,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
           timeStamp: getEventTimestamp(event),
           nativeSelection: this.getNativeLineSelectionContext(),
           selectedReferenceNodeKey: this.selectedReferenceNodeKey,
+          loneCharacterLine: this.getLoneCharacterLine(),
         }
       : undefined;
   }
@@ -5526,7 +5627,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.hideSelectionPopover();
     const inputType = String(event.inputType ?? "");
     const imeKeyDown = this.consumePendingImeKeyDown(event);
-    this.noteKeyboardInput(event, inputType);
+    this.noteKeyboardInput(event, inputType, imeKeyDown);
     const isAfterMarking = this.isUneditedComposition;
     this.isUneditedComposition = false;
     this.removeDiscardedInput();
@@ -8197,6 +8298,9 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
 
     this.pendingChangeReason = "text";
     $removeReference(node);
+    // The caret moved further than the keyboard expected, so it reads the text
+    // again, with its invisible character.
+    this.isAfterKeyboardDelete = false;
 
     if (this.state && lineId) {
       this.state.selectedLineId = lineId;
