@@ -485,6 +485,7 @@ const createStoreDeps = () => {
       getAssetStorePackDownload: vi.fn(),
       getAssetStoreCreator: vi.fn(),
       cancelAssetStoreCreator: vi.fn(),
+      recordAssetStoreCreatorLinkClick: vi.fn(async () => {}),
       openUrl: vi.fn(),
       getPath: vi.fn(() => "/project/scenes"),
       showToast: vi.fn(),
@@ -1977,8 +1978,16 @@ describe("resource-import-dialog asset store", () => {
     expect(state.step).toBe("pack");
   });
 
-  it("opens a creator's link in the system browser", () => {
+  it("opens a creator's link in the system browser and counts the click", () => {
     const { deps } = createStoreDeps();
+    deps.store.startCreatorLoad({
+      requestId: "request-1",
+      creatorId: "creator-1",
+    });
+    // Opening the link never waits for the count.
+    deps.appService.recordAssetStoreCreatorLinkClick.mockReturnValue(
+      new Promise(() => {}),
+    );
 
     handleCreatorLinkClick(deps, {
       _event: {
@@ -1989,6 +1998,9 @@ describe("resource-import-dialog asset store", () => {
 
     expect(deps.appService.openUrl).toHaveBeenCalledTimes(1);
     expect(deps.appService.openUrl).toHaveBeenCalledWith("https://x.example");
+    expect(deps.appService.recordAssetStoreCreatorLinkClick.mock.calls).toEqual(
+      [[{ creatorId: "creator-1", url: "https://x.example" }]],
+    );
   });
 });
 

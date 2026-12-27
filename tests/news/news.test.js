@@ -86,8 +86,6 @@ describe("reading the feed", () => {
     expect(post.webUrl).toBeUndefined();
   });
 
-  // The desktop app opens only addresses its opener permission lists, so a link
-  // it would refuse must not show.
   it("keeps only links to RouteVN's site, which the desktop app can open", () => {
     const { allow } = defaultCapability.permissions.find(
       ({ identifier }) => identifier === "opener:allow-open-url",

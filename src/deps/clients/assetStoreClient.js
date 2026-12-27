@@ -616,6 +616,19 @@ export const createAssetStoreClient = ({
       };
     },
 
+    // One click of a link on a creator's page, sent with this device's ID and
+    // facts. `url` is the link's, as the page got it, which tells the
+    // creator's links apart. Without the device there is nothing to count.
+    async recordCreatorLinkClick({ creatorId, url: linkUrl }) {
+      const device = await readDevice();
+      if (!device) return;
+      await call(
+        "assetStore.recordCreatorLinkClick",
+        { creatorId, url: linkUrl, device },
+        { notFound: creatorNotFound },
+      );
+    },
+
     cancelCreatorRequest({ requestId }) {
       pendingRequests.get(requestId)?.abort();
     },

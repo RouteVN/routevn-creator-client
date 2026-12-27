@@ -231,6 +231,16 @@ export const createAppServiceCore = ({
       return assetStore.getCreatorById({ creatorId, cursor, requestId });
     },
 
+    // Counts one click of a link on a creator's page. The link opens whether
+    // or not its click is counted, so a failure is not shown.
+    async recordAssetStoreCreatorLinkClick({ creatorId, url }) {
+      try {
+        await assetStore.recordCreatorLinkClick({ creatorId, url });
+      } catch {
+        // The click stays uncounted.
+      }
+    },
+
     cancelAssetStoreCreator({ requestId }) {
       assetStore.cancelCreatorRequest({ requestId });
     },

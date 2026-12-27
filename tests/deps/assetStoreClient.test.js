@@ -1191,6 +1191,46 @@ describe("assetStoreClient", () => {
     ).rejects.toMatchObject({ code: "asset_creator_not_found" });
   });
 
+  it("counts a click of a creator's link by its URL, with the device's ID and facts", async () => {
+    const { client, fetchImpl } = createClient(
+      () => rpcResponse({ jsonrpc: "2.0", id: 1, result: { ok: true } }),
+      { getDevice: vi.fn(async () => device) },
+    );
+
+    await client.recordCreatorLinkClick({
+      creatorId: "Cr8rCreatorOne01",
+      url: "https://studio.example/?ref=app&lang=ja#news",
+    });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toMatchObject({
+      method: "assetStore.recordCreatorLinkClick",
+      params: {
+        creatorId: "Cr8rCreatorOne01",
+        url: "https://studio.example/?ref=app&lang=ja#news",
+        device,
+      },
+    });
+  });
+
+  it("asks nothing for a click when the device can't be read", async () => {
+    const { client, fetchImpl } = createClient(
+      () => rpcResponse({ jsonrpc: "2.0", id: 1, result: { ok: true } }),
+      {
+        getDevice: vi.fn(async () => {
+          throw new Error("Database unavailable");
+        }),
+      },
+    );
+
+    await client.recordCreatorLinkClick({
+      creatorId: "Cr8rCreatorOne01",
+      url: "https://studio.example/",
+    });
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("sends the device's ID and facts with each read of a pack, which counts one view", async () => {
     const getDevice = vi.fn(async () => device);
     const { client, fetchImpl } = createClient(packResponse, { getDevice });

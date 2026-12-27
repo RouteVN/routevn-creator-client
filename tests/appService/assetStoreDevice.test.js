@@ -70,6 +70,7 @@ const startApp = ({ platform, distribution, userAgent, uiLanguage = "en" }) => {
     maxTouchPoints: platform === "web" ? 5 : 0,
   });
   const values = new Map([["deviceId", DEVICE_ID]]);
+  const globalUI = { showToast: vi.fn() };
   const appService = createAppServiceCore({
     db: {
       get: async (key) => values.get(key) ?? null,
@@ -82,7 +83,7 @@ const startApp = ({ platform, distribution, userAgent, uiLanguage = "en" }) => {
     subject: new Subject(),
     projectService: { getEnsuredProjectId: () => undefined },
     router: { getPathName: () => "/projects", getPayload: () => ({}) },
-    globalUI: { showToast: vi.fn() },
+    globalUI,
     appVersion: "1.22.1",
     platform,
     distribution,
@@ -93,7 +94,7 @@ const startApp = ({ platform, distribution, userAgent, uiLanguage = "en" }) => {
   }));
   const sent = () =>
     fetchImpl.mock.calls.map(([, request]) => JSON.parse(request.body).params);
-  return { appService, sent };
+  return { appService, globalUI, sent };
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -278,6 +279,88 @@ describe("asset store views and downloads", () => {
       },
     ]);
   });
+
+  it.each([
+    [
+      "the desktop app",
+      { platform: "tauri", distribution: "steam", userAgent: WINDOWS },
+      {
+        os: "windows",
+        formFactor: "desktop",
+        client: "desktopApp",
+        channel: "steam",
+      },
+    ],
+    [
+      "the web app",
+      { platform: "web", userAgent: IPHONE },
+      { os: "ios", formFactor: "phone", client: "web" },
+    ],
+  ])(
+    "counts a click of a creator's link in %s with the facts a view sends",
+    async (_app, start, facts) => {
+      const { appService, sent } = startApp(start);
+
+      await appService.recordAssetStoreCreatorLinkClick({
+        creatorId: "Cr8rCreatorOne01",
+        url: "https://studio.example",
+      });
+
+      expect(sent()).toEqual([
+        {
+          creatorId: "Cr8rCreatorOne01",
+          url: "https://studio.example",
+          device: {
+            id: DEVICE_ID,
+            language: "ja",
+            uiLanguage: "en",
+            ...facts,
+            app: "routevn-creator",
+            appVersion: "1.22.1",
+          },
+        },
+      ]);
+    },
+  );
+
+  // An older or unreachable store must not get in the way of the link.
+  it.each([
+    [
+      "is offline",
+      async () => Promise.reject(new TypeError("Failed to fetch")),
+    ],
+    [
+      "does not know the method",
+      async () =>
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            error: { code: -32601, message: "Method not found" },
+          }),
+        ),
+    ],
+  ])(
+    "shows nothing when a click can't be counted: the store %s",
+    async (_reason, answerClick) => {
+      const { appService, globalUI } = startApp({
+        platform: "tauri",
+        distribution: "direct",
+        userAgent: WINDOWS,
+      });
+      const fetchImpl = vi.fn(answerClick);
+      vi.stubGlobal("fetch", fetchImpl);
+
+      await expect(
+        appService.recordAssetStoreCreatorLinkClick({
+          creatorId: "Cr8rCreatorOne01",
+          url: "https://studio.example",
+        }),
+      ).resolves.toBeUndefined();
+
+      expect(globalUI.showToast).not.toHaveBeenCalled();
+    },
+  );
 
   it("sends no device when an import only needs a fresh package URL", async () => {
     const { appService, sent } = startApp({

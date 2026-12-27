@@ -37,8 +37,7 @@ const readUrl = (value) => {
   }
 };
 
-// News links only to RouteVN's own site. The desktop app's opener permission
-// allows it (src-tauri/capabilities/default.json), and would refuse most others.
+// News links only to RouteVN's own site.
 const NEWS_LINK_URL_PREFIX = "https://routevn.com/";
 
 const readLinkUrl = (value) =>

@@ -92,6 +92,23 @@
   };
 
   const profile = new URL(location.href).searchParams.has("vt-store-profile");
+  // A creator with two links under one label. What a click opens and counts is
+  // kept on the window, since neither changes the page.
+  const linked = new URL(location.href).searchParams.has("vt-store-links");
+  const creatorData = { name: creator.name };
+  if (linked) {
+    creatorData.description = "Backgrounds and sounds for visual novels.";
+    creatorData.links = [
+      { label: "Website", url: "https://studio.example" },
+      { label: "Website", url: "https://shop.studio.example/?ref=app#new" },
+      { label: "X", url: "https://x.example/creatorone" },
+    ];
+    window.vtOpenedLinks = [];
+    window.vtCountedClicks = [];
+    window.open = (url) => {
+      window.vtOpenedLinks.push(url);
+    };
+  }
   let failContinuation = true;
   const fetch = window.fetch.bind(window);
   window.fetch = async (url, request) => {
@@ -157,7 +174,7 @@
           });
         }
         return respond({
-          creator: { id: creator.id, data: { name: creator.name } },
+          creator: { id: creator.id, data: creatorData },
           assetPacks: items
             .filter((item) => item.creator.id === params.creatorId)
             .map(card),
@@ -178,6 +195,9 @@
               ]
             : [],
         });
+      case "assetStore.recordCreatorLinkClick":
+        window.vtCountedClicks.push(params);
+        return respond({ ok: true });
       default:
         throw new Error(`Unexpected method ${method}`);
     }
