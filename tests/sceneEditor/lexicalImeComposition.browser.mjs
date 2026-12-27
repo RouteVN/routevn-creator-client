@@ -276,8 +276,9 @@ async function openEditor(
     },
     // A keyboard that inserts each letter at once and marks the whole word only
     // to correct it. It counts from the caret it saw before the first letter.
-    async typeAndCorrect(word, correctedWord) {
-      const { line, offset } = await this.readKeyboardOffset();
+    async typeAndCorrect(word, correctedWord, knownOffset) {
+      const { line, offset: caretOffset } = await this.readKeyboardOffset();
+      const offset = knownOffset ?? caretOffset;
       for (const letter of word) {
         await this.commitText(letter);
       }
@@ -356,6 +357,20 @@ async function openEditor(
     },
     async backspace() {
       await pressKey(BACKSPACE_KEY);
+      await pause(page);
+    },
+    // A delete input without a key, as software keyboards send it.
+    async deleteWithKeyboard() {
+      await page.evaluate(() =>
+        window.owner.refs.editor.dispatchEvent(
+          new InputEvent("beforeinput", {
+            inputType: "deleteContentBackward",
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          }),
+        ),
+      );
       await pause(page);
     },
     async deleteForward() {
@@ -1245,6 +1260,7 @@ const SCENARIOS = [
         await editor.backspace();
         await editor.backspace();
       },
+      knownOffset: 0,
     },
     {
       name: "an empty line reached with Down",
@@ -1282,6 +1298,7 @@ const SCENARIOS = [
       targetIndex = tap ? lines.indexOf("") : lineIndex,
       insertsLine = false,
       prefix = "",
+      knownOffset,
       before,
     }) => ({
       name: `keyboard corrects the first word in ${name}`,
@@ -1293,7 +1310,7 @@ const SCENARIOS = [
           await editor.tapLine(targetIndex);
         }
         await before?.(editor);
-        await editor.typeAndCorrect("Helo", "Help");
+        await editor.typeAndCorrect("Helo", "Help", knownOffset);
         await editor.typeAndCorrect("wrld", "world");
         const text = `${prefix}Help world `;
         const expected = [...lines];
@@ -1475,16 +1492,7 @@ const SCENARIOS = [
       await editor.page.keyboard.press("Shift+ArrowRight");
       await pause(editor.page);
       const selectionStart = await editor.readKeyboardOffset();
-      await editor.page.evaluate(() =>
-        window.owner.refs.editor.dispatchEvent(
-          new InputEvent("beforeinput", {
-            inputType: "deleteContentBackward",
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-          }),
-        ),
-      );
+      await editor.deleteWithKeyboard();
       assert.deepEqual(await editor.readKeyboardOffset(), selectionStart);
       await editor.typeAndCorrect("Oj", "OK");
       return { lines: ["One", "OK hree"], caret: { line: 1, offset: 3 } };
@@ -1507,6 +1515,46 @@ const SCENARIOS = [
       return { lines: ["One", "The ", "Three"], caret: { line: 1, offset: 4 } };
     },
   },
+  // A keyboard that deleted the last text of a line does not know the invisible
+  // character that the editor puts there, so it goes with the next insertion.
+  ...[
+    { name: "the last letter", lines: ["a", "Two"] },
+    { name: "in an empty first line", lines: ["", "Two"] },
+    {
+      name: "with a key in an empty first line",
+      lines: ["", "Two"],
+      hasKey: true,
+    },
+    { name: "a letter it just composed", lines: ["", "Two"], word: "k" },
+  ].flatMap(({ name, lines, word, hasKey = false }) =>
+    ["composes", "inserts and corrects"].map((action) => ({
+      name: `keyboard deletes ${name}, then ${action} a word`,
+      agentName: "Android WebView",
+      lines,
+      lineIndex: 1,
+      async run(editor) {
+        await editor.tapLine(0);
+        if (word) {
+          await editor.compose(word);
+          await editor.commitText(word);
+        }
+        await (hasKey ? editor.backspace() : editor.deleteWithKeyboard());
+        if (action === "composes") {
+          await editor.compose("T");
+          await editor.compose("The");
+          await editor.commitText("The");
+          await editor.commitText(" ");
+        } else {
+          await editor.typeAndCorrect("Teh", "The", 0);
+        }
+        assert.deepEqual(await editor.readKeyboardOffset(), {
+          line: 0,
+          offset: 4,
+        });
+        return { lines: ["The ", "Two"], caret: { line: 0, offset: 4 } };
+      },
+    })),
+  ),
   {
     name: "Backspace, letters and Delete in tapped empty lines",
     agentName: "Android WebView",

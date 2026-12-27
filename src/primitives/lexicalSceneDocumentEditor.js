@@ -1415,6 +1415,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.isUneditedComposition = false;
     this.isSelectionComposition = false;
     this.isTextBackspace = false;
+    this.isAfterKeyboardDelete = false;
+    this.isLineEmptiedByKeyboard = false;
     this.lastKeyboardRewrite = undefined;
     this.discardedInput = undefined;
     this.didPatchActiveElement = false;
@@ -2967,6 +2969,28 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     );
   }
 
+  // A keyboard that deleted the last text of a line does not know the invisible
+  // character that the editor put there. Notes that when the next text starts.
+  noteKeyboardInput(event, inputType) {
+    if (!isAndroidKeyboard()) {
+      return;
+    }
+
+    // A keyboard also deletes a word by replacing it with nothing.
+    const isDelete =
+      COMPOSITION_DELETE_INPUT_TYPES.has(inputType) ||
+      (inputType === "insertCompositionText" && !event.data);
+    if (isDelete || this.isAfterKeyboardDelete) {
+      const textNode = getSelectionRange(this.refs.editor)?.startContainer;
+      this.isLineEmptiedByKeyboard =
+        !isDelete &&
+        textNode?.nodeType === Node.TEXT_NODE &&
+        textNode.data === EDITOR_CARET_TEXT &&
+        !hasNodeBeforeInLine(textNode);
+    }
+    this.isAfterKeyboardDelete = isDelete;
+  }
+
   // Lexical has filled the clipboard by now, including invisible characters
   // that the editor keeps in the text for Android keyboards.
   handleNativeCopy({ clipboardData }) {
@@ -2983,6 +3007,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   handleDocumentPointerDown(event) {
+    this.isAfterKeyboardDelete = false;
+    this.isLineEmptiedByKeyboard = false;
     if (event.button !== 0) {
       return;
     }
@@ -3557,6 +3583,11 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   handleWindowKeyDownCapture(event) {
+    if (!isImeProcessKeyboardEvent(event)) {
+      // Some keyboards send this key instead of a delete input.
+      this.isAfterKeyboardDelete = event.key === "Backspace";
+      this.isLineEmptiedByKeyboard = false;
+    }
     this.isTextBackspace =
       event.key === "Backspace" &&
       isAndroidKeyboard() &&
@@ -5461,6 +5492,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.hideSelectionPopover();
     const inputType = String(event.inputType ?? "");
     const imeKeyDown = this.consumePendingImeKeyDown(event);
+    this.noteKeyboardInput(event, inputType);
     this.isUneditedComposition = false;
     this.removeDiscardedInput();
     this.discardedInput = undefined;
@@ -7887,6 +7919,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     }
     if (!selection.isCollapsed()) {
       return true;
+    }
+    if (this.isLineEmptiedByKeyboard) {
+      this.isLineEmptiedByKeyboard = false;
+      return false;
     }
 
     const { anchor, focus } = selection;
