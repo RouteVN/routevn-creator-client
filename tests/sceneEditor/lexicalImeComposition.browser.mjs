@@ -359,19 +359,24 @@ async function openEditor(
       await pressKey(BACKSPACE_KEY);
       await pause(page);
     },
-    // A delete input without a key, as software keyboards send it.
-    async deleteWithKeyboard() {
-      await page.evaluate(() =>
-        window.owner.refs.editor.dispatchEvent(
-          new InputEvent("beforeinput", {
-            inputType: "deleteContentBackward",
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-          }),
-        ),
+    // An input without a key, as software keyboards send it.
+    async sendInput(inputType) {
+      await page.evaluate(
+        (type) =>
+          window.owner.refs.editor.dispatchEvent(
+            new InputEvent("beforeinput", {
+              inputType: type,
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+            }),
+          ),
+        inputType,
       );
       await pause(page);
+    },
+    async deleteWithKeyboard() {
+      await this.sendInput("deleteContentBackward");
     },
     async deleteForward() {
       await pressKey(DELETE_KEY);
@@ -1555,6 +1560,23 @@ const SCENARIOS = [
       },
     })),
   ),
+  {
+    name: "keyboard empties a line, adds a line, then inserts and corrects a word",
+    agentName: "Android WebView",
+    lines: ["One", "", "Three"],
+    lineIndex: 0,
+    async run(editor) {
+      await editor.tapLine(1);
+      await editor.commitText("k");
+      await editor.deleteWithKeyboard();
+      await editor.sendInput("insertParagraph");
+      await editor.typeAndCorrect("Helo", "Help");
+      return {
+        lines: ["One", "", "Help ", "Three"],
+        caret: { line: 2, offset: 5 },
+      };
+    },
+  },
   {
     name: "Backspace, letters and Delete in tapped empty lines",
     agentName: "Android WebView",

@@ -2976,6 +2976,13 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return;
     }
 
+    // The keyboard reads the new line again, with its invisible character.
+    if (inputType === "insertParagraph" || inputType === "insertLineBreak") {
+      this.isAfterKeyboardDelete = false;
+      this.isLineEmptiedByKeyboard = false;
+      return;
+    }
+
     // A keyboard also deletes a word by replacing it with nothing.
     const isDelete =
       COMPOSITION_DELETE_INPUT_TYPES.has(inputType) ||
