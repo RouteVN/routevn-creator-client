@@ -322,9 +322,9 @@ async function openEditor(
     // invisible character in place of the deleted letter leaves it where it was,
     // so the keyboard goes on from where it expected the caret. Returns where
     // the keyboard takes the caret to be.
-    async deleteAndCount(action) {
+    async deleteAndCount(action, length) {
       const before = await this.readKeyboardOffset();
-      await this[action]();
+      await this[action](length);
       const after = await this.readKeyboardOffset();
       return after.line === before.line && after.offset === before.offset
         ? before.offset - 1
@@ -412,6 +412,16 @@ async function openEditor(
     },
     async deleteWithKeyboard() {
       await this.sendInput("deleteContentBackward");
+    },
+    // deleteSurroundingText. The browser selects the text before it sends the
+    // delete input, so only the key before it still shows the caret.
+    async deleteSurroundingText(length = 1) {
+      const { line, offset } = await this.readKeyboardOffset();
+      const end = (await this.lineOffset(line)) + offset;
+      await this.compose("", {
+        replacementStart: end - length,
+        replacementEnd: end,
+      });
     },
     async deleteForward() {
       await pressKey(DELETE_KEY);
@@ -1961,47 +1971,119 @@ const SCENARIOS = [
       };
     },
   })),
-  ...["backspace", "deleteWithKeyboard"].flatMap((action) =>
-    [
-      {
-        name: "a letter behind a variable",
-        line: [{ text: "Hi " }, VARIABLE, { text: "a" }],
-        prefix: "Hi playerName",
-      },
-      {
-        name: "a variable behind text",
-        line: [{ text: "Hi " }, VARIABLE],
-        prefix: "Hi ",
-      },
-      {
-        name: "one of two variables",
-        line: [VARIABLE, VARIABLE],
-        prefix: "playerName",
-      },
-      { name: "the only variable of a line", line: [VARIABLE], prefix: "" },
-      {
-        name: "the empty line below a variable",
-        line: [{ text: "Hi " }, VARIABLE],
-        rest: [""],
-        prefix: "Hi playerName",
-      },
-    ].map(({ name, line, rest = [], prefix }) => ({
-      name: `keyboard deletes ${name}, then corrects a word (${action})`,
-      agentName: "Android WebView",
-      lines: ["One", line, ...rest],
-      lineIndex: 1 + rest.length,
-      async run(editor) {
-        const knownOffset = await editor.deleteAndCount(action);
-        await editor.typeAndCorrect("Helo", "Help", knownOffset);
-        await editor.typeAndCorrect("wrld", "world");
-        const text = `${prefix}Help world `;
-        return {
-          lines: ["One", text],
-          caret: { line: 1, offset: text.length },
-        };
-      },
-    })),
+  ...["backspace", "deleteWithKeyboard", "deleteSurroundingText"].flatMap(
+    (action) =>
+      [
+        {
+          name: "a letter behind a variable",
+          line: [{ text: "Hi " }, VARIABLE, { text: "a" }],
+          prefix: "Hi playerName",
+        },
+        // The invisible character was there before the letter, so the keyboard
+        // knows it.
+        {
+          name: "a letter it just typed behind a variable",
+          line: [{ text: "Hi " }, VARIABLE],
+          typed: "x",
+          prefix: "Hi playerName",
+        },
+        // A delete input for the second letter also deletes the invisible
+        // character, so the keyboard does not know the next one.
+        {
+          name: "a word it just typed behind a variable",
+          line: [{ text: "Hi " }, VARIABLE],
+          typed: "xyz",
+          prefix: "Hi playerName",
+        },
+        // An emoji takes two positions, so the caret moves.
+        {
+          name: "an emoji behind a variable",
+          line: [{ text: "Hi " }, VARIABLE, { text: "\u{1F600}" }],
+          length: 2,
+          prefix: "Hi playerName",
+        },
+        { name: "the only letter of a line", line: "a", prefix: "" },
+        // The caret goes to the end of the line before, which is also empty.
+        {
+          name: "an empty line behind another",
+          line: "",
+          rest: [""],
+          prefix: "",
+        },
+        {
+          name: "a variable behind text",
+          line: [{ text: "Hi " }, VARIABLE],
+          prefix: "Hi ",
+        },
+        {
+          name: "one of two variables",
+          line: [VARIABLE, VARIABLE],
+          prefix: "playerName",
+        },
+        { name: "the only variable of a line", line: [VARIABLE], prefix: "" },
+        {
+          name: "the empty line below a variable",
+          line: [{ text: "Hi " }, VARIABLE],
+          rest: [""],
+          prefix: "Hi playerName",
+        },
+      ].map(({ name, line, rest = [], typed = "", length, prefix }) => ({
+        name: `keyboard deletes ${name}, then corrects a word (${action})`,
+        agentName: "Android WebView",
+        lines: ["One", line, ...rest],
+        lineIndex: 1 + rest.length,
+        async run(editor) {
+          for (const letter of typed) {
+            await editor.commitText(letter);
+          }
+          for (let step = 1; step < typed.length; step += 1) {
+            await editor[action]();
+          }
+          const knownOffset = await editor.deleteAndCount(action, length);
+          await editor.typeAndCorrect("Helo", "Help", knownOffset);
+          await editor.typeAndCorrect("wrld", "world");
+          const text = `${prefix}Help world `;
+          return {
+            lines: ["One", text],
+            caret: { line: 1, offset: text.length },
+          };
+        },
+      })),
   ),
+  // The keyboard is told when the caret goes to another place, and reads the text
+  // again when the editor gets the focus. It then counts the invisible character.
+  ...[
+    { name: "the caret goes to another line", lineIndex: 0 },
+    { name: "the caret goes away and comes back", caret: [1, 2] },
+    { name: "the editor gets the focus back", isBlurred: true },
+  ].map(({ name, lineIndex = 1, caret, isBlurred = false }) => ({
+    name: `keyboard deletes a letter, ${name}, then it corrects a word`,
+    agentName: "Android WebView",
+    lines: [
+      "a",
+      [{ text: "Hi " }, VARIABLE, ...(lineIndex === 1 ? [{ text: "a" }] : [])],
+    ],
+    lineIndex,
+    async run(editor) {
+      await editor.deleteWithKeyboard();
+      if (caret) {
+        await editor.select(caret, caret);
+      }
+      await editor.page.evaluate((isBlurred) => {
+        if (isBlurred) {
+          window.owner.blurEditor();
+        }
+        window.owner.enterTextMode({ lineId: "line-2", cursorPosition: -1 });
+      }, isBlurred);
+      await waitForEditor(editor.page, 80);
+      await editor.typeAndCorrect("Helo", "Help");
+      const text = "Hi playerNameHelp ";
+      return {
+        lines: [lineIndex === 1 ? "a" : "", text],
+        caret: { line: 1, offset: text.length },
+      };
+    },
+  })),
   {
     name: "letters typed after a rewritten, partly bold word stay bold",
     agentName: "Android WebView",

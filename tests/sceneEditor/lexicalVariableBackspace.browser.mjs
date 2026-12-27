@@ -75,6 +75,19 @@ const SCENARIOS = [
     typed: "Hello X, welcome",
   },
   {
+    // In WebKit, the key only closes the menu.
+    name: "the Backspace key while the variable's menu is open",
+    engine: "chromium",
+    inputMode: "pointer",
+    content: [{ text: "Hello " }, chip, { text: ", welcome" }],
+    tapChip: true,
+    button: "right",
+    source: "key",
+    deletes: ["Hello , welcome"],
+    caret: 6,
+    typed: "Hello X, welcome",
+  },
+  {
     name: "a selection across a variable",
     content: [{ text: "Hello " }, chip, { text: ", welcome" }],
     select: { startText: "Hello ", start: 3, endText: ", welcome", end: 1 },
@@ -241,6 +254,9 @@ try {
     const browser = await engine.launch({ headless: true });
     try {
       for (const scenario of SCENARIOS) {
+        if (scenario.engine && scenario.engine !== name) {
+          continue;
+        }
         const label = `${name}: ${scenario.name}`;
         const { page, errors } = await fixture.newPage(browser);
         await page.evaluate((scenario) => {
@@ -271,7 +287,7 @@ try {
               y: rect.top + rect.height / 2,
             };
           });
-          await page.mouse.click(point.x, point.y);
+          await page.mouse.click(point.x, point.y, { button: scenario.button });
           await waitForEditor(page, 50);
         }
         if (scenario.select) {
