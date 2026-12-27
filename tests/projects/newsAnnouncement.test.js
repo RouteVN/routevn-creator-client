@@ -162,7 +162,7 @@ describe("the big announcement on Projects", () => {
   it("runs the pressed button after it closed", async () => {
     const buttons = [
       button("read", { type: "OPEN_POST", postId: "important" }),
-      button("site", { type: "OPEN_URL", url: "https://news.example/a" }),
+      button("site", { type: "OPEN_URL", url: "https://routevn.com/en/a" }),
       button("update", { type: "CHECK_FOR_UPDATES" }),
     ];
     const press = async (actionId) => {
@@ -179,7 +179,7 @@ describe("the big announcement on Projects", () => {
 
     const site = await press("site");
     expect(site.deps.appService.openUrl).toHaveBeenCalledWith(
-      "https://news.example/a",
+      "https://routevn.com/en/a",
     );
     expect(site.openPost).not.toHaveBeenCalled();
 

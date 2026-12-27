@@ -15,7 +15,7 @@ export const createPost = (id, fields = {}) => ({
   title: `Post ${id}`,
   coverUrl: `https://pictures.example/${id}.webp`,
   coverAlt: "",
-  webUrl: `https://news.example/${id}`,
+  webUrl: `https://routevn.com/en/blog/${id}`,
   hasBody: true,
   promotion: null,
   ...fields,

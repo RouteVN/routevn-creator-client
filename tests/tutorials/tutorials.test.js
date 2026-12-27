@@ -281,7 +281,7 @@ describe("YouTube embeds", () => {
       .filter((href) => !isAllowed(href));
 
     expect(blocked).toEqual([]);
-    expect(isAllowed("http://www.youtube.com/watch?v=abcdefghijk")).toBe(false);
+    expect(isAllowed("https://www.youtube.com/@someone")).toBe(false);
   });
 
   it.each([

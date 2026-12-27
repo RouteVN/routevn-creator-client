@@ -80,7 +80,7 @@
       coverUrl:
         tagId === "changelog" ? null : `${PICTURES}1200x630/${index * 50}`,
       coverAlt: "",
-      webUrl: `https://news.example/post-${index + 1}`,
+      webUrl: `https://routevn.com/en/blog/post-${index + 1}`,
       hasBody: true,
       promotion:
         index === 0 ? { type: "CARD", endsAt: Date.now() + 30 * DAY_MS } : null,
@@ -154,7 +154,7 @@
       {
         type: "LINK",
         text: "Join the community",
-        target: { type: "URL", url: "https://community.example/join" },
+        target: { type: "URL", url: "https://routevn.com/en/contact/" },
       },
     ],
     ar: [
@@ -177,7 +177,7 @@
       {
         type: "LINK",
         text: "انضم إلى المجتمع",
-        target: { type: "URL", url: "https://community.example/join" },
+        target: { type: "URL", url: "https://routevn.com/en/contact/" },
       },
     ],
   };

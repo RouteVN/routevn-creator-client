@@ -271,7 +271,7 @@ describe("a post", () => {
     {
       type: "LINK",
       text: "Community",
-      target: { type: "URL", url: "https://www.community.example/join" },
+      target: { type: "URL", url: "https://routevn.com/en/contact/" },
     },
   ];
 
@@ -302,7 +302,9 @@ describe("a post", () => {
     const list = await openBrowser();
     await list.click("#newsItem0");
 
-    expect(appService.openUrl).toHaveBeenCalledWith("https://news.example/one");
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://routevn.com/en/blog/one",
+    );
     expect(list.$("article")).toBeNull();
   });
 
@@ -316,12 +318,12 @@ describe("a post", () => {
     // Links that follow each other are one group of rows.
     expect(list.$$(".links")).toHaveLength(1);
     expect(list.$$(".linkDestination").map((site) => site.textContent)).toEqual(
-      ["RouteVN News", "community.example"],
+      ["RouteVN News", "routevn.com"],
     );
 
     await list.click(".link:nth-child(2)");
     expect(appService.openUrl).toHaveBeenCalledWith(
-      "https://www.community.example/join",
+      "https://routevn.com/en/contact/",
     );
     expect(list.$("article h1").textContent).toBe("First post");
 
@@ -347,7 +349,9 @@ describe("a post", () => {
     expect(list.$("article h1").textContent).toBe("First post");
 
     await list.click("#openInBrowserButton");
-    expect(appService.openUrl).toHaveBeenCalledWith("https://news.example/one");
+    expect(appService.openUrl).toHaveBeenCalledWith(
+      "https://routevn.com/en/blog/one",
+    );
 
     server.error = undefined;
     await list.click("#postRetryButton");

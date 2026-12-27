@@ -28,8 +28,7 @@ const isTime = (value) => Number.isSafeInteger(value) && value >= 0;
 
 const isPixels = (value) => Number.isInteger(value) && value > 0;
 
-// Links open in the system browser and pictures load from the web, so only
-// HTTPS addresses are kept.
+// Pictures and videos load from the web, over HTTPS only.
 const readUrl = (value) => {
   try {
     return new URL(value).protocol === "https:" ? value : undefined;
@@ -38,6 +37,15 @@ const readUrl = (value) => {
   }
 };
 
+// News links only to RouteVN's own site. The desktop app's opener permission
+// allows it (src-tauri/capabilities/default.json), and would refuse most others.
+const NEWS_LINK_URL_PREFIX = "https://routevn.com/";
+
+const readLinkUrl = (value) =>
+  typeof value === "string" && value.startsWith(NEWS_LINK_URL_PREFIX)
+    ? value
+    : undefined;
+
 const readAction = (action) => {
   if (action?.type === "CLOSE" || action?.type === "CHECK_FOR_UPDATES") {
     return { type: action.type };
@@ -45,7 +53,7 @@ const readAction = (action) => {
   if (action?.type === "OPEN_POST" && isNewsId(action.postId)) {
     return { type: "OPEN_POST", postId: action.postId };
   }
-  if (action?.type === "OPEN_URL" && readUrl(action.url)) {
+  if (action?.type === "OPEN_URL" && readLinkUrl(action.url)) {
     return { type: "OPEN_URL", url: action.url };
   }
   return undefined;
@@ -108,6 +116,12 @@ const readPost = (post) => {
   ) {
     return undefined;
   }
+  const hasBody = post.hasBody === true;
+  const webUrl = readLinkUrl(post.webUrl);
+  // Nothing would open.
+  if (!hasBody && !webUrl) {
+    return undefined;
+  }
   return {
     id: post.id,
     hash: post.hash,
@@ -117,8 +131,8 @@ const readPost = (post) => {
     title: post.title,
     coverUrl: readUrl(post.coverUrl),
     coverAlt: isText(post.coverAlt) ? post.coverAlt : "",
-    webUrl: readUrl(post.webUrl),
-    hasBody: post.hasBody === true,
+    webUrl,
+    hasBody,
     promotion: readPromotion(post.promotion),
   };
 };
@@ -159,7 +173,7 @@ const readImage = (image) =>
     : undefined;
 
 const readTarget = (target) => {
-  if (target?.type === "URL" && readUrl(target.url)) {
+  if (target?.type === "URL" && readLinkUrl(target.url)) {
     return { type: "URL", url: target.url };
   }
   if (target?.type === "POST" && isNewsId(target.postId)) {
@@ -318,7 +332,7 @@ export const parseNewsText = (
 export const getNewsPlatform = ({ platform, navigator }) =>
   platform === "tauri" ? (osOf(navigator) ?? "linux") : (platform ?? "web");
 
-/** The site a link opens, as its row names it: "discord.gg". */
+/** The site a link opens, as its row names it: "routevn.com". */
 export const getNewsLinkSite = (url) =>
   new URL(url).hostname.replace(/^www\./, "");
 

@@ -39,7 +39,7 @@ describe("reading the feed", () => {
           title: "Post one",
           coverUrl: "https://pictures.example/one.webp",
           coverAlt: "",
-          webUrl: "https://news.example/one",
+          webUrl: "https://routevn.com/en/blog/one",
           hasBody: true,
           promotion: { type: "CARD", endsAt: NOW + 10 * DAY_MS },
         },
@@ -84,6 +84,67 @@ describe("reading the feed", () => {
 
     expect(post.coverUrl).toBeUndefined();
     expect(post.webUrl).toBeUndefined();
+  });
+
+  // The desktop app opens only addresses its opener permission lists, so a link
+  // it would refuse must not show.
+  it("keeps only links to RouteVN's site, which the desktop app can open", () => {
+    const { allow } = defaultCapability.permissions.find(
+      ({ identifier }) => identifier === "opener:allow-open-url",
+    );
+    expect(allow).toContainEqual({ url: "https://routevn.com/*" });
+
+    const page = "https://routevn.com/en/creator/download/?from=news#windows";
+    const readLinks = (url) => {
+      const [post] = readNewsFeed(
+        createFeed([
+          createPost("one", {
+            webUrl: url,
+            promotion: {
+              type: "DIALOG",
+              endsAt: NOW + DAY_MS,
+              message: "Hello",
+              actions: {
+                layout: "split",
+                buttons: [
+                  { id: "a", label: "A", action: { type: "OPEN_URL", url } },
+                ],
+              },
+            },
+          }),
+        ]),
+      ).posts;
+      const { blocks } = detail([
+        { type: "LINK", text: "A", target: { type: "URL", url } },
+      ]);
+      return [
+        post.webUrl,
+        post.promotion.actions.buttons[0]?.action.url,
+        blocks[0]?.target.url,
+      ];
+    };
+
+    expect(readLinks(page)).toEqual([page, page, page]);
+    for (const url of [
+      "https://shop.example/items/1",
+      "https://routevn.com.shop.example/",
+      "https://shop.routevn.com/",
+      "https://routevn.com@shop.example/",
+      "http://routevn.com/en/",
+      "javascript:alert(1)",
+      null,
+    ]) {
+      expect(readLinks(url)).toEqual([undefined, undefined, undefined]);
+    }
+  });
+
+  it("leaves out a post that could open nothing", () => {
+    const read = (fields) =>
+      readNewsFeed(createFeed([createPost("one", fields)])).posts.length;
+
+    expect(read({ hasBody: false })).toBe(1);
+    expect(read({ webUrl: "https://shop.example/" })).toBe(1);
+    expect(read({ hasBody: false, webUrl: "https://shop.example/" })).toBe(0);
   });
 
   it("shows a post without a promotion from a newer version of the app", () => {
@@ -274,35 +335,6 @@ describe("the app and its links", () => {
     for (const name of ["ios", "android", "web"]) {
       expect(getNewsPlatform({ platform: name })).toBe(name);
     }
-  });
-
-  // The desktop app opens only addresses its opener permission matches. A post
-  // can link to any site, such as a creator's shop.
-  it("lets the desktop app open every link a post can have", () => {
-    const { allow } = defaultCapability.permissions.find(
-      ({ identifier }) => identifier === "opener:allow-open-url",
-    );
-    const prefixes = allow
-      .filter(({ url }) => url.indexOf("*") === url.length - 1)
-      .map(({ url }) => url.slice(0, -1));
-    const canOpen = (url) => prefixes.some((prefix) => url.startsWith(prefix));
-    const addresses = [
-      "https://shop.example",
-      "https://creator.shop.example/items/1?from=news#details",
-      "http://shop.example/items/1",
-      "file:///home/someone/notes.txt",
-      "javascript:alert(1)",
-    ];
-    const links = detail(
-      addresses.map((url) => ({
-        type: "LINK",
-        text: "Shop",
-        target: { type: "URL", url },
-      })),
-    ).blocks.map(({ target }) => target.url);
-
-    expect(links).toEqual(addresses.slice(0, 2));
-    expect(addresses.filter(canOpen)).toEqual(links);
   });
 
   it("names a link's site without www", () => {

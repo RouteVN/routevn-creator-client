@@ -244,7 +244,7 @@ describe("news on Projects", () => {
     await news.refreshNews();
     await vi.waitFor(() =>
       expect(deps.appService.openUrl).toHaveBeenCalledWith(
-        "https://news.example/important",
+        "https://routevn.com/en/blog/important",
       ),
     );
     expect(store.selectViewData().newsDialog.isOpen).toBe(false);

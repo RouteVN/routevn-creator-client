@@ -20,10 +20,12 @@ its page on the web in the browser instead. The tag filter keeps posts with
 any of the chosen tags, and resets when News closes.
 
 Links are never inside text. Each is a row under its paragraph that says where
-it goes: the site it opens in the browser, or RouteVN News for another post,
-which opens in the app. Back returns through the posts opened this way. A post
-can link to any HTTPS address, so the desktop app's opener permission allows
-them all.
+it goes: `routevn.com`, which opens in the browser, or RouteVN News for another
+post, which opens in the app. Back returns through the posts opened this way.
+
+News links only to pages on `https://routevn.com/`. The app leaves out a link,
+and an announcement's button, to any other site: the desktop app's opener
+permission would refuse most of them.
 
 ## API calls
 
@@ -48,7 +50,8 @@ Text may have `**bold**`, `*italic*` and `` `code` ``. Blocks are `HEADING`,
 
 Every released version reads the same posts, so `src/internal/news.js` drops
 only what it doesn't know: a new kind of block, button or promotion never costs
-the reader the post, nor a broken post the list. Only HTTPS addresses are kept.
+the reader the post, nor a broken post the list. Pictures and videos must be on
+HTTPS.
 
 ## Saved news
 
