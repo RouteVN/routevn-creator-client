@@ -6,7 +6,10 @@
 // the editor uses the caret from the keyboard's key (keyCode 229).
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
-import { createSceneEditorBrowserFixture } from "../support/sceneEditorBrowser.js";
+import {
+  createSceneEditorBrowserFixture,
+  waitForEditor,
+} from "../support/sceneEditorBrowser.js";
 
 const chip = { reference: { resourceId: "playerName" } };
 const SCENARIOS = [
@@ -121,7 +124,7 @@ try {
             cursorPosition: scenario.cursorPosition ?? -1,
           });
         }, scenario);
-        await page.waitForTimeout(50);
+        await waitForEditor(page, 50);
         if (scenario.tapChip) {
           const point = await page.evaluate(() => {
             const rect = window.owner.refs.editor
@@ -133,7 +136,7 @@ try {
             };
           });
           await page.mouse.click(point.x, point.y);
-          await page.waitForTimeout(50);
+          await waitForEditor(page, 50);
         }
         if (scenario.select) {
           await page.evaluate(({ startText, start, endText, end }) => {
@@ -159,7 +162,7 @@ try {
               end,
             );
           }, scenario.select);
-          await page.waitForTimeout(50);
+          await waitForEditor(page, 50);
         }
         const text = () =>
           page.evaluate(() =>
@@ -173,7 +176,7 @@ try {
         for (const [index, expected] of scenario.deletes.entries()) {
           if (scenario.source === "key") {
             await page.keyboard.press("Backspace");
-            await page.waitForTimeout(32);
+            await waitForEditor(page, 32);
             assert.equal(
               await text(),
               expected,
@@ -204,10 +207,10 @@ try {
               }),
             );
           }, scenario.imeKey ?? false);
-          await page.waitForTimeout(32);
+          await waitForEditor(page, 32);
           assert.equal(await text(), expected, `${label}: delete ${index + 1}`);
         }
-        await page.waitForTimeout(50);
+        await waitForEditor(page, 50);
         const caret = scenario.caret;
         assert.deepEqual(
           await page.evaluate(() =>
@@ -217,7 +220,7 @@ try {
           `${label}: caret`,
         );
         await page.keyboard.type("X");
-        await page.waitForTimeout(32);
+        await waitForEditor(page, 32);
         assert.equal(await text(), scenario.typed, `${label}: typing`);
         assert.deepEqual(errors, [], label);
         console.log(`${label}: passed`);

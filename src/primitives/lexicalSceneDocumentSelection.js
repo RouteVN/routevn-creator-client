@@ -19,7 +19,7 @@ const getLogicalText = (text) => {
   return String(text ?? "").replaceAll(EDITOR_CARET_TEXT, "");
 };
 
-const getLogicalTextLength = (text) => {
+export const getLogicalTextLength = (text) => {
   return getLogicalText(text).length;
 };
 

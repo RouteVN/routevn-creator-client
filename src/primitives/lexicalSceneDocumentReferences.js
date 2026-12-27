@@ -4,7 +4,10 @@ import {
   getFuriganaFromNode,
   getTextStyleIdFromNode,
 } from "./lexicalRichTextShared.js";
-import { getLexicalTextLength } from "./lexicalSceneDocumentSelection.js";
+import {
+  getLexicalTextLength,
+  getLogicalTextLength,
+} from "./lexicalSceneDocumentSelection.js";
 
 export const REFERENCE_CHIP_SELECTOR =
   '[data-rvn-mention="true"][data-rvn-reference-key]';
@@ -220,13 +223,14 @@ export const getAdjacentReferenceNodeInfoForCollapsedSelection = (
       ? node
       : undefined;
   } else if (point.type === "text" && $isTextNode(node)) {
-    const textLength = getLexicalTextLength(node);
-    if (textLength === 0) {
+    const text = node.getTextContent();
+    const textUntilEdge =
+      direction < 0 ? text.slice(0, point.offset) : text.slice(point.offset);
+    if (getLexicalTextLength(node) === 0) {
       candidate = skipZeroLengthTextCandidate(node);
-    } else if (direction < 0 && point.offset === 0) {
-      candidate = node.getPreviousSibling();
-    } else if (direction > 0 && point.offset >= textLength) {
-      candidate = node.getNextSibling();
+    } else if (getLogicalTextLength(textUntilEdge) === 0) {
+      candidate =
+        direction < 0 ? node.getPreviousSibling() : node.getNextSibling();
     }
   } else if (point.type === "element" && $isElementNode(node)) {
     const childIndex = direction < 0 ? point.offset - 1 : point.offset;
