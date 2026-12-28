@@ -562,6 +562,40 @@ describe("scene editor newline input", () => {
     ).toBe("al\nXpha");
   });
 
+  it("leaves a line without a text as it is until it gets one", () => {
+    beforeInput("insertParagraph", targetRange(1, 4));
+    const actions = { dialogue: { mode: "adv" } };
+    editor.update(
+      () => {
+        const line = $createParagraphNode();
+        $getRoot().append(line);
+        element.lineMetaByKey.set(line.getKey(), { id: "no-text", actions });
+        element.lineKeyById.set("no-text", line.getKey());
+      },
+      { discrete: true },
+    );
+
+    const [first, , added, withoutText] = element.getLinesSnapshot();
+    expect(first.actions.dialogue.content).toEqual([{ text: "alpha" }]);
+    // A line the user added is saved with its empty text.
+    expect(added.actions.dialogue.content).toEqual([{ text: "" }]);
+    expect(withoutText.actions).toEqual(actions);
+
+    // The project's version of the lines is merged without adding a text.
+    element.state.lines = element.getLinesSnapshot();
+    element.mergeExternalLineMetadata([{ id: "no-text", actions }]);
+    expect(element.state.lines[3].actions).toEqual(actions);
+
+    editor.update(
+      () => $getRoot().getLastChild().append($createTextNode("typed")),
+      { discrete: true },
+    );
+    expect(element.getLinesSnapshot()[3].actions.dialogue).toEqual({
+      mode: "adv",
+      content: [{ text: "typed" }],
+    });
+  });
+
   it("splits after a soft newline at its logical content offset", () => {
     beforeInput("insertLineBreak", targetRange(0, 2));
     const range = document.createRange();

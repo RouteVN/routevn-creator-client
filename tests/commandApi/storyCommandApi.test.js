@@ -1067,6 +1067,38 @@ describe("story command api: saving a large section snapshot", () => {
     ).toEqual(pasted.map((line) => line.id));
   });
 
+  it("saves only the line whose text changed", async () => {
+    const context = createSectionContext(["old-name", "no-text", "typed"]);
+    const { items } =
+      context.state.scenes.items["scene-1"].sections.items["section-1"].lines;
+    // Older versions saved the dialogue box as `gui`; the editor has it as `ui`.
+    items["old-name"].actions = {
+      dialogue: { gui: { resourceId: "layout-1" }, mode: "adv" },
+    };
+    const { shared, api } = createApi(context);
+
+    await api.syncSectionLinesSnapshot({
+      sectionId: "section-1",
+      lines: [
+        {
+          id: "old-name",
+          actions: {
+            dialogue: { mode: "adv", ui: { resourceId: "layout-1" } },
+          },
+        },
+        { id: "no-text", actions: {} },
+        createLine("typed", "New text"),
+      ],
+    });
+
+    expect(submittedCommands(shared).map(({ payload }) => payload)).toEqual([
+      {
+        lineId: "typed",
+        data: { dialogue: { content: [{ text: "New text" }] } },
+      },
+    ]);
+  });
+
   it("budgets by UTF-8 bytes so Japanese text is split too", async () => {
     const { shared, api } = createApi(createSectionContext());
     // About 22,500 characters but about 68,000 bytes in total.

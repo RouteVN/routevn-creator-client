@@ -2251,6 +2251,23 @@ creates and deletes in `syncSectionLinesSnapshot`, and the line commands of
 section duplicates and cross-scene section moves. They are still submitted in
 one batch. A single line larger than that cannot be split and fails to save.
 
+A section save writes only the lines the user changed. The editor shows an
+empty text for a line that has none but leaves the line without one
+(`setEditedLineDialogueContent`), and dialogue is compared under the engine's
+current names, so a line from an older version does not count as changed.
+
+The web app can have one project open in several tabs, which all write to the
+same database. A tab does not receive what another writes until it opens the
+project again; when both change the same line, the last save stays.
+`webRepositoryAdapter.js` knows which events a tab has: those stored when it
+opened the project and those it wrote since. While the database holds others,
+the tab saves no materialized view checkpoint, because the next open would take
+it for the whole history and hide the other tab's changes, and it reads none
+that counts events it does not have. The project is then rebuilt from its
+history. With the web watch server running,
+`node tests/sceneEditor/twoTabs.browser.mjs` checks this
+(`SCENE_EDITOR_TEST_ORIGIN` sets another address).
+
 If a running flush saves a stale snapshot and notices that the draft advanced
 during the write, the newer draft is kept dirty and rescheduled through the
 normal debounce/throttle path instead of being submitted immediately. This

@@ -499,6 +499,35 @@ describe("scene editor: a section's Control", () => {
           dialogue: toDialogue("Written meanwhile"),
         });
       });
+
+      it("adds no empty text to its line while another is typed", async () => {
+        const [, ...otherLines] = threeLines("other");
+        const page = createPage({
+          firstLineActions: { control: CONTROL },
+          otherSections: [
+            {
+              id: "section-2",
+              lines: [{ id: "other-1", actions: {} }, ...otherLines],
+            },
+          ],
+        });
+        await page.type("section-2", "other-2", "Written");
+        await page.type("section-1", "line-2", "Written");
+        const { updateLineActions } = page.deps.projectService;
+        const save = updateLineActions.getMockImplementation();
+        updateLineActions.mockImplementation(async (payload) => {
+          void page.type("section-2", "other-3", "Written meanwhile");
+          return save(payload);
+        });
+
+        await page.addControl("section-2");
+        const [firstLine, , thirdLine] =
+          page.store.selectScene().sections[1].lines;
+        expect(firstLine.actions).toEqual({ control: CONTROL });
+        expect(thirdLine.actions.dialogue).toEqual(
+          toDialogue("Written meanwhile"),
+        );
+      });
     });
 
     describe("with other scenes in the project", () => {

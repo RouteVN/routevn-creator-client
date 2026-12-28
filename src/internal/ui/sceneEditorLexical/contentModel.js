@@ -370,3 +370,13 @@ export const setLineDialogueContent = (line, content) => {
   nextLine.actions.dialogue.content = ensureContentArray(content);
   return nextLine;
 };
+
+// Sets the text the editor shows for a line. The editor shows an empty text for
+// a line that has none, and that is no change: the line is left without one, so
+// it is not saved with the lines the user changed.
+export const setEditedLineDialogueContent = (line, content) => {
+  const hasNoText =
+    line.actions?.dialogue?.content === undefined &&
+    areContentsEqual(content, []);
+  return hasNoText ? line : setLineDialogueContent(line, content);
+};
