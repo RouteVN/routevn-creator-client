@@ -1471,6 +1471,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.handleMentionMenuItemClick =
       this.handleMentionMenuItemClick.bind(this);
     this.handleMentionMenuClose = this.handleMentionMenuClose.bind(this);
+    this.handleMentionMenuKeyDown = this.handleMentionMenuKeyDown.bind(this);
     this.handleSelectionMenuMouseDown =
       this.handleSelectionMenuMouseDown.bind(this);
     this.handleSelectionMenuItemClick =
@@ -1699,6 +1700,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       "close",
       this.handleMentionMenuClose,
     );
+    this.refs.mentionMenu.addEventListener(
+      "keydown",
+      this.handleMentionMenuKeyDown,
+    );
     this.refs.selectionMenu.addEventListener(
       "mousedown",
       this.handleSelectionMenuMouseDown,
@@ -1812,6 +1817,10 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.refs.mentionMenu?.removeEventListener(
       "close",
       this.handleMentionMenuClose,
+    );
+    this.refs.mentionMenu?.removeEventListener(
+      "keydown",
+      this.handleMentionMenuKeyDown,
     );
     this.refs.selectionMenu?.removeEventListener(
       "mousedown",
@@ -6464,6 +6473,23 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.dismissMentionTrigger(triggerState);
     this.closeMentionMenu();
     this.restoreMentionTriggerSelection(triggerState);
+  }
+
+  // The open menu has the focus, so the text doesn't get this key. Backspace
+  // closes the menu and deletes the character before the caret, first the "/".
+  handleMentionMenuKeyDown(event) {
+    if (event.key !== "Backspace" || !this.state.mentionMenu.isOpen) {
+      return;
+    }
+
+    event.preventDefault();
+    const nativeSelection = this.getMentionTriggerSelectionSnapshot(
+      this.getActiveMentionTriggerState() ?? this.state.mentionMenu,
+    );
+    this.handleMentionMenuClose();
+    if (nativeSelection) {
+      this.handleBackspaceDelete({ nativeSelection });
+    }
   }
 
   applyTextStyleIdToSelection(textStyleId) {

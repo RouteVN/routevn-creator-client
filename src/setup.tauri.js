@@ -14,6 +14,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { createDb } from "./deps/clients/tauri/db";
 import { createTauriFilePicker } from "./deps/clients/tauri/filePicker";
 import { setupFileDropNavigationGuard } from "./deps/clients/tauri/fileDropNavigation";
+import { setupBackspaceNavigationGuard } from "./deps/clients/backspaceNavigation.js";
 import createUpdater from "./deps/clients/tauri/updater";
 import { setupCloseListener } from "./deps/clients/tauri/windowClose";
 import { createFullscreenEscapeClient } from "./deps/clients/tauri/fullscreenEscape.js";
@@ -40,6 +41,7 @@ registerPrimitives();
 if (!isAudioAvailable())
   configureAudioRuntime(createSilentGraphicsAudioRuntime());
 setupFileDropNavigationGuard();
+setupBackspaceNavigationGuard();
 
 const rawDistribution = import.meta.env?.VITE_ROUTEVN_DISTRIBUTION;
 const distribution = rawDistribution === "steam" ? rawDistribution : "direct";

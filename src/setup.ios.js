@@ -14,6 +14,7 @@ import { createDb } from "./deps/clients/ios/db.js";
 import { createIOSFilePicker } from "./deps/clients/ios/filePicker.js";
 import IOSRouter from "./deps/clients/ios/router.js";
 import { installIOSSceneEditorKeyboard } from "./deps/clients/ios/sceneEditorKeyboard.js";
+import { setupBackspaceNavigationGuard } from "./deps/clients/backspaceNavigation.js";
 import { createBrowserEventsClient } from "./deps/clients/browserEvents.js";
 import { createWindowMetricsClient } from "./deps/clients/windowMetrics.js";
 
@@ -47,6 +48,7 @@ import { createNativeBackHandler } from "./deps/clients/nativeBack.js";
 registerPrimitives();
 // Before any dialog opens, so Back knows which one is on top.
 const nativeBackOverlays = installNativeBackOverlays();
+setupBackspaceNavigationGuard();
 
 const iosAudioRuntime = createMobileAudioRuntime();
 const iosGraphicsAudioOutput = createIOSGraphicsAudioOutput({
