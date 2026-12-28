@@ -1400,6 +1400,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
   }
 
   loadContent(content) {
+    this.spaceDeleteGuard?.drop();
     const nextContent = normalizeLayoutTextContent(content);
     this.state.content = nextContent;
     this.isApplyingExternalContent = true;

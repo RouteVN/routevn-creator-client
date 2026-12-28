@@ -46,9 +46,10 @@ const RETURN = { verb: "return" };
 // SwiftKey's Return at the end of the text. It takes the invisible character in
 // front of the caret for a space and deletes it before it sends the key.
 // `next` comes right after the delete.
-const deleteSurroundingText = (next) => ({
+const deleteSurroundingText = (next, isNewWebView) => ({
   verb: "deleteSurroundingText",
   next,
+  isNewWebView,
 });
 const DELETE_AND_RETURN = deleteSurroundingText({ key: "Enter", keyCode: 13 });
 const DELETE_SURROUNDING_TEXT = deleteSurroundingText();
@@ -202,6 +203,45 @@ const ANDROID_CASES = [
       `LOAD {name}${text} ok${rest}`,
     ]),
   ),
+  // The place of the deleted character can be in another variable by then.
+  ...[" {name}", " and more and more"].flatMap((rest) =>
+    [false, true].flatMap((isNewWebView) => {
+      const end = `${rest}${isNewWebView ? ", new WebView" : ""}`;
+      return [
+        [
+          `"." behind a variable in front of${end}`,
+          `LOAD {name}${rest}`,
+          [
+            caret(AFTER_NAME),
+            deleteSurroundingText({ text: "." }, isNewWebView),
+            commit("x"),
+          ],
+          `LOAD {name}.x${rest}`,
+        ],
+        [
+          `a variable deleted in front of${end}`,
+          `LOAD {name}${rest}`,
+          [
+            caret(AFTER_NAME),
+            deleteSurroundingText(undefined, isNewWebView),
+            commit("x"),
+          ],
+          `LOAD x${rest}`,
+        ],
+      ];
+    }),
+  ),
+  [
+    "new text from the page after a deleted invisible character",
+    "LOAD {name}",
+    [
+      deleteSurroundingText([
+        { set: { content: [{ text: "NEW" }] } },
+        { key: "Enter", keyCode: 13 },
+      ]),
+    ],
+    "NEW\n",
+  ],
   [
     "one of two variables deleted, then the other one",
     "{name}{name}",
@@ -625,7 +665,11 @@ const createAndroidKeyboard = async (page) => {
       await waitForEditor(page, 110);
     } else if (step.verb === "deleteSurroundingText") {
       const target = reportedCaret - 1;
-      await expectAndroidDelete(page, { offset: target, next: step.next });
+      await expectAndroidDelete(page, {
+        offset: target,
+        next: step.next,
+        isNewWebView: step.isNewWebView,
+      });
       await writeComposition("", {
         replacementStart: target,
         replacementEnd: reportedCaret,

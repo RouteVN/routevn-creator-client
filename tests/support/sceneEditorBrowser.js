@@ -97,15 +97,20 @@ export async function waitForEditor(page, time) {
 // Makes Chromium treat the next deleteSurroundingText like Android's browser.
 // That one gives the delete input no target range and selects the text instead.
 // Afterwards it puts the caret at `offset`, also when the page made the edit
-// itself, and takes the end of the text in front of that place.
+// itself, and takes the end of the text in front of that place. From version 147
+// (`isNewWebView`), it takes the offset where the page has put the caret.
 //
-// `next` is what the keyboard sends right after that: `{ text }` or a key, or
-// "blur" when the editor loses the focus. `window.isCaretLost` tells whether the
+// `next` is what comes right after that: the keyboard's `{ text }` or key,
+// `{ set }` with properties that the page gives the editor, `{ undoneLines }`, or
+// "blur" when the editor loses the focus. It can be a list. `window.isCaretLost` tells whether the
 // editor or the browser put the caret in a variable, or behind one without text.
 // Android then closes the keyboard.
-export async function expectAndroidDelete(page, { offset, next }) {
+export async function expectAndroidDelete(
+  page,
+  { offset, next, isNewWebView = false },
+) {
   await page.evaluate(
-    ({ offset, next }) => {
+    ({ offset, next, isNewWebView }) => {
       const { editor } = window.owner.refs;
       const { getTargetRanges } = InputEvent.prototype;
       const getSelection = () => editor.getRootNode().getSelection();
@@ -113,8 +118,30 @@ export async function expectAndroidDelete(page, { offset, next }) {
         node.nodeType === Node.TEXT_NODE
           ? !node.parentElement.isContentEditable
           : node.childNodes[offset - 1]?.matches?.(".mention-chip") === true;
+      // Browsers count a gap between two lines as two characters.
+      const getPageOffset = () => {
+        const { anchorNode, anchorOffset } = getSelection();
+        let start = 0;
+        for (const line of editor.children) {
+          if (line.contains(anchorNode)) {
+            const range = document.createRange();
+            range.setStart(line, 0);
+            range.setEnd(anchorNode, anchorOffset);
+            const breaks = range.cloneContents().querySelectorAll("br");
+            return start + range.toString().length + breaks.length;
+          }
+          start += line.textContent.length + 2;
+        }
+        return undefined;
+      };
+      // This runs when the page has changed its text.
+      let pageOffset;
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        pageOffset = getPageOffset();
+      });
       const placeCaret = () => {
-        let remaining = offset;
+        let remaining = (isNewWebView ? pageOffset : undefined) ?? offset;
         for (const line of editor.children) {
           const walker = document.createTreeWalker(line);
           while (walker.nextNode()) {
@@ -142,10 +169,16 @@ export async function expectAndroidDelete(page, { offset, next }) {
             composed: true,
           }),
         );
-      const sendNext = () => {
+      const sendNext = (next) => {
         if (next === "blur") {
           window.owner.blurEditor();
-        } else if (next?.text) {
+        } else if (next.set) {
+          // What autosave reads at that moment.
+          window.linesSnapshot = window.owner.getLinesSnapshot?.();
+          Object.assign(window.owner, next.set);
+        } else if (next.undoneLines) {
+          window.owner.replaceLines(next.undoneLines);
+        } else if (next.text) {
           dispatchKey({ key: "Unidentified", keyCode: 229 });
           const { anchorNode, anchorOffset } = getSelection();
           const isAllowed = editor.dispatchEvent(
@@ -168,7 +201,7 @@ export async function expectAndroidDelete(page, { offset, next }) {
           if (isAllowed) {
             document.execCommand("insertText", false, next.text);
           }
-        } else if (next) {
+        } else {
           dispatchKey(next);
         }
       };
@@ -185,17 +218,24 @@ export async function expectAndroidDelete(page, { offset, next }) {
             range.endOffset,
           );
           event.getTargetRanges = () => [];
+          observer.observe(editor, {
+            characterData: true,
+            childList: true,
+            subtree: true,
+          });
           setTimeout(() => {
             const { anchorNode, anchorOffset } = getSelection();
             window.isCaretLost = isLost(anchorNode, anchorOffset);
             placeCaret();
             // The page is drawn once before the keyboard goes on.
-            requestAnimationFrame(() => setTimeout(sendNext, 0));
+            requestAnimationFrame(() =>
+              setTimeout(() => [next ?? []].flat().forEach(sendNext), 0),
+            );
           }, 0);
         },
         { capture: true, once: true },
       );
     },
-    { offset, next },
+    { offset, next, isNewWebView },
   );
 }

@@ -418,17 +418,17 @@ async function openEditor(
       await this.sendInput("deleteContentBackward");
     },
     // deleteSurroundingText. `next` is what the keyboard sends right after it.
-    async deleteSurroundingText(length = 1, next) {
+    async deleteSurroundingText(length = 1, next, isNewWebView) {
       const { line, offset } = await this.readKeyboardOffset();
       const end = (await this.lineOffset(line)) + offset;
-      await this.expectDelete(end - length, next);
+      await this.expectDelete(end - length, next, isNewWebView);
       await this.compose("", {
         replacementStart: end - length,
         replacementEnd: end,
       });
     },
-    async expectDelete(offset, next) {
-      await expectAndroidDelete(page, { offset, next });
+    async expectDelete(offset, next, isNewWebView) {
+      await expectAndroidDelete(page, { offset, next, isNewWebView });
     },
     // SwiftKey's Return at the end of the text. It takes the invisible character
     // in front of the caret for a space and deletes it before it sends the key.
@@ -2294,6 +2294,154 @@ const SCENARIOS = [
         lines: ["One", "Hi playerName.k and more"],
         caret: { line: 1, offset: "Hi playerName.k".length },
       };
+    },
+  },
+  // The place of the deleted character can be in another variable by then.
+  ...[
+    { name: "another variable", rest: [{ text: " " }, VARIABLE] },
+    { name: "a longer text", rest: [{ text: " and more and more" }] },
+  ].flatMap(({ name, rest }) => {
+    const restText = rest.map(({ text }) => text ?? "playerName").join("");
+    return [
+      { action: "types a point behind", next: { text: "." }, text: "." },
+      { action: "deletes", next: undefined, text: undefined },
+    ]
+      .flatMap((step) =>
+        [false, true].map((isNewWebView) => ({ ...step, isNewWebView })),
+      )
+      .map(({ action, next, text, isNewWebView }) => ({
+        name: `keyboard ${action} a variable in front of ${name}${isNewWebView ? ", new WebView" : ""}`,
+        agentName: "Android WebView",
+        lines: [[{ text: "Hi " }, VARIABLE, ...rest], [VARIABLE]],
+        lineIndex: 0,
+        cursorPosition: "Hi playerName".length,
+        async run(editor) {
+          await editor.deleteSurroundingText(1, next, isNewWebView);
+          await waitForEditor(editor.page, 110);
+          await editor.commitText("x");
+          const start = text ? `Hi playerName${text}x` : "Hi x";
+          return {
+            lines: [`${start}${restText}`, "playerName"],
+            caret: { line: 0, offset: start.length },
+          };
+        },
+      }));
+  }),
+  // Another editor of the project adds a line, or changes this one, before the
+  // Return that takes the delete back.
+  ...[
+    { name: "a new line", isNew: true },
+    { name: "a change of the line's actions", isNew: false },
+  ].map(({ name, isNew }) => ({
+    name: `Return deletes an invisible character, then ${name} arrives`,
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      const lines = await editor.page.evaluate(() => window.owner.lines);
+      const [first, second] = lines;
+      const background = { resourceId: "sky" };
+      const nextLines = isNew
+        ? [
+            {
+              id: "remote",
+              actions: { dialogue: { content: [{ text: "New" }] } },
+            },
+            ...lines,
+          ]
+        : [first, { ...second, actions: { ...second.actions, background } }];
+      await editor.deleteSurroundingText(1, [
+        { set: { lines: nextLines } },
+        { key: "Enter", keyCode: 13 },
+      ]);
+      await waitForEditor(editor.page, 110);
+      await editor.commitText("Two");
+      const { snapshot, reports } = await editor.page.evaluate(() => ({
+        snapshot: window.linesSnapshot,
+        reports: window.lineChanges,
+      }));
+      assert.deepEqual(snapshot, lines, "autosave sees no deletion");
+      assert.ok(reports.length > 0);
+      for (const report of reports) {
+        const hiLine = report.find(({ id }) => id === "line-2");
+        assert.deepEqual(hiLine.actions.dialogue, second.actions.dialogue);
+        if (isNew) {
+          assert.equal(report[0].id, "remote");
+        } else {
+          assert.deepEqual(hiLine.actions.background, background);
+        }
+      }
+      const texts = [...(isNew ? ["New"] : []), "One", "Hi playerName", "Two"];
+      return { lines: texts, caret: { line: texts.length - 1, offset: 3 } };
+    },
+  })),
+  {
+    name: "Return deletes an invisible character, then the names of variables arrive",
+    agentName: "Android WebView",
+    lines: [[VARIABLE], [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      const mentionTargets = [{ id: "playerName", label: "playerName" }];
+      await editor.deleteSurroundingText(1, [
+        { set: { mentionTargets } },
+        { key: "Enter", keyCode: 13 },
+      ]);
+      await waitForEditor(editor.page, 110);
+      await editor.commitText("Two");
+      return {
+        lines: ["playerName", "Hi playerName", "Two"],
+        caret: { line: 2, offset: 3 },
+      };
+    },
+  },
+  {
+    name: "Return deletes an invisible character, then Undo replaces the lines",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      const [first, second] = await editor.page.evaluate(
+        () => window.owner.lines,
+      );
+      const dialogue = { content: [{ text: "Undone" }] };
+      await editor.deleteSurroundingText(1, [
+        { undoneLines: [first, { ...second, actions: { dialogue } }] },
+        { key: "Enter", keyCode: 13 },
+      ]);
+      await waitForEditor(editor.page, 110);
+      await editor.commitText("Two");
+      return {
+        lines: ["One", "Und", "Twoone"],
+        caret: { line: 2, offset: 3 },
+      };
+    },
+  },
+  {
+    name: "Backspace deletes a variable, then the page changes the line's actions",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      const [first, second] = await editor.page.evaluate(
+        () => window.owner.lines,
+      );
+      const background = { resourceId: "sky" };
+      const changed = {
+        ...second,
+        actions: { ...second.actions, background },
+      };
+      await editor.deleteSurroundingText(1, {
+        set: { lines: [first, changed] },
+      });
+      await waitForEditor(editor.page, 110);
+      const reports = await editor.page.evaluate(() => window.lineChanges);
+      assert.equal(reports.length, 1);
+      assert.deepEqual(reports[0][1].actions, {
+        ...second.actions,
+        dialogue: { ...second.actions.dialogue, content: [{ text: "Hi " }] },
+        background,
+      });
+      return { lines: ["One", "Hi "], caret: { line: 1, offset: 3 } };
     },
   },
   {

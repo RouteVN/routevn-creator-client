@@ -4,6 +4,7 @@ import {
   isImeProcessKeyboardEvent,
 } from "./lexicalKeyboard.js";
 import { getSelectionRange } from "./lexicalRichTextShared.js";
+import { setSelectionFromRange } from "./lexicalSceneDocumentSelection.js";
 
 // The keyboard's two inputs came 5 to 20 ms apart on a fast tablet.
 const NEXT_INPUT_MAX_DELAY_MS = 100;
@@ -17,6 +18,52 @@ const isCaretTextRange = (range) =>
   range.startContainer === range.endContainer &&
   range.startContainer.data.slice(range.startOffset, range.endOffset) ===
     EDITOR_CARET_TEXT;
+
+// After a delete, Android's WebView before version 147 puts the caret back at the
+// offset of the deleted character, also when the page deleted a whole variable.
+// When that is in another variable, the keyboard closes at once. So variables are
+// editable until the browser has done that, and then the caret goes to its place.
+const keepCaretAfterDelete = (editorElement, event) => {
+  let references = [];
+  let timerId;
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timerId);
+    for (const reference of references) {
+      reference.contentEditable = "false";
+    }
+    references = [];
+  };
+  // Runs when the page has deleted, before the browser goes on.
+  const observer = new MutationObserver(() => {
+    observer.disconnect();
+    const caret = getSelectionRange(editorElement);
+    if (!event.defaultPrevented || !caret) {
+      return;
+    }
+
+    references = editorElement.querySelectorAll('[contenteditable="false"]');
+    for (const reference of references) {
+      reference.contentEditable = "inherit";
+    }
+    timerId = setTimeout(() => {
+      stop();
+      const range = getSelectionRange(editorElement);
+      if (
+        range?.startContainer !== caret.startContainer ||
+        range.startOffset !== caret.startOffset
+      ) {
+        setSelectionFromRange(editorElement, caret);
+      }
+    }, 0);
+  });
+  observer.observe(editorElement, {
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+  return stop;
+};
 
 // SwiftKey takes the invisible character in front of the caret for a space. It
 // deletes it before a punctuation mark, and before Return at the end of the
@@ -34,14 +81,19 @@ export const createSpaceDeleteGuard = ({
 }) => {
   let pending;
 
+  const drop = () => {
+    clearTimeout(pending?.timerId);
+    pending?.stopKeepingCaret();
+    pending = undefined;
+  };
+
   const end = ({ isTakenBack = false } = {}) => {
     if (!pending) {
       return;
     }
 
-    const { saved, timerId } = pending;
-    clearTimeout(timerId);
-    pending = undefined;
+    const { saved } = pending;
+    drop();
     if (isTakenBack) {
       restore(saved);
     } else {
@@ -82,6 +134,7 @@ export const createSpaceDeleteGuard = ({
       pending = {
         saved: save(),
         timerId: setTimeout(end, NEXT_INPUT_MAX_DELAY_MS),
+        stopKeepingCaret: keepCaretAfterDelete(editorElement, event),
       };
     }
   };
@@ -94,9 +147,11 @@ export const createSpaceDeleteGuard = ({
 
   return {
     isPending: () => pending !== undefined,
+    // For new text from the page. The saved text would later replace it.
+    takeBack: () => end({ isTakenBack: true }),
+    drop,
     remove() {
-      clearTimeout(pending?.timerId);
-      pending = undefined;
+      drop();
       window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("beforeinput", handleBeforeInput, true);
       editorElement.removeEventListener("blur", handleBlur, true);

@@ -1895,6 +1895,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return;
     }
 
+    // `nextLines` still has a text that was deleted just now.
+    this.spaceDeleteGuard?.takeBack();
     this.loadLines(nextLines, {
       emitChange: false,
       restoreSelection: this.getCurrentSelectionSnapshot(),
@@ -6228,7 +6230,6 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     const nativeSelection = this.getNativeLineSelectionContext();
     return {
       editorState: this.editor.getEditorState(),
-      lineMetaByKey: new Map(this.lineMetaByKey),
       lineKeyById: new Map(this.lineKeyById),
       selectedLineId: this.state.selectedLineId,
       caret: {
@@ -6240,7 +6241,6 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
 
   restoreBeforeSpaceDelete({
     editorState,
-    lineMetaByKey,
     lineKeyById,
     selectedLineId,
     caret,
@@ -6248,8 +6248,15 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.invalidatePendingFocusRestore();
     this.pendingFocusTarget = undefined;
     this.pendingChangeReason = "text";
-    this.lineMetaByKey = lineMetaByKey;
     this.lineKeyById = lineKeyById;
+    // These are the lines from before the delete, with changes that the page
+    // has set since then.
+    this.lineMetaByKey = new Map(
+      this.state.lines.map((line) => [
+        lineKeyById.get(line.id),
+        createLineMeta(line),
+      ]),
+    );
     this.state.selectedLineId = selectedLineId;
     this.editor.setEditorState(editorState);
     this.restoreLineSelection(caret);
@@ -7272,6 +7279,11 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   getLinesSnapshot() {
+    // Without a delete that the next input can take back.
+    if (this.spaceDeleteGuard?.isPending()) {
+      return this.lines;
+    }
+
     return cloneSceneEditorLines(this.readEditorSnapshot().lines);
   }
 
@@ -7307,6 +7319,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return;
     }
 
+    this.spaceDeleteGuard?.takeBack();
     const lines = this.readEditorSnapshot().lines;
     if (!hasReferenceContent(lines)) {
       return;
@@ -7338,6 +7351,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   loadLines(lines, { emitChange = false, restoreSelection } = {}) {
+    this.spaceDeleteGuard?.drop();
     const nextLines = cloneSceneEditorLines(lines);
     this.isApplyingExternalLines = emitChange !== true;
     // Loading a scene must not open the software keyboard. Keep the logical
