@@ -181,3 +181,41 @@ sequence in Chromium and WebKit, then uses native Space and typing to verify
 the content and caret. Unit coverage checks both `keyCode` and `which` markers
 for Space and digit keys. Browser event replay complements the native Pinyin
 check; it does not itself run an operating-system IME.
+
+## Composition in the Layout Text Field (2026-12-28)
+
+The layout editor's text field sits in the dialog's shadow roots too. There,
+Lexical finds no selection at all, so it never knows that a composition is
+going on. WebKit writes composed text into the page itself. Recorded in an
+isolated WKWebView window on macOS, with text composed through
+`NSTextInputClient`:
+
+1. `compositionstart`, before the page changes.
+2. For each change: `beforeinput` with `insertCompositionText`, which cannot be
+   cancelled, then the change to the page, then `input`.
+3. To confirm: `beforeinput` and `input` with `deleteCompositionText`, then a
+   cancelable `beforeinput` with `insertFromComposition`, then `compositionend`.
+
+WebKit goes on writing into the same text node for as long as that node is in
+the page. Beside a variable, in an empty row or over a selection there is no
+such node, or Lexical takes it out again, and the first letter stays behind or
+the text lands elsewhere. `handleCompositionStart` in
+`src/primitives/lexicalLayoutTextEditor.js` therefore puts an invisible
+character at the caret, or in place of the selection, before WebKit writes. The
+final `insertFromComposition` is inserted through Lexical, as in the scene
+editor.
+
+The composition also ends early when the page's selection is set between two
+changes. WebKit then starts over at that place and leaves the last change in the
+text, so `n`, `ni` becomes `nin`. Lexical sets the selection after each change as
+long as it knows one. The handler therefore tells Lexical the selection, which
+its history keeps for Undo, and takes it away again before WebKit writes. The
+browser test imitates this: observers run before `input`, and a selection set
+there ends the composition.
+
+An input method also gets keys such as the arrows, to choose what it converts.
+WebKit sends their `keydown` with `keyCode` 229, after the composition events
+that they caused. The one that ends a composition comes after `compositionend`,
+so its `isComposing` is false. The field leaves all of these keys alone. If it
+moved the caret for one, the composition would end early. If it deleted for a
+Backspace that took back the last composed letter, it would delete one more.

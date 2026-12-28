@@ -1,10 +1,19 @@
-import { $isElementNode, $isRangeSelection, $isTextNode } from "lexical";
+import {
+  $createTextNode,
+  $getSelection,
+  $isElementNode,
+  $isRangeSelection,
+  $isTextNode,
+} from "lexical";
+import { EDITOR_CARET_TEXT } from "../internal/ui/sceneEditorLexical/contentModel.js";
 import {
   $isMentionNode,
   getFuriganaFromNode,
   getTextStyleIdFromNode,
 } from "./lexicalRichTextShared.js";
 import {
+  applySelectionToLineNode,
+  getLexicalOffsetBeforeNode,
   getLexicalTextLength,
   getLogicalTextLength,
 } from "./lexicalSceneDocumentSelection.js";
@@ -257,4 +266,70 @@ export const getAdjacentReferenceNodeForCollapsedSelection = (
 ) => {
   return getAdjacentReferenceNodeInfoForCollapsedSelection(selection, direction)
     ?.node;
+};
+
+// Removes a variable and leaves the caret in its place.
+export const $removeReference = (node) => {
+  const parentNode = node.getParent();
+  const referenceIndex = node.getIndexWithinParent();
+  const previousNode = node.getPreviousSibling();
+  const nextNode = node.getNextSibling();
+  node.remove();
+
+  if ($isTextNode(previousNode) && !$isMentionNode(previousNode)) {
+    // The invisible character only held the caret behind the variable. If it
+    // stayed behind the text, the next Backspace would delete nothing else.
+    if (nextNode?.getTextContent() === EDITOR_CARET_TEXT) {
+      nextNode.remove();
+    }
+    // Lexical joins the text on both sides. A caret between the two would end
+    // up after the joined text.
+    previousNode.select();
+  } else if ($isElementNode(parentNode)) {
+    const caretIndex = Math.min(referenceIndex, parentNode.getChildrenSize());
+    parentNode.select(caretIndex, caretIndex);
+  }
+};
+
+// Lexical moves the caret into a variable when the text beside it is deleted.
+// Browsers show no caret there, and the next letter lands at the line start or
+// is lost. Keeps the caret beside the variable, as when a line is loaded.
+export const $moveCaretOutOfReference = (node) => {
+  const selection = $getSelection();
+  if (
+    !$isRangeSelection(selection) ||
+    !selection.isCollapsed() ||
+    selection.anchor.key !== node.getKey()
+  ) {
+    return;
+  }
+
+  const lineNode = node.getParentOrThrow();
+  let { offset } = getLexicalOffsetBeforeNode(lineNode, node.getKey());
+  if (selection.anchor.offset > 0) {
+    offset += getLexicalTextLength(node);
+    if (!node.getNextSibling()) {
+      node.insertAfter($createTextNode(EDITOR_CARET_TEXT));
+    }
+  }
+  applySelectionToLineNode(lineNode, { start: offset, end: offset });
+};
+
+// Takes the invisible characters out of the text at the caret. They can also be
+// in front of the caret, so both ends of the selection keep their place between
+// the letters.
+export const $removeInvisibleCharacters = (selection) => {
+  const node = selection.anchor.getNode();
+  const text = node.getTextContent();
+  if (!$isTextNode(node) || !text.includes(EDITOR_CARET_TEXT)) {
+    return;
+  }
+
+  for (const point of [selection.anchor, selection.focus]) {
+    if (point.key === node.getKey()) {
+      const textBefore = text.slice(0, point.offset);
+      point.set(point.key, getLogicalTextLength(textBefore), "text");
+    }
+  }
+  node.setTextContent(text.replaceAll(EDITOR_CARET_TEXT, ""));
 };

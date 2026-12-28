@@ -44,6 +44,10 @@ const mountEditor = (content) => {
 
 const getEditorElement = (element) => element.querySelector("#editor");
 
+// Without the invisible characters that give the caret a place.
+const getShownText = (element) =>
+  getEditorElement(element).textContent.replaceAll("\u200b", "");
+
 // Places the caret at the end and runs the command in the same update, as
 // Lexical does when it handles a paste or drop event.
 const runAtEnd = (element, command, payload) => {
@@ -199,10 +203,68 @@ describe("lexical layout text editor plain text", () => {
       },
     ]);
 
-    expect(getEditorElement(element).textContent).toBe("Styled Player Name");
+    expect(getShownText(element)).toBe("Styled Player Name");
     expect(element.getContent()).toEqual([
       { text: "Styled " },
       { reference: { resourceId: "playerName" } },
     ]);
+  });
+
+  it("gives the caret a place on every side of a variable", () => {
+    const variable = { reference: { resourceId: "playerName" } };
+    const element = mountEditor([
+      variable,
+      variable,
+      { text: "\n" },
+      variable,
+      { text: " now" },
+    ]);
+
+    const chips = [
+      ...getEditorElement(element).querySelectorAll(".mention-chip"),
+    ];
+    const isText = (node) => node?.matches("span:not(.mention-chip)") === true;
+
+    expect(chips).toHaveLength(3);
+    for (const chip of chips) {
+      expect(isText(chip.previousSibling)).toBe(true);
+      expect(isText(chip.nextSibling)).toBe(true);
+    }
+  });
+
+  it("keeps the invisible characters around a variable to itself", () => {
+    const content = [
+      { reference: { resourceId: "playerName" } },
+      { text: "\n" },
+      { reference: { resourceId: "playerName" } },
+    ];
+    const element = mountEditor(content);
+    const reports = [];
+    element.addEventListener("content-change", (event) => {
+      reports.push(event.detail);
+    });
+
+    expect(getEditorElement(element).textContent).toContain("\u200b");
+    expect(element.getContent()).toEqual(content);
+
+    runAtEnd(element, CONTROLLED_TEXT_INSERTION_COMMAND, "a");
+
+    expect(reports.at(-1)).toEqual({
+      content: [...content, { text: "a" }],
+      plainText: "playerName\nplayerNamea",
+    });
+    expect(JSON.stringify(reports)).not.toContain("\u200b");
+  });
+
+  it("does not let its text be dragged away", () => {
+    const element = mountEditor([{ text: "one two" }]);
+    const event = new DragEvent("dragstart", {
+      bubbles: true,
+      cancelable: true,
+    });
+
+    getEditorElement(element).querySelector("span").dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
   });
 });

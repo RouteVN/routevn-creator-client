@@ -720,7 +720,7 @@ describe("lexical layout text editor", () => {
     }
   });
 
-  it("handles beforeinput Backspace after the variable chip spacer", async () => {
+  it("deletes the space behind a variable chip before the chip", async () => {
     const [{ $createMentionNode }, { editorElement, rootElement, dispose }] =
       await Promise.all([
         import("../../src/primitives/lexicalRichTextShared.js"),
@@ -751,6 +751,26 @@ describe("lexical layout text editor", () => {
       const spacerTextNode = chipElement.nextSibling;
       const range = document.createRange();
       range.setStart(spacerTextNode, spacerTextNode.textContent.length);
+      range.collapse(true);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+
+      const spaceBeforeInputEvent = {
+        inputType: "deleteContentBackward",
+        isComposing: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      };
+      editorElement.handleEditorBeforeInput(spaceBeforeInputEvent);
+
+      // The space is deleted as text.
+      expect(spaceBeforeInputEvent.preventDefault).not.toHaveBeenCalled();
+      expect(rootElement.dataset.rvnReferenceSelectionActive).not.toBe("true");
+
+      range.setStart(spacerTextNode, 0);
       range.collapse(true);
       window.getSelection().removeAllRanges();
       window.getSelection().addRange(range);
@@ -825,23 +845,33 @@ describe("lexical layout text editor", () => {
           : spacerNode.firstChild;
       window.getSelection().removeAllRanges();
 
-      const beforeInputEvent = {
+      const createBeforeInputEvent = (targetRange) => ({
         inputType: "deleteContentBackward",
         isComposing: false,
         ctrlKey: false,
         metaKey: false,
         altKey: false,
-        getTargetRanges: vi.fn(() => [
-          {
-            startContainer: spacerTextNode,
-            startOffset: 0,
-            endContainer: spacerTextNode,
-            endOffset: spacerTextNode.textContent.length,
-          },
-        ]),
+        getTargetRanges: vi.fn(() => [targetRange]),
         preventDefault: vi.fn(),
         stopPropagation: vi.fn(),
-      };
+      });
+      const spaceBeforeInputEvent = createBeforeInputEvent({
+        startContainer: spacerTextNode,
+        startOffset: 0,
+        endContainer: spacerTextNode,
+        endOffset: spacerTextNode.textContent.length,
+      });
+      editorElement.handleEditorBeforeInput(spaceBeforeInputEvent);
+
+      expect(spaceBeforeInputEvent.preventDefault).not.toHaveBeenCalled();
+      expect(rootElement.dataset.rvnReferenceSelectionActive).not.toBe("true");
+
+      const beforeInputEvent = createBeforeInputEvent({
+        startContainer: chipElement.previousSibling.firstChild,
+        startOffset: "Hi ".length,
+        endContainer: spacerTextNode,
+        endOffset: 0,
+      });
       editorElement.handleEditorBeforeInput(beforeInputEvent);
 
       expect(beforeInputEvent.preventDefault).toHaveBeenCalledTimes(1);
@@ -917,6 +947,26 @@ describe("lexical layout text editor", () => {
     } finally {
       dispose();
     }
+  });
+
+  it("leaves edits to Lexical where the window has the selection", async () => {
+    const { LexicalLayoutTextEditorElement } = await import(
+      "../../src/primitives/lexicalLayoutTextEditor.js"
+    );
+    const root = document.createElement("div").attachShadow({ mode: "open" });
+    const editor = document.createElement("div");
+    root.append(editor);
+    const { isSelectionHiddenFromLexical } =
+      LexicalLayoutTextEditorElement.prototype;
+    const isHidden = () =>
+      isSelectionHiddenFromLexical.call({ refs: { editor } });
+    const getSelection = vi.spyOn(window, "getSelection");
+
+    // WebKit names the shadow root's host, and Firefox the real place.
+    getSelection.mockReturnValue({ anchorNode: root.host });
+    expect(isHidden()).toBe(true);
+    getSelection.mockReturnValue({ anchorNode: editor });
+    expect(isHidden()).toBe(false);
   });
 
   it("renders backward-compatible variable content as a chip", async () => {
