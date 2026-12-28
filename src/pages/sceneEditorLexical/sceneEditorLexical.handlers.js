@@ -20,7 +20,7 @@ import { createSceneEditorDraftPersistence } from "../../internal/ui/sceneEditor
 import {
   createEmptyContent,
   getLineDialogueContent,
-  setLineDialogueContent,
+  setEditedLineDialogueContent,
 } from "../../internal/ui/sceneEditorLexical/contentModel.js";
 import {
   diffSceneEditorSectionLines,
@@ -1018,7 +1018,7 @@ const takeSavedLineActionsIntoDraft = (deps, lineId) => {
   }
   const lines = draftSection.lines.map((line) =>
     line.id === lineId
-      ? setLineDialogueContent(
+      ? setEditedLineDialogueContent(
           cloneSceneEditorLine({
             id: lineId,
             sectionId: line.sectionId,

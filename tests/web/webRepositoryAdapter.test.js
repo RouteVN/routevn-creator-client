@@ -238,6 +238,7 @@ const createRawClientStoreStub = ({
   };
 
   return {
+    writtenEventIds: new Set(),
     async listCommittedAfter({ sinceCommittedId = 0, limit } = {}) {
       const startIndex = Math.max(0, Number(sinceCommittedId) || 0);
       const normalizedLimit =
@@ -640,6 +641,113 @@ describe("webRepositoryAdapter", () => {
     expect(repository.getState().variables.items[variableId]).toMatchObject({
       type: "variable",
       name: "Score",
+    });
+  });
+
+  describe("with the project open in two tabs", () => {
+    const projectId = "web-two-tabs";
+    const view = { viewName: "scene", partition: "s:1" };
+    const checkpoint = (value, partition = view.partition) => ({
+      ...view,
+      partition,
+      viewVersion: "1",
+      lastCommittedId: 1,
+      value,
+      updatedAt: 1,
+    });
+
+    // Both tabs write to one database, and each knows what it wrote itself.
+    const openTabs = async () => {
+      const database = createRawClientStoreStub({
+        committed: [{ id: "created", committedId: 1 }],
+      });
+      const openTab = async () => {
+        const writtenEventIds = new Set();
+        const adapter = await createInsiemeWebStoreAdapter(projectId, {
+          rawClientStore: { ...database, writtenEventIds },
+        });
+        await adapter.getRepositoryHistoryStats();
+        return {
+          ...adapter,
+          write: async (id) => {
+            writtenEventIds.add(id);
+            await database.insertDraft({ id });
+          },
+        };
+      };
+      return { openTab, first: await openTab(), second: await openTab() };
+    };
+
+    it("saves no checkpoint that lacks the other tab's changes", async () => {
+      const { openTab, first, second } = await openTabs();
+      await first.write("first-1");
+      await first.saveMaterializedViewCheckpoint(checkpoint("first"));
+
+      await second.write("second-1");
+      await second.saveMaterializedViewCheckpoint(checkpoint("second"));
+      await first.write("first-2");
+      await first.saveMaterializedViewCheckpoint(checkpoint("first again"));
+
+      // The one kept is from before the tabs differed, and says so.
+      const reopened = await openTab();
+      await expect(
+        reopened.loadMaterializedViewCheckpoint(view),
+      ).resolves.toMatchObject({
+        value: "first",
+        meta: { historyStats: { draftCount: 1, latestDraftClock: 1 } },
+      });
+
+      // A tab opened now has every change, and saves again.
+      await reopened.saveMaterializedViewCheckpoint(checkpoint("all"));
+      await expect(
+        (await openTab()).loadMaterializedViewCheckpoint(view),
+      ).resolves.toMatchObject({
+        value: "all",
+        meta: { historyStats: { draftCount: 3, latestDraftClock: 3 } },
+      });
+    });
+
+    it("reads no checkpoint with changes this tab does not have", async () => {
+      const { first, second } = await openTabs();
+      await first.saveMaterializedViewCheckpoint(checkpoint("shared", "s:2"));
+      await first.write("first-1");
+      await first.saveMaterializedViewCheckpoint(checkpoint("first"));
+
+      await expect(
+        second.loadMaterializedViewCheckpoint(view),
+      ).resolves.toBeUndefined();
+      await expect(
+        second.loadMaterializedViewCheckpoints({
+          viewName: view.viewName,
+          partitions: ["s:1", "s:2"],
+        }),
+      ).resolves.toEqual([expect.objectContaining({ value: "shared" })]);
+      await expect(
+        first.loadMaterializedViewCheckpoint(view),
+      ).resolves.toMatchObject({ value: "first" });
+    });
+
+    it("still reads its checkpoints once its drafts are committed", async () => {
+      const database = createRawClientStoreStub({
+        committed: [{ id: "created", committedId: 1 }],
+        drafts: [{ id: "draft-1", draftClock: 1 }],
+      });
+      const adapter = await createInsiemeWebStoreAdapter(projectId, {
+        rawClientStore: database,
+      });
+      await adapter.saveMaterializedViewCheckpoint(checkpoint("draft"));
+
+      database.listDraftsOrdered = async () => [];
+      await database.applyCommittedBatch({
+        events: [
+          { id: "created", committedId: 1 },
+          { id: "draft-1", committedId: 2 },
+        ],
+      });
+      await adapter.getRepositoryHistoryStats();
+      await expect(
+        adapter.loadMaterializedViewCheckpoint(view),
+      ).resolves.toMatchObject({ value: "draft" });
     });
   });
 

@@ -101,7 +101,7 @@ export const readProjectAppValue = async ({ projectId, key }) => {
   }
 };
 
-const loadRepositoryHistoryStatsFromClientStore = async (rawClientStore) => {
+const loadHistoryFromClientStore = async (rawClientStore) => {
   const committedEvents =
     await loadCommittedEventsFromClientStore(rawClientStore);
   const draftEvents = await loadDraftEventsFromClientStore(rawClientStore);
@@ -109,12 +109,15 @@ const loadRepositoryHistoryStatsFromClientStore = async (rawClientStore) => {
   const latestCommittedId = Number(committedEvents.at(-1)?.committedId) || 0;
   const latestDraftClock = Number(draftEvents.at(-1)?.draftClock) || 0;
 
-  return normalizeRepositoryHistoryStats({
-    committedCount: committedEvents.length,
-    latestCommittedId,
-    draftCount: draftEvents.length,
-    latestDraftClock,
-  });
+  return {
+    eventIds: [...committedEvents, ...draftEvents].map(({ id }) => id),
+    historyStats: normalizeRepositoryHistoryStats({
+      committedCount: committedEvents.length,
+      latestCommittedId,
+      draftCount: draftEvents.length,
+      latestDraftClock,
+    }),
+  };
 };
 
 /**
@@ -245,6 +248,42 @@ export const createInsiemeWebStoreAdapter = async (
     throw unsupportedLegacyStoreFormatError;
   }
 
+  // Another tab can have the same project open and save to the same database.
+  // This tab does not get those changes until the project is opened again. The
+  // events it has are those in the database when it opened the project, and
+  // those it wrote since.
+  let openedEventIds;
+  // How far this tab has every event of the history.
+  let completeUntil;
+
+  const loadHistory = async () => {
+    const { eventIds, historyStats } =
+      await loadHistoryFromClientStore(rawClientStore);
+    openedEventIds ??= new Set(eventIds);
+    const hasEveryEvent = eventIds.every(
+      (id) => openedEventIds.has(id) || rawClientStore.writtenEventIds.has(id),
+    );
+    if (hasEveryEvent) {
+      completeUntil = {
+        committedId: historyStats.latestCommittedId,
+        // Counts on after its drafts are committed.
+        draftClock: Math.max(
+          completeUntil?.draftClock ?? 0,
+          historyStats.latestDraftClock,
+        ),
+      };
+    }
+    return { historyStats, hasEveryEvent };
+  };
+
+  // A checkpoint with events this tab does not have counts revisions in
+  // another order, so this tab could not tell which of its own it lacks.
+  const canReadCheckpoint = ({ meta }) =>
+    !completeUntil ||
+    !meta?.historyStats ||
+    (meta.historyStats.latestCommittedId <= completeUntil.committedId &&
+      meta.historyStats.latestDraftClock <= completeUntil.draftClock);
+
   return {
     // Insieme store interface
     async listCommittedAfter({ sinceCommittedId, limit } = {}) {
@@ -287,7 +326,7 @@ export const createInsiemeWebStoreAdapter = async (
         const request = store.get([viewName, partition]);
         request.onsuccess = (event) => {
           const row = event.target.result;
-          if (!row) {
+          if (!row || !canReadCheckpoint(row)) {
             resolve(undefined);
             return;
           }
@@ -323,7 +362,7 @@ export const createInsiemeWebStoreAdapter = async (
               const request = store.get([viewName, partition]);
               request.onsuccess = (event) => {
                 const row = event.target.result;
-                if (!row) {
+                if (!row || !canReadCheckpoint(row)) {
                   innerResolve(undefined);
                   return;
                 }
@@ -358,12 +397,19 @@ export const createInsiemeWebStoreAdapter = async (
       meta,
       updatedAt,
     }) {
+      const { historyStats, hasEveryEvent } = await loadHistory();
+      // A checkpoint counts as the whole history when the project opens, so
+      // one without another tab's changes would hide them. The project is then
+      // rebuilt from its history, which has the changes of both.
+      if (!hasEveryEvent) {
+        return;
+      }
+
       const checkpointMeta = {
         ...(meta && typeof meta === "object" && !Array.isArray(meta)
           ? structuredClone(meta)
           : {}),
-        historyStats:
-          await loadRepositoryHistoryStatsFromClientStore(rawClientStore),
+        historyStats,
       };
 
       return new Promise((resolve, reject) => {
@@ -413,7 +459,7 @@ export const createInsiemeWebStoreAdapter = async (
     },
 
     async getRepositoryHistoryStats() {
-      return loadRepositoryHistoryStatsFromClientStore(rawClientStore);
+      return (await loadHistory()).historyStats;
     },
 
     isRepositoryHistoryStatsEqual(left, right) {

@@ -568,6 +568,96 @@ describe("constructProjectData", () => {
     ).toBe("nvl");
   });
 
+  describe("lines with a dialogue but no text", () => {
+    const lineIds = ["said", "boxed", "spoken", "cleared"];
+    const createState = (layoutType, mode) =>
+      createExportRepositoryState({
+        layouts: createTreeCollection(
+          {
+            box: {
+              id: "box",
+              type: "layout",
+              name: "Box",
+              layoutType,
+              elements: createTreeCollection(),
+            },
+          },
+          [{ id: "box" }],
+        ),
+        scenes: createTreeCollection(
+          {
+            "scene-1": {
+              id: "scene-1",
+              type: "scene",
+              name: "Scene 1",
+              sections: createTreeCollection(
+                {
+                  "section-1": {
+                    id: "section-1",
+                    name: "Section 1",
+                    lines: createTreeCollection(
+                      Object.fromEntries(
+                        [
+                          {
+                            mode,
+                            ui: { resourceId: "box" },
+                            content: [{ text: "Hello" }],
+                          },
+                          { mode, ui: { resourceId: "box" } },
+                          { characterId: "alice" },
+                          { clear: true },
+                        ].map((dialogue, index) => [
+                          lineIds[index],
+                          { id: lineIds[index], actions: { dialogue } },
+                        ]),
+                      ),
+                      lineIds.map((id) => ({ id })),
+                    ),
+                  },
+                },
+                [{ id: "section-1" }],
+              ),
+            },
+          },
+          [{ id: "scene-1" }],
+        ),
+      });
+    const selectDialogueOnLine = (projectData, lineId) => {
+      const engine = createRouteEngine({ handlePendingEffects() {} });
+      engine.init({ initialState: { global: {}, projectData } });
+      engine.handleActions({ jumpToLine: { sectionId: "section-1", lineId } });
+      return engine.selectPresentationState().dialogue;
+    };
+
+    it("show an empty text, not the text of the line before", () => {
+      const state = createState("dialogue-adv", "adv");
+      const saved = structuredClone(state);
+      const projectData = constructProjectData(state);
+
+      expect(selectDialogueOnLine(projectData, "said").content).toEqual([
+        { text: "Hello" },
+      ]);
+      expect(selectDialogueOnLine(projectData, "boxed").content).toEqual([
+        { text: "" },
+      ]);
+      expect(selectDialogueOnLine(projectData, "spoken").content).toEqual([
+        { text: "" },
+      ]);
+      expect(selectDialogueOnLine(projectData, "cleared")).toBeUndefined();
+      expect(state).toEqual(saved);
+    });
+
+    it("add no row to an NVL page", () => {
+      const projectData = constructProjectData(
+        createState("dialogue-nvl", "nvl"),
+      );
+
+      for (const lineId of ["said", "boxed", "spoken"]) {
+        expect(selectDialogueOnLine(projectData, lineId).lines).toHaveLength(1);
+      }
+    });
+  });
+
   it("maps dialogue reference segments to jempl variable text for route-engine data", () => {
     const repositoryState = createExportRepositoryState({
       variables: createTreeCollection(

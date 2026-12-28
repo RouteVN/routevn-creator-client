@@ -61,7 +61,7 @@ import {
   getPreviousGraphemeOffset,
   mergeAdjacentContentItems,
   normalizeSingleLineText,
-  setLineDialogueContent,
+  setEditedLineDialogueContent,
   splitContentRange,
 } from "../internal/ui/sceneEditorLexical/contentModel.js";
 import {
@@ -7157,7 +7157,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       }
 
       const mergedLine = cloneSceneEditorLine(externalLine);
-      setLineDialogueContent(mergedLine, getLineDialogueContent(line));
+      setEditedLineDialogueContent(mergedLine, getLineDialogueContent(line));
       return mergedLine;
     });
 
@@ -7303,7 +7303,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
 
   createPersistableLine(lineMeta, lineNode) {
     const line = createLineMeta(lineMeta);
-    setLineDialogueContent(line, this.serializeLineContent(lineNode));
+    setEditedLineDialogueContent(line, this.serializeLineContent(lineNode));
     return line;
   }
 

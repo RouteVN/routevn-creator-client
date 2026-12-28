@@ -46,9 +46,13 @@ beforeEach(async () => {
   const { LexicalSceneDocumentEditorElement } = await import(
     "../../src/primitives/lexicalSceneDocumentEditor.js"
   );
+  const { MentionNode } = await import(
+    "../../src/primitives/lexicalRichTextShared.js"
+  );
   element = Object.create(LexicalSceneDocumentEditorElement.prototype);
   editor = createEditor({
     namespace: "newline-input-test",
+    nodes: [MentionNode],
     theme: { paragraph: "editor-paragraph" },
     onError: (error) => {
       throw error;
@@ -560,6 +564,62 @@ describe("scene editor newline input", () => {
         getLineDialogueContent(element.getLinesSnapshot()[0]),
       ),
     ).toBe("al\nXpha");
+  });
+
+  it("leaves a line without a text as it is until it gets one", () => {
+    beforeInput("insertParagraph", targetRange(1, 4));
+    const actions = { dialogue: { mode: "adv" } };
+    editor.update(
+      () => {
+        const line = $createParagraphNode();
+        $getRoot().append(line);
+        element.lineMetaByKey.set(line.getKey(), { id: "no-text", actions });
+        element.lineKeyById.set("no-text", line.getKey());
+      },
+      { discrete: true },
+    );
+
+    const [first, , added, withoutText] = element.getLinesSnapshot();
+    expect(first.actions.dialogue.content).toEqual([{ text: "alpha" }]);
+    // A line the user added is saved with its empty text.
+    expect(added.actions.dialogue.content).toEqual([{ text: "" }]);
+    expect(withoutText.actions).toEqual(actions);
+
+    // The project's version of the lines is merged without adding a text.
+    element.state.lines = element.getLinesSnapshot();
+    element.mergeExternalLineMetadata([{ id: "no-text", actions }]);
+    expect(element.state.lines[3].actions).toEqual(actions);
+
+    editor.update(
+      () => $getRoot().getLastChild().append($createTextNode("typed")),
+      { discrete: true },
+    );
+    expect(element.getLinesSnapshot()[3].actions.dialogue).toEqual({
+      mode: "adv",
+      content: [{ text: "typed" }],
+    });
+  });
+
+  it.each([
+    ["in more parts", [{ text: "al" }, { text: "pha" }, { text: "" }]],
+    ["with its keys in another order", [{ textStyleId: "loud", text: "Hi" }]],
+    [
+      "with the name of a variable",
+      [{ text: "Hi " }, { reference: { resourceId: "v1", label: "Name" } }],
+    ],
+  ])("keeps the text of an untouched line saved %s", (_name, content) => {
+    const actions = { dialogue: { content } };
+    element.loadLines([{ id: "saved", actions }], { emitChange: false });
+
+    expect(JSON.stringify(element.getLinesSnapshot()[0].actions)).toBe(
+      JSON.stringify(actions),
+    );
+
+    element.state.lines = element.getLinesSnapshot();
+    element.mergeExternalLineMetadata([{ id: "saved", actions }]);
+    expect(JSON.stringify(element.state.lines[0].actions)).toBe(
+      JSON.stringify(actions),
+    );
   });
 
   it("splits after a soft newline at its logical content offset", () => {

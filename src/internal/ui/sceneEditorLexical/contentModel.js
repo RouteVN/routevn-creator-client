@@ -370,3 +370,12 @@ export const setLineDialogueContent = (line, content) => {
   nextLine.actions.dialogue.content = ensureContentArray(content);
   return nextLine;
 };
+
+// Sets the text the editor shows for a line. The editor writes some texts in
+// another way than they were saved, such as an empty text for a line that has
+// none. That is no change: the line keeps what it has, so it is not saved with
+// the lines the user changed.
+export const setEditedLineDialogueContent = (line, content) =>
+  areContentsEqual(line.actions?.dialogue?.content, content)
+    ? line
+    : setLineDialogueContent(line, content);

@@ -5,6 +5,7 @@ import {
   getSiblingOrderNodes,
 } from "../projectRepository.js";
 import { COMMAND_TYPES } from "../../../../internal/project/commands.js";
+import { normalizeLineActions } from "../../../../internal/project/engineActions.js";
 
 // The sync client rejects a single event whose serialized message is over
 // 64 KiB, counted in UTF-8 bytes. Commands that carry many lines are split to
@@ -47,6 +48,13 @@ export const chunkByJsonBytes = (
 
   return chunks;
 };
+
+// The editor names the parts of a dialogue as the engine does, and a line saved
+// by an older version can have other names for the same.
+const getComparableDialogue = (line) =>
+  JSON.stringify(
+    normalizeLineActions({ dialogue: line?.actions?.dialogue ?? {} }).dialogue,
+  );
 
 export const createStoryCommandApi = (shared) => {
   const appendMissingIds = (orderedIds, allIds) => {
@@ -787,11 +795,11 @@ export const createStoryCommandApi = (shared) => {
           continue;
         }
 
-        const desiredDialogue = desiredLine?.actions?.dialogue || {};
-        const currentDialogue = currentLine?.actions?.dialogue || {};
-
+        // Only a line the user changed is saved. Saving the others too would
+        // write over what another tab or person saved for them meanwhile.
         if (
-          JSON.stringify(currentDialogue) === JSON.stringify(desiredDialogue)
+          getComparableDialogue(currentLine) ===
+          getComparableDialogue(desiredLine)
         ) {
           continue;
         }
@@ -802,7 +810,7 @@ export const createStoryCommandApi = (shared) => {
           payload: buildLineActionsPayload({
             lineId,
             data: {
-              dialogue: desiredDialogue,
+              dialogue: desiredLine?.actions?.dialogue ?? {},
             },
           }),
           partition,
