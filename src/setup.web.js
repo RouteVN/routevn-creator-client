@@ -10,6 +10,7 @@ import { createDb } from "./deps/clients/web/db.js";
 import { createWebFilePicker } from "./deps/clients/web/filePicker.js";
 import { installVtBridge } from "./deps/clients/web/vtBridge.js";
 import { resetWebAppStateForVisualTests } from "./deps/clients/web/vtAppStateReset.js";
+import { setupBackspaceNavigationGuard } from "./deps/clients/backspaceNavigation.js";
 import { createBrowserEventsClient } from "./deps/clients/browserEvents.js";
 import { createGlobalUIClient } from "./deps/clients/globalUI.js";
 import { createWebErrorReporter } from "./deps/clients/web/errorReporting.js";
@@ -33,6 +34,7 @@ import { registerPrimitives } from "./primitives/registerPrimitives.js";
 import tauriConfig from "../src-tauri/tauri.conf.json";
 
 registerPrimitives();
+setupBackspaceNavigationGuard();
 if (!isAudioAvailable())
   configureAudioRuntime(createSilentGraphicsAudioRuntime());
 

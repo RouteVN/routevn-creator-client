@@ -163,6 +163,16 @@ without a smooth-scroll animation. Text-mode scrolling is unchanged.
 Implementation:
 [`src/primitives/lexicalSceneDocumentEditor.js`](../src/primitives/lexicalSceneDocumentEditor.js)
 
+## Backspace
+
+`Backspace` and `Shift+Backspace` never move between pages. WebKit, the engine
+of the macOS and iOS apps and of Safari, would otherwise go back and forward in
+the page history when no text field has the focus, and unsaved edits would be
+lost.
+
+Implementation:
+[`src/deps/clients/backspaceNavigation.js`](../src/deps/clients/backspaceNavigation.js)
+
 ## Maintenance Rule
 
 When adding, removing, or changing a navigation shortcut:

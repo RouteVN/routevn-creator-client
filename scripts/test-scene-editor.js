@@ -26,6 +26,7 @@ const checks = [
   [process.execPath, ["tests/sceneEditor/lexicalFirstLineBackspace.browser.mjs"]],
   [process.execPath, ["tests/sceneEditor/lexicalFirstLineForwardDelete.browser.mjs"]],
   [process.execPath, ["tests/sceneEditor/lexicalVariableBackspace.browser.mjs"]],
+  [process.execPath, ["tests/sceneEditor/backspaceNavigation.browser.mjs"]],
   [process.execPath, ["tests/sceneEditor/lexicalReplaceLines.browser.mjs"]],
   [process.execPath, ["tests/sceneEditor/lexicalFormatInput.browser.mjs"]],
   [process.execPath, ["tests/layoutEditor/lexicalLayoutTextFormatInput.browser.mjs"]],
