@@ -48,6 +48,7 @@ export const walkTextUnits = (node, visitor) => {
     node.matches?.(REFERENCE_CHIP_SELECTOR)
   ) {
     return visitor({
+      node,
       type: "reference",
       length: node.textContent?.length ?? 0,
       setRangeAtOffset: (range, offset) => {
@@ -63,6 +64,7 @@ export const walkTextUnits = (node, visitor) => {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent ?? "";
     return visitor({
+      node,
       type: "text",
       length: getLogicalTextLength(text),
       setRangeAtOffset: (range, offset) => {
@@ -75,6 +77,7 @@ export const walkTextUnits = (node, visitor) => {
 
   if (node.nodeType === Node.ELEMENT_NODE && node.nodeName === "BR") {
     return visitor({
+      node,
       type: "line-break",
       length: 1,
       setRangeAtOffset: (range, offset) => {

@@ -29,6 +29,8 @@ const checks = [
   [process.execPath, ["tests/sceneEditor/lexicalReplaceLines.browser.mjs"]],
   [process.execPath, ["tests/sceneEditor/lexicalFormatInput.browser.mjs"]],
   [process.execPath, ["tests/layoutEditor/lexicalLayoutTextFormatInput.browser.mjs"]],
+  [process.execPath, ["tests/layoutEditor/lexicalLayoutTextVariableCaret.browser.mjs"]],
+  [process.execPath, ["tests/layoutEditor/lexicalLayoutTextIme.browser.mjs"]],
 ];
 for (const [command, args] of checks) {
   console.log(`Running ${command} ${args.join(" ")}`);
