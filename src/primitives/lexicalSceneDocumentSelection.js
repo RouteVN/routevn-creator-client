@@ -50,7 +50,7 @@ export const walkTextUnits = (node, visitor) => {
     return visitor({
       node,
       type: "reference",
-      length: node.textContent?.length ?? 0,
+      length: getLogicalTextLength(node.textContent),
       setRangeAtOffset: (range, offset) => {
         const parent = node.parentNode;
         const childIndex = Array.from(parent.childNodes).indexOf(node);

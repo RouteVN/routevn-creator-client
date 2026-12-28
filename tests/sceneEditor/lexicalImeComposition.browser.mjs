@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import {
   createSceneEditorBrowserFixture,
+  expectAndroidDelete,
   waitForEditor,
 } from "../support/sceneEditorBrowser.js";
 
@@ -26,6 +27,7 @@ const BACKSPACE_KEY = {
   code: "Backspace",
 };
 
+const ENTER_KEY = { windowsVirtualKeyCode: 13, key: "Enter", code: "Enter" };
 const DELETE_KEY = {
   windowsVirtualKeyCode: 46,
   key: "Delete",
@@ -65,8 +67,10 @@ async function openEditor(
         },
       }));
       window.changedLines = [];
+      window.lineChanges = [];
       owner.addEventListener("scene-lines-changed", (event) => {
         window.changedLines = event.detail.lines;
+        window.lineChanges.push(event.detail.lines);
         // Like the page, hand the reported lines straight back.
         owner.lines = event.detail.lines;
       });
@@ -413,15 +417,66 @@ async function openEditor(
     async deleteWithKeyboard() {
       await this.sendInput("deleteContentBackward");
     },
-    // deleteSurroundingText. The browser selects the text before it sends the
-    // delete input, so only the key before it still shows the caret.
-    async deleteSurroundingText(length = 1) {
+    // deleteSurroundingText. `next` is what the keyboard sends right after it.
+    async deleteSurroundingText(length = 1, next) {
       const { line, offset } = await this.readKeyboardOffset();
       const end = (await this.lineOffset(line)) + offset;
+      await this.expectDelete(end - length, next);
       await this.compose("", {
         replacementStart: end - length,
         replacementEnd: end,
       });
+    },
+    async expectDelete(offset, next) {
+      await expectAndroidDelete(page, { offset, next });
+    },
+    // SwiftKey's Return at the end of the text. It takes the invisible character
+    // in front of the caret for a space and deletes it before it sends the key.
+    async deleteAndReturn() {
+      await this.deleteSurroundingText(1, { key: "Enter", keyCode: 13 });
+    },
+    // Keyboards read the line's text and go on with the word in front of the
+    // caret. One composes it with each letter. Another inserts the letters, and
+    // then writes the whole word again to correct it.
+    async continueWord(letters, { isComposed }) {
+      const markWord = async () => {
+        const { line, offset } = await this.readKeyboardOffset();
+        const word = await page.evaluate(
+          ({ line, offset }) =>
+            window.owner.refs.editor.children[line].textContent
+              .slice(0, offset)
+              .match(/\p{L}*$/u)[0],
+          { line, offset },
+        );
+        if (word) {
+          await this.setComposingRegion(
+            [line, offset - word.length],
+            [line, offset],
+            { afterKey: true, startsNode: true },
+          );
+        }
+        return word;
+      };
+      let word;
+      if (isComposed) {
+        word = await markWord();
+        for (const letter of letters) {
+          word += letter;
+          await this.compose(word);
+        }
+      } else {
+        for (const letter of letters) {
+          await this.commitText(letter);
+        }
+        word = await markWord();
+        await this.compose(word);
+      }
+      await this.commitText(word);
+      await this.commitText(" ");
+    },
+    async pressReturn() {
+      await pressKey(ENTER_KEY);
+      await pause(page);
     },
     async deleteForward() {
       await pressKey(DELETE_KEY);
@@ -2050,6 +2105,262 @@ const SCENARIOS = [
         },
       })),
   ),
+  // For the keyboard, a variable is the name on its chip.
+  ...[true, false].flatMap((isComposed) =>
+    [
+      { place: "at the line end", rest: "" },
+      { place: "in front of other text", rest: " and more" },
+    ].flatMap(({ place, rest }) =>
+      [
+        undefined,
+        "backspace",
+        "deleteWithKeyboard",
+        "deleteSurroundingText",
+      ].map((action) => ({
+        name: `keyboard ${isComposed ? "composes" : "inserts and corrects"} a word right behind a variable ${place} (${action ?? "nothing deleted"})`,
+        agentName: "Android WebView",
+        lines: [
+          [
+            { text: "Hi " },
+            VARIABLE,
+            ...(action || rest
+              ? [{ text: `${action ? "c" : ""}${rest}` }]
+              : []),
+          ],
+        ],
+        lineIndex: 0,
+        cursorPosition: `Hi playerName${action ? "c" : ""}`.length,
+        async run(editor) {
+          if (action) {
+            await editor[action]();
+          }
+          await editor.continueWord("world", { isComposed });
+          return {
+            lines: [`Hi playerNameworld ${rest}`],
+            caret: { line: 0, offset: "Hi playerNameworld ".length },
+          };
+        },
+      })),
+    ),
+  ),
+  ...["development", "production"].flatMap((build) =>
+    [
+      {
+        name: "a variable",
+        line: [{ text: "Hi " }, VARIABLE],
+        text: "Hi playerName",
+        shorter: ["One", "Hi "],
+      },
+      { name: "an empty line", line: "", text: "", shorter: ["One"] },
+    ].flatMap(({ name, line, text, shorter }) => [
+      {
+        name: `Return deletes an invisible character behind ${name} first (${build})`,
+        agentName: "Android WebView",
+        lines: ["One", line],
+        lineIndex: 1,
+        build,
+        async run(editor) {
+          await editor.deleteAndReturn();
+          await editor.commitText("Two");
+          // The page saves each change and keeps an Undo step for it.
+          assert.ok(
+            await editor.page.evaluate(
+              (content) =>
+                window.lineChanges.every(
+                  (lines) =>
+                    lines[1]?.id === "line-2" &&
+                    JSON.stringify(lines[1].actions.dialogue.content) ===
+                      content,
+                ),
+              JSON.stringify(
+                typeof line === "string" ? [{ text: line }] : line,
+              ),
+            ),
+            `${name}: no change without it is reported`,
+          );
+          return {
+            lines: ["One", text, "Two"],
+            caret: { line: 2, offset: 3 },
+          };
+        },
+      },
+      {
+        name: `Backspace behind ${name}, then Return (${build})`,
+        agentName: "Android WebView",
+        lines: ["One", line],
+        lineIndex: 1,
+        build,
+        async run(editor) {
+          await editor.deleteSurroundingText();
+          await waitForEditor(editor.page, 110);
+          await editor.pressReturn();
+          await editor.commitText("Two");
+          return {
+            lines: [...shorter, "Two"],
+            caret: { line: shorter.length, offset: 3 },
+          };
+        },
+      },
+    ]),
+  ),
+  // SwiftKey also deletes a space in front of a punctuation mark.
+  ...["development", "production"].flatMap((build) =>
+    [".", "?!", "。"].flatMap((text) =>
+      [
+        { name: "at the line end", rest: "" },
+        { name: "in front of other text", rest: " and more" },
+      ].map(({ name, rest }) => ({
+        name: `"${text}" deletes an invisible character behind a variable ${name} first (${build})`,
+        agentName: "Android WebView",
+        lines: [[{ text: "Hi " }, VARIABLE, ...(rest ? [{ text: rest }] : [])]],
+        lineIndex: 0,
+        cursorPosition: "Hi playerName".length,
+        build,
+        async run(editor) {
+          await editor.deleteSurroundingText(1, { text });
+          await waitForEditor(editor.page, 40);
+          await editor.commitText(" ok");
+          return {
+            lines: [`Hi playerName${text} ok${rest}`],
+            caret: { line: 0, offset: `Hi playerName${text} ok`.length },
+          };
+        },
+      })),
+    ),
+  ),
+  {
+    name: "keyboard deletes one of two variables, then the other one",
+    agentName: "Android WebView",
+    lines: [[VARIABLE, VARIABLE]],
+    lineIndex: 0,
+    async run(editor) {
+      await editor.deleteSurroundingText();
+      const { dom } = await editor.read();
+      assert.deepEqual(dom, ["playerName"]);
+      assert.equal(
+        await editor.page.evaluate(() => window.isCaretLost),
+        false,
+        "Android keeps the keyboard open",
+      );
+      await editor.deleteSurroundingText();
+      await editor.commitText("x");
+      return { lines: ["x"], caret: { line: 0, offset: 1 } };
+    },
+  },
+  ...[
+    { name: "behind text", start: "Hi " },
+    { name: "at the line start", start: "" },
+  ].map(({ name, start }) => ({
+    name: `keyboard deletes a variable ${name} with its invisible character`,
+    agentName: "Android WebView",
+    lines: [
+      [...(start ? [{ text: start }] : []), VARIABLE, { text: "and more" }],
+    ],
+    lineIndex: 0,
+    cursorPosition: `${start}playerName`.length,
+    async run(editor) {
+      await editor.deleteSurroundingText();
+      await waitForEditor(editor.page, 110);
+      const text = await editor.page.evaluate(
+        () => window.owner.refs.editor.children[0].textContent,
+      );
+      assert.equal(text, `${start}and more`);
+      await editor.commitText("x");
+      return {
+        lines: [`${start}xand more`],
+        caret: { line: 0, offset: start.length + 1 },
+      };
+    },
+  })),
+  {
+    name: "keyboard types behind a variable after a tap there",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE, { text: " and more" }]],
+    lineIndex: 0,
+    async run(editor) {
+      const { page } = editor;
+      const chip = await page.locator(".mention-chip").boundingBox();
+      await page.touchscreen.tap(
+        chip.x + chip.width + 1,
+        chip.y + chip.height / 2,
+      );
+      await waitForEditor(page, 40);
+      const changeCount = await page.evaluate(() => window.lineChanges.length);
+      assert.equal(changeCount, 0, "a tap changes no line");
+      await editor.deleteSurroundingText(1, { text: "." });
+      await waitForEditor(page, 40);
+      await editor.commitText("k");
+      return {
+        lines: ["One", "Hi playerName.k and more"],
+        caret: { line: 1, offset: "Hi playerName.k".length },
+      };
+    },
+  },
+  {
+    name: "the Backspace key deletes a variable just before Return",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      await Promise.all([editor.backspace(), editor.pressReturn()]);
+      await editor.commitText("Two");
+      return { lines: ["One", "Hi ", "Two"], caret: { line: 2, offset: 3 } };
+    },
+  },
+  // The editor reports such a delete a moment later. No edit may overtake it.
+  {
+    name: "keyboard deletes a variable and types a letter at once",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      await editor.deleteSurroundingText();
+      await editor.commitText("y");
+      await editor.commitText("o");
+      return { lines: ["One", "Hi yo"], caret: { line: 1, offset: 5 } };
+    },
+  },
+  {
+    name: "keyboard deletes a variable and the text before it without a pause",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      await editor.deleteSurroundingText();
+      await editor.deleteWithKeyboard();
+      await editor.deleteWithKeyboard();
+      return { lines: ["One", "H"], caret: { line: 1, offset: 1 } };
+    },
+  },
+  {
+    name: "keyboard deletes a variable just before the editor loses the focus",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      await editor.deleteSurroundingText(1, "blur");
+      await waitForEditor(editor.page, 110);
+      const { changed } = await editor.read();
+      assert.deepEqual(changed, ["One", "Hi "]);
+      await editor.page.evaluate(() => {
+        window.owner.enterTextMode({ lineId: "line-2", cursorPosition: -1 });
+      });
+      await editor.commitText("x");
+      return { lines: ["One", "Hi x"], caret: { line: 1, offset: 4 } };
+    },
+  },
+  {
+    name: "keyboard deletes a variable just before a tap on another line",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE]],
+    lineIndex: 1,
+    async run(editor) {
+      await editor.deleteSurroundingText();
+      await editor.tapLine(0);
+      await editor.commitText("x");
+      return { lines: ["Onex", "Hi "], caret: { line: 0, offset: 4 } };
+    },
+  },
   // The keyboard is told when the caret goes to another place, and reads the text
   // again when the editor gets the focus. It then counts the invisible character.
   ...[
@@ -2270,16 +2581,16 @@ const SCENARIOS = [
     },
   })),
   ...[
-    { name: "with a capital letter", text: "PlayerName is here" },
-    { name: "with a correction", text: "Player nome is here" },
-    { name: "and deletes a letter", text: "PlayerName is her" },
+    { name: "with a capital letter", text: "PlayerName\u200b is here" },
+    { name: "with a correction", text: "Player nome\u200b is here" },
+    { name: "and deletes a letter", text: "PlayerName\u200b is her" },
   ].map(({ name, text }) => ({
     name: `keyboard writes a variable's name ${name}`,
     agentName: "Android WebView",
     lines: ["One", [VARIABLE, { text: " is here" }], "Three"],
     lineIndex: 1,
     async run(editor) {
-      await editor.setComposingRegion([0, 0], [1, 18]);
+      await editor.setComposingRegion([0, 0], [1, 19]);
       await editor.compose(`One\n\n${text}`);
       await editor.commitText("!");
       const nextText = `${text.slice(text.indexOf(" is"))}!`;
@@ -2341,8 +2652,8 @@ const SCENARIOS = [
     lineIndex: 1,
     cursorPosition: 12,
     async run(editor) {
-      await editor.setComposingRegion([1, 0], [1, 12]);
-      await editor.compose("xplayerName");
+      await editor.setComposingRegion([1, 0], [1, 13]);
+      await editor.compose("xplayerName\u200b");
       await editor.commitText("!");
       return {
         lines: ["One", "xplayerName!there", "Three"],

@@ -93,3 +93,109 @@ export async function waitForEditor(page, time) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
+
+// Makes Chromium treat the next deleteSurroundingText like Android's browser.
+// That one gives the delete input no target range and selects the text instead.
+// Afterwards it puts the caret at `offset`, also when the page made the edit
+// itself, and takes the end of the text in front of that place.
+//
+// `next` is what the keyboard sends right after that: `{ text }` or a key, or
+// "blur" when the editor loses the focus. `window.isCaretLost` tells whether the
+// editor or the browser put the caret in a variable, or behind one without text.
+// Android then closes the keyboard.
+export async function expectAndroidDelete(page, { offset, next }) {
+  await page.evaluate(
+    ({ offset, next }) => {
+      const { editor } = window.owner.refs;
+      const { getTargetRanges } = InputEvent.prototype;
+      const getSelection = () => editor.getRootNode().getSelection();
+      const isLost = (node, offset) =>
+        node.nodeType === Node.TEXT_NODE
+          ? !node.parentElement.isContentEditable
+          : node.childNodes[offset - 1]?.matches?.(".mention-chip") === true;
+      const placeCaret = () => {
+        let remaining = offset;
+        for (const line of editor.children) {
+          const walker = document.createTreeWalker(line);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (node.nodeName === "BR" && line.textContent !== "") {
+              remaining -= 1;
+            } else if (node.nodeType === Node.TEXT_NODE && node.length > 0) {
+              if (remaining <= node.length) {
+                window.isCaretLost ||= isLost(node, remaining);
+                getSelection().collapse(node, remaining);
+                return;
+              }
+              remaining -= node.length;
+            }
+          }
+          remaining -= 2;
+        }
+      };
+      const dispatchKey = (key) =>
+        editor.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            ...key,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          }),
+        );
+      const sendNext = () => {
+        if (next === "blur") {
+          window.owner.blurEditor();
+        } else if (next?.text) {
+          dispatchKey({ key: "Unidentified", keyCode: 229 });
+          const { anchorNode, anchorOffset } = getSelection();
+          const isAllowed = editor.dispatchEvent(
+            new InputEvent("beforeinput", {
+              inputType: "insertText",
+              data: next.text,
+              targetRanges: [
+                new StaticRange({
+                  startContainer: anchorNode,
+                  startOffset: anchorOffset,
+                  endContainer: anchorNode,
+                  endOffset: anchorOffset,
+                }),
+              ],
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+            }),
+          );
+          if (isAllowed) {
+            document.execCommand("insertText", false, next.text);
+          }
+        } else if (next) {
+          dispatchKey(next);
+        }
+      };
+
+      window.isCaretLost = false;
+      window.addEventListener(
+        "beforeinput",
+        (event) => {
+          const [range] = getTargetRanges.call(event);
+          getSelection().setBaseAndExtent(
+            range.startContainer,
+            range.startOffset,
+            range.endContainer,
+            range.endOffset,
+          );
+          event.getTargetRanges = () => [];
+          setTimeout(() => {
+            const { anchorNode, anchorOffset } = getSelection();
+            window.isCaretLost = isLost(anchorNode, anchorOffset);
+            placeCaret();
+            // The page is drawn once before the keyboard goes on.
+            requestAnimationFrame(() => setTimeout(sendNext, 0));
+          }, 0);
+        },
+        { capture: true, once: true },
+      );
+    },
+    { offset, next },
+  );
+}

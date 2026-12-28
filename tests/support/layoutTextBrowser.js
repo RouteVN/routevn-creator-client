@@ -90,7 +90,9 @@ export async function openLayoutTextPage(
       const result = await page.evaluate(() => {
         const { owner, changes } = window;
         const isVariable = (node) => node?.matches(".mention-chip") === true;
-        const texts = [...owner.refs.editor.querySelectorAll("span")];
+        const texts = [
+          ...owner.refs.editor.querySelectorAll("span:not(.mention-chip)"),
+        ];
         return {
           saved: owner.getContent(),
           shown: owner.readContentFromDom(),
