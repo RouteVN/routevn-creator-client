@@ -276,12 +276,23 @@ export const $removeReference = (node) => {
   const nextNode = node.getNextSibling();
   node.remove();
 
-  if ($isTextNode(previousNode) && !$isMentionNode(previousNode)) {
-    // The invisible character only held the caret behind the variable. If it
-    // stayed behind the text, the next Backspace would delete nothing else.
-    if (nextNode?.getTextContent() === EDITOR_CARET_TEXT) {
+  const isBehindText =
+    $isTextNode(previousNode) && !$isMentionNode(previousNode);
+  // The invisible character only held the caret behind the variable. If it
+  // stayed beside other text, a later Backspace would delete nothing else.
+  if ($isTextNode(nextNode) && !$isMentionNode(previousNode)) {
+    const text = nextNode.getTextContent();
+    if (text === EDITOR_CARET_TEXT && isBehindText) {
       nextNode.remove();
+    } else if (
+      text.startsWith(EDITOR_CARET_TEXT) &&
+      text !== EDITOR_CARET_TEXT
+    ) {
+      nextNode.setTextContent(text.slice(EDITOR_CARET_TEXT.length));
     }
+  }
+
+  if (isBehindText) {
     // Lexical joins the text on both sides. A caret between the two would end
     // up after the joined text.
     previousNode.select();

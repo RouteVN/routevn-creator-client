@@ -4,7 +4,10 @@
 // order recorded from a Mac input method and from the iPad keyboard.
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
-import { waitForEditor } from "../support/sceneEditorBrowser.js";
+import {
+  expectAndroidDelete,
+  waitForEditor,
+} from "../support/sceneEditorBrowser.js";
 import {
   createLayoutTextFixture,
   openLayoutTextPage,
@@ -40,6 +43,19 @@ const UNSEEN_LETTER = { verb: "unseenLetter" };
 const DELETE = { verb: "delete" };
 const DELETE_WITHOUT_CARET = { verb: "deleteWithoutCaret" };
 const RETURN = { verb: "return" };
+// SwiftKey's Return at the end of the text. It takes the invisible character in
+// front of the caret for a space and deletes it before it sends the key.
+// `next` comes right after the delete.
+const deleteSurroundingText = (next, isNewWebView) => ({
+  verb: "deleteSurroundingText",
+  next,
+  isNewWebView,
+});
+const DELETE_AND_RETURN = deleteSurroundingText({ key: "Enter", keyCode: 13 });
+const DELETE_SURROUNDING_TEXT = deleteSurroundingText();
+const PAUSE = { verb: "pause" };
+// The keyboard reads the row and goes on with the word in front of the caret.
+const continueWord = (letters) => ({ verb: "continueWord", letters });
 
 // [name, text, steps, expected text]
 const ANDROID_CASES = [
@@ -129,6 +145,138 @@ const ANDROID_CASES = [
     "LOAD {name}",
     [RETURN, compose("h"), commit("hi")],
     "LOAD {name}\nhi",
+  ],
+  [
+    "Return behind a variable, after a deleted invisible character",
+    "LOAD {name}",
+    [DELETE_AND_RETURN, compose("h"), commit("hi")],
+    "LOAD {name}\nhi",
+  ],
+  [
+    "Return behind a row's only variable, after a deleted invisible character",
+    "LOAD\n{name}",
+    [DELETE_AND_RETURN, commit("h"), commit("i")],
+    "LOAD\n{name}\nhi",
+  ],
+  [
+    "Backspace behind a variable, then Return",
+    "LOAD {name}",
+    [DELETE_SURROUNDING_TEXT, PAUSE, key("Enter"), compose("h"), commit("hi")],
+    "LOAD \nhi",
+  ],
+  [
+    "Undo after Return behind a variable",
+    "LOAD {name}",
+    [DELETE_AND_RETURN, UNDO, commit("x")],
+    "LOAD {name}x",
+  ],
+  [
+    "Undo of Return behind a variable, then of the edit before it",
+    "LOAD {name}",
+    [
+      caret(4),
+      commit("x"),
+      caret(AFTER_NAME + 1),
+      DELETE_AND_RETURN,
+      UNDO,
+      UNDO,
+    ],
+    "LOAD {name}",
+  ],
+  [
+    "Undo after the caret went behind a variable",
+    "LOAD {name} and more",
+    [caret(4), commit("x"), caret(AFTER_NAME + 1), PAUSE, UNDO],
+    "LOAD {name} and more",
+  ],
+  // SwiftKey also deletes a space in front of a punctuation mark.
+  ...[".", "?!", "。"].flatMap((text) =>
+    ["", " and more"].map((rest) => [
+      `"${text}" behind a variable${rest ? " in front of text" : ""}, after a deleted invisible character`,
+      `LOAD {name}${rest}`,
+      [
+        caret(AFTER_NAME),
+        deleteSurroundingText({ text }),
+        PAUSE,
+        commit(" ok"),
+      ],
+      `LOAD {name}${text} ok${rest}`,
+    ]),
+  ),
+  // The place of the deleted character can be in another variable by then.
+  ...[" {name}", " and more and more"].flatMap((rest) =>
+    [false, true].flatMap((isNewWebView) => {
+      const end = `${rest}${isNewWebView ? ", new WebView" : ""}`;
+      return [
+        [
+          `"." behind a variable in front of${end}`,
+          `LOAD {name}${rest}`,
+          [
+            caret(AFTER_NAME),
+            deleteSurroundingText({ text: "." }, isNewWebView),
+            commit("x"),
+          ],
+          `LOAD {name}.x${rest}`,
+        ],
+        [
+          `a variable deleted in front of${end}`,
+          `LOAD {name}${rest}`,
+          [
+            caret(AFTER_NAME),
+            deleteSurroundingText(undefined, isNewWebView),
+            commit("x"),
+          ],
+          `LOAD x${rest}`,
+        ],
+      ];
+    }),
+  ),
+  [
+    "new text from the page after a deleted invisible character",
+    "LOAD {name}",
+    [
+      deleteSurroundingText([
+        { set: { content: [{ text: "NEW" }] } },
+        { key: "Enter", keyCode: 13 },
+      ]),
+    ],
+    "NEW\n",
+  ],
+  [
+    "one of two variables deleted, then the other one",
+    "{name}{name}",
+    [DELETE_SURROUNDING_TEXT, DELETE_SURROUNDING_TEXT, commit("x")],
+    "x",
+  ],
+  // For the keyboard, a variable is the name on its chip.
+  [
+    "a letter deleted behind a variable, then the word there continued",
+    "LOAD {name}c",
+    [DELETE_SURROUNDING_TEXT, continueWord("world")],
+    "LOAD {name}world ",
+  ],
+  [
+    "a letter deleted between a variable and text, then the word continued",
+    "LOAD {name}c and more",
+    [caret(AFTER_NAME + 1), DELETE_SURROUNDING_TEXT, continueWord("world")],
+    "LOAD {name}world  and more",
+  ],
+  [
+    "a letter between a variable and text deleted, then the variable",
+    "LOAD {name}c and more",
+    [
+      caret(AFTER_NAME + 1),
+      DELETE_SURROUNDING_TEXT,
+      DELETE_SURROUNDING_TEXT,
+      commit("x"),
+    ],
+    "LOAD x and more",
+  ],
+  [
+    "the word right behind a variable continued",
+    "LOAD {name} and more",
+    [caret(AFTER_NAME), continueWord("world")],
+    "LOAD {name}world  and more",
   ],
   [
     "Return in front of another row",
@@ -513,6 +661,51 @@ const createAndroidKeyboard = async (page) => {
     } else if (step.verb === "return") {
       await sendInput("insertParagraph");
       await settle(knownCaret + 1);
+    } else if (step.verb === "pause") {
+      await waitForEditor(page, 110);
+    } else if (step.verb === "deleteSurroundingText") {
+      const target = reportedCaret - 1;
+      await expectAndroidDelete(page, {
+        offset: target,
+        next: step.next,
+        isNewWebView: step.isNewWebView,
+      });
+      await writeComposition("", {
+        replacementStart: target,
+        replacementEnd: reportedCaret,
+      });
+      await settle(target);
+      assert.equal(await page.evaluate(() => window.isCaretLost), false);
+    } else if (step.verb === "continueWord") {
+      const { word, isEditable } = await page.evaluate(() => {
+        const { editor } = window.owner.refs;
+        const caretRange = editor.getRootNode().getSelection().getRangeAt(0);
+        const range = document.createRange();
+        range.setStart(editor, 0);
+        range.setEnd(caretRange.endContainer, caretRange.endOffset);
+        const word = range.toString().match(/\p{L}*$/u)[0];
+        return {
+          word,
+          isEditable:
+            caretRange.endContainer.nodeType === Node.TEXT_NODE &&
+            caretRange.endOffset >= word.length,
+        };
+      });
+      // Android ignores a region that starts in a variable, and the whole word
+      // goes to the caret.
+      let region =
+        word && isEditable
+          ? {
+              replacementStart: reportedCaret - word.length,
+              replacementEnd: reportedCaret,
+            }
+          : {};
+      for (let length = 1; length <= step.letters.length; length += 1) {
+        await writeComposition(word + step.letters.slice(0, length), region);
+        region = {};
+      }
+      await insertText(word + step.letters);
+      await insertText(" ");
     } else {
       await runSharedStep(page, step);
       reportedCaret = await readCaret();

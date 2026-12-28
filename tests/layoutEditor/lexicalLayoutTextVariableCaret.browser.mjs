@@ -522,6 +522,32 @@ const CASES = [
     ["caret 3", "pasteHtml p <b>q</b><br>", "type a"],
     "onep q\na\ntwo",
   ],
+  [
+    "paste a copied one in front of text",
+    "{name}one two",
+    ["caret 0", "Shift+ArrowRight", "keep", "caret 13", "pasteKept", "type a"],
+    "{name}on{name}ae two",
+  ],
+  [
+    "paste a copied one behind another, in front of text",
+    "{name}one two",
+    ["caret 0", "Shift+ArrowRight", "keep", "caret 11", "pasteKept", "type a"],
+    "{name}{name}aone two",
+  ],
+  [
+    "undo a paste of a copied one",
+    "{name}one two",
+    [
+      "caret 0",
+      "Shift+ArrowRight",
+      "keep",
+      "caret 11",
+      "pasteKept",
+      "ControlOrMeta+z",
+      "type a",
+    ],
+    "{name}aone two",
+  ],
   // A paste from the context menu has no key that ends the highlight.
   [
     "paste behind a highlighted one",
@@ -716,6 +742,21 @@ const runStep = async (page, step, label) => {
     await sendClipboardEvent(page, verb, argument);
   } else if (verb === "pasteHtml") {
     await sendClipboardEvent(page, "paste", argument, "text/html");
+  } else if (verb === "keep" || verb === "pasteKept") {
+    // Copies the variable itself, with every type of the clipboard.
+    await page.evaluate((isCopy) => {
+      if (isCopy) {
+        window.keptClipboard = new DataTransfer();
+      }
+      window.owner.refs.editor.dispatchEvent(
+        new ClipboardEvent(isCopy ? "copy" : "paste", {
+          clipboardData: window.keptClipboard,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        }),
+      );
+    }, verb === "keep");
   } else if (verb === "copy" || verb === "cut") {
     // With nothing selected, the clipboard must keep what it has. The browser
     // copies what is still selected after this event.

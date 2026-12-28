@@ -93,3 +93,165 @@ export async function waitForEditor(page, time) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
+
+// Makes Chromium treat the next deleteSurroundingText like Android's browser.
+// That one gives the delete input no target range and selects the text instead.
+// It also sends `input` when the page made the edit itself.
+// Afterwards it puts the caret at `offset`, also when the page made the edit
+// itself, and takes the end of the text in front of that place. From version 147
+// (`isNewWebView`), it takes the offset where the page has put the caret.
+// With `isPageBusy`, the next input comes before the page's timers.
+//
+// `next` is what comes right after that: the keyboard's `{ text }` or key,
+// `{ set }` with properties that the page gives the editor, `{ undoneLines }`, or
+// "blur" when the editor loses the focus. It can be a list. `window.isCaretLost` tells whether the
+// editor or the browser put the caret in a variable, or behind one without text.
+// Android then closes the keyboard.
+export async function expectAndroidDelete(
+  page,
+  { offset, next, isNewWebView = false, isPageBusy = false },
+) {
+  await page.evaluate(
+    ({ offset, next, isNewWebView, isPageBusy }) => {
+      const { editor } = window.owner.refs;
+      const { getTargetRanges } = InputEvent.prototype;
+      const getSelection = () => editor.getRootNode().getSelection();
+      const isLost = (node, offset) =>
+        node.nodeType === Node.TEXT_NODE
+          ? !node.parentElement.isContentEditable
+          : node.childNodes[offset - 1]?.matches?.(".mention-chip") === true;
+      // Browsers count a gap between two lines as two characters.
+      const getPageOffset = () => {
+        const { anchorNode, anchorOffset } = getSelection();
+        let start = 0;
+        for (const line of editor.children) {
+          if (line.contains(anchorNode)) {
+            const range = document.createRange();
+            range.setStart(line, 0);
+            range.setEnd(anchorNode, anchorOffset);
+            const breaks = range.cloneContents().querySelectorAll("br");
+            return start + range.toString().length + breaks.length;
+          }
+          start += line.textContent.length + 2;
+        }
+        return undefined;
+      };
+      // This runs when the page has changed its text.
+      let pageOffset;
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        pageOffset = getPageOffset();
+      });
+      const placeCaret = () => {
+        let remaining = (isNewWebView ? pageOffset : undefined) ?? offset;
+        for (const line of editor.children) {
+          const walker = document.createTreeWalker(line);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (node.nodeName === "BR" && line.textContent !== "") {
+              remaining -= 1;
+            } else if (node.nodeType === Node.TEXT_NODE && node.length > 0) {
+              if (remaining <= node.length) {
+                window.isCaretLost ||= isLost(node, remaining);
+                getSelection().collapse(node, remaining);
+                return;
+              }
+              remaining -= node.length;
+            }
+          }
+          remaining -= 2;
+        }
+      };
+      const dispatchKey = (key) =>
+        editor.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            ...key,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          }),
+        );
+      const sendNext = (next) => {
+        if (next === "blur") {
+          window.owner.blurEditor();
+        } else if (next.set) {
+          // What autosave reads at that moment.
+          window.linesSnapshot = window.owner.getLinesSnapshot?.();
+          Object.assign(window.owner, next.set);
+        } else if (next.undoneLines) {
+          window.owner.replaceLines(next.undoneLines);
+        } else if (next.text) {
+          dispatchKey({ key: "Unidentified", keyCode: 229 });
+          const { anchorNode, anchorOffset } = getSelection();
+          const isAllowed = editor.dispatchEvent(
+            new InputEvent("beforeinput", {
+              inputType: "insertText",
+              data: next.text,
+              targetRanges: [
+                new StaticRange({
+                  startContainer: anchorNode,
+                  startOffset: anchorOffset,
+                  endContainer: anchorNode,
+                  endOffset: anchorOffset,
+                }),
+              ],
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+            }),
+          );
+          if (isAllowed) {
+            document.execCommand("insertText", false, next.text);
+          }
+        } else {
+          dispatchKey(next);
+        }
+      };
+
+      window.isCaretLost = false;
+      window.addEventListener(
+        "beforeinput",
+        (event) => {
+          const [range] = getTargetRanges.call(event);
+          getSelection().setBaseAndExtent(
+            range.startContainer,
+            range.startOffset,
+            range.endContainer,
+            range.endOffset,
+          );
+          event.getTargetRanges = () => [];
+          observer.observe(editor, {
+            characterData: true,
+            childList: true,
+            subtree: true,
+          });
+          setTimeout(async () => {
+            editor.dispatchEvent(
+              new InputEvent("input", {
+                inputType: "deleteContentBackward",
+                bubbles: true,
+                composed: true,
+              }),
+            );
+            // All of the page's answers to that come before the caret.
+            for (let step = 0; step < 10; step += 1) {
+              await Promise.resolve();
+            }
+            const { anchorNode, anchorOffset } = getSelection();
+            window.isCaretLost = isLost(anchorNode, anchorOffset);
+            placeCaret();
+            const sendAll = () => [next ?? []].flat().forEach(sendNext);
+            if (isPageBusy) {
+              sendAll();
+              return;
+            }
+            // The page is drawn once before the keyboard goes on.
+            requestAnimationFrame(() => setTimeout(sendAll, 0));
+          }, 0);
+        },
+        { capture: true, once: true },
+      );
+    },
+    { offset, next, isNewWebView, isPageBusy },
+  );
+}

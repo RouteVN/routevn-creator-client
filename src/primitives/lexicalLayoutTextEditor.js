@@ -55,6 +55,7 @@ import {
   unpatchDocumentActiveElement,
   unpatchDocumentGetSelection,
   unpatchWindowGetSelection,
+  registerAndroidCaretBehindReference,
 } from "./lexicalRichTextShared.js";
 import {
   createCollapsedRangeAtPosition,
@@ -70,6 +71,7 @@ import {
   isIOSKeyboard,
   isTouchInputMode,
 } from "./lexicalKeyboard.js";
+import { createSpaceDeleteGuard } from "./lexicalSpaceDelete.js";
 import {
   $moveCaretOutOfReference,
   $removeInvisibleCharacters,
@@ -248,6 +250,9 @@ const isBesideCaretText = (container, offset) =>
   [-1, 1].some((direction) =>
     getPlacePastCaretText(container, offset, direction),
   );
+
+const isBehindReferenceElement = (textNode) =>
+  textNode.parentElement.previousSibling?.matches?.(".mention-chip") === true;
 
 // The variable that a selection covers, with no other text.
 const $getCoveredReference = (selection) => {
@@ -580,6 +585,12 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.refs.mentionMenu.place = "bs";
     this.refs.mentionMenu.w = "260";
     this.refs.mentionMenu.h = "240";
+    this.historyState = createEmptyHistoryState();
+    this.spaceDeleteGuard = createSpaceDeleteGuard({
+      editorElement: this.refs.editor,
+      save: () => this.saveBeforeSpaceDelete(),
+      restore: (saved) => this.restoreBeforeSpaceDelete(saved),
+    });
     this.refs.editor.addEventListener(
       "beforeinput",
       this.handleEditorBeforeInput,
@@ -591,7 +602,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
 
     this.unregister = mergeRegister(
       registerRichText(this.editor),
-      registerHistory(this.editor, createEmptyHistoryState(), 300),
+      registerHistory(this.editor, this.historyState, 300),
       this.editor.registerNodeTransform(TextNode, $clearTextFormatting),
       this.editor.registerNodeTransform(TabNode, $clearTextFormatting),
       this.editor.registerNodeTransform(MentionNode, $clearTextFormatting),
@@ -606,6 +617,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
           $addUpdateTag("history-merge");
         }
       }),
+      registerAndroidCaretBehindReference(this.editor),
       this.editor.registerNodeTransform(
         ParagraphNode,
         $joinWithPreviousParagraph,
@@ -752,6 +764,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.spaceDeleteGuard?.remove();
     this.refs.editor?.removeEventListener("focus", this.handleEditorFocus);
     this.refs.editor?.removeEventListener("blur", this.handleEditorBlur);
     this.refs.editor?.removeEventListener(
@@ -1094,6 +1107,23 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     return this.getTextBeforeDomPoint(container, offset)?.length;
   }
 
+  saveBeforeSpaceDelete() {
+    return {
+      editorState: this.editor.getEditorState(),
+      offset: this.getNativeSelectionTextRange()?.start,
+      historyEntry: this.historyState.current,
+      undoCount: this.historyState.undoStack.length,
+    };
+  }
+
+  // Undo must not bring back the text without the variable either.
+  restoreBeforeSpaceDelete({ editorState, offset, historyEntry, undoCount }) {
+    this.editor.setEditorState(editorState, { tag: "historic" });
+    this.historyState.current = historyEntry;
+    this.historyState.undoStack.length = undoCount;
+    this.restoreNativeCaretAtContentOffset(offset);
+  }
+
   // The part of the text that an input replaces or deletes.
   getInputTextRange(event) {
     const targetRange = event.getTargetRanges?.()[0];
@@ -1370,6 +1400,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
   }
 
   loadContent(content) {
+    this.spaceDeleteGuard?.drop();
     const nextContent = normalizeLayoutTextContent(content);
     this.state.content = nextContent;
     this.isApplyingExternalContent = true;
@@ -1875,21 +1906,35 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
   }
 
   // On Android, Lexical lets the browser delete. It follows a change inside a
-  // text, but puts back a text or a line break that the browser removed.
+  // text, but puts back a text or a line break that the browser removed. Right
+  // behind a variable, the caret needs an invisible character at once.
   canBrowserDelete(event) {
-    const [range] = event.getTargetRanges?.() ?? [];
-    if (!isAndroidKeyboard() || event.isComposing || !range) {
+    const range =
+      event.getTargetRanges?.()[0] ?? getSelectionRange(this.refs.editor);
+    if (
+      !isAndroidKeyboard() ||
+      event.isComposing ||
+      !range ||
+      range.collapsed
+    ) {
       return true;
     }
 
     const { startContainer, startOffset, endContainer, endOffset } = range;
+    if (
+      startContainer !== endContainer ||
+      startContainer.nodeType !== Node.TEXT_NODE
+    ) {
+      return false;
+    }
+
+    const textBefore = withoutCaretText(
+      startContainer.data.slice(0, startOffset),
+    );
+    const textAfter = withoutCaretText(startContainer.data.slice(endOffset));
     return (
-      startContainer === endContainer &&
-      startContainer.nodeType === Node.TEXT_NODE &&
-      withoutCaretText(
-        startContainer.data.slice(0, startOffset) +
-          startContainer.data.slice(endOffset),
-      ) !== ""
+      textBefore !== "" ||
+      (textAfter !== "" && !isBehindReferenceElement(startContainer))
     );
   }
 
@@ -1924,12 +1969,12 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       { discrete: true },
     );
     // An Android keyboard expects the caret where the deleted text was, and is
-    // told only about another place. It doesn't know the invisible character
-    // that is there now.
+    // told only about another place. In front of a variable, it doesn't know the
+    // invisible character that is there now. Behind one, it always sees one.
     const caretRange = isAndroidKeyboard()
       ? this.getCaretRangeInCaretText()
       : undefined;
-    if (caretRange) {
+    if (caretRange && !isBehindReferenceElement(caretRange.startContainer)) {
       this.placePageCaret(caretRange.startContainer, 0);
     }
     return true;

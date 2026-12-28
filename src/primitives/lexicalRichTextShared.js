@@ -1,15 +1,19 @@
 import {
+  $addUpdateTag,
   $applyNodeReplacement,
   $createLineBreakNode,
   $createTextNode,
+  $getEditor,
   $getRoot,
   $getSelection,
+  $hasUpdateTag,
   $isElementNode,
   $isLineBreakNode,
   $isRangeSelection,
   $isTextNode,
   TextNode,
 } from "lexical";
+import { mergeRegister } from "@lexical/utils";
 import { $getSelectionStyleValueForProperty } from "@lexical/selection";
 import {
   ACCENT_FILL,
@@ -19,6 +23,7 @@ import {
   cloneTextStyle,
   cloneTextStyleId,
   createMentionText,
+  EDITOR_CARET_TEXT,
   getReferenceDisplayText,
   getReferenceResourceId,
   getPlainTextFromContent,
@@ -26,6 +31,7 @@ import {
   normalizeDialogueText,
   normalizeMentionLabel,
 } from "../internal/ui/sceneEditorLexical/contentModel.js";
+import { isAndroidKeyboard } from "./lexicalKeyboard.js";
 
 const TEXT_STYLE_ID_PROPERTY = "--rvn-text-style-id";
 export const FURIGANA_TEXT_PROPERTY = "--rvn-furigana-text";
@@ -228,6 +234,9 @@ export const removeFuriganaFromNode = (node) => {
   ]);
 };
 
+const $startsWithCaretText = (node) =>
+  $isTextNode(node) && node.getTextContent().startsWith(EDITOR_CARET_TEXT);
+
 export class MentionNode extends TextNode {
   static getType() {
     return "rvn-mention";
@@ -318,6 +327,25 @@ export class MentionNode extends TextNode {
     dom.setAttribute("draggable", "false");
     dom.setAttribute("aria-label", this.__referenceLabel);
     dom.spellcheck = false;
+    this.endWordForAndroidKeyboard(dom);
+  }
+
+  // An Android keyboard reads the label as text. It took letters right behind the
+  // variable for the end of the label's last word, and wrote that word into the
+  // line, or tried to change it here and lost the caret. So one invisible
+  // character always ends the word: here, or at the start of the text behind.
+  // Lexical only uses the first child, the label.
+  endWordForAndroidKeyboard(dom) {
+    if (!isAndroidKeyboard()) {
+      return;
+    }
+
+    if (dom.childNodes.length === 1) {
+      dom.append(document.createTextNode(""));
+    }
+    dom.lastChild.data = $startsWithCaretText(this.getNextSibling())
+      ? ""
+      : EDITOR_CARET_TEXT;
   }
 
   exportDOM() {
@@ -364,6 +392,94 @@ export const $createMentionNode = ({ id, resourceId, label } = {}) => {
 export const $isMentionNode = (node) => {
   return node instanceof MentionNode;
 };
+
+const CARET_BEHIND_REFERENCE_TAG = "caret-behind-reference";
+
+// The text behind the caret, if a variable is right in front of it.
+const $getTextAtCaretBehindReference = () => {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+    return undefined;
+  }
+
+  const { type, offset } = selection.anchor;
+  const node = selection.anchor.getNode();
+  let nextNode;
+  if (type === "element") {
+    nextNode = node.getChildAtIndex(offset);
+  } else if ($isMentionNode(node)) {
+    // Lexical takes a caret behind a variable for one at the end of it.
+    nextNode =
+      offset === node.getTextContentSize() ? node.getNextSibling() : undefined;
+  } else if (offset === 0) {
+    nextNode = node;
+  }
+  return $isTextNode(nextNode) &&
+    !$isMentionNode(nextNode) &&
+    $isMentionNode(nextNode.getPreviousSibling())
+    ? nextNode
+    : undefined;
+};
+
+const $keepCaretTextBehindReference = (textNode) => {
+  const previousNode = textNode.getPreviousSibling();
+  if (!isAndroidKeyboard() || !$isMentionNode(previousNode)) {
+    return;
+  }
+
+  // Pasted text loses its invisible characters. The caret gets one after that.
+  if (
+    !$hasUpdateTag("paste") &&
+    textNode.is($getTextAtCaretBehindReference())
+  ) {
+    if (!$startsWithCaretText(textNode)) {
+      textNode.setTextContent(EDITOR_CARET_TEXT + textNode.getTextContent());
+    }
+    textNode.select(1, 1);
+  }
+
+  // Lexical starts a new Undo step for each change of a second node.
+  const ownText = $getEditor().getElementByKey(previousNode.getKey())?.lastChild
+    .data;
+  if ((ownText === "") !== $startsWithCaretText(textNode)) {
+    previousNode.markDirty();
+  }
+};
+
+// Keeps an invisible character in front of a caret that is right behind a
+// variable. A keyboard can delete it as a space, and afterwards the browser puts
+// the caret at the end of the text in front of it. Without the character that is
+// inside the variable, where nothing can be typed, and Android closes the
+// keyboard. The variable then leaves out its own, so the keyboard sees no change.
+export const registerAndroidCaretBehindReference = (editor) =>
+  mergeRegister(
+    editor.registerNodeTransform(TextNode, $keepCaretTextBehindReference),
+    // A tap moves the caret without a change of the text.
+    editor.registerUpdateListener(({ editorState, tags }) => {
+      const rootElement = editor.getRootElement();
+      if (
+        tags.has(CARET_BEHIND_REFERENCE_TAG) ||
+        !isAndroidKeyboard() ||
+        editor.isComposing() ||
+        !rootElement ||
+        rootElement.getRootNode().activeElement !== rootElement
+      ) {
+        return;
+      }
+
+      const textNode = editorState.read($getTextAtCaretBehindReference);
+      if (textNode) {
+        editor.update(
+          () => {
+            // One try is enough. Another one could go on forever.
+            $addUpdateTag(CARET_BEHIND_REFERENCE_TAG);
+            textNode.markDirty();
+          },
+          { tag: "history-merge" },
+        );
+      }
+    }),
+  );
 
 export const collectContentItemsFromNode = (node, items) => {
   if ($isMentionNode(node)) {

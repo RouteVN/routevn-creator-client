@@ -93,6 +93,7 @@ import {
   unpatchDocumentActiveElement,
   unpatchDocumentGetSelection,
   unpatchWindowGetSelection,
+  registerAndroidCaretBehindReference,
 } from "./lexicalRichTextShared.js";
 import {
   applySelectionToLineNode,
@@ -111,6 +112,7 @@ import {
   isIOSKeyboard,
   isTouchInputMode,
 } from "./lexicalKeyboard.js";
+import { createSpaceDeleteGuard } from "./lexicalSpaceDelete.js";
 import {
   $moveCaretOutOfReference,
   $removeInvisibleCharacters,
@@ -1513,6 +1515,12 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     this.refs.mentionMenu.h = "240";
     this.refs.mentionMenu.render?.();
     this.syncMentionMenuPopover();
+    this.spaceDeleteGuard = createSpaceDeleteGuard({
+      editorElement: this.refs.editor,
+      save: () => this.saveBeforeSpaceDelete(),
+      restore: (saved) => this.restoreBeforeSpaceDelete(saved),
+      settle: () => this.syncFromEditorState(this.editor.getEditorState()),
+    });
     this.editor.setRootElement(this.refs.editor);
 
     this.unregister = mergeRegister(
@@ -1522,6 +1530,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
         this.syncFromEditorState(editorState);
       }),
       this.editor.registerNodeTransform(MentionNode, $moveCaretOutOfReference),
+      registerAndroidCaretBehindReference(this.editor),
       this.editor.registerCommand(
         UNDO_COMMAND,
         () => true,
@@ -1722,6 +1731,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.spaceDeleteGuard?.remove();
     if (this.renderFrame) {
       cancelAnimationFrame(this.renderFrame);
       this.renderFrame = 0;
@@ -1885,6 +1895,8 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return;
     }
 
+    // `nextLines` still has a text that was deleted just now.
+    this.spaceDeleteGuard?.takeBack();
     this.loadLines(nextLines, {
       emitChange: false,
       restoreSelection: this.getCurrentSelectionSnapshot(),
@@ -6214,6 +6226,42 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     );
   }
 
+  saveBeforeSpaceDelete() {
+    const nativeSelection = this.getNativeLineSelectionContext();
+    return {
+      editorState: this.editor.getEditorState(),
+      lineKeyById: new Map(this.lineKeyById),
+      selectedLineId: this.state.selectedLineId,
+      caret: {
+        lineId: nativeSelection?.lineId,
+        cursorPosition: nativeSelection?.start,
+      },
+    };
+  }
+
+  restoreBeforeSpaceDelete({
+    editorState,
+    lineKeyById,
+    selectedLineId,
+    caret,
+  }) {
+    this.invalidatePendingFocusRestore();
+    this.pendingFocusTarget = undefined;
+    this.pendingChangeReason = "text";
+    this.lineKeyById = lineKeyById;
+    // These are the lines from before the delete, with changes that the page
+    // has set since then.
+    this.lineMetaByKey = new Map(
+      this.state.lines.map((line) => [
+        lineKeyById.get(line.id),
+        createLineMeta(line),
+      ]),
+    );
+    this.state.selectedLineId = selectedLineId;
+    this.editor.setEditorState(editorState);
+    this.restoreLineSelection(caret);
+  }
+
   // A composition input cannot be cancelled. The browser inserts its text at
   // the selection, so give it a place in the editor that is not a scene line.
   // The input event removes it before the keyboard's next edit.
@@ -7231,6 +7279,11 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   getLinesSnapshot() {
+    // Without a delete that the next input can take back.
+    if (this.spaceDeleteGuard?.isPending()) {
+      return this.lines;
+    }
+
     return cloneSceneEditorLines(this.readEditorSnapshot().lines);
   }
 
@@ -7266,6 +7319,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       return;
     }
 
+    this.spaceDeleteGuard?.takeBack();
     const lines = this.readEditorSnapshot().lines;
     if (!hasReferenceContent(lines)) {
       return;
@@ -7297,6 +7351,7 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   loadLines(lines, { emitChange = false, restoreSelection } = {}) {
+    this.spaceDeleteGuard?.drop();
     const nextLines = cloneSceneEditorLines(lines);
     this.isApplyingExternalLines = emitChange !== true;
     // Loading a scene must not open the software keyboard. Keep the logical
@@ -9260,6 +9315,12 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
   }
 
   syncFromEditorState(editorState) {
+    // Report a delete that the next input can take back only when it stays. The
+    // page would save it and keep an Undo step for it.
+    if (this.spaceDeleteGuard?.isPending()) {
+      return;
+    }
+
     const traceId = createSceneEditorTimingTraceId("lexical-update");
     const updateStartedAt = getSceneEditorTimingNow();
     const snapshotStartedAt = getSceneEditorTimingNow();
