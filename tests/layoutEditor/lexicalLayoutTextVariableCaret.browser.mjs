@@ -442,6 +442,31 @@ const CASES = [
     ["caret 5", "type /", "Escape", "type ab"],
     "LOAD /abGAME",
   ],
+  // The menu has the focus, so the text doesn't get this Backspace.
+  [
+    "Backspace in the variable menu",
+    "LOAD GAME",
+    ["caret 5", "type /", "Backspace", "type ab"],
+    "LOAD abGAME",
+  ],
+  [
+    "Backspace in the variable menu, behind a variable",
+    "LOAD\n{name}",
+    ["type /", "Backspace", "type ab"],
+    "LOAD\n{name}ab",
+  ],
+  [
+    "Backspace after moving in the variable menu",
+    "LOAD\n{name} now",
+    [`caret ${AFTER_NAME + 1}`, "type /", "ArrowDown", "Backspace", "type ab"],
+    "LOAD\n{name} abnow",
+  ],
+  [
+    "undo a Backspace in the variable menu",
+    "LOAD GAME",
+    ["caret 5", "type /", "Backspace", "ControlOrMeta+z", "type a"],
+    "LOAD /aGAME",
+  ],
   // The clipboard steps use made-up events and leave the real clipboard alone.
   [
     "paste behind it",
@@ -670,8 +695,13 @@ const runStep = async (page, step, label) => {
       await page.keyboard.press(key);
       await waitForEditor(page, 10);
     }
-    // The menu takes the focus a moment after it opens.
-    await page.waitForTimeout(argument === "/" ? 300 : 0);
+    if (argument === "/") {
+      // The menu takes the focus a moment after it opens.
+      await page.waitForFunction(() => {
+        const { mentionMenu } = window.owner.refs;
+        return mentionMenu.shadowRoot.activeElement?.id.startsWith("option");
+      });
+    }
   } else if (verb === "caret") {
     await placeCaret(page, Number(argument));
   } else if (step === "click name") {

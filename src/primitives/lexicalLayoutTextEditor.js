@@ -551,6 +551,7 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.handleMentionMenuItemClick =
       this.handleMentionMenuItemClick.bind(this);
     this.handleMentionMenuClose = this.handleMentionMenuClose.bind(this);
+    this.handleMentionMenuKeyDown = this.handleMentionMenuKeyDown.bind(this);
   }
 
   connectedCallback() {
@@ -737,6 +738,10 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
       "close",
       this.handleMentionMenuClose,
     );
+    this.refs.mentionMenu.addEventListener(
+      "keydown",
+      this.handleMentionMenuKeyDown,
+    );
 
     this.loadContent(this.state.content);
     requestAnimationFrame(() => {
@@ -797,6 +802,10 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     this.refs.mentionMenu?.removeEventListener(
       "close",
       this.handleMentionMenuClose,
+    );
+    this.refs.mentionMenu?.removeEventListener(
+      "keydown",
+      this.handleMentionMenuKeyDown,
     );
 
     this.unregister?.();
@@ -2880,5 +2889,30 @@ export class LexicalLayoutTextEditorElement extends HTMLElement {
     if (isOpen && source === "dom") {
       this.restoreNativeCaretAtContentOffset(endOffset);
     }
+  }
+
+  // The open menu has the focus, so the text doesn't get this key. Backspace
+  // closes the menu and deletes the character before the caret, first the "/".
+  handleMentionMenuKeyDown(event) {
+    const { isOpen, source, nodeKey, endOffset } = this.state.mentionMenu;
+    if (event.key !== "Backspace" || !isOpen) {
+      return;
+    }
+
+    event.preventDefault();
+    this.handleMentionMenuClose();
+    this.usePageText();
+    this.editor.update(
+      () => {
+        const start = endOffset - 1;
+        if (source === "dom") {
+          applySelectionToLineNode($getRoot(), { start, end: endOffset });
+        } else {
+          $getNodeByKey(nodeKey)?.select(start, endOffset);
+        }
+        $removeSelectedText();
+      },
+      { discrete: true },
+    );
   }
 }
