@@ -371,12 +371,11 @@ export const setLineDialogueContent = (line, content) => {
   return nextLine;
 };
 
-// Sets the text the editor shows for a line. The editor shows an empty text for
-// a line that has none, and that is no change: the line is left without one, so
-// it is not saved with the lines the user changed.
-export const setEditedLineDialogueContent = (line, content) => {
-  const hasNoText =
-    line.actions?.dialogue?.content === undefined &&
-    areContentsEqual(content, []);
-  return hasNoText ? line : setLineDialogueContent(line, content);
-};
+// Sets the text the editor shows for a line. The editor writes some texts in
+// another way than they were saved, such as an empty text for a line that has
+// none. That is no change: the line keeps what it has, so it is not saved with
+// the lines the user changed.
+export const setEditedLineDialogueContent = (line, content) =>
+  areContentsEqual(line.actions?.dialogue?.content, content)
+    ? line
+    : setLineDialogueContent(line, content);

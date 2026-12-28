@@ -36,7 +36,10 @@ import {
   resolveEventBindings,
 } from "../../project/layout.js";
 import { normalizeLineActions } from "../../project/engineActions.js";
-import { constructAudioEffectResources } from "../../project/projection.js";
+import {
+  constructAudioEffectResources,
+  fillMissingDialogueContent,
+} from "../../project/projection.js";
 import {
   getRouteEngineSectionIds,
   sanitizeProjectDataForRouteEngine,
@@ -1525,6 +1528,7 @@ const createProjectDataWithTemporaryPresentationState = (
     ...toPlainObject(selectedLine.actions),
     ...normalizeLineActions(temporaryPresentationState),
   };
+  fillMissingDialogueContent(selectedSection.lines);
   Object.assign(nextProjectData.resources.textStyles, textStyles);
 
   return nextProjectData;

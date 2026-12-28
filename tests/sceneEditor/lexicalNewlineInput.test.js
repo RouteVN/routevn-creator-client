@@ -46,9 +46,13 @@ beforeEach(async () => {
   const { LexicalSceneDocumentEditorElement } = await import(
     "../../src/primitives/lexicalSceneDocumentEditor.js"
   );
+  const { MentionNode } = await import(
+    "../../src/primitives/lexicalRichTextShared.js"
+  );
   element = Object.create(LexicalSceneDocumentEditorElement.prototype);
   editor = createEditor({
     namespace: "newline-input-test",
+    nodes: [MentionNode],
     theme: { paragraph: "editor-paragraph" },
     onError: (error) => {
       throw error;
@@ -594,6 +598,28 @@ describe("scene editor newline input", () => {
       mode: "adv",
       content: [{ text: "typed" }],
     });
+  });
+
+  it.each([
+    ["in more parts", [{ text: "al" }, { text: "pha" }, { text: "" }]],
+    ["with its keys in another order", [{ textStyleId: "loud", text: "Hi" }]],
+    [
+      "with the name of a variable",
+      [{ text: "Hi " }, { reference: { resourceId: "v1", label: "Name" } }],
+    ],
+  ])("keeps the text of an untouched line saved %s", (_name, content) => {
+    const actions = { dialogue: { content } };
+    element.loadLines([{ id: "saved", actions }], { emitChange: false });
+
+    expect(JSON.stringify(element.getLinesSnapshot()[0].actions)).toBe(
+      JSON.stringify(actions),
+    );
+
+    element.state.lines = element.getLinesSnapshot();
+    element.mergeExternalLineMetadata([{ id: "saved", actions }]);
+    expect(JSON.stringify(element.state.lines[0].actions)).toBe(
+      JSON.stringify(actions),
+    );
   });
 
   it("splits after a soft newline at its logical content offset", () => {

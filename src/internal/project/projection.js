@@ -1545,6 +1545,30 @@ const constructStory = (scenes) => {
   return transformedScenes;
 };
 
+// Route Engine keeps the text of the line before when a dialogue brings none.
+// A line without a text shows none, so the engine copy gets an empty one. On an
+// NVL page no text adds no row, so a dialogue there is left as it is.
+export const fillMissingDialogueContent = (lines) => {
+  let mode;
+
+  lines.forEach((line) => {
+    const dialogue = line?.actions?.dialogue;
+    if (!isObjectRecord(dialogue)) {
+      return;
+    }
+
+    if (dialogue.clear === true) {
+      mode = undefined;
+      return;
+    }
+
+    mode = dialogue.mode ?? mode;
+    if (mode !== "nvl" && dialogue.content === undefined) {
+      dialogue.content = [{ text: "" }];
+    }
+  });
+};
+
 const alignDialogueModesWithLayouts = (story, layouts = {}) => {
   const scenes = isObjectRecord(story?.scenes) ? story.scenes : {};
 
@@ -1563,6 +1587,7 @@ const alignDialogueModesWithLayouts = (story, layouts = {}) => {
           dialogue.mode = "nvl";
         }
       });
+      fillMissingDialogueContent(lines);
     });
   });
 };

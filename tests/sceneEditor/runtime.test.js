@@ -2105,6 +2105,35 @@ describe("renderSceneEditorState", () => {
     );
   });
 
+  it("previews a dialogue box on a line without a text as an empty box", async () => {
+    const projectData = createProjectData();
+    projectData.story.scenes["scene-1"].sections["section-1"].lines[1].actions =
+      {};
+    const graphicsService = createGraphicsService();
+
+    await renderSceneEditorState({
+      projectService: { getEnsuredProjectId: () => "project-one" },
+      graphicsService,
+      store: {
+        selectSceneId: () => "scene-1",
+        selectSelectedSectionId: () => "section-1",
+        selectSelectedLineId: () => "line-2",
+        selectProjectData: () => projectData,
+        selectTemporaryPresentationStateForEngine: () => ({
+          presentationState: {
+            dialogue: { mode: "adv", ui: { resourceId: "adv" } },
+          },
+        }),
+        selectIsMuted: () => false,
+        setPresentationState: vi.fn(),
+      },
+    });
+
+    expect(
+      graphicsService.engineSelectPresentationState().dialogue.content,
+    ).toEqual([{ text: "" }]);
+  });
+
   it("paints the main preview canvas after the background transform editor closes", async () => {
     const projectData = createProjectData();
     projectData.resources.images["bg-school"] = {
