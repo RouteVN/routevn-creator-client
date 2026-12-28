@@ -96,9 +96,11 @@ export async function waitForEditor(page, time) {
 
 // Makes Chromium treat the next deleteSurroundingText like Android's browser.
 // That one gives the delete input no target range and selects the text instead.
+// It also sends `input` when the page made the edit itself.
 // Afterwards it puts the caret at `offset`, also when the page made the edit
 // itself, and takes the end of the text in front of that place. From version 147
 // (`isNewWebView`), it takes the offset where the page has put the caret.
+// With `isPageBusy`, the next input comes before the page's timers.
 //
 // `next` is what comes right after that: the keyboard's `{ text }` or key,
 // `{ set }` with properties that the page gives the editor, `{ undoneLines }`, or
@@ -107,10 +109,10 @@ export async function waitForEditor(page, time) {
 // Android then closes the keyboard.
 export async function expectAndroidDelete(
   page,
-  { offset, next, isNewWebView = false },
+  { offset, next, isNewWebView = false, isPageBusy = false },
 ) {
   await page.evaluate(
-    ({ offset, next, isNewWebView }) => {
+    ({ offset, next, isNewWebView, isPageBusy }) => {
       const { editor } = window.owner.refs;
       const { getTargetRanges } = InputEvent.prototype;
       const getSelection = () => editor.getRootNode().getSelection();
@@ -223,19 +225,33 @@ export async function expectAndroidDelete(
             childList: true,
             subtree: true,
           });
-          setTimeout(() => {
+          setTimeout(async () => {
+            editor.dispatchEvent(
+              new InputEvent("input", {
+                inputType: "deleteContentBackward",
+                bubbles: true,
+                composed: true,
+              }),
+            );
+            // All of the page's answers to that come before the caret.
+            for (let step = 0; step < 10; step += 1) {
+              await Promise.resolve();
+            }
             const { anchorNode, anchorOffset } = getSelection();
             window.isCaretLost = isLost(anchorNode, anchorOffset);
             placeCaret();
+            const sendAll = () => [next ?? []].flat().forEach(sendNext);
+            if (isPageBusy) {
+              sendAll();
+              return;
+            }
             // The page is drawn once before the keyboard goes on.
-            requestAnimationFrame(() =>
-              setTimeout(() => [next ?? []].flat().forEach(sendNext), 0),
-            );
+            requestAnimationFrame(() => setTimeout(sendAll, 0));
           }, 0);
         },
         { capture: true, once: true },
       );
     },
-    { offset, next, isNewWebView },
+    { offset, next, isNewWebView, isPageBusy },
   );
 }

@@ -418,17 +418,17 @@ async function openEditor(
       await this.sendInput("deleteContentBackward");
     },
     // deleteSurroundingText. `next` is what the keyboard sends right after it.
-    async deleteSurroundingText(length = 1, next, isNewWebView) {
+    async deleteSurroundingText(length = 1, next, webView) {
       const { line, offset } = await this.readKeyboardOffset();
       const end = (await this.lineOffset(line)) + offset;
-      await this.expectDelete(end - length, next, isNewWebView);
+      await this.expectDelete(end - length, next, webView);
       await this.compose("", {
         replacementStart: end - length,
         replacementEnd: end,
       });
     },
-    async expectDelete(offset, next, isNewWebView) {
-      await expectAndroidDelete(page, { offset, next, isNewWebView });
+    async expectDelete(offset, next, webView) {
+      await expectAndroidDelete(page, { offset, next, ...webView });
     },
     // SwiftKey's Return at the end of the text. It takes the invisible character
     // in front of the caret for a space and deletes it before it sends the key.
@@ -2316,7 +2316,7 @@ const SCENARIOS = [
         lineIndex: 0,
         cursorPosition: "Hi playerName".length,
         async run(editor) {
-          await editor.deleteSurroundingText(1, next, isNewWebView);
+          await editor.deleteSurroundingText(1, next, { isNewWebView });
           await waitForEditor(editor.page, 110);
           await editor.commitText("x");
           const start = text ? `Hi playerName${text}x` : "Hi x";
@@ -2327,12 +2327,81 @@ const SCENARIOS = [
         },
       }));
   }),
+  // The caret has no text beside the variable then.
+  ...[
+    { name: "in front of a variable", before: [] },
+    { name: "between two variables", before: [VARIABLE] },
+  ].flatMap(({ name, before }) =>
+    [false, true].map((isNewWebView) => ({
+      name: `keyboard deletes the only letter ${name}${isNewWebView ? ", new WebView" : ""}`,
+      agentName: "Android WebView",
+      lines: ["One", [...before, { text: "a" }, VARIABLE]],
+      lineIndex: 1,
+      cursorPosition: before.length * "playerName".length + 1,
+      async run(editor) {
+        await editor.deleteSurroundingText(1, undefined, { isNewWebView });
+        await waitForEditor(editor.page, 110);
+        const isCaretLost = await editor.page.evaluate(
+          () => window.isCaretLost,
+        );
+        assert.equal(isCaretLost, false);
+        await editor.commitText("x");
+        const start = before.length > 0 ? "playerNamex" : "x";
+        return {
+          lines: ["One", `${start}playerName`],
+          caret: { line: 1, offset: start.length },
+        };
+      },
+    })),
+  ),
+  {
+    name: "keyboard deletes a variable and types while the page is busy",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "Hi " }, VARIABLE, { text: " " }, VARIABLE]],
+    lineIndex: 1,
+    cursorPosition: "Hi playerName".length,
+    async run(editor) {
+      await editor.deleteSurroundingText(
+        1,
+        { text: "x" },
+        { isPageBusy: true },
+      );
+      await waitForEditor(editor.page, 110);
+      return {
+        lines: ["One", "Hi x playerName"],
+        caret: { line: 1, offset: 4 },
+      };
+    },
+  },
+  {
+    name: "keyboard deletes the only letter, then the editor loses the focus at once",
+    agentName: "Android WebView",
+    lines: ["One", [{ text: "a" }, VARIABLE]],
+    lineIndex: 1,
+    cursorPosition: 1,
+    async run(editor) {
+      await editor.deleteSurroundingText(1, "blur", { isPageBusy: true });
+      await waitForEditor(editor.page, 110);
+      const isFocused = await editor.page.evaluate(() => {
+        const { editor } = window.owner.refs;
+        return editor.getRootNode().activeElement === editor;
+      });
+      assert.equal(isFocused, false);
+      await editor.tapLine(0);
+      await editor.commitText("x");
+      return {
+        lines: ["Onex", "playerName"],
+        caret: { line: 0, offset: 4 },
+      };
+    },
+  },
   // Another editor of the project adds a line, or changes this one, before the
   // Return that takes the delete back.
   ...[
     { name: "a new line", isNew: true },
+    { name: "a new line at once", isNew: true, isPageBusy: true },
     { name: "a change of the line's actions", isNew: false },
-  ].map(({ name, isNew }) => ({
+  ].map(({ name, isNew, isPageBusy }) => ({
     name: `Return deletes an invisible character, then ${name} arrives`,
     agentName: "Android WebView",
     lines: ["One", [{ text: "Hi " }, VARIABLE]],
@@ -2350,10 +2419,11 @@ const SCENARIOS = [
             ...lines,
           ]
         : [first, { ...second, actions: { ...second.actions, background } }];
-      await editor.deleteSurroundingText(1, [
-        { set: { lines: nextLines } },
-        { key: "Enter", keyCode: 13 },
-      ]);
+      await editor.deleteSurroundingText(
+        1,
+        [{ set: { lines: nextLines } }, { key: "Enter", keyCode: 13 }],
+        { isPageBusy },
+      );
       await waitForEditor(editor.page, 110);
       await editor.commitText("Two");
       const { snapshot, reports } = await editor.page.evaluate(() => ({

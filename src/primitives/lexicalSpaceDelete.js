@@ -19,50 +19,67 @@ const isCaretTextRange = (range) =>
   range.startContainer.data.slice(range.startOffset, range.endOffset) ===
     EDITOR_CARET_TEXT;
 
-// After a delete, Android's WebView before version 147 puts the caret back at the
-// offset of the deleted character, also when the page deleted a whole variable.
-// When that is in another variable, the keyboard closes at once. So variables are
-// editable until the browser has done that, and then the caret goes to its place.
-const keepCaretAfterDelete = (editorElement, event) => {
-  let references = [];
+// After a delete, Android's WebView puts the caret at the offset of the deleted
+// character. Beside a variable without a text there, that is in the variable's
+// name. Before version 147, it does so also when the page deleted a whole
+// variable, and the offset can be in the next one. The keyboard closes at once
+// then. So variables are editable until the browser has done that, and then the
+// caret goes to its place: `finish` does it before the next input.
+const keepCaretAfterDelete = (editorElement, event, isCaretTextDeleted) => {
+  const references = new Set();
+  let caret;
   let timerId;
-  const stop = () => {
+  const cancel = () => {
     observer.disconnect();
     clearTimeout(timerId);
+    caret = undefined;
     for (const reference of references) {
       reference.contentEditable = "false";
     }
-    references = [];
+    references.clear();
   };
-  // Runs when the page has deleted, before the browser goes on.
+  const finish = () => {
+    const keptCaret = caret;
+    cancel();
+    const range = getSelectionRange(editorElement);
+    if (
+      keptCaret &&
+      (range?.startContainer !== keptCaret.startContainer ||
+        range.startOffset !== keptCaret.startOffset)
+    ) {
+      setSelectionFromRange(editorElement, keptCaret);
+    }
+  };
+  // Runs when the page has deleted, before the browser goes on. The page can
+  // update a variable once more until then.
   const observer = new MutationObserver(() => {
-    observer.disconnect();
-    const caret = getSelectionRange(editorElement);
-    if (!event.defaultPrevented || !caret) {
-      return;
-    }
-
-    references = editorElement.querySelectorAll('[contenteditable="false"]');
-    for (const reference of references) {
-      reference.contentEditable = "inherit";
-    }
-    timerId = setTimeout(() => {
-      stop();
+    if (!caret) {
       const range = getSelectionRange(editorElement);
-      if (
-        range?.startContainer !== caret.startContainer ||
-        range.startOffset !== caret.startOffset
-      ) {
-        setSelectionFromRange(editorElement, caret);
+      const isOffsetInText =
+        !isCaretTextDeleted &&
+        range?.startContainer.nodeType === Node.TEXT_NODE;
+      if (!event.defaultPrevented || !range || isOffsetInText) {
+        observer.disconnect();
+        return;
       }
-    }, 0);
+
+      caret = range;
+      timerId = setTimeout(finish, 0);
+    }
+    for (const reference of editorElement.querySelectorAll(
+      '[contenteditable="false"]',
+    )) {
+      reference.contentEditable = "inherit";
+      references.add(reference);
+    }
   });
   observer.observe(editorElement, {
+    attributeFilter: ["contenteditable"],
     characterData: true,
     childList: true,
     subtree: true,
   });
-  return stop;
+  return { cancel, finish };
 };
 
 // SwiftKey takes the invisible character in front of the caret for a space. It
@@ -80,11 +97,12 @@ export const createSpaceDeleteGuard = ({
   settle,
 }) => {
   let pending;
+  let keptCaret;
 
   const drop = () => {
     clearTimeout(pending?.timerId);
-    pending?.stopKeepingCaret();
     pending = undefined;
+    keptCaret?.cancel();
   };
 
   const end = ({ isTakenBack = false } = {}) => {
@@ -102,6 +120,8 @@ export const createSpaceDeleteGuard = ({
   };
 
   const handleKeyDown = (event) => {
+    // Android sends a key before each input.
+    keptCaret?.finish();
     // The input that follows such a key tells what the keyboard does.
     if (!isImeProcessKeyboardEvent(event)) {
       end({ isTakenBack: event.key === "Enter" });
@@ -130,16 +150,20 @@ export const createSpaceDeleteGuard = ({
     // Android's WebView gives no target range. It selects the text instead.
     const range =
       event.getTargetRanges()[0] ?? getSelectionRange(editorElement);
-    if (isCaretTextRange(range)) {
+    const isCaretTextDeleted = isCaretTextRange(range);
+    keptCaret = keepCaretAfterDelete(editorElement, event, isCaretTextDeleted);
+    if (isCaretTextDeleted) {
       pending = {
         saved: save(),
         timerId: setTimeout(end, NEXT_INPUT_MAX_DELAY_MS),
-        stopKeepingCaret: keepCaretAfterDelete(editorElement, event),
       };
     }
   };
 
-  const handleBlur = () => end();
+  const handleBlur = () => {
+    keptCaret?.cancel();
+    end();
+  };
 
   window.addEventListener("keydown", handleKeyDown, true);
   window.addEventListener("beforeinput", handleBeforeInput, true);
