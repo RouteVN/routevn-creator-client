@@ -140,6 +140,7 @@ const createPage = async ({
   const windowListeners = {};
   const windowMetricsListeners = new Set();
   let beforeNavigation;
+  let hasUnsavedChanges;
   const repositoryState = createRepositoryState(item);
   const formValues = { addColorForm: {}, addFontForm: {} };
   const deps = {
@@ -171,8 +172,9 @@ const createPage = async ({
       showAlert: vi.fn(),
       showToast: vi.fn(),
       reportError: vi.fn(),
-      registerBeforeNavigation: (handler) => {
+      registerBeforeNavigation: (handler, options) => {
         beforeNavigation = handler;
+        hasUnsavedChanges = options.hasUnsavedChanges;
         return () => {};
       },
     },
@@ -272,6 +274,7 @@ const createPage = async ({
     pickFont,
     slider,
     beforeNavigation: () => beforeNavigation(),
+    hasUnsavedChanges: () => Boolean(hasUnsavedChanges()),
     resizeWindow: async (metrics) => {
       windowMetricsListeners.forEach((listener) => listener(metrics));
       await flush();
@@ -620,6 +623,28 @@ describe("text style editor", () => {
 
     page.press("z", { metaKey: true, shiftKey: true });
     expect(page.values().fontSize).toBe(32);
+  });
+
+  it("has unsaved changes from an edit until its save has finished", async () => {
+    const page = await createPage();
+    expect(page.hasUnsavedChanges()).toBe(false);
+    let finishSave;
+    page.deps.projectService.updateTextStyle.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSave = () => resolve({ valid: true });
+      }),
+    );
+
+    await page.changeField("fontSize", 32);
+    expect(page.hasUnsavedChanges()).toBe(true);
+    const saving = page.beforeNavigation({ reason: "background" });
+    await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"));
+    await wait(0);
+    expect(page.hasUnsavedChanges()).toBe(true);
+
+    finishSave();
+    await saving;
+    expect(page.hasUnsavedChanges()).toBe(false);
   });
 
   it("saves waiting edits at once when it leaves", async () => {
@@ -1072,8 +1097,10 @@ describe("text style editor", () => {
 
     handlePreviewTextInput(page.deps, { _event: { detail: { value: " " } } });
     expect(page.view().previewText).toBe("Text Style One");
+    expect(page.hasUnsavedChanges()).toBe(true);
 
     await handleBackClick(page.deps);
+    expect(page.hasUnsavedChanges()).toBe(false);
     expect(page.savedData()).toEqual([
       { textStyleId: "text-style-1", data: { previewText: " " } },
     ]);

@@ -391,6 +391,10 @@ export const handleBeforeMount = (deps) => {
         });
       }
     },
+    {
+      hasUnsavedChanges: () =>
+        store.selectHasUnsavedValues() || store.selectUnsavedPreviewSettings(),
+    },
   );
 
   return async () => {

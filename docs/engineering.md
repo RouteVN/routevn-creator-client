@@ -615,6 +615,12 @@ batch, registers for its own duration instead, so leaving the project waits
 for it, within a time limit and with a progress message, while moving between
 pages of the same project does not.
 
+Pass `{ hasUnsavedChanges }` with the handler. It answers at once whether there
+is still something to save, and stays true until that save has finished.
+`appService.hasUnsavedChanges()` asks every registered page and batch, which the
+web app does before a reload or a closed tab (see "The app saves the open page"
+below).
+
 When the preparations for a move to another page take more than 0.3 seconds,
 `appService.prepareNavigation` shows a "Saving your changes…" progress dialog
 (`appPage.savingChangesTitle` and `savingChangesMessage`) and closes it when
@@ -797,7 +803,8 @@ Handler-facing facade for:
 - navigation
 - awaited pre-navigation preparation
 - saving the open page before the app goes to the background or quits
-  (`saveBeforeSuspend`)
+  (`saveBeforeSuspend`), and whether it has anything unsaved
+  (`hasUnsavedChanges`)
 - dialogs and toasts
 - dropdowns
 - user config
@@ -2298,7 +2305,18 @@ backup check: it saves unsaved lines and rewrites nothing when there are none.
 Because the app may not get another autosave, it also waits for saves already
 queued, such as a line action still being written, and writes lines typed
 meanwhile at once, up to three passes. Other editors save their open values
-once through their before-navigation hooks. This is best effort: the iOS shell
+once through their before-navigation hooks.
+
+In the web app, `src/deps/clients/web/pageLeave.js` saves the open page with the
+`background` reason when its tab is hidden, which is all a phone's browser
+allows before it drops a tab. A page that reloads, closes, or opens another
+address gets no time to save, so while `appService.hasUnsavedChanges()` is true
+the browser asks before leaving. Choosing to stay saves at once. Browsers show
+their own words, and ask only after the user has used the page. With the web
+watch server running, `node tests/sceneEditor/leaveWhileTyping.browser.mjs`
+checks this (`SCENE_EDITOR_TEST_ORIGIN` sets another address).
+
+On phones and the desktop, saving is best effort: the iOS shell
 does not request background time for the save, and the macOS Quit menu item
 and Command-Q end the app without a close request.
 

@@ -280,6 +280,11 @@ export const handleBeforeMount = (deps) => {
         throw new Error("Failed to save text style before navigation.");
       }
     },
+    {
+      hasUnsavedChanges: () =>
+        store.selectHasUnsavedValues() ||
+        Object.keys(store.selectUnsavedPreviewSettings()).length > 0,
+    },
   );
 
   return async () => {

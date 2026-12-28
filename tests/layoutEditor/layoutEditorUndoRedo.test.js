@@ -131,13 +131,17 @@ const createPage = async ({
   const subject = new Subject();
   subject.dispatch = (action, payload) => subject.next({ action, payload });
   let keydown;
+  let hasUnsavedChanges;
   const deps = {
     projectService,
     store,
     subject,
     appService: {
       ...retainedEditHistoryService,
-      registerBeforeNavigation: () => () => {},
+      registerBeforeNavigation: (_handler, options) => {
+        hasUnsavedChanges = options.hasUnsavedChanges;
+        return () => {};
+      },
       getPayload: () => ({ l: "layout-1" }),
       showAlert: vi.fn(),
       showToast: vi.fn(),
@@ -202,6 +206,7 @@ const createPage = async ({
     press,
     drag,
     view,
+    hasUnsavedChanges: () => hasUnsavedChanges(),
     cleanup: async () => (await cleanup)?.(),
   };
 };
@@ -289,8 +294,10 @@ describe("layout editor undo and redo", () => {
     // Shown before the save runs.
     expect(page.shown("a")).toMatchObject({ name: "A" });
     expect(page.saved("a")).toBeUndefined();
+    expect(page.hasUnsavedChanges()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(page.saved("a")).toMatchObject({ name: "A" });
+    expect(page.hasUnsavedChanges()).toBe(false);
     expect(page.projectService.createLayoutElement).toHaveBeenLastCalledWith(
       expect.objectContaining({
         layoutId: "layout-1",

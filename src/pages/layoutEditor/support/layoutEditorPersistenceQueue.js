@@ -18,6 +18,10 @@ export const enqueueLayoutEditorPersistence = async ({ owner, task } = {}) => {
   }
 };
 
+// Whether a save is running or waiting for its turn.
+export const isLayoutEditorPersistenceBusy = ({ owner }) =>
+  queueByOwner.has(owner);
+
 export const waitForLayoutEditorPersistenceIdle = async ({ owner } = {}) => {
   if (!owner) {
     return;

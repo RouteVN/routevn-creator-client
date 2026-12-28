@@ -122,6 +122,10 @@ export const handleBeforeMount = (deps) => {
         throw new Error("Failed to save audio effect before navigation.");
       }
     },
+    {
+      hasUnsavedChanges: () =>
+        store.selectDirty() || store.selectUnsavedPreviewData(),
+    },
   );
 
   return async () => {

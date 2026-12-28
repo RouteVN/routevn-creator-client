@@ -164,6 +164,7 @@ const createPage = async ({
   const windowListeners = {};
   const windowMetricsListeners = new Set();
   let beforeNavigation;
+  let hasUnsavedChanges;
   const repositoryState = {
     project: { resolution: { width: 1920, height: 1080 } },
     images: imagesData,
@@ -218,8 +219,9 @@ const createPage = async ({
       showAlert: vi.fn(),
       showToast: vi.fn(),
       isInputFocused: vi.fn(() => false),
-      registerBeforeNavigation: (handler) => {
+      registerBeforeNavigation: (handler, options) => {
         beforeNavigation = handler;
+        hasUnsavedChanges = options.hasUnsavedChanges;
         return () => {};
       },
     },
@@ -288,6 +290,7 @@ const createPage = async ({
     drag,
     flush,
     beforeNavigation: (payload) => beforeNavigation(payload),
+    hasUnsavedChanges: () => Boolean(hasUnsavedChanges()),
     resizeWindow: async (metrics) => {
       windowMetricsListeners.forEach((listener) => listener(metrics));
       await flush();
@@ -628,6 +631,28 @@ describe("transform editor", () => {
     expect(
       page.deps.projectService.requestTransformThumbnails,
     ).not.toHaveBeenCalled();
+  });
+
+  it("has unsaved changes from an edit until its save has finished", async () => {
+    const page = await createPage();
+    expect(page.hasUnsavedChanges()).toBe(false);
+    let finishSave;
+    page.deps.projectService.updateTransform.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSave = () => resolve({ valid: true });
+      }),
+    );
+
+    await page.press("ArrowLeft");
+    expect(page.hasUnsavedChanges()).toBe(true);
+    const saving = page.beforeNavigation({ reason: "background" });
+    await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"));
+    await wait(0);
+    expect(page.hasUnsavedChanges()).toBe(true);
+
+    finishSave();
+    await saving;
+    expect(page.hasUnsavedChanges()).toBe(false);
   });
 
   it("saves waiting edits at once when it leaves, then asks for its thumbnail", async () => {

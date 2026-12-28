@@ -210,6 +210,11 @@ export const handleBeforeMount = (deps) => {
         throw new Error("Stayed on the spritesheet editor to keep changes.");
       }
     },
+    {
+      hasUnsavedChanges: () =>
+        !deps.store.selectShouldDiscardChanges() &&
+        deps.refs.framesEditor?.getDraft().hasChanges,
+    },
   );
 
   return () => {

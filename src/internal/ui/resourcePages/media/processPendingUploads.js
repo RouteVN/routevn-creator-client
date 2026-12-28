@@ -105,6 +105,7 @@ export const processPendingUploads = async (options) => {
       leaveWait ??= waitToLeave();
       return leaveWait;
     },
+    { hasUnsavedChanges: () => true },
   );
 
   try {

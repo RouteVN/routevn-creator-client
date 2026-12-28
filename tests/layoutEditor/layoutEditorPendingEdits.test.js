@@ -84,15 +84,20 @@ const createStore = (projectService) => {
 
 const createDeps = () => {
   const projectService = createProjectService();
+  let hasUnsavedChanges;
   const subject = new Subject();
   subject.dispatch = (action, payload) => subject.next({ action, payload });
   return {
     projectService,
+    hasUnsavedChanges: () => hasUnsavedChanges(),
     store: createStore(projectService),
     subject,
     appService: {
       ...createRetainedEditHistoryService(),
-      registerBeforeNavigation: () => () => {},
+      registerBeforeNavigation: (_handler, options) => {
+        hasUnsavedChanges = options.hasUnsavedChanges;
+        return () => {};
+      },
       getPayload: () => ({ l: "layout-one" }),
       showAlert: vi.fn(),
     },
@@ -139,6 +144,42 @@ describe("layout editor pending edits", () => {
     // The page shows both saved positions.
     expect(deps.store.selectItemDataById({ itemId: "item-1" })).toMatchObject({
       x: 300,
+    });
+
+    await (
+      await cleanup
+    )?.();
+  });
+
+  it("has unsaved changes until every edited element is saved", async () => {
+    const deps = createDeps();
+    const cleanup = handleBeforeMount(deps);
+    expect(deps.hasUnsavedChanges()).toBe(false);
+    const finishSaves = [];
+    const save =
+      deps.projectService.updateLayoutElement.getMockImplementation();
+    deps.projectService.updateLayoutElement.mockImplementation(
+      async (payload) => {
+        await new Promise((resolve) => finishSaves.push(resolve));
+        return save(payload);
+      },
+    );
+
+    // Element 1 is sent to save when element 2 moves, which waits.
+    drag(deps, "item-1", { x: 300 });
+    expect(deps.hasUnsavedChanges()).toBe(true);
+    drag(deps, "item-2", { y: 400 });
+    await vi.advanceTimersByTimeAsync(1000);
+    finishSaves.shift()();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.hasUnsavedChanges()).toBe(true);
+
+    finishSaves.shift()();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.hasUnsavedChanges()).toBe(false);
+    expect(getSavedItems(deps)).toMatchObject({
+      "item-1": { x: 300 },
+      "item-2": { y: 400 },
     });
 
     await (

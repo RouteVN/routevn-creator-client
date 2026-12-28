@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as storeModule from "../../src/pages/sceneEditorLexical/sceneEditorLexical.store.js";
 import {
+  handleBeforeMount,
   handleSystemActionsActionDelete,
   prepareSceneEditorNavigation,
 } from "../../src/pages/sceneEditorLexical/sceneEditorLexical.handlers.js";
@@ -108,6 +109,115 @@ const createPage = () => {
   };
   return { deps, store, projectService };
 };
+
+// The same page, mounted, with what it registers for leaving.
+const mountPage = () => {
+  const page = createPage();
+  const { deps, store, projectService } = page;
+  let beforeNavigation;
+  let hasUnsavedChanges;
+  Object.assign(projectService, { subscribeProjectState: () => () => {} });
+  const subject = new Subject();
+  Object.assign(deps, {
+    subject,
+    uiConfig: {},
+    browserEventsClient: { subscribeWindowEvent: () => () => {} },
+  });
+  Object.assign(deps.appService, {
+    getUserConfig: () => undefined,
+    registerBeforeNavigation: (handler, options) => {
+      beforeNavigation = handler;
+      hasUnsavedChanges = options.hasUnsavedChanges;
+      return () => {};
+    },
+  });
+  handleBeforeMount(deps);
+  return {
+    deps,
+    store,
+    projectService,
+    save: () => beforeNavigation({ reason: "background" }),
+    hasUnsavedChanges: () => hasUnsavedChanges(),
+    // Nothing is typed: the page and its editor hold the saved lines.
+    showSavedLines: () => {
+      deps.refs.sectionEditor0.getLines.mockReturnValue(
+        structuredClone(savedLines),
+      );
+      store.setDraftSection({
+        draftSection: {
+          ...store.selectDraftSection(),
+          lines: structuredClone(savedLines),
+          dirty: false,
+        },
+      });
+    },
+  };
+};
+
+describe("scene editor: what is unsaved when the browser asks", () => {
+  it("has unsaved changes until the typed lines are written", async () => {
+    const { projectService, save, hasUnsavedChanges } = mountPage();
+    let finishWrite;
+    projectService.syncSectionLinesSnapshot.mockImplementationOnce(
+      ({ lines }) =>
+        new Promise((resolve) => {
+          finishWrite = () => {
+            projectService.getRepositoryState().scenes.items[
+              "scene-1"
+            ].sections.items["section-1"].lines = {
+              items: Object.fromEntries(lines.map((item) => [item.id, item])),
+              tree: lines.map(({ id }) => ({ id })),
+            };
+            resolve({ valid: true });
+          };
+        }),
+    );
+    expect(hasUnsavedChanges()).toBe(true);
+
+    const saving = save();
+    await vi.waitFor(() => expect(finishWrite).toBeTypeOf("function"));
+    expect(hasUnsavedChanges()).toBe(true);
+
+    finishWrite();
+    await saving;
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
+  it("has none while the editor shows the saved lines, and some once the editor alone has more", () => {
+    const { deps, showSavedLines, hasUnsavedChanges } = mountPage();
+    showSavedLines();
+    expect(hasUnsavedChanges()).toBe(false);
+
+    deps.refs.sectionEditor0.getLines.mockReturnValue(
+      structuredClone(typedLines),
+    );
+    expect(hasUnsavedChanges()).toBe(true);
+  });
+
+  it("has unsaved changes while a line action is being written", async () => {
+    const { deps, store, projectService, showSavedLines, hasUnsavedChanges } =
+      mountPage();
+    showSavedLines();
+    store.setSelectedLineId({ selectedLineId: "a" });
+    let finishWrite;
+    projectService.updateLineActions = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve({ valid: true });
+        }),
+    );
+
+    const deleting = handleSystemActionsActionDelete(deps, {
+      _event: { detail: { actionType: "background" } },
+    });
+    expect(hasUnsavedChanges()).toBe(true);
+
+    await vi.waitFor(() => expect(finishWrite).toBeTypeOf("function"));
+    finishWrite();
+    await deleting;
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+});
 
 describe("scene editor: saving as the app goes to the background or quits", () => {
   it.each(["background", "quit"])(

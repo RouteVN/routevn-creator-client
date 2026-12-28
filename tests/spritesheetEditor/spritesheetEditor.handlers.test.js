@@ -65,6 +65,7 @@ const createDeps = ({
   leave = true,
 } = {}) => {
   let beforeNavigation;
+  let hasUnsavedChanges;
   const windowListeners = {};
   let currentDraft = { ...draft, hasChanges: false, content: savedContent };
   const framesEditor = {
@@ -99,8 +100,9 @@ const createDeps = ({
       showToast: vi.fn(),
       showDialog: vi.fn(async () => leave),
       getAppCopy: vi.fn(() => ({})),
-      registerBeforeNavigation: vi.fn((handler) => {
+      registerBeforeNavigation: vi.fn((handler, options) => {
         beforeNavigation = handler;
+        hasUnsavedChanges = options.hasUnsavedChanges;
         return vi.fn();
       }),
     },
@@ -118,6 +120,7 @@ const createDeps = ({
     },
     runBeforeNavigation: (navigationPayload) =>
       beforeNavigation(navigationPayload),
+    hasUnsavedChanges: () => Boolean(hasUnsavedChanges()),
     pressKey: (event) => windowListeners.keydown(event),
     // The draft the next edit makes.
     draft,
@@ -248,6 +251,37 @@ describe("spritesheet editor page", () => {
     deps.editFrames();
     await waitForAutosave();
     expect(deps.projectService.updateSpritesheet).toHaveBeenCalledTimes(1);
+  });
+
+  it("has unsaved changes from an edit until it is saved", async () => {
+    const deps = createDeps();
+    handleBeforeMount(deps);
+    await handleAfterMount(deps);
+    expect(deps.hasUnsavedChanges()).toBe(false);
+
+    deps.editFrames();
+    expect(deps.hasUnsavedChanges()).toBe(true);
+
+    await waitForAutosave();
+    expect(deps.hasUnsavedChanges()).toBe(false);
+  });
+
+  it("has no unsaved changes once the user chose to leave without them", async () => {
+    const deps = createDeps({
+      draft: { ...readyDraft, status: "invalid" },
+      leave: true,
+    });
+    handleBeforeMount(deps);
+    await handleAfterMount(deps);
+    deps.editFrames();
+    deps.projectService.buildSpritesheetFromFrames.mockRejectedValue(
+      new Error("cannot build"),
+    );
+    expect(deps.hasUnsavedChanges()).toBe(true);
+
+    await deps.runBeforeNavigation();
+
+    expect(deps.hasUnsavedChanges()).toBe(false);
   });
 
   it("saves several quick edits once", async () => {
