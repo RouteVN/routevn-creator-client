@@ -8,6 +8,7 @@ import {
 import {
   enqueueLatestSceneEditorPersistence,
   enqueueSceneEditorPersistence,
+  isSceneEditorPersistenceBusy,
 } from "../sceneEditor/persistenceQueue.js";
 import { selectSceneEditorCopy } from "../sceneEditor/sceneEditorCopy.js";
 import { withErrorDetails } from "../../errorDetails.js";
@@ -687,9 +688,23 @@ export const createSceneEditorDraftPersistence = ({
       task: async () => {},
     });
 
+  // Whether the editor shows something the project does not have yet, or a
+  // save is still running.
+  const hasUnsavedSceneEditorChanges = (deps) => {
+    const { projectService, store } = deps;
+    syncDraftSectionFromLiveEditor(deps, {
+      sectionId: store.selectSelectedSectionId?.(),
+    });
+    return (
+      selectPendingSceneEditorDraftSections(store).length > 0 ||
+      isSceneEditorPersistenceBusy({ owner: projectService })
+    );
+  };
+
   return {
     cancelSceneEditorDraftFlush,
     flushSceneEditorDrafts,
+    hasUnsavedSceneEditorChanges,
     waitForSceneEditorPersistence,
     getDraftSaveDelayMs: (store, options = {}) =>
       getSceneEditorDraftSaveDelayMs(store, {

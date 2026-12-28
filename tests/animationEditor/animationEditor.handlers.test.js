@@ -3787,11 +3787,13 @@ describe("animationEditor.handlers", () => {
       })),
     };
     let beforeNavigation;
+    let hasUnsavedChanges;
     handleBeforeMount({
       appService: {
         ...createRetainedEditHistoryService(),
-        registerBeforeNavigation: vi.fn((handler) => {
+        registerBeforeNavigation: vi.fn((handler, options) => {
           beforeNavigation = handler;
+          hasUnsavedChanges = options.hasUnsavedChanges;
           return vi.fn();
         }),
       },
@@ -3805,9 +3807,12 @@ describe("animationEditor.handlers", () => {
     });
 
     // A picked background, waiting to save.
+    expect(hasUnsavedChanges()).toBe(false);
     preview = { background: { imageId: "image-bg" }, target: {} };
     version = 2;
+    expect(hasUnsavedChanges()).toBe(true);
     await beforeNavigation();
+    expect(hasUnsavedChanges()).toBe(false);
     expect(projectService.updateAnimation.mock.calls).toEqual([
       [
         {

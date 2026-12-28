@@ -19,6 +19,10 @@ export const enqueueSceneEditorPersistence = async ({ owner, task } = {}) => {
   }
 };
 
+// Whether a save is running or waiting for its turn.
+export const isSceneEditorPersistenceBusy = ({ owner }) =>
+  queueByOwner.has(owner);
+
 const getLatestTaskState = (owner, key) => {
   let ownerState = latestTaskStateByOwner.get(owner);
   if (!ownerState) {

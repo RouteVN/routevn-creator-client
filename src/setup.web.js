@@ -10,6 +10,7 @@ import { createDb } from "./deps/clients/web/db.js";
 import { createWebFilePicker } from "./deps/clients/web/filePicker.js";
 import { installVtBridge } from "./deps/clients/web/vtBridge.js";
 import { resetWebAppStateForVisualTests } from "./deps/clients/web/vtAppStateReset.js";
+import { setupSaveBeforeLeaving } from "./deps/clients/web/pageLeave.js";
 import { setupBackspaceNavigationGuard } from "./deps/clients/backspaceNavigation.js";
 import { createBrowserEventsClient } from "./deps/clients/browserEvents.js";
 import { createGlobalUIClient } from "./deps/clients/globalUI.js";
@@ -129,6 +130,7 @@ const appService = createAppService({
   errorTracker: errorReporter,
 });
 await appService.initUserConfig();
+setupSaveBeforeLeaving({ appService });
 
 const apiService = createApiService();
 

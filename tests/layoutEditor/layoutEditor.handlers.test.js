@@ -850,8 +850,10 @@ describe("layoutEditor preview autosave", () => {
     );
     deps.subject = subject;
     let beforeNavigation;
-    deps.appService.registerBeforeNavigation = vi.fn((callback) => {
+    let hasUnsavedChanges;
+    deps.appService.registerBeforeNavigation = vi.fn((callback, options) => {
       beforeNavigation = callback;
+      hasUnsavedChanges = options.hasUnsavedChanges;
       return vi.fn();
     });
     deps.browserEventsClient = {
@@ -864,6 +866,7 @@ describe("layoutEditor preview autosave", () => {
       deps,
       cleanup,
       leave: (navigation) => beforeNavigation(navigation),
+      hasUnsavedChanges: () => hasUnsavedChanges(),
     };
   };
   const changePreview = (deps, previewData, { edited = true } = {}) =>
@@ -924,7 +927,8 @@ describe("layoutEditor preview autosave", () => {
   });
 
   it("saves an edit undone while the save of the edit ran", async () => {
-    const { deps, leave } = mountEditor();
+    const { deps, leave, hasUnsavedChanges } = mountEditor();
+    expect(hasUnsavedChanges()).toBe(false);
     let finishSave;
     deps.projectService.updateLayoutItem.mockImplementationOnce(
       () =>
@@ -934,6 +938,7 @@ describe("layoutEditor preview autosave", () => {
     );
 
     changePreview(deps, { backgroundImageId: "image-two" });
+    expect(hasUnsavedChanges()).toBe(true);
     const saving = leave({});
     await vi.waitFor(() =>
       expect(deps.projectService.updateLayoutItem).toHaveBeenCalledOnce(),
@@ -942,7 +947,9 @@ describe("layoutEditor preview autosave", () => {
     changePreview(deps, { backgroundImageId: "image-preview" });
     finishSave();
     await saving;
+    expect(hasUnsavedChanges()).toBe(true);
     await leave({});
+    expect(hasUnsavedChanges()).toBe(false);
 
     expect(
       deps.projectService.updateLayoutItem.mock.calls.map(

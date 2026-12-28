@@ -81,6 +81,7 @@ const createPage = async ({
       },
     },
   };
+  let hasUnsavedChanges;
   const deps = {
     store,
     render: vi.fn(),
@@ -92,7 +93,10 @@ const createPage = async ({
     graphicsService: { destroy: vi.fn(async () => {}) },
     appService: {
       ...retainedEditHistoryService,
-      registerBeforeNavigation: () => () => {},
+      registerBeforeNavigation: (_handler, options) => {
+        hasUnsavedChanges = options.hasUnsavedChanges;
+        return () => {};
+      },
       getPayload: () => ({ aef: "effect-1" }),
       navigate: vi.fn(),
       showAlert: vi.fn(),
@@ -127,6 +131,7 @@ const createPage = async ({
     view,
     typeValue,
     savedEffects,
+    hasUnsavedChanges: () => Boolean(hasUnsavedChanges()),
     cleanup,
   };
 };
@@ -541,6 +546,24 @@ describe("audio effects editor undo and redo", () => {
     });
     expect(page.keyframes()[0].value).toBe(60);
   });
+  it("has unsaved changes from an edit until its save has finished", async () => {
+    const page = await createPage();
+    page.store.setSelectedKeyframe({
+      side: "update",
+      property: "volume",
+      index: 0,
+    });
+    expect(page.hasUnsavedChanges()).toBe(false);
+
+    page.typeValue(60);
+    expect(page.hasUnsavedChanges()).toBe(true);
+
+    const saving = handleBackClick(page.deps);
+    expect(page.hasUnsavedChanges()).toBe(true);
+    await saving;
+    expect(page.hasUnsavedChanges()).toBe(false);
+  });
+
   it("saves a picked preview sound when it leaves, outside the undo history", async () => {
     const page = await createPage();
     page.store.setSoundsData({
@@ -558,8 +581,10 @@ describe("audio effects editor undo and redo", () => {
     });
     handleConfirmSoundSelection(page.deps);
     expect(page.view().undoDisabled).toBe(true);
+    expect(page.hasUnsavedChanges()).toBe(true);
 
     await handleBackClick(page.deps);
+    expect(page.hasUnsavedChanges()).toBe(false);
     expect(
       page.deps.projectService.updateAudioEffect.mock.calls.map(
         ([{ data }]) => data,

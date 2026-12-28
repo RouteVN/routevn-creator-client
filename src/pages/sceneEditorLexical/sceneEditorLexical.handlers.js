@@ -895,6 +895,7 @@ const revertFailedDraftSection = (deps, { draftSection }) => {
 const {
   cancelSceneEditorDraftFlush,
   flushSceneEditorDrafts,
+  hasUnsavedSceneEditorChanges,
   runAfterSceneEditorDraftSave,
   runSceneEditorPersistence,
   scheduleSceneEditorDraftFlush,
@@ -2176,6 +2177,7 @@ export const handleBeforeMount = (deps) => {
   });
   const unregisterBeforeNavigation = appService.registerBeforeNavigation(
     (payload) => prepareSceneEditorNavigation(deps, payload),
+    { hasUnsavedChanges: () => hasUnsavedSceneEditorChanges(deps) },
   );
 
   const cleanupRuntimeSubscriptions = mountSceneEditorSubscriptions(deps);

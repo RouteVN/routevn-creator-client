@@ -1302,6 +1302,10 @@ export const handleBeforeMount = (deps) => {
         });
       }
     },
+    {
+      hasUnsavedChanges: () =>
+        store.selectAutosavePersistedVersion() < store.selectAutosaveVersion(),
+    },
   );
 
   return async () => {

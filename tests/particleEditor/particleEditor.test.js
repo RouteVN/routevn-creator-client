@@ -106,6 +106,7 @@ const createPage = async ({
   const windowListeners = {};
   const windowMetricsListeners = new Set();
   let beforeNavigation;
+  let hasUnsavedChanges;
   const repositoryState = {
     project: { resolution: { width: 1920, height: 1080 } },
     images: imagesData,
@@ -148,8 +149,9 @@ const createPage = async ({
       navigate: vi.fn(),
       showAlert: vi.fn(),
       showToast: vi.fn(),
-      registerBeforeNavigation: (handler) => {
+      registerBeforeNavigation: (handler, options) => {
         beforeNavigation = handler;
+        hasUnsavedChanges = options.hasUnsavedChanges;
         return () => {};
       },
     },
@@ -220,6 +222,7 @@ const createPage = async ({
     changeField,
     pickImage,
     beforeNavigation: (payload) => beforeNavigation(payload),
+    hasUnsavedChanges: () => Boolean(hasUnsavedChanges()),
     resizeWindow: async (metrics) => {
       windowMetricsListeners.forEach((listener) => listener(metrics));
       await flush();
@@ -425,6 +428,28 @@ describe("particle editor", () => {
     ).not.toHaveBeenCalled();
   });
 
+  it("has unsaved changes from an edit until its save has finished", async () => {
+    const page = await createPage();
+    expect(page.hasUnsavedChanges()).toBe(false);
+    let finishSave;
+    page.deps.projectService.updateParticle.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSave = () => resolve({ valid: true });
+      }),
+    );
+
+    await page.changeField("emissionRate", 30);
+    expect(page.hasUnsavedChanges()).toBe(true);
+    const saving = page.beforeNavigation({ reason: "background" });
+    await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"));
+    await wait(0);
+    expect(page.hasUnsavedChanges()).toBe(true);
+
+    finishSave();
+    await saving;
+    expect(page.hasUnsavedChanges()).toBe(false);
+  });
+
   it("saves waiting edits at once when it leaves", async () => {
     const page = await createPage();
     await page.changeField("emissionRate", 30);
@@ -554,7 +579,9 @@ describe("particle editor", () => {
     expect(
       page.findElement(page.lastRender().elements, "particle-preview-bg"),
     ).toMatchObject({ type: "sprite", src: "file-2" });
+    expect(page.hasUnsavedChanges()).toBe(true);
     await wait(AUTOSAVE_WAIT_MS);
+    expect(page.hasUnsavedChanges()).toBe(false);
 
     expect(page.savedData().map(({ data }) => data)).toEqual([
       expect.objectContaining({ width: 640 }),

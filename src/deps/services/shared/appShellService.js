@@ -112,7 +112,8 @@ export const createAppShellService = ({
   };
   let appCopyProvider = () => ({});
   let appLocaleUsageProvider = () => ({});
-  const beforeNavigationHandlers = new Set();
+  // Each handler with its check for unsaved changes, if it has one.
+  const beforeNavigationHandlers = new Map();
 
   const getAppCopy = () => {
     try {
@@ -157,7 +158,7 @@ export const createAppShellService = ({
           }, SHOW_SAVING_NOTICE_AFTER_MS);
 
     try {
-      for (const handler of beforeNavigationHandlers) {
+      for (const handler of beforeNavigationHandlers.keys()) {
         await handler(payload);
       }
     } finally {
@@ -204,14 +205,22 @@ export const createAppShellService = ({
 
     getDeviceLanguages,
 
-    registerBeforeNavigation(handler) {
-      beforeNavigationHandlers.add(handler);
+    // `hasUnsavedChanges` says, at once, whether the handler still has
+    // something to save.
+    registerBeforeNavigation(handler, { hasUnsavedChanges } = {}) {
+      beforeNavigationHandlers.set(handler, hasUnsavedChanges);
       return () => {
         beforeNavigationHandlers.delete(handler);
       };
     },
 
     prepareNavigation,
+
+    hasUnsavedChanges() {
+      return [...beforeNavigationHandlers.values()].some((check) =>
+        Boolean(check?.()),
+      );
+    },
 
     navigate,
 

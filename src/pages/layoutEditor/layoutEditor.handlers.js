@@ -22,6 +22,7 @@ import {
 } from "./support/layoutEditorPersistence.js";
 import {
   enqueueLayoutEditorPersistence,
+  isLayoutEditorPersistenceBusy,
   waitForLayoutEditorPersistenceIdle,
 } from "./support/layoutEditorPersistenceQueue.js";
 import {
@@ -288,6 +289,11 @@ const flushQueuedLayoutEditorUpdates = async (deps) => {
   const previewResult = await saveLayoutEditorPreview(deps);
   return { ok: allSaved && previewResult.ok };
 };
+
+const hasUnsavedLayoutEditorChanges = ({ projectService, store }) =>
+  Boolean(
+    store.selectPendingPersistPayload() ?? store.selectUnsavedPreviewData(),
+  ) || isLayoutEditorPersistenceBusy({ owner: projectService });
 
 // A layout and a control are edited here, each with its own undo history.
 const getLayoutEditorHistoryOwner = ({ layoutId, resourceType }) =>
@@ -630,6 +636,7 @@ export const handleBeforeMount = (deps) => {
         });
       }
     },
+    { hasUnsavedChanges: () => hasUnsavedLayoutEditorChanges(deps) },
   );
   return async () => {
     // Kept for coming back to this layout, before the save below can let the

@@ -105,6 +105,27 @@ describe("processPendingUploads", () => {
     );
   });
 
+  it("counts as unsaved changes until every file is stored", async () => {
+    const deps = createDeps();
+    let finishStoring;
+    const uploads = processPendingUploads({
+      deps,
+      files: [{ name: "first.png" }],
+      parentId: "folder-1",
+      pendingIdPrefix: "pending-image",
+      processFile: () =>
+        new Promise((resolve) => {
+          finishStoring = () => resolve(true);
+        }),
+    });
+    expect(deps.appService.hasUnsavedChanges()).toBe(true);
+
+    await vi.waitFor(() => expect(finishStoring).toBeTypeOf("function"));
+    finishStoring();
+    await uploads;
+    expect(deps.appService.hasUnsavedChanges()).toBe(false);
+  });
+
   it("stops waiting for uploads that never finish", async () => {
     vi.useFakeTimers();
     try {

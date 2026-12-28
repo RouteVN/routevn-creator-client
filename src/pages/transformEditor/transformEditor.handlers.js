@@ -402,6 +402,10 @@ export const handleBeforeMount = (deps) => {
         });
       }
     },
+    {
+      hasUnsavedChanges: () =>
+        Object.keys(store.selectUnsavedChanges()).length > 0,
+    },
   );
 
   return async () => {
