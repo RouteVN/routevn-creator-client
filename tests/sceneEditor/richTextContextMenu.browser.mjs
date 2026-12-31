@@ -42,10 +42,68 @@ const innerShadow = wrapper.attachShadow({mode:'open'});
 window.owner = document.createElement('rvn-lexical-scene-document-editor');
 innerShadow.append(window.owner);
 window.owner.textStyles = [{id:'style-1', name:'Style One'}, {id:'style-2', name:'Style Two'}];
+window.owner.mentionTargets = [{id:'variable-1', label:'Hero'}, {id:'variable-2', label:'Rival'}];
 window.owner.addEventListener('furigana-dialog-request', event => {
   window.furiganaRequest = event.detail;
 });
 </script>`;
+
+  const openPage = async (browser) => {
+    const page = await browser.newPage({
+      viewport: { width: 1000, height: 700 },
+    });
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("http://fixture.test/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      let contentType = "text/html";
+      if (path.endsWith(".js")) contentType = "text/javascript";
+      if (path.endsWith(".css")) contentType = "text/css";
+      return route.fulfill({
+        contentType,
+        body: assets.get(path) ?? html,
+      });
+    });
+    await page.goto("http://fixture.test/");
+    await page.waitForFunction(() => window.owner?.editor);
+    return { page, errors };
+  };
+  // The line above the edited one shows a caret that jumps to the start.
+  const loadContent = async (page, content) => {
+    await page.evaluate((content) => {
+      const toLine = (id, content) => ({
+        id,
+        actions: { dialogue: { content } },
+      });
+      window.owner.lines = [
+        toLine("line-0", [{ text: "First line" }]),
+        toLine("line-1", content),
+      ];
+      window.owner.enterTextMode({ lineId: "line-1", cursorPosition: 1 });
+    }, content);
+    await page.waitForTimeout(100);
+  };
+  const readContent = (page) =>
+    page.evaluate(() =>
+      window.owner.lines.map((line) => line.actions.dialogue.content),
+    );
+  const assertContent = async (page, content) => {
+    assert.deepEqual(await readContent(page), [
+      [{ text: "First line" }],
+      content,
+    ]);
+  };
+  const assertSelection = async (page, start, end) => {
+    // The caret can also move a moment after the editor gets the focus back.
+    await page.waitForTimeout(100);
+    assert.deepEqual(
+      await page.evaluate(() => window.owner.getNativeLineSelectionContext()),
+      { lineId: "line-1", start, end },
+    );
+  };
+  const clickMenu = (page, label) =>
+    page.getByText(label, { exact: true }).click();
 
   for (const [engineName, engine] of Object.entries({ webkit, chromium })) {
     const browser = await engine.launch({ headless: true });
@@ -54,24 +112,7 @@ window.owner.addEventListener('furigana-dialog-request', event => {
         for (const selectRange of [false, true]) {
           // Plain text needs an explicit range to open the rich-text menu.
           if (formatting === "plain" && !selectRange) continue;
-          const page = await browser.newPage({
-            viewport: { width: 1000, height: 700 },
-          });
-          page.setDefaultTimeout(5000);
-          const errors = [];
-          page.on("pageerror", (error) => errors.push(error.message));
-          await page.route("http://fixture.test/**", (route) => {
-            const path = new URL(route.request().url()).pathname;
-            let contentType = "text/html";
-            if (path.endsWith(".js")) contentType = "text/javascript";
-            if (path.endsWith(".css")) contentType = "text/css";
-            return route.fulfill({
-              contentType,
-              body: assets.get(path) ?? html,
-            });
-          });
-          await page.goto("http://fixture.test/");
-          await page.waitForFunction(() => window.owner?.editor);
+          const { page, errors } = await openPage(browser);
           const hasStyle = formatting === "style" || formatting === "both";
           const hasFurigana =
             formatting === "furigana" || formatting === "both";
@@ -85,13 +126,11 @@ window.owner.addEventListener('furigana-dialog-request', event => {
             segment,
             { text: " after", textStyleId: "style-3" },
           ];
-          await page.evaluate((content) => {
-            window.owner.lines = [
-              { id: "line-1", actions: { dialogue: { content } } },
-            ];
-            window.owner.enterTextMode({ lineId: "line-1", cursorPosition: 1 });
-          }, content);
-          await page.waitForTimeout(100);
+          const plainContent = [{ text: "Before Styledword" }, content[2]];
+          await loadContent(
+            page,
+            formatting === "plain" ? plainContent : content,
+          );
 
           const openMenu = async () => {
             const points = await page.evaluate(() => {
@@ -124,10 +163,6 @@ window.owner.addEventListener('furigana-dialog-request', event => {
               button: "right",
             });
           };
-          const readContent = () =>
-            page.evaluate(() => window.owner.lines[0].actions.dialogue.content);
-          const clickMenu = (label) =>
-            page.getByText(label, { exact: true }).click();
 
           await openMenu();
           const expectedLabels = [
@@ -152,15 +187,17 @@ window.owner.addEventListener('furigana-dialog-request', event => {
               .waitFor({ state: "visible" });
           }
 
-          if (hasStyle) {
-            await clickMenu("Edit text style");
-            await clickMenu("Style Two");
-            segment.textStyleId = "style-2";
-            assert.deepEqual(await readContent(), content);
-            await openMenu();
-          }
+          await clickMenu(
+            page,
+            hasStyle ? "Edit text style" : "Add text style",
+          );
+          await clickMenu(page, "Style Two");
+          segment.textStyleId = "style-2";
+          await assertContent(page, content);
+          await assertSelection(page, 7, 17);
+          await openMenu();
           if (hasFurigana) {
-            await clickMenu("Edit ruby text");
+            await clickMenu(page, "Edit ruby text");
             assert.deepEqual(
               await page.evaluate(() => window.furiganaRequest.furigana),
               segment.furigana,
@@ -171,18 +208,22 @@ window.owner.addEventListener('furigana-dialog-request', event => {
               (furigana) => window.owner.applyFuriganaToSelection(furigana),
               segment.furigana,
             );
-            assert.deepEqual(await readContent(), content);
+            await assertContent(page, content);
             await openMenu();
-            await clickMenu("Remove ruby text");
+            await clickMenu(page, "Remove ruby text");
             delete segment.furigana;
-            if (hasStyle) await openMenu();
+            await assertContent(page, content);
+            await assertSelection(page, 7, 17);
+            await openMenu();
           }
-          if (hasStyle) {
-            await clickMenu("Remove text style");
-            delete segment.textStyleId;
-          }
-          assert.deepEqual(await readContent(), [
-            { text: "Before Styledword" },
+          await clickMenu(page, "Remove text style");
+          await assertContent(page, plainContent);
+          await assertSelection(page, 7, 17);
+          await page.keyboard.press("ArrowRight");
+          await page.keyboard.type("!");
+          await page.waitForTimeout(100);
+          await assertContent(page, [
+            { text: "Before Styledword!" },
             content[2],
           ]);
           assert.deepEqual(errors, []);
@@ -191,6 +232,40 @@ window.owner.addEventListener('furigana-dialog-request', event => {
           );
           await page.close();
         }
+      }
+
+      // The caret stays behind a changed variable, and where a removed one was.
+      for (const [label, variable, caret] of [
+        ["Change variable", "variable-2", 12],
+        ["Remove variable", undefined, 7],
+      ]) {
+        const { page, errors } = await openPage(browser);
+        await loadContent(page, [
+          { text: "Before " },
+          { reference: { resourceId: "variable-1" } },
+          { text: " after" },
+        ]);
+        await page
+          .getByText("Hero", { exact: true })
+          .click({ button: "right" });
+        await clickMenu(page, label);
+        if (variable) await clickMenu(page, "Rival");
+        await assertSelection(page, caret, caret);
+        await page.keyboard.type("!");
+        await page.waitForTimeout(100);
+        await assertContent(
+          page,
+          variable
+            ? [
+                { text: "Before " },
+                { reference: { resourceId: variable } },
+                { text: "! after" },
+              ]
+            : [{ text: "Before ! after" }],
+        );
+        assert.deepEqual(errors, []);
+        console.log(`${engineName}: ${label} passed`);
+        await page.close();
       }
     } finally {
       await browser.close();
