@@ -29,6 +29,7 @@ const checks = [
   [process.execPath, ["tests/sceneEditor/backspaceNavigation.browser.mjs"]],
   [process.execPath, ["tests/sceneEditor/lexicalReplaceLines.browser.mjs"]],
   [process.execPath, ["tests/sceneEditor/lexicalFormatInput.browser.mjs"]],
+  [process.execPath, ["tests/sceneEditor/richTextContextMenu.browser.mjs"]],
   [process.execPath, ["tests/layoutEditor/lexicalLayoutTextFormatInput.browser.mjs"]],
   [process.execPath, ["tests/layoutEditor/lexicalLayoutTextVariableCaret.browser.mjs"]],
   [process.execPath, ["tests/layoutEditor/lexicalLayoutTextIme.browser.mjs"]],

@@ -6878,16 +6878,14 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
     if (item.referenceResourceId) {
       const nodeKey = this.referenceMenuTarget?.nodeKey;
       this.replaceReferenceNode(nodeKey, item.referenceResourceId);
-      this.hideSelectionPopover();
-      this.focus({ preventScroll: true });
+      this.returnToTextFromSelectionMenu();
       return;
     }
 
     if (action === "remove-reference") {
       const nodeKey = this.referenceMenuTarget?.nodeKey;
       this.removeReferenceNode(nodeKey);
-      this.hideSelectionPopover();
-      this.focus({ preventScroll: true });
+      this.returnToTextFromSelectionMenu();
       return;
     }
 
@@ -6913,8 +6911,36 @@ export class LexicalSceneDocumentEditorElement extends HTMLElement {
       this.removeFuriganaFromSelection();
     }
 
+    this.returnToTextFromSelectionMenu();
+  }
+
+  // WebKit drops the text selection while the menu is open, and puts the caret
+  // at the start of the first line when the editor gets the focus back. Select
+  // what the menu's action left selected.
+  returnToTextFromSelectionMenu() {
+    const context = this.getLineSelectionContext();
     this.hideSelectionPopover();
     this.focus({ preventScroll: true });
+    if (!context) {
+      return;
+    }
+
+    const { lineId, selection } = context;
+    const nativeSelection = this.getNativeLineSelectionContext();
+    if (
+      nativeSelection?.lineId === lineId &&
+      nativeSelection.start === selection.start &&
+      nativeSelection.end === selection.end
+    ) {
+      return;
+    }
+
+    this.selectLineTextRange({
+      lineId,
+      lineElement: this.getLineElement(lineId),
+      start: selection.start,
+      end: selection.end,
+    });
   }
 
   handleSelectionMenuClose() {
