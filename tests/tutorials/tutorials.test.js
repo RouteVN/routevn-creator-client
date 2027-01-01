@@ -81,6 +81,8 @@ describe("tutorials page", () => {
       "YJGxVcbbq8Q",
       "Mt-E-3YR-W8",
       "4jl43TW5-0w",
+      "hIrLmx98EfM",
+      "t8bC-Yt8Yj0",
     ];
     const page = createPage({ uiConfig: { id: "touch", inputMode: "touch" } });
     const mobileGroup = page
@@ -108,6 +110,12 @@ describe("tutorials page", () => {
       "How to Change Image Size and Position using Transforms on Mobile",
     );
     expect(html).toContain("How to Create Particle Effects on Mobile");
+    expect(html).toContain(
+      "How to Animate Images Using Spritesheets on Mobile",
+    );
+    expect(html).toContain(
+      "How to Add a Click-to-Continue Indicator on Mobile",
+    );
   });
 
   it("shows folders and video cards with YouTube thumbnails", () => {
