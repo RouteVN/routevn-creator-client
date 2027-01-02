@@ -98,7 +98,7 @@ const settingsItems = [
   },
   {
     id: "news",
-    name: "News",
+    name: "Blog",
     path: "/project/news",
   },
   {

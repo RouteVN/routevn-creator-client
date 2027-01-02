@@ -1,6 +1,6 @@
 ---
 title: News Mobile
-description: RouteVN News in the touch layout on a phone - the card on Projects, the list as rows, the tag filter under the header, a post with its links, going back, and closing the card.
+description: RouteVN Blog in the touch layout on a phone - the card on Projects, the list as rows, the tag filter under the header, a post with its links, going back, and closing the card.
 url: /projects?vt-news=1&vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:

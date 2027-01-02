@@ -50,7 +50,7 @@ Current keys:
   - independent of accounts, projects and hardware; sent with update checks,
     asset store pack views and downloads, and clicks of a creator's links
 - `newsFeedCache`
-  - the last loaded [RouteVN News](../news.md): `{feed, source, refreshedAt}`
+  - the last loaded [RouteVN Blog](../news.md): `{feed, source, refreshedAt}`
   - `source` is the platform, version and language it was made for
   - a cache: losing it only means loading the news again
 - `newsPostCache`

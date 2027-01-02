@@ -1,6 +1,6 @@
 ---
 title: News In Settings
-description: RouteVN News as a page of Settings on the wide layout - the list beside the Settings menu, the tag filter, and a post.
+description: RouteVN Blog as a page of Settings on the wide layout - the list beside the Settings menu, the tag filter, and a post.
 url: /projects?vt-news=1
 skipInitialScreenshot: true
 viewport:

@@ -1,6 +1,6 @@
 ---
 title: News
-description: RouteVN News on the wide layout - the card on Projects, the list from the bell, the tag filter, a post with its links, going back, and closing the card.
+description: RouteVN Blog on the wide layout - the card on Projects, the list from the bell, the tag filter, a post with its links, going back, and closing the card.
 url: /projects?vt-news=1
 skipInitialScreenshot: true
 viewport:

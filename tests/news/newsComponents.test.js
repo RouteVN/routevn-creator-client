@@ -171,7 +171,7 @@ describe("the news list", () => {
     server.error = new TypeError("Failed to fetch");
     const list = await openBrowser();
     expect(list.$("#listScroll").textContent).toContain(
-      "Could not load the news.",
+      "Could not load the blog.",
     );
 
     server.error = undefined;
@@ -183,7 +183,7 @@ describe("the news list", () => {
     await start({ feed: createFeed([]) });
     const list = await openBrowser();
 
-    expect(list.$("#listScroll").textContent).toContain("No news yet.");
+    expect(list.$("#listScroll").textContent).toContain("No posts yet.");
     expect(list.$("#listRetryButton")).toBeNull();
   });
 
@@ -318,7 +318,7 @@ describe("a post", () => {
     // Links that follow each other are one group of rows.
     expect(list.$$(".links")).toHaveLength(1);
     expect(list.$$(".linkDestination").map((site) => site.textContent)).toEqual(
-      ["RouteVN News", "routevn.com"],
+      ["RouteVN Blog", "routevn.com"],
     );
 
     await list.click(".link:nth-child(2)");

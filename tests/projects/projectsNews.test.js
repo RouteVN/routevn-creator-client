@@ -91,7 +91,7 @@ const menuItem = (value) => ({ _event: { detail: { item: { value } } } });
 describe("news on Projects", () => {
   it("opens on the list from the bell, and closes", async () => {
     const { cleanup, deps, html } = await openProjects();
-    expect(html()).toContain('aria-label="RouteVN News"');
+    expect(html()).toContain('aria-label="RouteVN Blog"');
     expect(html()).not.toContain("rvn-news-dialog");
 
     handleNewsButtonClick(deps);

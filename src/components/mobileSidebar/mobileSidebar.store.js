@@ -145,7 +145,7 @@ const settingsItems = [
   },
   {
     id: "news",
-    label: "News",
+    label: "Blog",
     path: "/project/news",
     icon: "bell",
   },

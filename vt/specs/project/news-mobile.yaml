@@ -1,6 +1,6 @@
 ---
 title: News In Settings Mobile
-description: RouteVN News as a page of Settings in the touch layout on a phone, in Arabic - its row in the Settings menu, the list, the tag filter, and a post, all from right to left.
+description: RouteVN Blog as a page of Settings in the touch layout on a phone, in Arabic - its row in the Settings menu, the list, the tag filter, and a post, all from right to left.
 url: /projects?vt-news=1&vt-input-mode=touch
 skipInitialScreenshot: true
 viewport:
