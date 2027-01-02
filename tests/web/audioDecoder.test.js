@@ -28,8 +28,8 @@ const createBuffer = (numberOfChannels, length, sampleRate) => {
 describe("audio decoder", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("uses native decoding when supported and preserves the source bytes", async () => {
-    const arrayBuffer = readTone("vorbis");
+  it("uses native Opus decoding when supported and preserves the source bytes", async () => {
+    const arrayBuffer = readTone("opus");
     const audioBuffer = { duration: 2 };
     const audioContext = {
       decodeAudioData: vi.fn(async (input) => {
@@ -46,8 +46,21 @@ describe("audio decoder", () => {
     expect(audioContext.createBuffer).not.toHaveBeenCalled();
   });
 
+  it("uses the exact Vorbis frame count even when native decoding succeeds with padding", async () => {
+    const arrayBuffer = readTone("vorbis");
+    const original = arrayBuffer.slice(0);
+    const audioContext = {
+      decodeAudioData: vi.fn(async () => createBuffer(2, 96576, 48000)),
+      createBuffer,
+    };
+    const buffer = await decodeAudioBuffer({ audioContext, arrayBuffer });
+    expect(buffer.length).toBe(96000);
+    expect(buffer.sampleRate).toBe(48000);
+    expect(arrayBuffer).toEqual(original);
+  });
+
   it.each(["vorbis", "opus"])(
-    "decodes real OGG %s after native rejection/detachment, without MIME metadata",
+    "decodes real OGG %s without MIME metadata",
     async (codec) => {
       const arrayBuffer = readTone(codec);
       const audioContext = {
@@ -67,6 +80,18 @@ describe("audio decoder", () => {
       expect(arrayBuffer.byteLength).toBeGreaterThan(0);
     },
   );
+
+  it("can still play Vorbis when the bundled decoder cannot allocate a buffer", async () => {
+    const arrayBuffer = readTone("vorbis");
+    const native = createBuffer(2, 96000, 48000);
+    const audioContext = {
+      createBuffer: () => {
+        throw new Error("Unsupported sample rate");
+      },
+      decodeAudioData: vi.fn(async () => native),
+    };
+    expect(await decodeAudioBuffer({ audioContext, arrayBuffer })).toBe(native);
+  });
 
   it("keeps the native error for unsupported or unrecognized data", async () => {
     const error = new Error("Invalid audio");
@@ -97,7 +122,7 @@ describe("audio decoder", () => {
   });
 
   it.each(["vorbis", "opus"])(
-    "uses the fallback for %s upload waveforms and the sound preview player",
+    "decodes %s for upload waveforms and the sound preview player",
     async (codec) => {
       const contexts = [];
       class AudioContext {

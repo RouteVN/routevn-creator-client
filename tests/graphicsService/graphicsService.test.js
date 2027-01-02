@@ -1682,13 +1682,14 @@ describe("graphicsService", () => {
         {
           id: "channel:bgm",
           type: "audio-channel",
+          playback: { commandId: 0, operation: "resume" },
           volume: 100,
           children: [
             {
               id: "bgm:default",
               type: "sound",
               src: "destination-bgm",
-              loop: true,
+              loop: false,
             },
           ],
         },
@@ -1705,7 +1706,12 @@ describe("graphicsService", () => {
     createRouteEngineMock.mockReturnValue({
       init: vi.fn(),
       selectRenderState,
-      selectPresentationState: vi.fn(() => undefined),
+      selectPresentationState: vi.fn(() => ({
+        bgm: {
+          loop: true,
+          sounds: [{ id: "default", resourceId: "destination-bgm" }],
+        },
+      })),
       selectPresentationChanges: vi.fn(() => undefined),
       selectSectionLineChanges: vi.fn(() => []),
       handleActions: vi.fn(),
@@ -1751,7 +1757,11 @@ describe("graphicsService", () => {
     await vi.waitFor(() => {
       expect(routeGraphicsInstance.render).toHaveBeenCalledTimes(1);
     });
-    expect(routeGraphicsInstance.render).toHaveBeenCalledWith(renderState);
+    const expected = structuredClone(renderState);
+    expected.audio[0].loop = false;
+    expected.audio[0].children[0].loop = true;
+    expect(routeGraphicsInstance.render).toHaveBeenCalledWith(expected);
+    expect(renderState.audio[0].children[0].loop).toBe(false);
     expect(selectRenderState).toHaveBeenCalledTimes(1);
   });
 

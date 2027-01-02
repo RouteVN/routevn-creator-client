@@ -551,11 +551,11 @@ Older iOS rejects OGG in `decodeAudioData`; native support arrived in
 [iOS 18.4](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/).
 Creator's upload waveform extraction and managed audio loaders use
 `src/deps/clients/audioDecoder.js`; `route-graphics`' own fallback does not cover
-these paths. Native decoding is attempted first on copied bytes because it may
-detach its input. On an OGG failure, the identification packet selects the
-published Vorbis/Opus decoder even if the picker supplied an unknown MIME type.
-Decoders are freed after use; invalid input still fails, and stored uploads keep
-their original bytes. Real codec fixtures live in `tests/fixtures/audio/`.
+these paths. Creator identifies OGG codecs from the first packet, even
+when the picker supplies an unknown MIME type. For Vorbis, the bundled decoder
+preserves the exact loop length by excluding trailing padding. Native decoding
+on a copy of the upload remains a fallback. Opus uses the native decoder first
+and the bundled decoder if native decoding fails. Real codec fixtures live in `tests/fixtures/audio/`.
 
 The iOS 16 file picker has no MIME type for `.ogg` and reports such files as
 `application/octet-stream`. Decoding is not the only consumer of that type: the

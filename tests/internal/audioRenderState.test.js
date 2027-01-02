@@ -58,6 +58,27 @@ describe("prepareRenderStateAudioChannelsForGraphics", () => {
     expect(renderState.audio[0].children[0].loop).toBe(true);
   });
 
+  it.each([
+    { startDelayMs: 150 },
+    { beginEffect: { id: "fade-in" } },
+    { endEffect: { id: "fade-out" } },
+    { startAt: 1 },
+    { endAt: 2 },
+    { playback: { operation: "pause" } },
+  ])("keeps timeline looping for a BGM sound with %j", (settings) => {
+    const sound = { id: "bgm:theme", type: "sound", loop: false, ...settings };
+    const channel = {
+      id: "channel:bgm",
+      type: "audio-channel",
+      children: [sound],
+    };
+    const result = prepareRenderStateAudioChannelsForGraphics({
+      renderState: { audio: [channel] },
+      presentationState: { bgm: { loop: true, sounds: [sound] } },
+    });
+    expect(result.audio).toEqual([{ ...channel, loop: true }]);
+  });
+
   it("leaves legacy audio channels unchanged", () => {
     const renderState = {
       audio: [
