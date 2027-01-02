@@ -10,14 +10,15 @@ vi.mock("../../src/deps/clients/web/spritesheetCanvas.js", () => ({
     crops.map((crop) => new Blob([crop.name])),
   ),
   readImageSizeFromUrl: vi.fn(async () => ({ width: 16, height: 16 })),
+  encodePngFromPixels: vi.fn(async ({ pixels }) => new Blob([pixels])),
 }));
 
 const { createSpritesheetFramesService } = await import(
   "../../src/deps/services/shared/spritesheetFramesService.js"
 );
-const { readImageSizeFromUrl, renderSpritesheetImage } = await import(
-  "../../src/deps/clients/web/spritesheetCanvas.js"
-);
+const { encodePngFromPixels, readImageSizeFromUrl, renderSpritesheetImage } =
+  await import("../../src/deps/clients/web/spritesheetCanvas.js");
+const { encodeGif } = await import("../support/gifEncoder.js");
 
 const createService = () => {
   const uploadFiles = vi.fn(async (files) =>
@@ -231,6 +232,118 @@ describe("spritesheetFramesService", () => {
       }),
     ).rejects.toThrow("missing file");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test");
+  });
+
+  describe("readSpritesheetFrameFiles", () => {
+    const palette = [
+      [0, 0, 0],
+      [255, 0, 0],
+    ];
+    const gifFile = (name, frames, size = { width: 2, height: 1 }) =>
+      new File([encodeGif({ ...size, palette, frames })], name, {
+        type: "image/gif",
+      });
+    const redFrame = (delay) => ({
+      width: 2,
+      height: 1,
+      indexes: [1, 1],
+      delay,
+    });
+
+    it("turns a GIF into one frame per GIF frame, with its delays", async () => {
+      const { service } = createService();
+      const png = new File(["png"], "a.png", { type: "image/png" });
+
+      const result = await service.readSpritesheetFrameFiles({
+        files: [png, gifFile("Walk Cycle.gif", [redFrame(4), redFrame(10)])],
+      });
+
+      expect(result.failedFiles).toEqual([]);
+      expect(
+        result.frames.map((frame) => ({
+          name: frame.name,
+          fileName: frame.file.name,
+          fileType: frame.file.type,
+          width: frame.width,
+          height: frame.height,
+          delay: frame.delay,
+        })),
+      ).toEqual([
+        {
+          name: "a",
+          fileName: "a.png",
+          fileType: "image/png",
+          width: 16,
+          height: 16,
+          delay: undefined,
+        },
+        {
+          name: "Walk Cycle_1",
+          fileName: "Walk Cycle_1.png",
+          fileType: "image/png",
+          width: 2,
+          height: 1,
+          delay: 40,
+        },
+        {
+          name: "Walk Cycle_2",
+          fileName: "Walk Cycle_2.png",
+          fileType: "image/png",
+          width: 2,
+          height: 1,
+          delay: 100,
+        },
+      ]);
+      // Each GIF frame is its full picture, made into a PNG.
+      expect(encodePngFromPixels).toHaveBeenCalledTimes(2);
+      expect(encodePngFromPixels.mock.calls[0][0]).toMatchObject({
+        width: 2,
+        height: 1,
+        pixels: Uint8ClampedArray.of(255, 0, 0, 255, 255, 0, 0, 255),
+      });
+    });
+
+    it("adds a GIF of one frame as a still picture", async () => {
+      const { service } = createService();
+
+      const { frames } = await service.readSpritesheetFrameFiles({
+        files: [gifFile("Logo.gif", [redFrame(50)])],
+      });
+
+      expect(frames).toHaveLength(1);
+      expect(frames[0]).toMatchObject({ name: "Logo", width: 2, height: 1 });
+      expect(frames[0]).not.toHaveProperty("delay");
+    });
+
+    it("skips a GIF it cannot read and keeps the other pictures", async () => {
+      const { service } = createService();
+      const broken = new File(["GIF89a broken"], "broken.gif");
+      const png = new File(["png"], "a.png", { type: "image/png" });
+
+      const result = await service.readSpritesheetFrameFiles({
+        files: [broken, png],
+      });
+
+      expect(result.failedFiles).toEqual([broken]);
+      expect(result.frames.map((frame) => frame.name)).toEqual(["a"]);
+    });
+
+    it("refuses a GIF larger than any sheet before making its frames", async () => {
+      const { service } = createService();
+      const huge = gifFile(
+        "Huge.gif",
+        [{ width: 1, height: 1, indexes: [1] }],
+        {
+          width: 5000,
+          height: 4000,
+        },
+      );
+
+      const result = await service.readSpritesheetFrameFiles({ files: [huge] });
+
+      expect(result).toEqual({ frames: [], failedFiles: [huge] });
+      expect(encodePngFromPixels).not.toHaveBeenCalled();
+    });
   });
 
   describe("combineSpritesheetSourceFiles", () => {

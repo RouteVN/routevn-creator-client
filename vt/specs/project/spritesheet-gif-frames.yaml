@@ -1,0 +1,134 @@
+---
+title: Spritesheet Frames From a GIF
+description: Makes a spritesheet from an animated GIF in the spritesheet editor. Each GIF frame becomes a frame, and the GIF's delays of 100, 200, 50 and 300 ms become 20 FPS with holds of 2, 4, 1 and 6.
+url: /projects
+skipInitialScreenshot: true
+viewport:
+  id: wide
+  width: 1440
+  height: 900
+steps:
+  - action: waitFor
+    selector: "[data-testid='create-project-button']"
+    state: visible
+    timeoutMs: 5000
+  - action: wait
+    ms: 250
+  - action: select
+    testId: create-project-button
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#createProjectForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: VT Spritesheet GIF
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rtgl-form#createProjectForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#projectItem0"
+    state: visible
+    timeoutMs: 30000
+  - action: wait
+    ms: 500
+  - action: select
+    selector: "#projectItem0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rvn-project
+    state: attached
+    timeoutMs: 10000
+  - action: wait
+    ms: 500
+  - action: customEvent
+    name: routevn:vt:navigate
+    detail:
+      path: /project/spritesheets
+  - action: waitFor
+    selector: "#uploadBtnHeaderRef0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#uploadBtnHeaderRef0"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: rtgl-form#addForm rtgl-input[data-field-name='name'] input
+    state: visible
+    timeoutMs: 5000
+  - action: select
+    selector: rtgl-form#addForm rtgl-input[data-field-name='name'] input
+    steps:
+      - action: clear
+      - action: write
+        value: Bounce
+  - action: wait
+    ms: 250
+  - action: select
+    selector: "rtgl-form#addForm rtgl-button[data-action-id=submit]"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#groupview #itemRef0x0"
+    state: visible
+    timeoutMs: 10000
+  - action: select
+    selector: "#groupview #itemRef0x0"
+    steps:
+      - action: dblclick
+  - action: waitFor
+    selector: "#addPicturesButton"
+    state: visible
+    timeoutMs: 10000
+  - action: wait
+    ms: 300
+  - action: screenshot
+  - action: select
+    selector: "#addPicturesButton"
+    steps:
+      - action: click
+  - action: waitFor
+    selector: "#rtglVtFilePickerInput"
+    state: attached
+    timeoutMs: 5000
+  - action: select
+    selector: "#rtglVtFilePickerInput"
+    steps:
+      - action: upload
+        files:
+          - vt/fixtures/bounce.gif
+  - action: waitFor
+    selector: "#entryRow3"
+    state: visible
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepQuery = (root, selector) => { if (!root) return undefined; const direct = root.querySelector?.(selector); if (direct) return direct; for (const node of root.querySelectorAll?.('*') ?? []) { const found = node.shadowRoot ? deepQuery(node.shadowRoot, selector) : undefined; if (found) return found; } return undefined; }; const editor = deepQuery(document, 'rvn-spritesheet-frames-editor#framesEditor'); const read = (id) => deepQuery(editor?.shadowRoot, id)?.shadowRoot?.querySelector('#valueButton')?.textContent.trim(); return [read('#fpsInput'), ...[0, 1, 2, 3].map((index) => read(`#entryHoldInput${index}`))].join(','); })()"
+    value: "20,2,4,1,6"
+  # The preview loops; hide only its canvas so the rest stays comparable.
+  - action: waitFor
+    selector: rvn-spritesheet-preview canvas
+    state: attached
+    timeoutMs: 10000
+  - action: assert
+    type: js
+    fn: eval
+    args:
+      - "(() => { const deepQuery = (root, selector) => { if (!root) return undefined; const direct = root.querySelector?.(selector); if (direct) return direct; for (const node of root.querySelectorAll?.('*') ?? []) { const found = node.shadowRoot ? deepQuery(node.shadowRoot, selector) : undefined; if (found) return found; } return undefined; }; const preview = deepQuery(document, 'rvn-spritesheet-preview'); const canvas = deepQuery(preview?.shadowRoot ?? preview, 'canvas'); canvas.style.visibility = 'hidden'; return getComputedStyle(canvas).visibility; })()"
+    value: hidden
+  - action: wait
+    ms: 300
+  - action: screenshot
+---

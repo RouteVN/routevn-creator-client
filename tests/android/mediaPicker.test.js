@@ -55,6 +55,19 @@ describe("Android media source dialog", () => {
       });
     },
   );
+  it("offers the gallery for frame pictures, GIFs included", async () => {
+    dialog.mockResolvedValue({ actionId: "gallery" });
+    await service.pickFiles({
+      accept: ".png,.webp,.jpg,.jpeg,.gif",
+      multiple: true,
+    });
+    expect(dialog).toHaveBeenCalledTimes(1);
+    expect(filePicker.openFilePicker).toHaveBeenCalledWith({
+      accept: ".png,.webp,.jpg,.jpeg,.gif",
+      multiple: true,
+      source: "gallery",
+    });
+  });
   it.each([false, true])(
     "dismisses without launching either picker, multiple=%s",
     async (multiple) => {

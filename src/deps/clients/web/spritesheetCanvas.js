@@ -83,6 +83,18 @@ export const renderSpritesheetImage = async ({
   }
 };
 
+// Returns RGBA pixels, `width` × `height`, as a PNG blob.
+export const encodePngFromPixels = async ({ width, height, pixels }) => {
+  const { canvas, context } = createCanvas(width, height);
+
+  try {
+    context.putImageData(new ImageData(pixels, width, height), 0, 0);
+    return await canvasToPngBlob(canvas);
+  } finally {
+    releaseCanvas(canvas);
+  }
+};
+
 // Cuts every crop out of a sheet and returns one PNG blob per crop.
 export const cropSpritesheetFrames = async ({ url, crops = [] } = {}) => {
   const sheet = await loadImageFromUrl(url);
