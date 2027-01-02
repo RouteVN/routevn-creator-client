@@ -1,6 +1,6 @@
 ---
 title: News Announcement
-description: A big announcement over Projects shows once. Its first button opens the post in RouteVN News, and only the card is left after that.
+description: A big announcement over Projects shows once. Its first button opens the post in RouteVN Blog, and only the card is left after that.
 url: /projects?vt-news=announcement
 skipInitialScreenshot: true
 viewport:

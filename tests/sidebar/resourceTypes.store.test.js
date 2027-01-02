@@ -154,6 +154,14 @@ describe("resource type navigation", () => {
         .flatMap((section) => section.items)
         .find((item) => item.id === "config"),
     ).toMatchObject({ icon: "settings" });
+    expect(
+      desktopViewData.items.find((item) => item.id === "news"),
+    ).toMatchObject({ name: "Blog" });
+    expect(
+      mobileSidebarViewData.sections
+        .flatMap((section) => section.items)
+        .find((item) => item.id === "news"),
+    ).toMatchObject({ label: "Blog" });
   });
 
   it("localizes the asset package item in the mobile release menu", () => {

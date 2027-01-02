@@ -24,7 +24,7 @@ const SEEN_ANNOUNCEMENTS = {
 };
 
 /**
- * RouteVN News: the posts, each post's body, and which card or announcement
+ * The RouteVN Blog: the posts, each post's body, and which card or announcement
  * is due. Saved news shows at once, also offline, and refreshes behind it.
  *
  * `getSource` answers what a feed is made for: `{ platform, version,

@@ -1,6 +1,6 @@
 ---
 title: News Offline
-description: RouteVN News that can't load says so, and trying again shows the posts.
+description: RouteVN Blog that can't load says so, and trying again shows the posts.
 url: /projects?vt-news=offline
 skipInitialScreenshot: true
 viewport:

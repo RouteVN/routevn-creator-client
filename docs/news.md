@@ -1,12 +1,14 @@
-# RouteVN News
+# RouteVN Blog
 
-RouteVN News shows posts from RouteVN inside the app: news, releases, guides
-and announcements. There are no push notifications and no unread marks.
+The RouteVN Blog shows posts from RouteVN inside the app: news, releases,
+guides and announcements. There are no push notifications and no unread marks.
+
+The code, the API and the saved data still call it `news`, its first name.
 
 ## Where it shows
 
 - **The list** opens in a dialog from the bell on Projects. Inside a project,
-  the same list is the News page of Settings.
+  the same list is the Blog page of Settings.
 - **The card** at the bottom of Projects shows the newest post promoted as a
   card. Closing it is for good; an older card that still runs takes its place.
 - **A big announcement** opens as a dialog over Projects. It shows once,
@@ -17,13 +19,13 @@ and announcements. There are no push notifications and no unread marks.
 
 A post opens in the app, drawn from its blocks. A post without a body opens
 its page on the web in the browser instead. The tag filter keeps posts with
-any of the chosen tags, and resets when News closes.
+any of the chosen tags, and resets when the blog closes.
 
 Links are never inside text. Each is a row under its paragraph that says where
-it goes: `routevn.com`, which opens in the browser, or RouteVN News for another
+it goes: `routevn.com`, which opens in the browser, or RouteVN Blog for another
 post, which opens in the app. Back returns through the posts opened this way.
 
-News links only to pages on `https://routevn.com/`. The app leaves out a link,
+The blog links only to pages on `https://routevn.com/`. The app leaves out a link,
 and an announcement's button, to any other site.
 
 ## API calls
@@ -55,11 +57,11 @@ HTTPS.
 ## Saved news
 
 The last feed and the last 10 opened posts are saved in the global app DB
-(`newsFeedCache` and `newsPostCache`), so News opens at once and works offline.
-The app refreshes behind it at launch, when the news is 2 hours old, when News
-opens and the news is older than 5 minutes, and when the app's language
+(`newsFeedCache` and `newsPostCache`), so the blog opens at once and works
+offline. The app refreshes behind it at launch, when the news is 2 hours old,
+when the blog opens and the news is older than 5 minutes, and when the app's language
 changes. A failed refresh keeps the saved news and is tried again within 10
-minutes; without any, News offers to try again.
+minutes; without any, the blog offers to try again.
 
 Closed cards and seen announcements are kept in `userConfig` (see the
 [persisted key catalog](platform/07-persisted-key-catalog.md)). They stay on
@@ -67,9 +69,9 @@ the device and are not sent anywhere.
 
 ## Development
 
-Development builds call `http://127.0.0.1:3100/news/rpc`, so News needs a
+Development builds call `http://127.0.0.1:3100/news/rpc`, so the blog needs a
 locally running API. It follows `VITE_ROUTEVN_ASSET_STORE_RPC_URL`, the setting
-of the [asset store](import-packages.md): News is at the same host.
+of the [asset store](import-packages.md): the blog is at the same host.
 
 Visual tests never read the live news. `vt/serve.py` gives every page
 `vt/fixtures/news.js`, which answers with no posts unless the page's URL asks

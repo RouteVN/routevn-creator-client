@@ -24,7 +24,7 @@ export const resolveNewsRpcUrl = (options) =>
   new URL(NEWS_RPC_PATH, resolveAssetStoreRpcUrl(options)).href;
 
 /**
- * Reads RouteVN News. It needs no sign-in, and says only which app asks: its
+ * Reads the RouteVN Blog. It needs no sign-in, and says only which app asks: its
  * platform, version and language. `getClient` answers `{ platform, version }`.
  */
 export const createNewsClient = ({

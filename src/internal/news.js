@@ -1,4 +1,4 @@
-// RouteVN News as the app reads it, from the news API or from what it saved.
+// The RouteVN Blog as the app reads it, from the news API or from what it saved.
 // The API serves every released version of the app the same posts, so a value
 // this version does not know never costs the reader the feed or the post: only
 // the part that carries it is left out or gets its default.
